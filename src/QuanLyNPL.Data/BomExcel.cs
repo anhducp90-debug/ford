@@ -71,9 +71,12 @@ public static class BomExcel
             if (!ws.Cell(r, 4).IsEmpty() && !TryNum(ws.Cell(r, 4), out waste)) { errors.Add($"Dòng {r}: waste_percent không phải số"); ok = false; }
             if (!ok) continue;
             var part = hasPart ? ws.Cell(r, Headers.Length + 1).GetString().Trim() : "";
-            if (!seen.Add((mat, part.ToUpperInvariant(), size)))
-            { errors.Add($"Dòng {r}: trùng NPL {mat}{(part.Length > 0 ? " / hạng mục " + part : "")} / size {size} với dòng trước. Cùng NPL dùng cho nhiều phần thì ghi cột part (hạng mục) khác nhau."); continue; }
-            lines.Add(new BomLineInput(mat, size, usage, waste, part)); rows.Add(r);
+            foreach (var sz in size.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))   // "110/56;110/60" = nhiều size cùng định mức
+            {
+                if (!seen.Add((mat, part.ToUpperInvariant(), sz)))
+                { errors.Add($"Dòng {r}: trùng NPL {mat}{(part.Length > 0 ? " / hạng mục " + part : "")} / size {sz} với dòng trước. Cùng NPL dùng cho nhiều phần thì ghi cột part (hạng mục) khác nhau."); continue; }
+                lines.Add(new BomLineInput(mat, sz, usage, waste, part)); rows.Add(r);
+            }
         }
         if (lines.Count == 0 && errors.Count == 0) errors.Add("File không có dòng định mức nào.");
         return (lines, rows, errors);
@@ -84,9 +87,7 @@ public static class BomExcel
         v = 0;
         if (cell.IsEmpty()) return false;
         if (cell.DataType == XLDataType.Number) { v = (decimal)cell.GetDouble(); return true; }
-        var t = cell.GetString().Trim();
-        if (!t.Contains('.')) t = t.Replace(',', '.');
-        return decimal.TryParse(t, NumberStyles.Number, CultureInfo.InvariantCulture, out v);
+        return Num.TryQty(cell.GetString(), out v);   // nhận cả 2x28
     }
 
     /// <summary>Nhập toàn bộ hoặc không gì cả: lỗi cú pháp và lỗi nghiệp vụ đều được gom rồi báo kèm số dòng Excel.</summary>

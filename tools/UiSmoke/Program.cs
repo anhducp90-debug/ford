@@ -114,77 +114,7 @@ var pv = x.Q.BomVersions(aoBom).First().Id;
 Expect(x.Q.BomLines(pv).Select(l => l.Part).Distinct().Count() == 3 && x.Bom.Resolve(pv).Where(r => r.Size == "130/64").Sum(r => r.Usage ?? 0) == 1.4m + 0.5m + 0.05m,
     "một NPL 3 hạng mục (vóc + chiều cao + chung): size 130/64 = 1,4 + 0,5 + 0,05");
 Shot(w, "900a4_bom_hang_muc_da_tra");
-// Nhập thẳng bảng định mức kỹ thuật (Tên NPL | Vị trí | ĐVT | Рост | cột vóc): khóa 2 chiều theo chiều dài, 2x29, mác size шт → m
-{
-    var prod04 = x.Q.Products().First(p => p.Code == "MH-2204");
-    var kh01 = prod04.CustomerId;
-    x.Cat.AddMaterial("KC5", "Khóa cuộn #5", "m", kh01); x.Cat.AddMaterial("MACSIZE", "Mác size", "m", kh01);
-    var techPath = Path.Combine(dataDir, "bang_ky_thuat.xlsx");
-    using (var wb = new ClosedXML.Excel.XLWorkbook())
-    {
-        var ws = wb.AddWorksheet("Áo"); ws.Cell(1, 1).Value = "BẢNG NGUYÊN PHỤ LIỆU – ÁO";
-        string[] hd = { "STT", "TÊN NPL", "VỊ TRÍ SD", "Ед.изм.", "Рост", "110", "120*", "130" };
-        for (var i = 0; i < hd.Length; i++) ws.Cell(2, i + 1).Value = hd[i];
-        ws.Cell(3, 1).Value = "МОЛНИИ"; ws.Range(3, 1, 3, 8).Merge();
-        object[][] rows =
-        {
-            new object[] { "KHÓA 2 CHIỀU #5", "NẸP", "см", "56", 61, 61, "" },
-            new object[] { "", "", "", "60", 64, 64, "" },
-            new object[] { "", "", "", "64", "", "", 67 },
-            new object[] { "KHÓA CUỘN #5", "TÚI SƯỜN", "см", "56-60", "2x28", "2x28", "" },
-            new object[] { "", "", "", "64", "", "", "2x29" },
-            new object[] { "MÁC SIZE", "SƯỜN SAU LÓT", "шт", "", 1, 1, 1 },
-        };
-        for (var r = 0; r < rows.Length; r++)
-            for (var c = 0; c < rows[r].Length; c++) ws.Cell(4 + r, 2 + c).Value = rows[r][c] is int iv ? iv : (string)rows[r][c];
-        wb.SaveAs(techPath);
-    }
-    var bomScreen = All<QuanLyNPL.App.Screens.BomScreen>().First();
-    bomScreen.LoadTech(techPath, prod04, x.Cat.ProductSizeItems(prod04.Id)); Pump();
-    Shot(w, "900b1_bang_ky_thuat_ghep_ma");
-    Check("theo chiều dài", true);
-    Expect(All<TextBox>().Any(t => t.Classes.Contains("tech-pattern") && t.Text == "K2C5-{L}"), "gợi ý mẫu mã theo chiều dài K2C5-{L}");
-    var facs = All<TextBox>().Where(t => t.Classes.Contains("tech-factor")).ToList();
-    facs[2].Text = "0,04"; facs[2].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent)); Pump();
-    var mk = All<Button>().First(b => (b.Content as string)?.StartsWith("Tạo 3 mã theo chiều dài") == true);
-    mk.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
-    Expect(x.Q.Materials(kh01).Count(m => m.Code.StartsWith("K2C5-")) == 3, "tạo 3 mã khóa theo chiều dài K2C5-61/64/67");
-    Shot(w, "900b2_bang_ky_thuat_san_sang");
-    Click("Lưu phiên bản BOM mới");
-    var tv = x.Q.BomVersions(aoBom).First().Id;
-    var tl = x.Q.BomLines(tv);
-    Expect(tl.Any(l => l.Material == "K2C5-61" && l.Size == "C:56") && tl.Any(l => l.Material == "KC5" && l.Usage == 0.56m) && tl.Any(l => l.Material == "MACSIZE" && l.Size == "*" && l.Usage == 0.04m),
-        "lưu BOM từ bảng kỹ thuật: khóa 61 cm chỉ chiều cao 56, khóa cuộn 2x28 cm = 0,56 m, mác size 0,04 m");
-    var o307 = x.Orders.CreateOrder(prod04.Id, "DH-TK1", DateTime.Today, new[] { new OrderLine("110/60", 5), new OrderLine("130/64", 2) });
-    var d307 = x.Orders.CalculateDemand(o307);
-    Expect(d307.TotalByMaterial.GetValueOrDefault("K2C5-64") == 5 && d307.TotalByMaterial.GetValueOrDefault("K2C5-67") == 2 && !d307.TotalByMaterial.ContainsKey("K2C5-61") &&
-           !d307.IncompleteMaterials.Any(), "đơn size 110/60 + 130/64: khóa 64 cm × 5, 67 cm × 2, không báo thiếu dữ liệu");
-    Shot(w, "900b3_bom_tu_bang_ky_thuat");
-    // Bảng khác bố cục: dọc, tiêu đề lạ → phần mềm không đoán được → chọn vai trò cột bằng tay, lần sau tự nhận
-    var longPath = Path.Combine(dataDir, "bang_doc.xlsx");
-    using (var wb = new ClosedXML.Excel.XLWorkbook())
-    {
-        var ws = wb.AddWorksheet("Sheet1");
-        ws.Cell(1, 1).Value = "Hàng hóa"; ws.Cell(1, 2).Value = "Cỡ"; ws.Cell(1, 3).Value = "Lượng dùng";
-        ws.Cell(2, 1).Value = "KC5"; ws.Cell(2, 2).Value = "V:110"; ws.Cell(2, 3).Value = 0.5;
-        ws.Cell(3, 1).Value = "KC5"; ws.Cell(3, 2).Value = "120/60;130/64"; ws.Cell(3, 3).Value = 0.6;
-        wb.SaveAs(longPath);
-    }
-    bomScreen = All<QuanLyNPL.App.Screens.BomScreen>().First();
-    bomScreen.LoadTech(longPath, prod04, x.Cat.ProductSizeItems(prod04.Id)); Pump();
-    Shot(w, "900c1_bang_doc_chua_nhan_cot");
-    var roleCbs = All<ComboBox>().Where(cb => cb.Classes.Contains("tech-role")).ToList();
-    Pick(roleCbs[0], "Mã NPL");
-    roleCbs = All<ComboBox>().Where(cb => cb.Classes.Contains("tech-role")).ToList();
-    Pick(roleCbs[2], "Định mức");
-    Shot(w, "900c2_bang_doc_da_chon_cot");
-    Click("Lưu phiên bản BOM mới");
-    var lv = x.Q.BomLines(x.Q.BomVersions(aoBom).First().Id);
-    Expect(lv.Count == 3 && lv.Any(l => l.Size == "V:110" && l.Usage == 0.5m), "bảng dọc tiêu đề lạ: chọn vai trò cột bằng tay → lưu đúng (V:110 = 0,5; 120/60, 130/64 = 0,6)");
-    bomScreen.LoadTech(longPath, prod04, x.Cat.ProductSizeItems(prod04.Id)); Pump();
-    Expect(All<Button>().Any(b => (b.Content as string) == "Lưu phiên bản BOM mới") && !w.GetVisualDescendantsTexts().Any(t => t.Contains("Không tìm thấy dòng tiêu đề")), "mở lại cùng kiểu bảng: tự nhận vai trò cột đã chọn lần trước");
-    Click("Hủy");
-}
+
 
 Go("Phiếu nhập"); Click("Phiếu mới");
 Pick(All<ComboBox>().First(), "KH01");
@@ -252,6 +182,24 @@ Shot(w, "901f_tra_cuu_nhanh");
 QuanLyNPL.App.Screens.SearchScreen.Go(x.Q.Search("DH-0412").First(h => h.Kind == "Đơn hàng")); Pump();
 Expect(w.GetVisualDescendantsTexts().Any(t => t.Contains("DH-0412")), "bấm kết quả → mở màn đơn hàng");
 Go("Cân đối tổ"); Shot(w, "901g_can_doi_to");
+// Gói cấu hình mã hàng: xuất (ký bằng khóa thử) rồi cài
+{
+    var (priv, pub) = ConfigService.NewKeyPair();
+    var keyPath = Path.Combine(dataDir, "khoa_thu.pem"); File.WriteAllText(keyPath, priv);
+    var pkgPath = Path.Combine(dataDir, "goi.qlnpl");
+    Go("Gói cấu hình mã hàng");
+    var cs = All<QuanLyNPL.App.Screens.ConfigScreen>().First();
+    var p04 = x.Q.Products().First(p => p.Code == "MH-2204");
+    cs.ExportTo(p04.Id, 1, keyPath, pkgPath); Pump();
+    Expect(File.Exists(pkgPath) && w.StatusText.Contains("Đã xuất gói phiên bản 1"), "xuất gói cấu hình mã hàng MH-2204 (đã ký)");
+    cs.LoadPackage(pkgPath, new[] { pub }); Pump();
+    Shot(w, "907a_goi_cau_hinh_xem_truoc");
+    Click("Cài gói");
+    Expect(x.Config.Installed().Any(i => i.ConfigId.EndsWith("/MH-2204") && i.Version == 1), "cài gói cấu hình, ghi vào danh sách gói đã cài");
+    cs.LoadPackage(pkgPath); Pump();   // khóa phát hành thật không khớp khóa thử → từ chối
+    Expect((Dialog.LastMessage ?? w.StatusText).Contains("không do nhà cung cấp phát hành"), "gói ký bằng khóa không tin cậy bị từ chối");
+    Shot(w, "907b_goi_cau_hinh_da_cai");
+}
 Go("Kiểm tra đáp ứng"); Shot(w, "902_kiem_tra");
 Go("Điều chỉnh đơn"); Type("Lý do điều chỉnh (bắt buộc)", "Khách tăng đơn"); Click("Xem chênh lệch"); Shot(w, "903_dieu_chinh");
 Click("Lưu điều chỉnh");

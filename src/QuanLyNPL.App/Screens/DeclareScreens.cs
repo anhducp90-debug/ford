@@ -284,6 +284,8 @@ public sealed class ProductScreen : Screen
         var code = Ui.Input(140, "Mã hàng"); var name = Ui.Input(240, "Tên");
         var grid = Ui.Combo(X.Q.Grids().Where(g => g.Active).Select(g => new Opt<long?>($"{g.Code} – {g.Name} ({g.Sizes})", g.Id)), null, 360);
         return Ui.Col(
+            Ui.Row(Ui.Btn("Cài gói cấu hình mã hàng (.qlnpl)…", () => App.Main.Go("Gói cấu hình mã hàng")),
+                Ui.Hint("Đã mua gói cấu hình: cài là có ngay khách hàng, NPL, lưới size, mã hàng, chủng loại và BOM.")),
             Ui.Card("Khai báo mã hàng",
                 Ui.Row(Ui.Label("Khách hàng", true), cust, Ui.Label("Mã", true), code, Ui.Label("Tên", true), name),
                 Ui.Row(Ui.Label("Lưới size", true), grid,
@@ -322,7 +324,7 @@ public sealed class ProductScreen : Screen
                         await Dialog.Info("Đã khai báo mã hàng", $"{(r.ProductCreated ? "Tạo mới" : "Bổ sung")} mã hàng {mc}: thêm {r.VariantsAdded} chủng loại, {r.BomVersions} phiên bản BOM." +
                             (r.Notes.Count > 0 ? "\n\n" + string.Join("\n", r.Notes) : ""));
                     }, primary: true)),
-                Ui.Hint("Điền khách hàng, mã, tên, lưới size ở trên → Tải file mẫu → điền sheet \"Chủng loại\" và \"BOM\" (phạm vi size: * = nền, V:<vóc>, C:<cao>, hoặc mã size) → Tạo từ file. Kiểm tra toàn bộ file trước khi ghi; lỗi dòng nào báo dòng đó, không ghi gì.")),
+                Ui.Hint("Điền khách hàng, mã, tên, lưới size ở trên → Tải file mẫu → điền sheet \"Chủng loại\" và sheet \"BOM\" dạng BẢNG PHẲNG: mỗi dòng một định mức (phạm vi size: * = nền, V:<vóc>, C:<cao>, mã size, hoặc nhiều size cách nhau bằng ;). Bảng định mức dạng ma trận phải chuyển sang bảng phẳng trước → Tạo từ file. Kiểm tra toàn bộ file trước khi ghi; lỗi dòng nào báo dòng đó, không ghi gì.")),
             Ui.Row(Ui.Btn("Ngừng sử dụng / Dùng lại mã hàng đang chọn", () => Ui.Try(() =>
             {
                 if (_sel is null) throw new BusinessException("Chọn một mã hàng trong danh sách.");

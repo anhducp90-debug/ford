@@ -127,16 +127,25 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      > "Tải file mẫu" > điền sheet "Chủng loại" và "BOM" > "Tạo / bổ sung từ file Excel".
      Tạo mã hàng, mọi chủng loại và mọi BOM trong một lần; lỗi dòng nào báo dòng đó, không ghi gì.
 
-14. Nhập BOM từ bảng định mức Excel - bố cục bất kỳ (bản 1.9.3) - Danh mục > BOM & định mức:
-   - Chọn mã hàng, loại BOM, chủng loại > "Chọn file bảng định mức kỹ thuật...". Dùng thẳng bảng đang có:
-       * Bảng ngang: cột là vóc, chiều cao hoặc mã size (S, M, L / 110/56...); tiêu đề size 1 hoặc 2 dòng
-         (vd. dòng trên là vóc, dòng dưới là chiều cao); có thể kèm cột chiều cao / vóc của dòng.
-       * Bảng dọc: mỗi dòng một NPL + size (hoặc *, V:110, C:56, S;M, 164-170) + định mức.
-   - Phần mềm tự tìm dòng tiêu đề và đoán vai trò từng cột. Mở "Bố cục bảng" để xem / sửa:
-     trang, dòng tiêu đề, dòng tiêu đề size thứ 2, và vai trò mỗi cột (Mã NPL, Tên NPL, Vị trí, ĐVT,
-     Hao hụt %, Định mức, Chiều cao / Vóc / Size của dòng, Cột vóc / chiều cao / size, Bỏ qua).
-     Vai trò đã chọn được nhớ theo tiêu đề cột cho khách hàng đó - lần sau tự nhận.
-   - Ô gộp, dòng tiêu đề nhóm, giá trị 2x28 / 3*7,0 đều đọc được. Ô trống = không dùng.
-   - Ghép mỗi NPL trên bảng với mã NPL (nhớ theo khách hàng). Hệ số ĐVT: trống = tự (cm -> m = 0,01).
-     NPL tồn theo chiều dài (khóa 2 chiều): tích "theo chiều dài", mẫu mã vd. K2C5-{L}.
-   - Phần mềm tự chọn cách khai gọn nhất (chung / vóc / chiều cao / size) rồi "Lưu phiên bản BOM mới".
+14. BOM nhập bằng BẢNG PHẲNG (bản 2.0.0):
+   - Mỗi dòng một định mức: Mã NPL | Phạm vi size | Định mức | Hao hụt % | Hạng mục.
+     Phạm vi size: * (mọi size), V:110 (vóc), C:56 (chiều cao), mã size (110/56), hoặc nhiều size
+     cùng định mức cách nhau bằng ; (110/56;110/60). Định mức nhận dạng 2x28. Size không dùng: không ghi dòng.
+   - Bảng định mức dạng ma trận (cột là size) phải chuyển sang bảng phẳng trước khi nhập.
+   - Nhập một BOM: Danh mục > BOM & định mức > "Tải file mẫu Excel" / "Nhập từ Excel".
+     Nhập cả mã hàng (chủng loại + mọi BOM): Danh mục > Mã hàng > "Khai báo cả mã hàng từ một file Excel".
+
+15. Gói cấu hình mã hàng (bản 2.0.0) - Quản trị > Gói cấu hình mã hàng:
+   - Mỗi gói (tệp .qlnpl) chứa đủ dữ liệu cho một mã hàng: khách hàng, NPL dùng trong BOM, lưới size,
+     mã hàng, chủng loại, mọi BOM (kèm ngày hiệu lực). Gói có phiên bản và chữ ký số của nhà cung cấp.
+   - CÀI GÓI: "Chọn gói cấu hình (.qlnpl)..." > xem trước: Ghi thêm / Ghi đè (khác thông số) / Giữ nguyên /
+     Xung đột > "Cài gói". Phần mềm tự sao lưu dữ liệu trước khi cài (thư mục backups, TruocCaiCauHinh_*.db).
+       * Mục đã có mà khác thông số: ghi đè (tên, ĐVT, quy đổi, SL/bộ...). BOM khác: thêm phiên bản mới, giữ lịch sử.
+       * Mục chưa có: ghi thêm. Mục có trong ứng dụng mà không có trong gói: giữ nguyên.
+       * Xung đột (vd. mã NPL đã thuộc khách hàng khác, lưới size đang dùng thiếu size, NPL đã giao dịch
+         mà gói đổi ĐVT, mã hàng đã có đơn mà gói đổi SL/bộ): không cài, báo rõ từng mục.
+       * Gói bị sửa hoặc không do nhà cung cấp phát hành: bị từ chối.
+   - Danh sách "Gói đã cài": gói, phiên bản, ngày cài, kết quả.
+   - XUẤT GÓI (nhà cung cấp): mở "Xuất gói cấu hình", chọn mã hàng, phiên bản (tự tăng), tên, ghi chú >
+     "Chọn tệp khóa ký và xuất gói..." > chọn tệp khóa riêng (.pem) > lưu tệp .qlnpl gửi khách hàng.
+     Tệp khóa riêng tuyệt đối không gửi cho khách hàng.

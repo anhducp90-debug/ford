@@ -180,6 +180,12 @@ ALTER TABLE stock_doc ADD COLUMN over_reason TEXT;
 @"
 -- Hạng mục của dòng BOM: một NPL có nhiều hạng mục cộng dồn, mỗi hạng mục khai theo nền / vóc / chiều cao / size.
 ALTER TABLE bom_line ADD COLUMN part TEXT NOT NULL DEFAULT '';
+",
+@"
+-- Gói cấu hình mã hàng đã cài (định danh khách hàng/mã hàng, phiên bản, dấu vân tay nội dung, khóa ký).
+CREATE TABLE config_install(id INTEGER PRIMARY KEY, config_id TEXT NOT NULL, version INTEGER NOT NULL, title TEXT NOT NULL,
+  installed_at TEXT NOT NULL, hash TEXT NOT NULL, key_id TEXT NOT NULL, summary TEXT NOT NULL);
+CREATE INDEX ix_config_install ON config_install(config_id);
 "
     };
 }

@@ -220,3 +220,13 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
 - Người dùng sửa trang / dòng tiêu đề / vai trò từng cột trên màn BOM; vai trò được nhớ theo tiêu đề cột cho từng khách hàng (`app_setting colrole:{kh}:{tiêu đề}`). Mã NPL trên bảng khớp trực tiếp danh mục; tên thì ghép một lần và nhớ (`techmap`).
 - Hao hụt đọc theo dòng; rút gọn cách khai so sánh cả định mức lẫn hao hụt.
 
+## 19. BOM chỉ dùng bảng phẳng; gói cấu hình mã hàng (bản 2.0.0)
+
+- **Bảng phẳng** theo yêu cầu người dùng: bỏ phần đọc bảng ma trận / ghép cột (1.9.2–1.9.3). Nhập BOM qua bảng phẳng (BomExcel cho một BOM, ProductExcel cho cả mã hàng): mỗi dòng một định mức; phạm vi size nhận `*`, `V:`, `C:`, mã size và danh sách `a;b`; định mức nhận `2x28` (`Num.TryQty`). Bảng ma trận phải chuyển thành bảng phẳng trước khi nhập.
+- **Gói cấu hình mã hàng** (mô hình kinh doanh: ứng dụng tải tự do, bán gói cấu hình cho từng mã hàng):
+  - Nội dung (`ConfigData`, JSON): định danh `{KH}/{mã hàng}`, phiên bản, tên, ghi chú, khách hàng, NPL dùng trong BOM (kèm quy đổi ĐVT), lưới size, mã hàng, chủng loại, phiên bản mới nhất của mọi BOM + ngày hiệu lực.
+  - Ký số ECDSA P-256/SHA-256 (`SignedConfig`): khóa riêng do nhà cung cấp giữ (không nằm trong mã nguồn); ứng dụng chứa khóa công khai (`ConfigKeys.Trusted`, có thể thêm khóa mới mà vẫn giữ khóa cũ). Gói bị sửa / ký bằng khóa khác → từ chối.
+  - Cài (`ConfigService.Preview` → `Apply`): ghi đè mục đã có nhưng khác thông số, ghi thêm mục mới; BOM khác → thêm phiên bản mới (ngày hiệu lực = ngày của nhà cung cấp, không sớm hơn phiên bản đang có); mục ngoài gói giữ nguyên. Xung đột được kiểm tra trước và chặn cài (NPL thuộc khách hàng khác, lưới đang dùng thiếu size, mã hàng đổi lưới, đổi ĐVT NPL đã giao dịch, đổi SL/bộ khi đã có đơn, BOM trộn theo bộ / theo chủng loại). Tự sao lưu trước khi cài; ghi `config_install` (migration 15) và nhật ký.
+  - Xuất (nhà cung cấp): màn Gói cấu hình, chọn mã hàng, phiên bản tự tăng (`app_setting cfg_out:{id}`), chọn tệp khóa riêng.
+  - Chưa làm (cần quyết định kinh doanh): khóa chức năng khai báo tay ở bản miễn phí; gắn gói với máy / khách hàng mua (bản quyền theo máy).
+

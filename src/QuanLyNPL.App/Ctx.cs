@@ -24,6 +24,7 @@ public sealed class Ctx
     public PlaceService Places { get; }
     public CompanyInfo Company { get; }
     public WorkflowService Flow { get; }
+    public ConfigService Config { get; }
 
     public static string DefaultDataDir() =>
         Environment.GetEnvironmentVariable("QLNPL_DATA_DIR") is { Length: > 0 } d ? d
@@ -40,6 +41,7 @@ public sealed class Ctx
         Reports = new(C, Orders, Stock); Adjust = new(C, Orders, Stock);
         Q = new(C); Pin = new(C); Backup = new(C); Places = new(C); Company = new(C);
         Flow = new(C, Orders, Stock, Issue);
+        Config = new(C);
     }
 
     public string BackupDir => Path.Combine(DataDir, "backups");

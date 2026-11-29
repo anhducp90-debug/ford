@@ -33,7 +33,8 @@ public static class ProductExcel
         {
             "Sheet Chủng loại: mỗi dòng một chủng loại của mã hàng.",
             "Sheet BOM: mỗi dòng một định mức. Áp dụng = mã chủng loại (BOM theo chủng loại) hoặc BỘ (BOM theo bộ). Đóng gói luôn theo BỘ.",
-            "Phạm vi size: * = chung mọi size; V:110 = theo vóc 110; C:56 = theo chiều cao 56; 110/56 = riêng size đó. Ưu tiên: size → vóc → chiều cao → chung.",
+            "Phạm vi size: * = chung mọi size; V:110 = theo vóc 110; C:56 = theo chiều cao 56; 110/56 = riêng size đó; nhiều phạm vi cùng định mức ghi cách nhau bằng ; (vd. 110/56;110/60). Ưu tiên: size → vóc → chiều cao → chung.",
+            "BẢNG PHẲNG: mỗi dòng một định mức. Bảng định mức dạng ma trận (cột là size) cần chuyển thành bảng phẳng trước khi nhập. Định mức nhận dạng 2x28 (số lượng × chiều dài). Ô size không dùng thì không ghi dòng.",
             "Một loại BOM chỉ khai theo BỘ hoặc theo chủng loại, không trộn.",
             "Hạng mục (tùy chọn): cùng một NPL dùng cho nhiều phần, mỗi phần thay đổi khác nhau (vd. Thân theo chiều cao, Tay theo vóc, Túi dùng chung) → mỗi phần ghi một tên hạng mục; nhu cầu NPL = tổng các hạng mục.",
             "Có lỗi ở dòng nào thì phần mềm báo sheet + số dòng và không ghi gì.",
@@ -57,8 +58,7 @@ public static class ProductExcel
     {
         if (cell.IsEmpty()) { v = 0; return true; }
         if (cell.DataType == XLDataType.Number) { v = (decimal)cell.GetDouble(); return true; }
-        var t = cell.GetString().Trim().Replace(" ", ""); if (t.Contains(',') && t.Contains('.')) t = t.Replace(".", "").Replace(',', '.'); else t = t.Replace(',', '.');
-        return decimal.TryParse(t, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out v);
+        return Num.TryQty(cell.GetString(), out v);   // nhận cả 2x28
     }
 
     public static (List<VariantRow> variants, List<BomRowX> bom) Read(Stream input)
@@ -89,7 +89,8 @@ public static class ProductExcel
             var scope = row.Cell(4).GetString().Trim(); if (scope.Length == 0) scope = BomScope.Base;
             if (!Dec(row.Cell(5), out var u) || row.Cell(5).IsEmpty()) { errs.Add($"BOM dòng {n}: định mức không hợp lệ."); continue; }
             if (!Dec(row.Cell(6), out var w)) { errs.Add($"BOM dòng {n}: hao hụt không hợp lệ."); continue; }
-            bom.Add(new(n, type.Value, target, mat, scope, u, w, row.Cell(7).GetString().Trim()));
+            foreach (var sc in scope.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))   // "110/56;110/60" = nhiều size cùng định mức
+                bom.Add(new(n, type.Value, target, mat, sc, u, w, row.Cell(7).GetString().Trim()));
         }
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
         return (vars, bom);
