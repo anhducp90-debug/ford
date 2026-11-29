@@ -176,6 +176,10 @@ ALTER TABLE stock_doc_line ADD COLUMN entry_factor TEXT;
 ALTER TABLE stock_doc ADD COLUMN cancelled_by INTEGER;
 ALTER TABLE stock_doc ADD COLUMN reversal_of INTEGER;
 ALTER TABLE stock_doc ADD COLUMN over_reason TEXT;
+",
+@"
+-- Hạng mục của dòng BOM: một NPL có nhiều hạng mục cộng dồn, mỗi hạng mục khai theo nền / vóc / chiều cao / size.
+ALTER TABLE bom_line ADD COLUMN part TEXT NOT NULL DEFAULT '';
 "
     };
 }

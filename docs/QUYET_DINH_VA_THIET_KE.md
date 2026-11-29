@@ -200,3 +200,10 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
   - Đơn đầu tiên nhiều ngoại lệ (cấp tròn cây vải, thiếu nút, cắt hỏng, trả dư, kiểm kê), bước 4–13: **84 → 71 thao tác**.
   - Đơn thường ngày (lập đơn 4 size, nhập 6 NPL, cấp 4 tổ, đóng đơn) khi đã có hồ sơ tổ: **26 thao tác**; mỗi tổ 2 thao tác (chọn tổ → Cấp ngay).
 
+## 16. Một NPL nhiều hạng mục cộng dồn (bản 1.9.1)
+
+- Vấn đề người dùng gặp: cùng một mã NPL có phần thay đổi theo vóc, phần theo chiều cao, phần dùng chung (vd. vải chính: thân / tay / túi). Trước đây một (BOM, NPL) chỉ chọn MỘT dòng theo ưu tiên Size → Vóc → Chiều cao → Nền, nên: khai hai dòng `*` bị báo trùng; khai `V:` và `C:` cùng lúc thì dòng vóc **thay thế** dòng chiều cao (tính thiếu, không báo).
+- Giải pháp: cột `bom_line.part` (hạng mục, migration 14, mặc định ''). Ưu tiên Size → Vóc → Chiều cao → Nền áp dụng **trong từng (NPL, hạng mục)**; nhu cầu NPL = **tổng các hạng mục**. Hạng mục thiếu định mức ở size được tính → NPL đó CHƯA ĐỦ DỮ LIỆU.
+- Trùng chỉ khi cùng NPL + hạng mục + phạm vi size; thông báo lỗi hướng dẫn ghi hạng mục. Màn BOM chặn hai dòng cùng NPL cùng hạng mục (tránh lặng lẽ ghi đè).
+- Excel: BOM một BOM thêm cột 5 `part` (tùy chọn, file cũ 4 cột vẫn nhập được); file mã hàng thêm cột 7 "Hạng mục". Snapshot đơn mang `Part`; đơn cũ (không có Part) tính như trước.
+

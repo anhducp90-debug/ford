@@ -6,7 +6,7 @@ namespace QuanLyNPL.Data;
 
 public sealed record SnapshotVariant(string Code, decimal QtyPerSet);
 public sealed record SnapshotMap(string Variant, string DefaultSize, string VariantSize);
-public sealed record SnapshotBomLine(string Material, string Size, decimal Usage, decimal Waste, string? Variant);
+public sealed record SnapshotBomLine(string Material, string Size, decimal Usage, decimal Waste, string? Variant, string? Part = null);
 public sealed record SnapshotBom(string Id, string Name, string? ScopeVariant, long? VersionId, int? VersionNo, List<SnapshotBomLine> Lines, bool PerSet = false, string? Type = null);
 public sealed record OrderSnapshot(List<SnapshotVariant> Variants, List<SnapshotMap> Maps, List<SnapshotBom> Boms);
 
@@ -79,9 +79,9 @@ public sealed class OrderService(SqliteConnection c)
             var scope = b.scope is long s ? code[s] : null;
             if (pick is null) { boms.Add(new(b.id.ToString(), b.name, scope, null, null, new(), b.perSet, b.type)); continue; }
             var vid = versions.First(v => v.no == pick.VersionNo).id;
-            var lines = Db.Query(c, "SELECT m.code,l.size_code,l.usage,l.waste_percent,l.variant_id FROM bom_line l JOIN material m ON m.id=l.material_id WHERE l.bom_version_id=$v",
+            var lines = Db.Query(c, "SELECT m.code,l.size_code,l.usage,l.waste_percent,l.variant_id,l.part FROM bom_line l JOIN material m ON m.id=l.material_id WHERE l.bom_version_id=$v",
                 r => new SnapshotBomLine(r.GetString(0), r.GetString(1), Db.D(r.GetString(2)), Db.D(r.GetString(3)),
-                    r.IsDBNull(4) ? null : code[r.GetInt64(4)]), null, ("$v", vid));
+                    r.IsDBNull(4) ? null : code[r.GetInt64(4)], r.GetString(5) is { Length: > 0 } pt ? pt : null), null, ("$v", vid));
             boms.Add(new(b.id.ToString(), b.name, scope, vid, pick.VersionNo, lines, b.perSet, b.type));
         }
         return new(variants.Select(v => new SnapshotVariant(v.code, v.qty)).ToList(), maps, boms);
@@ -123,7 +123,7 @@ public sealed class OrderService(SqliteConnection c)
         var result = DemandCalculator.Calculate(lines,
             snap.Variants.Select(v => new VariantConfig(v.Code, v.QtyPerSet)), map,
             snap.Boms.Select(b => new Bom(b.Id, b.ScopeVariant, b.PerSet, b.Name)),
-            snap.Boms.SelectMany(b => b.Lines.Select(l => new BomLine(b.Id, l.Material, l.Size, l.Usage, l.Waste, l.Variant))));
+            snap.Boms.SelectMany(b => b.Lines.Select(l => new BomLine(b.Id, l.Material, l.Size, l.Usage, l.Waste, l.Variant, l.Part ?? ""))));
         var extra = snap.Boms.Where(b => b.VersionId is null)
             .Select(b => new Issue(IssueKind.MissingBom, $"BOM '{b.Name}' chưa có phiên bản hiệu lực tại ngày lập đơn")).ToList();
         return extra.Count == 0 ? result : result with { Issues = result.Issues.Concat(extra).ToList() };

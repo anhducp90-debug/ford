@@ -3,10 +3,12 @@ using ClosedXML.Excel;
 
 namespace QuanLyNPL.Data;
 
-/// <summary>Mẫu và đọc file Excel BOM của MỘT BOM (theo bộ hoặc theo một chủng loại). Cột: material_code, size_code, usage, waste_percent. '*' là định mức nền.</summary>
+/// <summary>Mẫu và đọc file Excel BOM của MỘT BOM (theo bộ hoặc theo một chủng loại). Cột: material_code, size_code, usage, waste_percent, [part = hạng mục, tùy chọn]. '*' là định mức nền.</summary>
 public static class BomExcel
 {
     public static readonly string[] Headers = { "material_code", "size_code", "usage", "waste_percent" };
+    /// <summary>Cột 5 (tùy chọn): hạng mục – cùng NPL nhiều hạng mục thì cộng dồn, mỗi hạng mục khai theo cách riêng.</summary>
+    public const string PartHeader = "part";
 
     /// <summary>Mẫu cho BOM đã khai báo: khách hàng, mã hàng, chủng loại, loại BOM và danh sách size lấy từ hệ thống.</summary>
     public static void WriteTemplate(Microsoft.Data.Sqlite.SqliteConnection c, long bomId, Stream output)
@@ -22,13 +24,15 @@ public static class BomExcel
         using var wb = new XLWorkbook();
         var ws = wb.AddWorksheet("BOM");
         for (var i = 0; i < Headers.Length; i++) ws.Cell(1, i + 1).SetValue(Headers[i]).Style.Font.Bold = true;
+        ws.Cell(1, Headers.Length + 1).SetValue(PartHeader).Style.Font.Bold = true;
         ws.Cell(2, 1).SetValue("VAI01"); ws.Cell(2, 2).SetValue("*"); ws.Cell(2, 3).SetValue(1.25m); ws.Cell(2, 4).SetValue(3m);
         ws.Columns().AdjustToContents();
         var g = wb.AddWorksheet("HƯỚNG DẪN");
         var guide = new[] {
             $"Khách hàng: {customer}", $"Mã hàng: {product}", $"Chủng loại: {variant}", $"BOM: {bomName}",
             "", "size_code: '*' = định mức nền (mọi size); 'V:110' = theo vóc 110; 'C:56' = theo chiều cao 56; mã size (vd. 110/56) = riêng size đó.",
-            "Ưu tiên khi tính: Size cụ thể → Vóc → Chiều cao → Nền. Mỗi NPL phải tra ra định mức cho MỌI size của lưới; không dùng ở size nào thì ghi 0.",
+            "Ưu tiên khi tính (trong cùng NPL + hạng mục): Size cụ thể → Vóc → Chiều cao → Nền. Không cần khai mọi size; size có trong đơn mà chưa có định mức thì NPL đó báo CHƯA ĐỦ DỮ LIỆU.",
+            "part (hạng mục, tùy chọn): cùng một NPL dùng cho nhiều phần, mỗi phần thay đổi khác nhau (vd. Thân theo chiều cao, Tay theo vóc, Túi dùng chung) → ghi mỗi phần một tên hạng mục. Nhu cầu NPL = tổng các hạng mục.",
             "usage ≥ 0; waste_percent ≥ 0 (để trống = 0). Chỉ dùng NPL của khách hàng trên và size trong sheet DANH SÁCH SIZE (size của mã hàng).",
             "Hệ thống không quy đổi size: định mức theo quy ước size khác phải quy đổi sang size của mã hàng trước khi nhập.",
             "Nếu có bất kỳ lỗi nào, không ghi dòng nào; phần mềm báo số dòng và nguyên nhân.",
@@ -51,7 +55,9 @@ public static class BomExcel
                 errors.Add($"Cột {i + 1} phải là '{Headers[i]}'.");
         if (errors.Count > 0) return (lines, rows, errors);
 
-        var seen = new HashSet<(string, string)>();
+        var seen = new HashSet<(string, string, string)>();
+        var hasPart = string.Equals(ws.Cell(1, Headers.Length + 1).GetString().Trim(), PartHeader, StringComparison.OrdinalIgnoreCase)
+                      || string.Equals(ws.Cell(1, Headers.Length + 1).GetString().Trim(), "hạng mục", StringComparison.OrdinalIgnoreCase);
         var last = ws.LastRowUsed()?.RowNumber() ?? 1;
         for (var r = 2; r <= last; r++)
         {
@@ -64,8 +70,10 @@ public static class BomExcel
             var waste = 0m;
             if (!ws.Cell(r, 4).IsEmpty() && !TryNum(ws.Cell(r, 4), out waste)) { errors.Add($"Dòng {r}: waste_percent không phải số"); ok = false; }
             if (!ok) continue;
-            if (!seen.Add((mat, size))) { errors.Add($"Dòng {r}: trùng (NPL, size) với dòng trước"); continue; }
-            lines.Add(new BomLineInput(mat, size, usage, waste)); rows.Add(r);
+            var part = hasPart ? ws.Cell(r, Headers.Length + 1).GetString().Trim() : "";
+            if (!seen.Add((mat, part.ToUpperInvariant(), size)))
+            { errors.Add($"Dòng {r}: trùng NPL {mat}{(part.Length > 0 ? " / hạng mục " + part : "")} / size {size} với dòng trước. Cùng NPL dùng cho nhiều phần thì ghi cột part (hạng mục) khác nhau."); continue; }
+            lines.Add(new BomLineInput(mat, size, usage, waste, part)); rows.Add(r);
         }
         if (lines.Count == 0 && errors.Count == 0) errors.Add("File không có dòng định mức nào.");
         return (lines, rows, errors);

@@ -74,17 +74,18 @@ public static class DemandCalculator
         var linesByBom = bomLines.GroupBy(l => l.BomId).ToDictionary(g => g.Key, g => g.ToList());
         var sources = new List<DemandSource>();
 
-        // Chọn dòng định mức cho một size theo ưu tiên Size → Vóc → Chiều cao → Nền của từng (BOM, NPL).
-        // NPL có trong BOM nhưng không có dòng nào áp dụng cho size → ghi vào missing (không âm thầm tính 0).
+        // Chọn dòng định mức cho một size theo ưu tiên Size → Vóc → Chiều cao → Nền của từng (BOM, NPL, hạng mục);
+        // các hạng mục của cùng NPL được cộng dồn.
+        // Hạng mục có trong BOM nhưng không có dòng nào áp dụng cho size → ghi vào missing (không âm thầm tính 0).
         List<string> missing = new();
         List<BomLine> Pick(IEnumerable<BomLine> ls, string size)
         {
             missing = new();
             var chosen = new List<BomLine>();
-            foreach (var g in ls.GroupBy(l => l.MaterialCode))
+            foreach (var g in ls.GroupBy(l => (l.MaterialCode, l.Part)))
             {
                 var ranked = g.Select(l => (l, r: BomScope.Rank(l.SizeCode, size))).Where(x => x.r >= 0).ToList();
-                if (ranked.Count == 0) { missing.Add(g.Key); continue; }
+                if (ranked.Count == 0) { if (!missing.Contains(g.Key.MaterialCode)) missing.Add(g.Key.MaterialCode); continue; }
                 var best = ranked.Min(x => x.r);
                 chosen.AddRange(ranked.Where(x => x.r == best).Select(x => x.l));
             }

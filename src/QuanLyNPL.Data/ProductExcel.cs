@@ -11,7 +11,7 @@ namespace QuanLyNPL.Data;
 public static class ProductExcel
 {
     public sealed record VariantRow(int Row, string Code, string Name, string Group, decimal QtyPerSet);
-    public sealed record BomRowX(int Row, BomType Type, string Target, string Material, string Scope, decimal Usage, decimal Waste);
+    public sealed record BomRowX(int Row, BomType Type, string Target, string Material, string Scope, decimal Usage, decimal Waste, string Part = "");
     public sealed record Result(bool ProductCreated, int VariantsAdded, int BomVersions, List<string> Notes);
     public const string SetTarget = "BỘ";
 
@@ -24,7 +24,7 @@ public static class ProductExcel
         v.Row(1).Style.Font.Bold = true;
         v.Cell(2, 1).Value = "AO"; v.Cell(2, 2).Value = "Áo (ví dụ – sửa / xóa)"; v.Cell(2, 3).Value = "Áo"; v.Cell(2, 4).Value = 1;
         var b = wb.AddWorksheet("BOM");
-        string[] bh = { "Loại BOM (Tổ cắt/Sản xuất/Đóng gói)", "Áp dụng (mã chủng loại hoặc BỘ)", "Mã NPL", "Phạm vi size (*, V:vóc, C:chiều cao, size)", "Định mức", "Hao hụt %" };
+        string[] bh = { "Loại BOM (Tổ cắt/Sản xuất/Đóng gói)", "Áp dụng (mã chủng loại hoặc BỘ)", "Mã NPL", "Phạm vi size (*, V:vóc, C:chiều cao, size)", "Định mức", "Hao hụt %", "Hạng mục (tùy chọn)" };
         for (var i = 0; i < bh.Length; i++) b.Cell(1, i + 1).Value = bh[i];
         b.Row(1).Style.Font.Bold = true;
         b.Cell(2, 1).Value = "Tổ cắt"; b.Cell(2, 2).Value = "AO"; b.Cell(2, 3).Value = "MÃ-NPL"; b.Cell(2, 4).Value = "*"; b.Cell(2, 5).Value = 1.2; b.Cell(2, 6).Value = 3;
@@ -35,6 +35,7 @@ public static class ProductExcel
             "Sheet BOM: mỗi dòng một định mức. Áp dụng = mã chủng loại (BOM theo chủng loại) hoặc BỘ (BOM theo bộ). Đóng gói luôn theo BỘ.",
             "Phạm vi size: * = chung mọi size; V:110 = theo vóc 110; C:56 = theo chiều cao 56; 110/56 = riêng size đó. Ưu tiên: size → vóc → chiều cao → chung.",
             "Một loại BOM chỉ khai theo BỘ hoặc theo chủng loại, không trộn.",
+            "Hạng mục (tùy chọn): cùng một NPL dùng cho nhiều phần, mỗi phần thay đổi khác nhau (vd. Thân theo chiều cao, Tay theo vóc, Túi dùng chung) → mỗi phần ghi một tên hạng mục; nhu cầu NPL = tổng các hạng mục.",
             "Có lỗi ở dòng nào thì phần mềm báo sheet + số dòng và không ghi gì.",
         };
         for (var i = 0; i < guide.Length; i++) g.Cell(i + 1, 1).Value = guide[i];
@@ -88,7 +89,7 @@ public static class ProductExcel
             var scope = row.Cell(4).GetString().Trim(); if (scope.Length == 0) scope = BomScope.Base;
             if (!Dec(row.Cell(5), out var u) || row.Cell(5).IsEmpty()) { errs.Add($"BOM dòng {n}: định mức không hợp lệ."); continue; }
             if (!Dec(row.Cell(6), out var w)) { errs.Add($"BOM dòng {n}: hao hụt không hợp lệ."); continue; }
-            bom.Add(new(n, type.Value, target, mat, scope, u, w));
+            bom.Add(new(n, type.Value, target, mat, scope, u, w, row.Cell(7).GetString().Trim()));
         }
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
         return (vars, bom);
@@ -120,8 +121,9 @@ public static class ProductExcel
             if (!ValidScope(r.Scope)) errs.Add($"{at}: phạm vi size \"{r.Scope}\" không thuộc lưới size của mã hàng.");
             if (r.Usage < 0 || r.Waste < 0) errs.Add($"{at}: định mức / hao hụt không được âm.");
         }
-        foreach (var g in bom.GroupBy(r => (r.Type, r.Target.ToUpperInvariant(), r.Material, r.Scope)).Where(g => g.Count() > 1))
-            errs.Add($"BOM: trùng {BomTypes.Label(g.Key.Type)} / {g.Key.Item2} / {g.Key.Material} / {g.Key.Scope} ở các dòng {string.Join(", ", g.Select(x => x.Row))}.");
+        foreach (var g in bom.GroupBy(r => (r.Type, r.Target.ToUpperInvariant(), r.Material, r.Scope, Part: r.Part.ToUpperInvariant())).Where(g => g.Count() > 1))
+            errs.Add($"BOM: trùng {BomTypes.Label(g.Key.Type)} / {g.Key.Item2} / {g.Key.Material}{(g.Key.Part.Length > 0 ? " / hạng mục " + g.First().Part : "")} / {g.Key.Scope} ở các dòng {string.Join(", ", g.Select(x => x.Row))}. " +
+                     "Cùng NPL dùng cho nhiều phần thì ghi cột Hạng mục khác nhau (các hạng mục được cộng dồn).");
         foreach (var g in bom.GroupBy(r => r.Type).Where(g => g.Any(r => r.Target == SetTarget) && g.Any(r => r.Target != SetTarget)))
             errs.Add($"BOM {BomTypes.Label(g.Key)}: không trộn dòng theo BỘ và theo chủng loại trong cùng một loại BOM.");
         if (prod is not null)
@@ -144,7 +146,7 @@ public static class ProductExcel
             var bomId = g.Key.Target == SetTarget
                 ? repo.FindSet(pid, g.Key.Type) ?? repo.CreateSetBom(pid, g.Key.Type)
                 : repo.Find(varIds[g.Key.Target], g.Key.Type) ?? repo.CreateBom(varIds[g.Key.Target], g.Key.Type);
-            repo.AddVersion(bomId, createdAt, g.Select(r => new BomLineInput(r.Material, r.Scope, r.Usage, r.Waste)).ToList(), g.Select(r => r.Row).ToList());
+            repo.AddVersion(bomId, createdAt, g.Select(r => new BomLineInput(r.Material, r.Scope, r.Usage, r.Waste, r.Part)).ToList(), g.Select(r => r.Row).ToList());
             versions++;
         }
         return new(created, newVars.Count, versions, notes);

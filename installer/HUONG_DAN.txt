@@ -102,6 +102,11 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Không cần khai đủ mọi size của lưới. Chỉ khi đơn / phiếu cấp có size mà NPL chưa có định mức thì riêng
      dòng NPL đó báo "CHƯA ĐỦ DỮ LIỆU" (các NPL khác vẫn tính bình thường); phiếu cấp có size đó không lập được.
      NPL không dùng ở size nào thì ghi 0.
+   - MỘT NPL DÙNG CHO NHIỀU PHẦN (bản 1.9.1): vd. vải chính - thân thay đổi theo chiều cao, tay theo vóc,
+     túi dùng chung. Thêm nhiều dòng cùng mã NPL, mỗi dòng ghi "Hạng mục" khác nhau (Thân / Tay / Túi)
+     và chọn cách khai riêng. Nhu cầu NPL = tổng các hạng mục. Bảng phiên bản có dòng "= Tổng".
+     File Excel BOM: thêm cột thứ 5 "part" (hạng mục); file mã hàng: cột "Hạng mục (tùy chọn)".
+     Chỉ báo trùng khi cùng NPL + cùng hạng mục + cùng phạm vi size.
 
 13. Thao tác nhanh (bản 1.9.0):
    - Menu: Trang chủ | Đơn hàng | Kho | Báo cáo | Danh mục | Quản trị.

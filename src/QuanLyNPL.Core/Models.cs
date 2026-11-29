@@ -27,9 +27,13 @@ public sealed record Bom(string Id, string? ScopeVariant, bool PerSet = false, s
     public string Label => Name ?? Id;
 }
 
-/// <summary>Dòng định mức. Size "*" là định mức nền; VariantCode null = mọi chủng loại trong phạm vi BOM.</summary>
+/// <summary>
+/// Dòng định mức. Size "*" là định mức nền; VariantCode null = mọi chủng loại trong phạm vi BOM.
+/// Part = hạng mục (vd. Thân, Tay, Túi): cùng một NPL có thể có nhiều hạng mục, mỗi hạng mục khai theo cách riêng
+/// (nền / vóc / chiều cao / size); nhu cầu của NPL = tổng các hạng mục. "" = hạng mục mặc định.
+/// </summary>
 public sealed record BomLine(string BomId, string MaterialCode, string SizeCode,
-    decimal Usage, decimal WastePercent = 0m, string? VariantCode = null);
+    decimal Usage, decimal WastePercent = 0m, string? VariantCode = null, string Part = "");
 
 public sealed record BreakdownRow(string Variant, string VariantSize, decimal Qty);
 

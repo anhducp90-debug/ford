@@ -188,7 +188,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
                 isSet ? Array.Empty<VariantConfig>() : new[] { new VariantConfig(g.Key, 1m) },
                 isSet ? new SizeMap() : g.Aggregate(new SizeMap(), (m, q) => m.Add(g.Key, q.Size, q.Size)),
                 bs.Select(b => new Bom(b.Id, b.ScopeVariant, b.PerSet, b.Name)),
-                bs.SelectMany(b => b.Lines.Select(l => new BomLine(b.Id, l.Material, l.Size, l.Usage, l.Waste, l.Variant))));
+                bs.SelectMany(b => b.Lines.Select(l => new BomLine(b.Id, l.Material, l.Size, l.Usage, l.Waste, l.Variant, l.Part ?? ""))));
             issues.AddRange(r.Issues.Select(i => i.Message));
             if (bs.Count == 0) issues.Add($"Chưa có BOM {IssueScopes.Label(type)} cho {(isSet ? "cả bộ" : "chủng loại " + g.Key)}.");
             foreach (var s in r.Sources) demand[s.MaterialCode] = demand.GetValueOrDefault(s.MaterialCode) + s.Qty;
