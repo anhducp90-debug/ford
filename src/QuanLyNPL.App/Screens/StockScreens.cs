@@ -86,7 +86,7 @@ public sealed class ReceiptScreen : Screen
     public ReceiptScreen(long? docId = null, long? shortForOrder = null)
     {
         if (docId is long d && X.Q.Docs("IN").FirstOrDefault(x => x.Id == d) is { } doc) Load(doc);
-        if (shortForOrder is long o) { _shortOrder = o; _cust = X.Q.Orders().FirstOrDefault(x => x.Id == o)?.CustomerId; LoadShortage(o); }
+        if (shortForOrder is long o) { _shortOrder = o; _cust = X.Q.Orders().FirstOrDefault(x => x.Id == o)?.CustomerId; LoadShortage(o); FillCustomer(keep: true); }
     }
 
     void Load(DocRow d)
@@ -99,6 +99,27 @@ public sealed class ReceiptScreen : Screen
             : new LineState { Mat = l.Material, Qty = Ui.N(l.Qty) }));
         _no = d.DocNo; _note = d.Note ?? ""; _invoice = d.InvoiceNo ?? ""; _cust = X.Q.Customers().FirstOrDefault(c => c.Code == d.CustomerCode)?.Id ?? _cust;
         _fromPlace = d.FromPlaceId; _toPlace = d.ToPlaceId;
+        FillCustomer(keep: true);
+    }
+
+    /// <summary>
+    /// Điền sẵn toàn bộ NPL đang dùng của khách hàng (số lượng để trống = 0). Thủ kho chỉ nhập số lượng thực nhận;
+    /// dòng trống / 0 không đưa vào phiếu. keep = giữ các dòng đã có (phiếu nháp, số đã nhập).
+    /// </summary>
+    void FillCustomer(bool keep = false)
+    {
+        if (_cust is null) return;
+        if (!keep) _lines.Clear();
+        _lines.RemoveAll(l => string.IsNullOrEmpty(l.Mat));
+        var have = _lines.Select(l => l.Mat).ToHashSet();
+        _lines.AddRange(X.Q.Materials(_cust, true).Where(m => m.CustomerId == _cust && !have.Contains(m.Code)).Select(m => new LineState { Mat = m.Code }));
+        _lines.Sort((a, b) => string.CompareOrdinal(a.Mat, b.Mat));
+    }
+
+    static bool HasQty(LineState l)
+    {
+        if (string.IsNullOrEmpty(l.Mat) || string.IsNullOrWhiteSpace(l.Qty)) return false;
+        try { return Ui.Dec(l.Qty, "số lượng") != 0; } catch (BusinessException) { return true; }   // số sai → để Save báo lỗi
     }
 
     /// <summary>Nạp phần đang thiếu của đơn (nhu cầu còn lại − tồn khả dụng) vào bảng dòng.</summary>
@@ -128,10 +149,14 @@ public sealed class ReceiptScreen : Screen
         var no = Ui.Input(140, null, _no); no.TextChanged += (_, _) => _no = no.Text ?? ""; no.IsEnabled = !editingDraft;
         var invoice = Ui.Input(180, "Số hóa đơn / chứng từ", _invoice); invoice.TextChanged += (_, _) => _invoice = invoice.Text ?? "";
         var note = Ui.Input(260, "Ghi chú / nguồn", _note); note.TextChanged += (_, _) => _note = note.Text ?? "";
-        var custCb = Ui.Combo(custs, _cust, 260, v => { _cust = v; _shortOrder = null; _lines.RemoveAll(l => l.Mat is not null && X.Cat.MaterialCustomerId(l.Mat) != v); Reload(); });
+        if (_lines.Count == 0 && !editingDraft) FillCustomer();
+        var custCb = Ui.Combo(custs, _cust, 260, v => { _cust = v; _shortOrder = null; FillCustomer(); Reload(); });
         custCb.IsEnabled = !editingDraft;
         var matRows = X.Q.Materials(_cust).ToDictionary(m => m.Code);
         var editor = new LinesEditor(_lines, Opts.Materials(_cust), "Số lượng", units: code => matRows.GetValueOrDefault(code));
+        var counter = Ui.Text("", Ui.Muted, true);
+        void Count() => counter.Text = $"{_lines.Count(HasQty)} / {_lines.Count(l => !string.IsNullOrEmpty(l.Mat))} dòng có số lượng";
+        editor.Changed = Count; Count();
         var orders = X.Q.Orders(_cust, "OPEN").Select(o => new Opt<long?>($"{o.No} – {o.ProductCode}", o.Id)).ToList();
 
         var form = Ui.Card(editingDraft ? $"Phiếu nháp {_sel!.DocNo}" : "Phiếu nhập mới",
@@ -156,7 +181,9 @@ public sealed class ReceiptScreen : Screen
                     await using (var fs = File.OpenRead(path)) rows = ReceiptExcel.Read(fs);
                     ImportRows(rows, matRows); Reload();
                 })),
+            Ui.Hint("Danh sách đã điền sẵn mọi NPL của khách hàng: chỉ nhập số lượng thực nhận ở dòng có hàng, dòng để trống (= 0) không đưa vào phiếu."),
             editor.View,
+            counter,
             Ui.Row(
                 Ui.Btn("Lưu nháp", () => Ui.Try(() => { Save(); Reload(); }, "Đã lưu phiếu nháp."), primary: !editingDraft),
                 Ui.BtnAsync("Xác nhận nhập", async () =>
@@ -196,14 +223,17 @@ public sealed class ReceiptScreen : Screen
         {
             var m = mats[r.Material];
             var alt = r.Unit is not null && string.Equals(r.Unit, m.AltUnit, StringComparison.OrdinalIgnoreCase);
-            _lines.Add(new LineState { Mat = r.Material, Qty = Ui.N(r.Qty), Unit = alt ? m.AltUnit : null, Factor = alt ? Ui.N(r.Factor ?? m.AltFactor ?? 0) : "" });
+            var line = _lines.FirstOrDefault(l => l.Mat == r.Material);
+            if (line is null) _lines.Add(line = new LineState { Mat = r.Material });
+            line.Qty = Ui.N(r.Qty); line.Unit = alt ? m.AltUnit : null; line.Factor = alt ? Ui.N(r.Factor ?? m.AltFactor ?? 0) : "";
         }
         App.Main.Status($"Đã nạp {rows.Count} dòng từ Excel – kiểm tra rồi Lưu nháp / Xác nhận.", "ok");
     }
 
     long Save()
     {
-        var rows = LinesEditor.ReadUnits(_lines);
+        var rows = LinesEditor.ReadUnits(_lines.Where(HasQty));
+        if (rows.Count == 0) throw new BusinessException("Chưa nhập số lượng thực nhận ở dòng nào.");
         var lines = rows.Select(r => (r.mat, r.unit is null ? r.qty : Math.Round(r.qty * r.factor!.Value, 2, MidpointRounding.AwayFromZero))).ToList();
         var entries = rows.Where(r => r.unit is not null).Select(r => (r.mat, r.qty, r.unit!, r.factor!.Value)).ToList();
         long id;
@@ -219,7 +249,7 @@ public sealed class ReceiptScreen : Screen
         return id;
     }
 
-    void New() { _sel = null; _lines.Clear(); _no = ""; _note = ""; _invoice = ""; _fromPlace = null; _toPlace = X.Places.DefaultInTo; }
+    void New() { _sel = null; _lines.Clear(); _no = ""; _note = ""; _invoice = ""; _fromPlace = null; _toPlace = X.Places.DefaultInTo; FillCustomer(); }
 }
 
 public sealed class CountScreen : Screen

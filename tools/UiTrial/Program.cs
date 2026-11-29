@@ -38,6 +38,8 @@ void Pick(ComboBox cb, string startsWith) { actions++; cb.SelectedItem = cb.Item
 void Check(string content, bool on) { actions++; var cb = All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == content || (c.Content as string) == content); cb.IsChecked = on; Pump(); }
 void Radio(string content) { actions++; All<RadioButton>().First(r => (r.Content as string) == content).IsChecked = true; Pump(); }
 bool Shows(string s) => w.GetTexts().Any(t => t.Contains(s));
+int Row(string mat) => All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList().FindIndex(cb => (cb.SelectedItem?.ToString() ?? "").StartsWith(mat + " "));
+void Qty(params (string mat, string qty)[] rows) { foreach (var (m, q) in rows) TypeBox(All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ElementAt(Row(m)), q); }
 void Lines(params (string mat, string qty)[] rows)
 {   // LinesEditor: chọn NPL + số lượng; thêm dòng khi cần
     for (var i = 0; i < rows.Length; i++)
@@ -140,10 +142,11 @@ Note("Nhu cầu: " + string.Join(", ", need.Select(kv => $"{kv.Key} {Ui.N(kv.Val
 Step("6. Nhập kho theo hóa đơn NCC (nút thiếu 300 cái)");
 Go("Phiếu nhập");
 Pick(ComboWith("NCC-TT"), "NCC-TT");
-Lines(("AP-VC", "175"), ("AP-VL", "90"), ("AP-CHI", "12"), ("AP-NUT", "1300"), ("AP-NHAN", "450"), ("AP-TUI", "220"));
+Ok(Row("AP-TUI") >= 0 && Row("AP-VC") >= 0, "chọn khách hàng → điền sẵn toàn bộ NPL của khách hàng");
+Qty(("AP-VC", "175"), ("AP-VL", "90"), ("AP-CHI", "12"), ("AP-NUT", "1300"), ("AP-NHAN", "450"), ("AP-TUI", "220"));
 // dòng vải chính: nhập 175 kg, lô thực tế 3,2 m/kg
-Pick(All<ComboBox>().Where(cb => cb.Width == 90).First(), "kg");
-TypeBox(All<TextBox>().First(t => t.Width == 100 && t.IsEnabled), "3,2");
+Pick(All<ComboBox>().Where(cb => cb.Width == 90).ElementAt(Row("AP-VC")), "kg");
+TypeBox(All<TextBox>().Where(t => t.Width == 100).ElementAt(Row("AP-VC")), "3,2");
 Type("Số hóa đơn / chứng từ", "0001234");
 Shot("phieu_nhap");
 Click("Xác nhận nhập");
@@ -199,7 +202,8 @@ Note($"Tồn nút sau cấp: {Ui.N(x.Stock.OnHand("AP-NUT"))}");
 
 // ---------------- 9. Nhập bổ sung + bù thiếu ----------------
 Step("9. Nhập bổ sung nút, xuất bù thiếu cho tổ may 1");
-Go("Phiếu nhập"); Pick(ComboWith("NCC-TT"), "NCC-TT"); Lines(("AP-NUT", "400")); Click("Xác nhận nhập");
+Go("Phiếu nhập"); Pick(ComboWith("NCC-TT"), "NCC-TT"); Qty(("AP-NUT", "400")); Click("Xác nhận nhập");
+Ok(x.Q.DocLines(x.Q.Docs("IN").First().Id).Count == 1, "phiếu nhập bổ sung chỉ ghi dòng có số lượng (các dòng trống = 0 bị bỏ)");
 Go("Việc cần làm");
 var shortNut = -x.Stock.CarryClosing(oid, x.Cat.MaterialId("AP-NUT"), IssueScopes.Place, may1.IssuePlaceId);
 Ok(Shows("Tổ may 1 đang THIẾU NPL"), $"trang Việc cần làm báo tổ may 1 thiếu {Ui.N(shortNut)} nút");

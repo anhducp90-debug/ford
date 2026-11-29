@@ -85,8 +85,11 @@ Expect(x.Q.BomVersions(x.Bom.Find(x.Q.Variants(x.Q.Products().First(p => p.Code 
 
 Go("Phiếu nhập"); Click("Phiếu mới");
 Pick(All<ComboBox>().First(), "KH01");
-var ed = All<ComboBox>().ToList();  // [khách hàng, NPL dòng 1]
-Pick(ed.First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("CHI"))), "CHI"); All<TextBox>().First(t => t.Watermark == "0").Text = "8"; Pump();
+// Chọn khách hàng → điền sẵn mọi NPL; chỉ gõ số lượng dòng CHI, các dòng khác để trống
+var matRows = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList();
+Expect(matRows.Count == x.Q.Materials(x.Q.Customers().First(c => c.Code == "KH01").Id).Count(m => m.Active), $"phiếu nhập điền sẵn {matRows.Count} NPL của KH01");
+var chiRow = matRows.FindIndex(cb => (cb.SelectedItem?.ToString() ?? "").StartsWith("CHI"));
+All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ElementAt(chiRow).Text = "8"; Pump();
 Click("Xác nhận nhập");
 Expect(x.Stock.OnHand("CHI") == 12m, "nhập + xác nhận phiếu nhập (CHI 4 → 12)");
 

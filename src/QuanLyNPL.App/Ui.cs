@@ -383,6 +383,8 @@ public sealed class LinesEditor
     string _filter = "";
 
     public Control View { get; }
+    /// <summary>Báo khi số lượng một dòng thay đổi (để cập nhật tổng, đếm dòng…).</summary>
+    public Action? Changed { get; set; }
 
     /// <param name="units">Có giá trị: thêm cột đơn vị nhập + hệ số (nhập theo kg, quy ra đơn vị tồn).</param>
     public LinesEditor(List<LineState> lines, IList<Opt<string>> mats, string qtyLabel = "Số lượng", IList<Opt<string>>? sizes = null, bool waste = false,
@@ -395,7 +397,7 @@ public sealed class LinesEditor
         filter.TextChanged += (_, _) => { _filter = (filter.Text ?? "").Trim(); Render(); };
         // Bảng dòng có cuộn ngang riêng khi màn hình hẹp (không đẩy cả màn hình rộng ra)
         var table = new StackPanel { Spacing = 4, Children = { Header(), _rows } };
-        View = Ui.Col(_mats.Count > 8 ? Ui.Row(filter, Ui.Hint("Lọc danh sách chọn NPL ở các dòng bên dưới.")) : null, table,
+        View = Ui.Col(_mats.Count > 8 || _lines.Count > 8 ? Ui.Row(filter, Ui.Hint("Lọc các dòng và danh sách chọn NPL theo mã / tên.")) : null, table,
             Ui.Row(Ui.Btn("+ Thêm dòng", () => { _lines.Add(new LineState { Size = _sizes is null ? null : "*" }); Render(); }), Ui.Hint("Enter ở ô số lượng dòng cuối: thêm dòng mới.")));
     }
 
@@ -430,6 +432,8 @@ public sealed class LinesEditor
         _rows.Children.Clear();
         foreach (var l in _lines.ToList())
         {
+            // Ô lọc: ẩn dòng đã chọn NPL không khớp mã/tên (dòng trống luôn hiện)
+            if (_filter.Length > 0 && l.Mat is not null && !(_mats.FirstOrDefault(o => o.Value == l.Mat)?.Text ?? l.Mat).Contains(_filter, StringComparison.CurrentCultureIgnoreCase)) continue;
             var g = NewGrid(); var col = 0;
             void Add(Control c) { c.Margin = new Thickness(0, 0, 8, 0); Grid.SetColumn(c, col++); g.Children.Add(c); }
             var m = Ui.Combo(Filtered(l.Mat), l.Mat, double.NaN, v => { l.Mat = v; l.Unit = null; l.Factor = ""; if (_units is not null) Render(); });
@@ -452,7 +456,7 @@ public sealed class LinesEditor
                 try { conv.Text = $"= {Ui.N(Math.Round(Ui.Dec(l.Qty, "số lượng") * Ui.Dec(l.Factor, "hệ số"), 2, MidpointRounding.AwayFromZero))} {mr.Unit}"; }
                 catch (BusinessException) { conv.Text = "(nhập số lượng, hệ số)"; }
             }
-            q.TextChanged += (_, _) => { l.Qty = q.Text ?? ""; Conv(); };
+            q.TextChanged += (_, _) => { l.Qty = q.Text ?? ""; Conv(); Changed?.Invoke(); };
             if (_units is not null)
             {
                 var mr = l.Mat is null ? null : _units(l.Mat);

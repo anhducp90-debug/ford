@@ -170,3 +170,5 @@ Quy trình thực tế: một đơn hàng do nhiều tổ cùng làm, mỗi tổ
 - Menu trái 190 / 230 / 250 theo bề rộng hiệu dụng, tên mục tự xuống dòng.
 - Bảng dòng NPL: cột NPL co giãn (200–360), không đẩy màn hình rộng ra.
 - Kiểm thử `tools/UiSmoke` có biến `QLNPL_SMOKE_SIZE` (vd. 1024x700) và tự dò điều khiển tràn khung (`bo_cuc.txt`); đã đạt 0 lỗi ở 1024×700, 1366×768, 1920×1040.
+
+- **Phiếu nhập (1.7.2)**: chọn khách hàng → điền sẵn mọi NPL đang dùng của khách hàng; chỉ dòng có số lượng ≠ 0 được ghi vào phiếu; phiếu nháp mở lại hiện đủ danh sách; ô lọc lọc cả dòng; đếm số dòng có số lượng.

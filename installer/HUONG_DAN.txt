@@ -21,6 +21,8 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 
 4. Vận hành hằng ngày:
    - Nhập kho > Phiếu nhập: lập phiếu, Lưu nháp, Xác nhận nhập (chỉ khi xác nhận mới cộng tồn).
+     Chọn khách hàng: phiếu tự điền toàn bộ NPL của khách hàng; chỉ gõ số lượng thực nhận ở dòng có hàng,
+     dòng để trống (= 0) không đưa vào phiếu. Ô "Lọc" để tìm nhanh dòng theo mã / tên.
    - Khai báo > Đơn hàng: chọn mã hàng, nhập số bộ theo size, Lưu đơn.
    - Xuất kho > Kiểm tra đáp ứng: xem ĐỦ / THIẾU / CHƯA ĐỦ DỮ LIỆU, giữ kho cho đơn.
    - Xuất kho > Phiếu xuất (cấp phát): chọn nơi nhận, rồi TÍCH:
