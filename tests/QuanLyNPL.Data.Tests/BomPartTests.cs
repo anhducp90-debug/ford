@@ -27,14 +27,15 @@ public class BomPartTests
     }
 
     [Fact]
-    public void PartMissingSize_MakesMaterialIncomplete()
+    public void PartWithoutValueForSize_IsNotUsed()
     {
         using var f = new Fixture();
         var b = f.Bom.CreateBom(f.VAo, BomType.ToCat);
-        f.Bom.AddVersion(b, new DateTime(2026, 1, 1), new[] { L("VAI", "*", 1m, "Thân"), L("VAI", "V:110", 0.3m, "Tay") });   // tay chưa có vóc 120
+        f.Bom.AddVersion(b, new DateTime(2026, 1, 1), new[] { L("VAI", "*", 1m, "Thân"), L("VAI", "V:110", 0.3m, "Tay") });   // tay không dùng ở vóc 120
         f.Bom.AddVersion(f.Bom.CreateBom(f.VQuan, BomType.ToCat), new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
         var d = f.Orders.CalculateDemand(f.Orders.CreateOrder(f.Prod, "DH", new DateTime(2026, 2, 1), new[] { new OrderLine("120/60", 5) }));
-        Assert.Contains("VAI", d.IncompleteMaterials);
+        Assert.True(d.IsComplete);
+        Assert.Equal(5 * 1m + 5 * 1m, d.TotalByMaterial["VAI"]);
     }
 
     [Fact]

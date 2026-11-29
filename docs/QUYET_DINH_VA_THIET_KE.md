@@ -207,3 +207,8 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
 - Trùng chỉ khi cùng NPL + hạng mục + phạm vi size; thông báo lỗi hướng dẫn ghi hạng mục. Màn BOM chặn hai dòng cùng NPL cùng hạng mục (tránh lặng lẽ ghi đè).
 - Excel: BOM một BOM thêm cột 5 `part` (tùy chọn, file cũ 4 cột vẫn nhập được); file mã hàng thêm cột 7 "Hạng mục". Snapshot đơn mang `Part`; đơn cũ (không có Part) tính như trước.
 
+## 17. Ô trống = không dùng; nhập BOM thẳng từ bảng định mức kỹ thuật (bản 1.9.2)
+
+- **Đổi quy tắc 1.8.1** theo xác nhận của người dùng (bảng NPL áo 307): NPL / hạng mục không có dòng nào áp dụng cho một size = **không dùng ở size đó (0)**, không chặn cấp phát. Ví dụ khóa 2 chiều 61 cm chỉ dùng chiều cao 158; cấp size 52/182 trước đây bị báo "chưa đủ dữ liệu". Chỉ khi **cả BOM** không có dòng nào cho size mới báo thiếu định mức. Áp dụng ngay cho BOM và đơn đã có (không cần khai lại). Màn BOM hiện ô "–" = không dùng để rà soát.
+- **TechSheet**: đọc bảng kỹ thuật dạng ma trận (Tên NPL | Vị trí SD | ĐVT | Рост | cột vóc), ô gộp, dòng nhóm / dòng lặp tiêu đề vóc, chiều cao trống / đơn / khoảng, biểu thức `2x28`, ĐVT (cm → m tự 0,01; khác loại phải nhập hệ số), NPL theo chiều dài (mẫu mã `K2C5-{L}`, tạo mã còn thiếu), ghép tên → mã nhớ theo khách hàng (`app_setting techmap:{kh}:{tên}`), tự rút gọn mỗi (NPL, vị trí) thành Chung / Vóc / Chiều cao / Size; ô trống không sinh dòng (= không dùng).
+

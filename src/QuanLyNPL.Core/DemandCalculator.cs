@@ -76,7 +76,8 @@ public static class DemandCalculator
 
         // Chọn dòng định mức cho một size theo ưu tiên Size → Vóc → Chiều cao → Nền của từng (BOM, NPL, hạng mục);
         // các hạng mục của cùng NPL được cộng dồn.
-        // Hạng mục có trong BOM nhưng không có dòng nào áp dụng cho size → ghi vào missing (không âm thầm tính 0).
+        // NPL / hạng mục không có dòng nào áp dụng cho size = KHÔNG DÙNG ở size đó (như ô trống trên bảng định mức kỹ thuật,
+        // vd. khóa 61 cm chỉ dùng cho chiều cao 158). Chỉ khi cả BOM không có dòng nào áp dụng cho size mới báo thiếu định mức.
         List<string> missing = new();
         List<BomLine> Pick(IEnumerable<BomLine> ls, string size)
         {
@@ -85,7 +86,7 @@ public static class DemandCalculator
             foreach (var g in ls.GroupBy(l => (l.MaterialCode, l.Part)))
             {
                 var ranked = g.Select(l => (l, r: BomScope.Rank(l.SizeCode, size))).Where(x => x.r >= 0).ToList();
-                if (ranked.Count == 0) { if (!missing.Contains(g.Key.MaterialCode)) missing.Add(g.Key.MaterialCode); continue; }
+                if (ranked.Count == 0) continue;   // không dùng ở size này
                 var best = ranked.Min(x => x.r);
                 chosen.AddRange(ranked.Where(x => x.r == best).Select(x => x.l));
             }

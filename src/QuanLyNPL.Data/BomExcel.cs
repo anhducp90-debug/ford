@@ -31,7 +31,7 @@ public static class BomExcel
         var guide = new[] {
             $"Khách hàng: {customer}", $"Mã hàng: {product}", $"Chủng loại: {variant}", $"BOM: {bomName}",
             "", "size_code: '*' = định mức nền (mọi size); 'V:110' = theo vóc 110; 'C:56' = theo chiều cao 56; mã size (vd. 110/56) = riêng size đó.",
-            "Ưu tiên khi tính (trong cùng NPL + hạng mục): Size cụ thể → Vóc → Chiều cao → Nền. Không cần khai mọi size; size có trong đơn mà chưa có định mức thì NPL đó báo CHƯA ĐỦ DỮ LIỆU.",
+            "Ưu tiên khi tính (trong cùng NPL + hạng mục): Size cụ thể → Vóc → Chiều cao → Nền. NPL không có dòng nào áp dụng cho một size = không dùng ở size đó (tính 0).",
             "part (hạng mục, tùy chọn): cùng một NPL dùng cho nhiều phần, mỗi phần thay đổi khác nhau (vd. Thân theo chiều cao, Tay theo vóc, Túi dùng chung) → ghi mỗi phần một tên hạng mục. Nhu cầu NPL = tổng các hạng mục.",
             "usage ≥ 0; waste_percent ≥ 0 (để trống = 0). Chỉ dùng NPL của khách hàng trên và size trong sheet DANH SÁCH SIZE (size của mã hàng).",
             "Hệ thống không quy đổi size: định mức theo quy ước size khác phải quy đổi sang size của mã hàng trước khi nhập.",

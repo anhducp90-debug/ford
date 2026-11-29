@@ -12,6 +12,8 @@ public sealed class BomScreen : Screen
 
     long? _prod; BomType _type = BomType.ToCat; bool _perSet; long? _variant; long? _version; long? _copyFrom;
     long? _editFor;
+    // Nhập bảng định mức kỹ thuật
+    TechSheet.Parsed? _tech; Dictionary<string, TechSheet.Mapping> _techMap = new(); long? _techFor;
 
     static readonly (BomType t, string label)[] Types = { (BomType.ToCat, "Tổ cắt"), (BomType.SanXuat, "Sản xuất"), (BomType.DongGoi, "Đóng gói") };
 
@@ -119,6 +121,7 @@ public sealed class BomScreen : Screen
         var per = info.PerSet ? "bộ" : "SP";
 
         return Ui.Col(
+            TechCard(bomId, p, items),
             Ui.Card($"{info.Name}",
                 versions.Count == 0 ? Ui.Banner("BOM chưa có phiên bản nào: nhập định mức ở dưới rồi lưu phiên bản.", "warn")
                 : Ui.Row(Ui.Label("Phiên bản"), Ui.Combo(versions.Select(v => new Opt<long?>($"v{v.No} – {Ui.DT(v.CreatedAt)}", v.Id)), _version, 240, v => { _version = v; Reload(); })),
@@ -126,7 +129,7 @@ public sealed class BomScreen : Screen
             Ui.Card("Tạo phiên bản mới",
                 Ui.Hint($"Mỗi NPL một dòng, chọn cách khai: Chung (một định mức cho mọi size) · Theo vóc · Theo chiều cao · Theo size. Định mức tính cho 1 {per}. " +
                         "Cùng một NPL dùng cho nhiều phần, mỗi phần thay đổi khác nhau (vd. thân theo chiều cao, tay theo vóc, túi dùng chung): thêm nhiều dòng cùng NPL, ghi Hạng mục khác nhau – nhu cầu NPL = tổng các hạng mục. " +
-                        "Khi tính nhu cầu, hệ thống lấy theo thứ tự Size → Vóc → Chiều cao → Nền. Không cần khai đủ mọi size của lưới: chỉ khi đơn / phiếu cấp có size mà NPL chưa có định mức thì dòng NPL đó báo CHƯA ĐỦ DỮ LIỆU (không dùng thì ghi 0). " +
+                        "Khi tính nhu cầu, hệ thống lấy theo thứ tự Size → Vóc → Chiều cao → Nền. Ô để trống = NPL không dùng ở size đó (tính 0), giống ô trống trên bảng định mức kỹ thuật. " +
                         $"Chỉ chọn được NPL của khách hàng {p.CustomerCode}. Có lỗi thì không lưu dòng nào."),
                 Editor(mats, items, vocs, caos),
                 Ui.Row(
@@ -148,6 +151,114 @@ public sealed class BomScreen : Screen
                         _editFor = null; Reload();
                         App.Main.Status("Đã nhập BOM từ Excel thành phiên bản mới.", "ok");
                     }))));
+    }
+
+    /// <summary>
+    /// Nhập BOM thẳng từ bảng định mức kỹ thuật (Tên NPL | Vị trí | ĐVT | Chiều cao | các cột vóc):
+    /// ghép tên NPL với mã (nhớ theo khách hàng), hệ số ĐVT, mã theo chiều dài; xem trước rồi lưu phiên bản mới.
+    /// </summary>
+    Control TechCard(long bomId, ProductRow p, List<SizeItem> items)
+    {
+        if (!items.All(i => i.IsMatrix)) return Ui.Hint("Nhập bảng định mức kỹ thuật (dạng ma trận vóc × chiều cao) dùng cho mã hàng có lưới size Vóc × Chiều cao.");
+        if (_techFor != bomId) { _tech = null; _techFor = bomId; }
+        var pick = Ui.BtnAsync(_tech is null ? "Chọn file bảng định mức kỹ thuật…" : "Chọn file khác…", async () =>
+        {
+            var path = await Ui.OpenPath("Chọn bảng định mức kỹ thuật", "xlsx", "Bảng tính Excel");
+            if (path is null) return;
+            LoadTech(path, p, items);
+        }, primary: _tech is null);
+        var tpl = Ui.BtnAsync("Tải mẫu", async () =>
+        {
+            var path = await Ui.SavePath("Lưu mẫu bảng định mức kỹ thuật", $"Mau bang dinh muc {p.Code}", "xlsx", "Bảng tính Excel");
+            if (path is null) return;
+            await using (var fs = File.Create(path)) TechSheet.WriteTemplate(fs, items);
+            App.Main.Status("Đã lưu mẫu: " + path, "ok");
+        });
+        if (_tech is null)
+            return Ui.Card("Nhập nhanh từ bảng định mức kỹ thuật (Excel)", Ui.Row(pick, tpl),
+                Ui.Hint("Dùng thẳng bảng NPL của phòng kỹ thuật: Tên NPL | Vị trí SD | ĐVT | Chiều cao (Рост) | các cột vóc. Ô gộp, chiều cao dạng khoảng (164-170), giá trị dạng 2x28 đều đọc được; " +
+                        "ô trống = không dùng. Phần mềm tự chọn cách khai gọn nhất (chung / theo vóc / theo chiều cao / theo size) cho từng NPL + vị trí."));
+
+        var mats = App.X.Q.Materials(p.CustomerId).Where(m => m.CustomerId == p.CustomerId && m.Active).ToList();
+        var opts = Opts.Materials(p.CustomerId);
+        var map = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,Auto"), Margin = new Avalonia.Thickness(0, 4) };
+        void Cell(Control c, int r, int col) { Grid.SetRow(c, r); Grid.SetColumn(c, col); c.Margin = new Avalonia.Thickness(0, 2, 12, 2); map.Children.Add(c); }
+        map.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        string[] heads = { "Tên trên bảng (ĐVT)", "Mã NPL", "Hệ số → ĐVT tồn", "Mã theo chiều dài", "Mẫu mã ({L} = chiều dài)" };
+        for (var i = 0; i < heads.Length; i++) Cell(Ui.Text(heads[i], Ui.Muted, true), 0, i);
+        var row = 1;
+        foreach (var n in _tech.Names)
+        {
+            var m = _techMap.GetValueOrDefault(n.Key) ?? new(null, null, null);
+            map.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var key = n.Key; var byLen = m.Pattern is not null;
+            Cell(Ui.Text($"{n.Name} ({n.Unit})"), row, 0);
+            var cb = Ui.Combo(opts, m.Code, 300, v =>
+            {
+                var mat = mats.FirstOrDefault(x => x.Code == v);
+                _techMap[key] = _techMap[key] with { Code = v, Factor = mat is null ? null : TechSheet.AutoFactor(n.Unit, mat.Unit) };
+                Reload();
+            });
+            cb.Classes.Add("tech-mat"); cb.IsEnabled = !byLen;
+            Cell(cb, row, 1);
+            var auto = m.Code is { } code && mats.FirstOrDefault(x => x.Code == code) is { } mm ? TechSheet.AutoFactor(n.Unit, mm.Unit) : null;
+            var f = Ui.Input(90, byLen ? "1 cái" : auto is null ? "cần nhập" : "tự", m.Factor is decimal fv && fv != auto ? Ui.N(fv) : null);
+            f.IsEnabled = !byLen; f.Classes.Add("tech-factor");
+            f.LostFocus += (_, _) =>
+            {
+                var t = (f.Text ?? "").Trim();
+                _techMap[key] = _techMap[key] with { Factor = t.Length == 0 ? auto : TechSheet.TryQty(t, out var x) ? x : _techMap[key].Factor };
+                Reload();
+            };
+            Cell(f, row, 2);
+            var chk = new CheckBox { IsChecked = byLen, Content = new TextBlock { Text = "theo chiều dài" } };
+            chk.IsCheckedChanged += (_, _) =>
+            {
+                _techMap[key] = chk.IsChecked == true ? _techMap[key] with { Pattern = _techMap[key].Pattern ?? Suggest(n.Name) } : _techMap[key] with { Pattern = null };
+                Reload();
+            };
+            Cell(chk, row, 3);
+            var pat = Ui.Input(140, "vd. K2C5-{L}", m.Pattern); pat.IsEnabled = byLen; pat.Classes.Add("tech-pattern");
+            pat.LostFocus += (_, _) => { _techMap[key] = _techMap[key] with { Pattern = string.IsNullOrWhiteSpace(pat.Text) ? null : pat.Text.Trim() }; Reload(); };
+            Cell(pat, row, 4);
+            row++;
+        }
+        var plan = TechSheet.Build(_tech, items, _techMap, mats);
+        var notes = new TextBlock { Text = string.Join("\n", plan.Notes), TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = Ui.Muted, FontSize = 12 };
+        return Ui.Card($"Nhập bảng định mức kỹ thuật → {X.Bom.Info(bomId).Name}",
+            Ui.Row(pick, Ui.Btn("Hủy", () => { _tech = null; Reload(); })),
+            new ScrollViewer { Content = map, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto },
+            Ui.Hint("Ghép mỗi tên NPL trên bảng với mã NPL (phần mềm nhớ cho khách hàng này). Hệ số để trống = tự (cùng ĐVT = 1, cm → m = 0,01). " +
+                    "Khóa 2 chiều tồn theo chiều dài: tích \"theo chiều dài\", mẫu mã vd. K2C5-{L} → ô 61 = 1 cái K2C5-61."),
+            plan.Errors.Count > 0 ? Ui.Banner(string.Join("\n", plan.Errors), "warn") : Ui.Banner($"Sẵn sàng: {plan.Lines.Count} dòng định mức cho {plan.Lines.Select(l => (l.MaterialCode, l.Part)).Distinct().Count()} NPL / vị trí.", "ok"),
+            plan.MissingLengthCodes.Count == 0 ? null : Ui.Btn($"Tạo {plan.MissingLengthCodes.Count} mã theo chiều dài còn thiếu", () => Ui.Try(() =>
+            {
+                foreach (var (code, name) in plan.MissingLengthCodes) X.Cat.AddMaterial(code, name, "cái", p.CustomerId);
+                Reload();
+            }, $"Đã tạo {plan.MissingLengthCodes.Count} mã NPL (ĐVT cái).")),
+            new Expander { Header = "Cách khai phần mềm tự chọn cho từng NPL / vị trí", Content = notes },
+            Ui.Row(Ui.Btn("Lưu phiên bản BOM mới", () => Ui.Try(() =>
+            {
+                if (plan.Errors.Count > 0) throw new BusinessException(string.Join("\n", plan.Errors));
+                _version = X.Bom.AddVersion(bomId, DateTime.Now, plan.Lines);
+                TechSheet.SaveMappings(X.C, p.CustomerId, _techMap);
+                _tech = null; _editFor = null; Reload();
+            }, "Đã lưu phiên bản BOM từ bảng định mức kỹ thuật."), primary: true)));
+    }
+
+    static string Suggest(string name)
+    {
+        var k = TechSheet.Key(name).Replace("KHOA", "K").Replace("CHIEU", "C").Replace("#", "").Replace(" ", "");
+        return (k.Length > 8 ? k[..8] : k) + "-{L}";
+    }
+
+    /// <summary>Đọc file bảng định mức kỹ thuật (dùng cả cho kiểm thử tự động).</summary>
+    public void LoadTech(string path, ProductRow p, List<SizeItem> items)
+    {
+        using var fs = File.OpenRead(path);
+        _tech = TechSheet.Read(fs, items);
+        _techMap = TechSheet.LoadMappings(X.C, p.CustomerId, _tech.Names);
+        Reload();
     }
 
     /// <summary>Phiên bản đang xem: ma trận NPL × size đã tra theo ưu tiên, kèm cách khai; ô thiếu tô đỏ.</summary>
@@ -174,7 +285,7 @@ public sealed class BomScreen : Screen
             foreach (var k in g)
             {
                 var cells = new List<object?> { k.m, k.part, How(k), res.First(r => r.Material == k.m && r.Part == k.part).Waste };
-                cells.AddRange(sizes.Select(z => { var c = res.First(r => r.Material == k.m && r.Part == k.part && r.Size == z); return (object?)(c.Usage is decimal u ? Ui.N(u) : "THIẾU"); }));
+                cells.AddRange(sizes.Select(z => { var c = res.First(r => r.Material == k.m && r.Part == k.part && r.Size == z); return (object?)(c.Usage is decimal u ? Ui.N(u) : "–"); }));
                 rows.Add(cells.ToArray());
             }
             if (multi.Contains(g.Key))
@@ -183,14 +294,14 @@ public sealed class BomScreen : Screen
                 cells.AddRange(sizes.Select(z =>
                 {
                     var cs = res.Where(r => r.Material == g.Key && r.Size == z).ToList();
-                    return (object?)(cs.Any(c => c.Usage is null) ? "THIẾU" : Ui.N(cs.Sum(c => c.Usage!.Value)));
+                    return (object?)Ui.N(cs.Sum(c => c.Usage ?? 0));
                 }));
                 rows.Add(cells.ToArray());
             }
         }
         var gaps = res.Count(r => r.Usage is null);
         return Ui.Col(
-            gaps > 0 ? Ui.Banner($"Có {gaps} ô (NPL / hạng mục × size) chưa khai định mức. Không ảnh hưởng nếu đơn / phiếu cấp không có các size đó; nếu có, riêng dòng NPL đó báo CHƯA ĐỦ DỮ LIỆU.", "warn") : null,
+            gaps > 0 ? Ui.Hint($"Ô \"–\": NPL / hạng mục không dùng ở size đó (ô trống khi khai = không dùng, tính 0) – {gaps} ô. Kiểm tra lại nếu ô nào thật ra là quên nhập.") : null,
             Ui.Table(new ReportTable("", Array.Empty<string>(), headers, rows), maxHeight: 340),
             Ui.Hint("Bảng hiện định mức đã tra cho từng size theo ưu tiên Size → Vóc → Chiều cao → Nền (trong từng hạng mục). NPL có nhiều hạng mục có thêm dòng \"= Tổng\" (chưa gồm hao hụt)."));
     }
@@ -257,7 +368,7 @@ public sealed class BomScreen : Screen
             var keys = r.Mode switch { "V" => vocs.Select(BomScope.Voc).ToList(), "C" => caos.Select(BomScope.Cao).ToList(), "S" => sizes, _ => new List<string> { "*" } };
             foreach (var k in keys)
                 if (!string.IsNullOrWhiteSpace(r.Vals.GetValueOrDefault(k)))
-                    res.Add(new BomLineInput(r.Mat!, k, Ui.Dec(r.Vals[k], $"định mức {r.Mat} ({BomScope.Label(k)})"), waste, r.Part.Trim()));
+                    res.Add(new BomLineInput(r.Mat!, k, TechSheet.TryQty(r.Vals[k], out var q) ? q : Ui.Dec(r.Vals[k], $"định mức {r.Mat} ({BomScope.Label(k)})"), waste, r.Part.Trim()));
         }
         if (res.Count == 0) throw new BusinessException("Chưa nhập định mức nào.");
         return res;

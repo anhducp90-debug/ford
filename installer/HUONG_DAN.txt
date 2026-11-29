@@ -99,9 +99,9 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 12. Khai báo BOM theo Vóc / Chiều cao / Size:
    - Mỗi NPL một dòng. Chọn "Cách khai": Chung (một định mức cho mọi size), Theo vóc, Theo chiều cao hoặc Theo size.
    - Khi tính nhu cầu phần mềm lấy theo thứ tự: Size cụ thể > Vóc > Chiều cao > Chung.
-   - Không cần khai đủ mọi size của lưới. Chỉ khi đơn / phiếu cấp có size mà NPL chưa có định mức thì riêng
-     dòng NPL đó báo "CHƯA ĐỦ DỮ LIỆU" (các NPL khác vẫn tính bình thường); phiếu cấp có size đó không lập được.
-     NPL không dùng ở size nào thì ghi 0.
+   - Ô để trống = NPL không dùng ở size đó (tính 0), giống ô trống trên bảng định mức kỹ thuật
+     (vd. khóa 61 cm chỉ dùng chiều cao 158). Phiếu cấp size khác không bị chặn (bản 1.9.2).
+     Chỉ khi cả BOM không có dòng nào cho một size mới báo "CHƯA ĐỦ DỮ LIỆU".
    - MỘT NPL DÙNG CHO NHIỀU PHẦN (bản 1.9.1): vd. vải chính - thân thay đổi theo chiều cao, tay theo vóc,
      túi dùng chung. Thêm nhiều dòng cùng mã NPL, mỗi dòng ghi "Hạng mục" khác nhau (Thân / Tay / Túi)
      và chọn cách khai riêng. Nhu cầu NPL = tổng các hạng mục. Bảng phiên bản có dòng "= Tổng".
@@ -126,3 +126,14 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Danh mục > Mã hàng > "Khai báo cả mã hàng từ một file Excel": nhập khách hàng, mã, tên, lưới size
      > "Tải file mẫu" > điền sheet "Chủng loại" và "BOM" > "Tạo / bổ sung từ file Excel".
      Tạo mã hàng, mọi chủng loại và mọi BOM trong một lần; lỗi dòng nào báo dòng đó, không ghi gì.
+
+14. Nhập BOM thẳng từ bảng định mức kỹ thuật (bản 1.9.2) - Danh mục > BOM & định mức:
+   - Chọn mã hàng, loại BOM, chủng loại > "Chọn file bảng định mức kỹ thuật...". Dùng thẳng bảng NPL của
+     phòng kỹ thuật: Tên NPL | Vị trí SD | ĐVT | Chiều cao (Рост) | các cột vóc (40, 42 ... 52* ...).
+     Ô gộp, dòng tiêu đề nhóm, chiều cao dạng khoảng (164-170), giá trị dạng 2x28 / 3*7,0 đều đọc được.
+   - Ghép mỗi tên NPL trên bảng với mã NPL (lần đầu; phần mềm nhớ cho khách hàng đó).
+     Hệ số ĐVT: để trống = tự (cùng ĐVT = 1, cm -> m = 0,01); khác loại (vd. mác size: cái -> m) thì nhập.
+   - Khóa 2 chiều tồn theo chiều dài: tích "theo chiều dài", mẫu mã vd. K2C5-{L} -> ô 61 = 1 cái K2C5-61.
+     Bấm "Tạo ... mã theo chiều dài còn thiếu" nếu chưa có mã.
+   - Phần mềm tự chọn cách khai gọn nhất cho từng NPL + vị trí (chung / theo vóc / theo chiều cao / theo size)
+     rồi bấm "Lưu phiên bản BOM mới". Ô nhập tay trên màn BOM cũng nhận dạng 2x28.

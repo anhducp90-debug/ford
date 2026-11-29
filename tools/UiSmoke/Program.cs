@@ -114,6 +114,53 @@ var pv = x.Q.BomVersions(aoBom).First().Id;
 Expect(x.Q.BomLines(pv).Select(l => l.Part).Distinct().Count() == 3 && x.Bom.Resolve(pv).Where(r => r.Size == "130/64").Sum(r => r.Usage ?? 0) == 1.4m + 0.5m + 0.05m,
     "một NPL 3 hạng mục (vóc + chiều cao + chung): size 130/64 = 1,4 + 0,5 + 0,05");
 Shot(w, "900a4_bom_hang_muc_da_tra");
+// Nhập thẳng bảng định mức kỹ thuật (Tên NPL | Vị trí | ĐVT | Рост | cột vóc): khóa 2 chiều theo chiều dài, 2x29, mác size шт → m
+{
+    var prod04 = x.Q.Products().First(p => p.Code == "MH-2204");
+    var kh01 = prod04.CustomerId;
+    x.Cat.AddMaterial("KC5", "Khóa cuộn #5", "m", kh01); x.Cat.AddMaterial("MACSIZE", "Mác size", "m", kh01);
+    var techPath = Path.Combine(dataDir, "bang_ky_thuat.xlsx");
+    using (var wb = new ClosedXML.Excel.XLWorkbook())
+    {
+        var ws = wb.AddWorksheet("Áo"); ws.Cell(1, 1).Value = "BẢNG NGUYÊN PHỤ LIỆU – ÁO";
+        string[] hd = { "STT", "TÊN NPL", "VỊ TRÍ SD", "Ед.изм.", "Рост", "110", "120*", "130" };
+        for (var i = 0; i < hd.Length; i++) ws.Cell(2, i + 1).Value = hd[i];
+        ws.Cell(3, 1).Value = "МОЛНИИ"; ws.Range(3, 1, 3, 8).Merge();
+        object[][] rows =
+        {
+            new object[] { "KHÓA 2 CHIỀU #5", "NẸP", "см", "56", 61, 61, "" },
+            new object[] { "", "", "", "60", 64, 64, "" },
+            new object[] { "", "", "", "64", "", "", 67 },
+            new object[] { "KHÓA CUỘN #5", "TÚI SƯỜN", "см", "56-60", "2x28", "2x28", "" },
+            new object[] { "", "", "", "64", "", "", "2x29" },
+            new object[] { "MÁC SIZE", "SƯỜN SAU LÓT", "шт", "", 1, 1, 1 },
+        };
+        for (var r = 0; r < rows.Length; r++)
+            for (var c = 0; c < rows[r].Length; c++) ws.Cell(4 + r, 2 + c).Value = rows[r][c] is int iv ? iv : (string)rows[r][c];
+        wb.SaveAs(techPath);
+    }
+    var bomScreen = All<QuanLyNPL.App.Screens.BomScreen>().First();
+    bomScreen.LoadTech(techPath, prod04, x.Cat.ProductSizeItems(prod04.Id)); Pump();
+    Shot(w, "900b1_bang_ky_thuat_ghep_ma");
+    Check("theo chiều dài", true);
+    Expect(All<TextBox>().Any(t => t.Classes.Contains("tech-pattern") && t.Text == "K2C5-{L}"), "gợi ý mẫu mã theo chiều dài K2C5-{L}");
+    var facs = All<TextBox>().Where(t => t.Classes.Contains("tech-factor")).ToList();
+    facs[2].Text = "0,04"; facs[2].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent)); Pump();
+    var mk = All<Button>().First(b => (b.Content as string)?.StartsWith("Tạo 3 mã theo chiều dài") == true);
+    mk.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+    Expect(x.Q.Materials(kh01).Count(m => m.Code.StartsWith("K2C5-")) == 3, "tạo 3 mã khóa theo chiều dài K2C5-61/64/67");
+    Shot(w, "900b2_bang_ky_thuat_san_sang");
+    Click("Lưu phiên bản BOM mới");
+    var tv = x.Q.BomVersions(aoBom).First().Id;
+    var tl = x.Q.BomLines(tv);
+    Expect(tl.Any(l => l.Material == "K2C5-61" && l.Size == "C:56") && tl.Any(l => l.Material == "KC5" && l.Usage == 0.56m) && tl.Any(l => l.Material == "MACSIZE" && l.Size == "*" && l.Usage == 0.04m),
+        "lưu BOM từ bảng kỹ thuật: khóa 61 cm chỉ chiều cao 56, khóa cuộn 2x28 cm = 0,56 m, mác size 0,04 m");
+    var o307 = x.Orders.CreateOrder(prod04.Id, "DH-TK1", DateTime.Today, new[] { new OrderLine("110/60", 5), new OrderLine("130/64", 2) });
+    var d307 = x.Orders.CalculateDemand(o307);
+    Expect(d307.TotalByMaterial.GetValueOrDefault("K2C5-64") == 5 && d307.TotalByMaterial.GetValueOrDefault("K2C5-67") == 2 && !d307.TotalByMaterial.ContainsKey("K2C5-61") &&
+           !d307.IncompleteMaterials.Any(), "đơn size 110/60 + 130/64: khóa 64 cm × 5, 67 cm × 2, không báo thiếu dữ liệu");
+    Shot(w, "900b3_bom_tu_bang_ky_thuat");
+}
 
 Go("Phiếu nhập"); Click("Phiếu mới");
 Pick(All<ComboBox>().First(), "KH01");
