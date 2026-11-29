@@ -42,8 +42,8 @@ void Lines(params (string mat, string qty)[] rows)
 {   // LinesEditor: chọn NPL + số lượng; thêm dòng khi cần
     for (var i = 0; i < rows.Length; i++)
     {
-        var matCbs = All<ComboBox>().Where(cb => cb.Width == 290).ToList();
-        if (i >= matCbs.Count) { Click("+ Thêm dòng"); matCbs = All<ComboBox>().Where(cb => cb.Width == 290).ToList(); }
+        var matCbs = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList();
+        if (i >= matCbs.Count) { Click("+ Thêm dòng"); matCbs = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList(); }
         Pick(matCbs[i], rows[i].mat);
         var qtys = All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ToList();
         TypeBox(qtys[i], rows[i].qty);
@@ -81,7 +81,7 @@ foreach (var (c, n, u) in new[] { ("AP-VC", "Vải chính kaki", "m"), ("AP-VL",
 { Pick(All<ComboBox>().First(), "AP"); Type("Mã NPL", c); Type("Tên", n); Type("ĐVT", u); Click("Lưu NPL mới"); }
 // Vải chính nhập theo kg: tính hệ số m/kg từ định lượng 208 g/m², khổ 150 cm
 actions++; All<DataGrid>().First().SelectedIndex = x.Q.Materials().FindIndex(m => m.Code == "AP-VC"); Pump();
-Type("g/m²", "208"); Type("cm", "150"); Click("Tính");
+Type("g/m²", "208"); Type("cm", "150"); Click("Tính hệ số m/kg");
 Note("Hệ số tính được: " + Box("hệ số").Text + " m/kg");
 Click("Lưu quy đổi");
 Ok(x.Q.Materials().Single(m => m.Code == "AP-VC").AltUnit == "kg", "khai báo quy đổi kg → m cho vải chính");
@@ -214,7 +214,7 @@ Shot("xuat_bu");
 Step("10. Nhà cắt cắt hỏng (bù hao hụt 8 m) và trả vải dư");
 Go("Trả NPL & xuất bù");
 Pick(ComboWith("PX-0001"), "PX-0001"); Radio("Bù hao hụt vượt định mức");
-var mcb = All<ComboBox>().Where(cb => cb.Width == 290).ToList();
+var mcb = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList();
 Pick(mcb[1], "AP-VC"); TypeBox(All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ElementAt(1), "8");
 Click("Tạo phiếu xuất bù nháp"); Click("Xác nhận");
 var vcBal = x.Stock.CarryClosing(oid, x.Cat.MaterialId("AP-VC"), IssueScopes.Place, catDoc.IssuePlaceId);
@@ -240,7 +240,7 @@ Ok(x.Q.Docs("OUT", oid).First(d => d.Id == ht.Id).Status == "CONFIRMED", "cấp 
 Step("12. Kiểm kê cuối tháng (chỉ hụt 1 cuộn)");
 Go("Kiểm kê & điều chỉnh tồn");
 Click("Nạp toàn bộ NPL của khách hàng (thực đếm = tồn sổ)");
-var chiIdx = All<ComboBox>().Where(cb => cb.Width == 290).ToList().FindIndex(cb => (cb.SelectedItem?.ToString() ?? "").StartsWith("AP-CHI"));
+var chiIdx = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList().FindIndex(cb => (cb.SelectedItem?.ToString() ?? "").StartsWith("AP-CHI"));
 var cnt = All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ToList();
 TypeBox(cnt[chiIdx], Ui.N(x.Stock.OnHand("AP-CHI") - 1));
 Type("Lý do kiểm kê", "Kiểm kê cuối tháng");

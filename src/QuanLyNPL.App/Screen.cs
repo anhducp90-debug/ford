@@ -15,6 +15,16 @@ public abstract class Screen : UserControl
     public virtual string Subtitle => "";
     protected abstract Control Build();
 
+    /// <summary>Vùng làm việc giãn theo bề rộng cửa sổ (mọi khung cùng bề rộng), tối đa 1500, căn trái.</summary>
+    static Grid Wide(Control c)
+    {
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MaxWidth = 1500 });
+        g.ColumnDefinitions.Add(new ColumnDefinition(0, GridUnitType.Auto));
+        g.Children.Add(c);
+        return g;
+    }
+
     public void Reload()
     {
         Control body;
@@ -25,7 +35,8 @@ public abstract class Screen : UserControl
         Content = new ScrollViewer
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,   // nội dung co theo cửa sổ; bảng tự cuộn ngang
-            Content = new StackPanel { Margin = new Thickness(20, 16), Children = { head, body } }
+            // Giới hạn bề rộng vùng làm việc để form không bị kéo giãn trên màn hình rất rộng
+            Content = Wide(new StackPanel { Margin = new Thickness(20, 16), Children = { head, body } })
         };
     }
 }

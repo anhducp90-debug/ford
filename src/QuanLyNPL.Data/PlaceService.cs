@@ -82,12 +82,14 @@ public sealed class CompanyInfo(SqliteConnection c)
 {
     public string Name { get => Get("company_name") ?? ""; set => Set("company_name", value); }
     public string Address { get => Get("company_address") ?? ""; set => Set("company_address", value); }
+    /// <summary>Tỉ lệ hiển thị giao diện: "auto" (theo kích thước màn hình) hoặc phần trăm, vd. "110".</summary>
+    public string UiScale { get => Get("ui_scale") ?? "auto"; set => Set("ui_scale", value); }
     string? Get(string k) => Db.Scalar(c, "SELECT value FROM app_setting WHERE key=$k", null, ("$k", k)) as string;
     void Set(string k, string v)
     {
         var old = Get(k) ?? "";
         if (old == (v ?? "")) return;
         Db.Exec(c, "INSERT INTO app_setting(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v", null, ("$k", k), ("$v", v ?? ""));
-        AuditLog.Write(c, "setting", "Sửa", k == "company_name" ? "Tên đơn vị" : "Địa chỉ đơn vị", old, v);
+        AuditLog.Write(c, "setting", "Sửa", k switch { "company_name" => "Tên đơn vị", "company_address" => "Địa chỉ đơn vị", _ => "Tỉ lệ hiển thị" }, old, v);
     }
 }

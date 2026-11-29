@@ -22,7 +22,8 @@ var x = new Ctx(dataDir);
 App.X = x;
 Seed(x); Console.WriteLine("seed ok");
 x.Pin.SetPin("1234");
-var w = new MainWindow { Width = 1366, Height = 860 };
+var size = (Environment.GetEnvironmentVariable("QLNPL_SMOKE_SIZE") ?? "1366x860").Split('x').Select(double.Parse).ToArray();
+var w = new MainWindow { Width = size[0], Height = size[1] };
 App.Main = w;
 Console.WriteLine("window ok");
 w.Show(); Console.WriteLine("show ok");
@@ -32,6 +33,7 @@ if (!w.TryUnlock("1234")) throw new Exception("Không mở khóa được");
 Pump();
 
 var errors = new List<string>();
+var layout = new List<string>();
 for (var m = 0; m < MainWindow.Modules.Length; m++)
     for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++)
     {
@@ -41,6 +43,7 @@ for (var m = 0; m < MainWindow.Modules.Length; m++)
         Shot(w, name);
         var texts = w.GetVisualDescendantsTexts();
         if (texts.Any(t => t.StartsWith("Không hiển thị được màn hình"))) errors.Add(name + ": " + texts.First(t => t.StartsWith("Không hiển thị")));
+        foreach (var o in LayoutAudit(w)) layout.Add($"{name}: {o}");
         Console.WriteLine("ok " + name);
     }
 // ---------- Thao tác thật trên giao diện ----------
@@ -211,8 +214,41 @@ Expect(!w.IsLocked, "đang mở khóa");
 
 var logDir = Path.Combine(dataDir, "logs");
 if (Directory.Exists(logDir)) foreach (var f in Directory.GetFiles(logDir)) errors.Add(File.ReadAllText(f));
+File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
+Console.WriteLine(layout.Count == 0 ? "BỐ CỤC: không có điều khiển tràn khung" : $"BỐ CỤC: {layout.Count} điều khiển tràn khung (xem bo_cuc.txt)");
+if (Environment.GetEnvironmentVariable("QLNPL_SMOKE_STRICT_LAYOUT") == "1") errors.AddRange(layout.Select(l => "TRÀN: " + l));
 Console.WriteLine(errors.Count == 0 ? "KHÔNG CÓ LỖI" : "LỖI:\n" + string.Join("\n", errors));
 return errors.Count == 0 ? 0 : 1;
+
+// Điều khiển nằm ngoài vùng nhìn của màn hình (bị cắt bên phải) – không tính phần trong bảng/khung có cuộn ngang riêng.
+static List<string> LayoutAudit(Window w)
+{
+    var res = new List<string>();
+    var screen = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<Screen>().FirstOrDefault();
+    if (screen?.Content is not ScrollViewer sv) return res;
+    var width = sv.Viewport.Width;
+    foreach (var c in Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(sv).OfType<Control>())
+    {
+        if (c is not (TextBox or ComboBox or Button or CheckBox or RadioButton or TextBlock or DataGrid)) continue;
+        if (!c.IsEffectivelyVisible || c.Bounds.Width <= 0) continue;
+        var anc = Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(c).TakeWhile(a => a != sv).ToList();
+        if (anc.Any(a => a is DataGrid || a is ScrollViewer || a is ComboBox || a is TextBox || a is Button)) continue;   // có cuộn riêng / phần tử con
+        var p = c.TranslatePoint(new Point(0, 0), sv);
+        if (p is null) continue;
+        if (p.Value.X + c.Bounds.Width > width + 2)
+            res.Add($"{c.GetType().Name} \"{Describe(c)}\" tràn {Math.Round(p.Value.X + c.Bounds.Width - width)}px");
+    }
+    return res.Distinct().Take(15).ToList();
+}
+static string Describe(Control c) => c switch
+{
+    TextBlock t => (t.Text ?? "").Length > 40 ? t.Text![..40] + "…" : t.Text ?? "",
+    TextBox t => t.Watermark ?? t.Text ?? "",
+    Button b => b.Content?.ToString() ?? "",
+    ComboBox cb => cb.SelectedItem?.ToString() ?? "(combo)",
+    ContentControl cc => cc.Content?.ToString() ?? "",
+    _ => ""
+};
 
 static void Pump() { for (var k = 0; k < 5; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); } }
 static string Slug(string s) => new string(s.Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray());

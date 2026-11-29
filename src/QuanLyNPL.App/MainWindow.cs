@@ -64,13 +64,16 @@ public sealed class MainWindow : Window
         };
         var mods = new Border { Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = _modBar };
         var left = new Border { Width = 230, Background = Ui.Surface2, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = new ScrollViewer { Content = _nav } };
+        _left = left;
+        PropertyChanged += (_, e) => { if (e.Property == ClientSizeProperty) ApplyScale(); };
         var statusBar = new Border { Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = _status };
         var main = new DockPanel { Background = Ui.Surface };
         DockPanel.SetDock(header, Avalonia.Controls.Dock.Top); DockPanel.SetDock(mods, Avalonia.Controls.Dock.Top);
         DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom); DockPanel.SetDock(left, Avalonia.Controls.Dock.Left);
         main.Children.Add(header); main.Children.Add(mods); main.Children.Add(statusBar); main.Children.Add(left); main.Children.Add(_content);
 
-        Content = new Panel { Children = { main, _lockLayer } };
+        _scaleHost.Child = new Panel { Children = { main, _lockLayer } };
+        Content = _scaleHost;
 
         _autoLock = new AutoLock(TimeSpan.FromMinutes(App.X.Pin.IdleMinutes), () => DateTime.Now);
         AddHandler(PointerPressedEvent, (_, _) => _autoLock.Touch(), RoutingStrategies.Tunnel, true);
@@ -85,6 +88,22 @@ public sealed class MainWindow : Window
     }
 
     static Control Dock(Control c, Avalonia.Controls.Dock d) { DockPanel.SetDock(c, d); return c; }
+
+    readonly LayoutTransformControl _scaleHost = new();
+    Border? _left;
+
+    /// <summary>Tỉ lệ hiển thị theo kích thước màn hình (hoặc theo thiết lập): màn hình lớn phóng to chữ và ô nhập; menu trái co theo bề rộng.</summary>
+    public double Scale { get; private set; } = 1;
+    public void ApplyScale()
+    {
+        var w = ClientSize.Width;
+        var set = App.X.Company.UiScale;
+        Scale = set != "auto" && double.TryParse(set, out var pct) ? Math.Clamp(pct / 100, 0.8, 1.6)
+            : w < 1450 ? 1.0 : w < 1750 ? 1.1 : w < 2300 ? 1.2 : 1.4;
+        _scaleHost.LayoutTransform = Math.Abs(Scale - 1) < 0.001 ? null : new ScaleTransform(Scale, Scale);
+        var effective = w / Scale;
+        if (_left is not null) _left.Width = effective < 1200 ? 190 : effective >= 1600 ? 250 : 230;
+    }
 
     /// <summary>Áp dụng thời gian tự khóa mới ngay (khi đang mở khóa).</summary>
     public void ResetIdle()
@@ -125,7 +144,7 @@ public sealed class MainWindow : Window
             var idx = i; var active = i == item;
             var b = new Button
             {
-                Content = Modules[module].Items[i].Title, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+                Content = new TextBlock { Text = Modules[module].Items[i].Title, TextWrapping = TextWrapping.Wrap }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
                 Background = active ? Ui.Accent : Brushes.Transparent, Foreground = active ? Brushes.White : Ui.Ink, Padding = new Thickness(10, 7),
                 FontWeight = active ? FontWeight.SemiBold : FontWeight.Normal
             };

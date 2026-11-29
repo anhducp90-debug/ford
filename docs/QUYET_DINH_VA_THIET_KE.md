@@ -161,3 +161,12 @@ Quy trình thực tế: một đơn hàng do nhiều tổ cùng làm, mỗi tổ
 - **Quy tắc size** (`SizeRules`): size ma trận có mã đúng dạng `Vóc/Chiều cao` và lưu hai trục; size chữ không có dấu `/`; không trộn hai kiểu trong một lưới; không trùng (kể cả khác hoa/thường), không khoảng trắng, không dùng `*`. Áp dụng cho tạo lưới, sao chép, thêm size.
 - **Khai báo lưới ma trận**: nhập dải vóc và dải chiều cao (`110-150/10` = từ–đến/bước, hoặc liệt kê `110; 120`), tạo ma trận, bỏ tích ô không sản xuất (bấm tiêu đề hàng/cột để đảo cả hàng/cột); xem trước danh sách size sẽ lưu. Lưới đã có xem dưới dạng ma trận.
 - **Nhập số lượng theo ma trận** (`SizeMatrix`): đơn hàng, điều chỉnh đơn, phiếu cấp – hàng = vóc, cột = chiều cao, ô "—" là size không có; tổng theo hàng, cột và tổng chung cập nhật khi gõ; phiếu cấp hiện "còn x/y" ở từng ô. Lưới size chữ hiện một hàng.
+
+## 13. Bố cục co giãn theo màn hình (bản 1.7.1)
+
+- Mọi hàng nhập: nhãn nằm **trên** ô nhập và đi liền với ô (không bị tách khi xuống dòng); ô và nút căn đáy thẳng hàng (`Ui.Row`).
+- Vùng làm việc giãn theo bề rộng cửa sổ, mọi khung cùng bề rộng, tối đa 1500 điểm ảnh, căn trái.
+- **Tỉ lệ hiển thị tự động**: cửa sổ < 1450 → 100%; < 1750 → 110%; < 2300 → 120%; lớn hơn → 140%. Chỉnh tay ở Quản trị > Bảo mật & khóa PIN > Tỉ lệ hiển thị (90–150%).
+- Menu trái 190 / 230 / 250 theo bề rộng hiệu dụng, tên mục tự xuống dòng.
+- Bảng dòng NPL: cột NPL co giãn (200–360), không đẩy màn hình rộng ra.
+- Kiểm thử `tools/UiSmoke` có biến `QLNPL_SMOKE_SIZE` (vd. 1024x700) và tự dò điều khiển tràn khung (`bo_cuc.txt`); đã đạt 0 lỗi ở 1024×700, 1366×768, 1920×1040.

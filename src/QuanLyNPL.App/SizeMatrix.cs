@@ -31,7 +31,7 @@ public static class SizeMatrix
         TextBlock Head(string t, bool right = false) => new() { Text = t, Foreground = Ui.Muted, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left };
 
         Put(Head(matrix ? "Vóc \\ Cao" : "Size"), 0, 0);
-        for (var c = 0; c < cols.Count; c++) Put(Head(cols[c]), 0, c + 1);
+        for (var c = 0; c < cols.Count; c++) { var h = Head(cols[c]); h.HorizontalAlignment = HorizontalAlignment.Center; Put(h, 0, c + 1); }
         Put(Head("Cộng", true), 0, cols.Count + 1);
 
         var rowTotals = new List<TextBlock>(); var colTotals = new List<TextBlock>();

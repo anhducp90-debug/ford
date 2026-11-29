@@ -140,14 +140,14 @@ public sealed class MaterialScreen : Screen
         var gsm = Ui.Input(90, "g/m²", _gsm); gsm.TextChanged += (_, _) => _gsm = gsm.Text ?? "";
         var width = Ui.Input(90, "cm", _width); width.TextChanged += (_, _) => _width = width.Text ?? "";
         return Ui.Card($"Quy đổi đơn vị nhập – {_sel.Code} ({_sel.Name}), đơn vị tồn: {_sel.Unit}",
-            Ui.Row(Ui.Label("1"), alt, Ui.Label("="), factor, Ui.Label(_sel.Unit),
+            Ui.Row(Ui.Text("1"), alt, Ui.Text("="), factor, Ui.Text(_sel.Unit),
                 Ui.Btn("Lưu quy đổi", () => Ui.Try(() =>
                 {
                     X.Cat.SetMaterialConversion(_sel.Code, _alt, string.IsNullOrWhiteSpace(_alt) ? null : Ui.Dec(_factor, "hệ số quy đổi")); Reload();
                 }, "Đã lưu quy đổi đơn vị."), primary: true),
                 Ui.Btn("Bỏ quy đổi", () => Ui.Try(() => { X.Cat.SetMaterialConversion(_sel.Code, null, null); _alt = ""; _factor = ""; Reload(); }, "Đã bỏ quy đổi."))),
-            Ui.Row(Ui.Label("Tính hệ số m/kg từ định lượng"), gsm, Ui.Label("g/m² và khổ"), width, Ui.Label("cm"),
-                Ui.Btn("Tính", () => Ui.Try(() =>
+            Ui.Row(Ui.Label("Định lượng (g/m²)"), gsm, Ui.Label("Khổ vải (cm)"), width,
+                Ui.Btn("Tính hệ số m/kg", () => Ui.Try(() =>
                 {
                     _factor = Ui.N(CatalogRepository.MetersPerKg(Ui.Dec(_gsm, "định lượng"), Ui.Dec(_width, "khổ vải")));
                     if (string.IsNullOrWhiteSpace(_alt)) _alt = "kg";

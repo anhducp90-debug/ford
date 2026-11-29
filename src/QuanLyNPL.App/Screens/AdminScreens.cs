@@ -62,6 +62,10 @@ public sealed class SecurityScreen : Screen
                     if (m < 1 || m > 240) throw new BusinessException("Số phút từ 1 đến 240.");
                     X.Pin.IdleMinutes = m; App.Main.ResetIdle();
                 }, "Đã lưu thời gian tự khóa."), primary: true))),
+            Ui.Card("Tỉ lệ hiển thị",
+                Ui.Row(Ui.Label("Cỡ giao diện"), Ui.Combo(new[] { new Opt<string>("Tự động theo màn hình", "auto"), new("90%", "90"), new("100%", "100"), new("110%", "110"), new("125%", "125"), new("150%", "150") },
+                    X.Company.UiScale, 240, v => { X.Company.UiScale = v; App.Main.ApplyScale(); App.Main.Status($"Đã đổi tỉ lệ hiển thị ({Math.Round(App.Main.Scale * 100)}%).", "ok"); })),
+                Ui.Hint("Tự động: màn hình rộng từ khoảng 1450 điểm ảnh trở lên được phóng to 110–140% cho dễ đọc; máy nhỏ giữ 100%. Chọn mức cố định nếu muốn chữ to / nhỏ hơn.")),
             Ui.Card("Đổi mã PIN", Ui.Row(oldPin, newPin, newPin2,
                 Ui.Btn("Đổi mã PIN", () => Ui.Try(() =>
                 {

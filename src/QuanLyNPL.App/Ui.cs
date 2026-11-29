@@ -64,11 +64,13 @@ public static class Ui
     public static TextBlock Text(string t, IBrush? fg = null, bool bold = false) =>
         new() { Text = t, Foreground = fg ?? Ink, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
 
+    /// <summary>Nhãn của một ô nhập. Trong Ui.Row nhãn được ghép với điều khiển ngay sau nó thành một ô (nhãn ở trên) để không bị tách khi xuống dòng.</summary>
     public static Control Label(string t, bool required = false)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
-        p.Children.Add(new TextBlock { Text = t, Foreground = Ink, VerticalAlignment = VerticalAlignment.Center });
-        if (required) p.Children.Add(new TextBlock { Text = " *", Foreground = Warn, VerticalAlignment = VerticalAlignment.Center });
+        p.Classes.Add("field-label");
+        p.Children.Add(new TextBlock { Text = t, Foreground = Muted, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
+        if (required) p.Children.Add(new TextBlock { Text = " *", Foreground = Warn, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
         return p;
     }
 
@@ -91,10 +93,28 @@ public static class Ui
         return b;
     }
 
+    /// <summary>
+    /// Hàng điều khiển tự xuống dòng theo bề rộng màn hình. Nhãn + điều khiển ngay sau thành một ô (nhãn ở trên),
+    /// mọi phần tử căn đáy để ô nhập và nút thẳng hàng.
+    /// </summary>
     public static WrapPanel Row(params Control?[] items)
     {
-        var w = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-        foreach (var i in items) if (i is not null) { i.Margin = new Thickness(0, 0, 8, 6); w.Children.Add(i); }
+        var w = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        var list = items.Where(i => i is not null).Cast<Control>().ToList();
+        for (var k = 0; k < list.Count; k++)
+        {
+            var i = list[k];
+            if (i.Classes.Contains("field-label") && k + 1 < list.Count && !list[k + 1].Classes.Contains("field-label"))
+            {
+                var input = list[++k];
+                i.Margin = new Thickness(0, 0, 0, 3); input.Margin = new Thickness(0);
+                input.VerticalAlignment = VerticalAlignment.Top; input.HorizontalAlignment = HorizontalAlignment.Left;
+                i = new StackPanel { Children = { i, input } };
+            }
+            i.Margin = new Thickness(0, 0, 12, 8);
+            i.VerticalAlignment = VerticalAlignment.Bottom;
+            w.Children.Add(i);
+        }
         return w;
     }
 
@@ -373,7 +393,9 @@ public sealed class LinesEditor
         Render();
         var filter = Ui.Input(240, "Lọc NPL theo mã / tên");
         filter.TextChanged += (_, _) => { _filter = (filter.Text ?? "").Trim(); Render(); };
-        View = Ui.Col(_mats.Count > 8 ? Ui.Row(filter, Ui.Hint("Lọc danh sách chọn NPL ở các dòng bên dưới.")) : null, Header(), _rows,
+        // Bảng dòng có cuộn ngang riêng khi màn hình hẹp (không đẩy cả màn hình rộng ra)
+        var table = new StackPanel { Spacing = 4, Children = { Header(), _rows } };
+        View = Ui.Col(_mats.Count > 8 ? Ui.Row(filter, Ui.Hint("Lọc danh sách chọn NPL ở các dòng bên dưới.")) : null, table,
             Ui.Row(Ui.Btn("+ Thêm dòng", () => { _lines.Add(new LineState { Size = _sizes is null ? null : "*" }); Render(); }), Ui.Hint("Enter ở ô số lượng dòng cuối: thêm dòng mới.")));
     }
 
@@ -383,12 +405,13 @@ public sealed class LinesEditor
     Grid NewGrid()
     {
         var g = new Grid { ColumnDefinitions = new ColumnDefinitions(), Margin = new Thickness(0) };
-        g.ColumnDefinitions.Add(new ColumnDefinition(300, GridUnitType.Pixel));
-        if (_mats2 is not null) g.ColumnDefinitions.Add(new ColumnDefinition(300, GridUnitType.Pixel));
+        // Cột NPL co giãn theo bề rộng màn hình (tối thiểu 200, tối đa 360); các cột số cố định
+        g.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 200, MaxWidth = 360 });
+        if (_mats2 is not null) g.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 200, MaxWidth = 360 });
         if (_sizes is not null) g.ColumnDefinitions.Add(new ColumnDefinition(120, GridUnitType.Pixel));
         g.ColumnDefinitions.Add(new ColumnDefinition(120, GridUnitType.Pixel));
         if (_waste) g.ColumnDefinitions.Add(new ColumnDefinition(110, GridUnitType.Pixel));
-        if (_units is not null) { g.ColumnDefinitions.Add(new ColumnDefinition(100, GridUnitType.Pixel)); g.ColumnDefinitions.Add(new ColumnDefinition(110, GridUnitType.Pixel)); g.ColumnDefinitions.Add(new ColumnDefinition(150, GridUnitType.Pixel)); }
+        if (_units is not null) { g.ColumnDefinitions.Add(new ColumnDefinition(100, GridUnitType.Pixel)); g.ColumnDefinitions.Add(new ColumnDefinition(110, GridUnitType.Pixel)); g.ColumnDefinitions.Add(new ColumnDefinition(120, GridUnitType.Pixel)); }
         g.ColumnDefinitions.Add(new ColumnDefinition(60, GridUnitType.Pixel));
         return g;
     }
@@ -409,8 +432,9 @@ public sealed class LinesEditor
         {
             var g = NewGrid(); var col = 0;
             void Add(Control c) { c.Margin = new Thickness(0, 0, 8, 0); Grid.SetColumn(c, col++); g.Children.Add(c); }
-            var m = Ui.Combo(Filtered(l.Mat), l.Mat, 290, v => { l.Mat = v; l.Unit = null; l.Factor = ""; if (_units is not null) Render(); }); Add(m);
-            if (_mats2 is not null) Add(Ui.Combo(_mats2, l.Mat2, 290, v => l.Mat2 = v));
+            var m = Ui.Combo(Filtered(l.Mat), l.Mat, double.NaN, v => { l.Mat = v; l.Unit = null; l.Factor = ""; if (_units is not null) Render(); });
+            m.HorizontalAlignment = HorizontalAlignment.Stretch; m.Classes.Add("line-mat"); Add(m);
+            if (_mats2 is not null) { var m2 = Ui.Combo(_mats2, l.Mat2, double.NaN, v => l.Mat2 = v); m2.HorizontalAlignment = HorizontalAlignment.Stretch; m2.Classes.Add("line-mat2"); Add(m2); }
             if (_sizes is not null) Add(Ui.Combo(_sizes, l.Size, 110, v => l.Size = v));
             var q = Ui.Input(110, "0", l.Qty); q.HorizontalContentAlignment = HorizontalAlignment.Right; Add(q);
             q.KeyDown += (_, e) =>
