@@ -37,7 +37,8 @@ public sealed record DemandSource(string BomId, string Variant, string VariantSi
     string MaterialCode, decimal Qty);
 
 public enum IssueKind { MissingSizeMap, MissingBom, InvalidData }
-public sealed record Issue(IssueKind Kind, string Message);
+/// <summary>Cảnh báo dữ liệu. Material khác null: chỉ dòng NPL đó chưa đủ dữ liệu (thiếu định mức ở size cần tính); null: cả đơn.</summary>
+public sealed record Issue(IssueKind Kind, string Message, string? Material = null);
 
 public sealed record DemandResult(
     IReadOnlyList<BreakdownRow> Breakdown,
@@ -46,4 +47,8 @@ public sealed record DemandResult(
     IReadOnlyList<Issue> Issues)
 {
     public bool IsComplete => Issues.Count == 0;
+    /// <summary>Không có cảnh báo cấp đơn (thiếu BOM cả chủng loại, dữ liệu sai…); các NPL thiếu định mức theo size được báo riêng.</summary>
+    public bool OrderComplete => Issues.All(i => i.Material is not null);
+    /// <summary>Các NPL chưa đủ định mức cho size cần tính.</summary>
+    public IReadOnlySet<string> IncompleteMaterials => Issues.Where(i => i.Material is not null).Select(i => i.Material!).ToHashSet();
 }

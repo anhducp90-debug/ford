@@ -125,7 +125,7 @@ public sealed class BomScreen : Screen
                 _version is long vv ? Resolved(vv, sizes, mats) : null),
             Ui.Card("Tạo phiên bản mới",
                 Ui.Hint($"Mỗi NPL một dòng, chọn cách khai: Chung (một định mức cho mọi size) · Theo vóc · Theo chiều cao · Theo size. Định mức tính cho 1 {per}. " +
-                        "Khi tính nhu cầu, hệ thống lấy theo thứ tự Size → Vóc → Chiều cao → Nền; NPL phải có định mức cho mọi size của lưới (không dùng ở size nào thì ghi 0). " +
+                        "Khi tính nhu cầu, hệ thống lấy theo thứ tự Size → Vóc → Chiều cao → Nền. Không cần khai đủ mọi size của lưới: chỉ khi đơn / phiếu cấp có size mà NPL chưa có định mức thì dòng NPL đó báo CHƯA ĐỦ DỮ LIỆU (không dùng thì ghi 0). " +
                         $"Chỉ chọn được NPL của khách hàng {p.CustomerCode}. Có lỗi thì không lưu dòng nào."),
                 Editor(mats, items, vocs, caos),
                 Ui.Row(
@@ -174,7 +174,7 @@ public sealed class BomScreen : Screen
         }).ToList();
         var gaps = res.Count(r => r.Usage is null);
         return Ui.Col(
-            gaps > 0 ? Ui.Banner($"Phiên bản này thiếu định mức ở {gaps} ô (NPL × size) – đơn dùng phiên bản này sẽ báo CHƯA ĐỦ DỮ LIỆU. Tạo phiên bản mới để bổ sung.", "bad") : null,
+            gaps > 0 ? Ui.Banner($"Có {gaps} ô (NPL × size) chưa khai định mức. Không ảnh hưởng nếu đơn / phiếu cấp không có các size đó; nếu có, riêng dòng NPL đó báo CHƯA ĐỦ DỮ LIỆU.", "warn") : null,
             Ui.Table(new ReportTable("", Array.Empty<string>(), headers, rows), maxHeight: 340),
             Ui.Hint("Bảng hiện định mức đã tra cho từng size theo ưu tiên Size → Vóc → Chiều cao → Nền."));
     }

@@ -107,11 +107,45 @@ public class BomScopeDataTests
         Assert.Equal((1.1m, "V:110"), (res[("VAI", "110/60")].Usage!.Value, res[("VAI", "110/60")].Scope));
         Assert.Equal(0.2m, res[("CHI", "120/60")].Usage);
         Assert.Contains("không thuộc lưới", Assert.Throws<BusinessException>(() => f.Bom.AddVersion(b, DateTime.Now, new[] { new BomLineInput("VAI", "V:999", 1m) })).Message);
-        var gap = Assert.Throws<BusinessException>(() => f.Bom.AddVersion(b, DateTime.Now, new[] { new BomLineInput("VAI", "V:110", 1m) }));
-        Assert.Contains("NPL VAI chưa có định mức cho size 120/60", gap.Message);
+        // Không bắt buộc phủ mọi size của lưới khi lưu BOM
+        var partial = f.Bom.AddVersion(b, DateTime.Now, new[] { new BomLineInput("VAI", "V:110", 1m) });
+        Assert.Null(f.Bom.Resolve(partial).Single(r => r.Size == "120/60").Usage);
         f.Bom.AddVersion(f.Bom.CreateBom(f.VQuan, BomType.ToCat), new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
         var o = f.Orders.CreateOrder(f.Prod, "DH", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 10), new OrderLine("120/60", 10) });
         var d = f.Orders.CalculateDemand(o);
         Assert.Equal(10 * 1.1m + 10 * 1.2m + 20 * 1m, d.TotalByMaterial["VAI"]);
+    }
+}
+
+public class PartialBomTests
+{
+    [Fact]
+    public void MissingSize_OnlyMattersForSizesUsed_PerMaterial()
+    {
+        var f = new Fixture();   // lưới 110/56, 110/60, 120/60
+        var d = new DateTime(2026, 1, 1);
+        foreach (var v in new[] { f.VAo, f.VQuan })
+            f.Bom.AddVersion(f.Bom.CreateBom(v, BomType.ToCat), d, new[] { new BomLineInput("VAI", "V:110", 1m), new BomLineInput("CHI", "*", 0.1m) });   // VAI chưa khai vóc 120
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 100m), ("CHI", 100m) }));
+        // Đơn chỉ có size vóc 110 → đủ dữ liệu, cấp phát bình thường
+        var o1 = f.Orders.CreateOrder(f.Prod, "DH1", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 5) });
+        Assert.True(f.Orders.CalculateDemand(o1).IsComplete);
+        Assert.Equal(FulfillStatus.Enough, f.Stock.CheckOrder(o1, f.Orders).Status);
+        // Đơn có size 120/60 → chỉ dòng VAI chưa đủ dữ liệu; CHI vẫn tính và kết luận
+        var o2 = f.Orders.CreateOrder(f.Prod, "DH2", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 5), new OrderLine("120/60", 5) });
+        var chk = f.Stock.CheckOrder(o2, f.Orders);
+        Assert.True(chk.Lines.Single(l => l.MaterialCode == "VAI").Incomplete);
+        Assert.False(chk.Lines.Single(l => l.MaterialCode == "CHI").Incomplete);
+        Assert.Equal(2m, chk.Lines.Single(l => l.MaterialCode == "CHI").Demand);
+        var rep = new ReportService(f.C, f.Orders, f.Stock).OrderAvailability(o2);
+        Assert.Equal("CHƯA ĐỦ DỮ LIỆU", rep.Rows.Single(r => (string)r[0]! == "VAI")[8]);
+        Assert.Equal("ĐỦ", rep.Rows.Single(r => (string)r[0]! == "CHI")[8]);
+        // Cấp phát: chỉ xét size trên phiếu – cấp size 110/56 được, cấp size 120/60 bị chặn và nêu đúng NPL
+        f.Issue(o2, "X1", "CAT", new[] { IssueScopes.ToCat }, null, ("110/56", 5));
+        var ex = Assert.Throws<BusinessException>(() => f.Issue(o2, "X2", "CAT2", new[] { IssueScopes.ToCat }, null, ("120/60", 5)));
+        Assert.Contains("NPL VAI chưa có định mức cho size 120/60", ex.Message);
+        Assert.DoesNotContain("CHI", ex.Message);
+        // Việc cần làm nêu đơn có NPL chưa đủ định mức
+        Assert.Contains(new WorkflowService(f.C, f.Orders, f.Stock, f.Iss).Todos(), t => t.OrderId == o2 && t.Title.Contains("NPL chưa đủ định mức"));
     }
 }

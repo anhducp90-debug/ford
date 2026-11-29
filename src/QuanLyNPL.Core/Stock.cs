@@ -5,8 +5,9 @@ public sealed record StockPosition(string MaterialCode, decimal OnHand, decimal 
 
 public enum FulfillStatus { Enough, Short, Incomplete }
 
+/// <summary>Incomplete: NPL chưa đủ định mức cho size có trong đơn – nhu cầu chỉ là tạm tính các size đã có, không kết luận.</summary>
 public sealed record AvailabilityLine(string MaterialCode, decimal Demand, decimal OnHand,
-    decimal Reserved, decimal Available, decimal Shortage, decimal Issued = 0m);
+    decimal Reserved, decimal Available, decimal Shortage, decimal Issued = 0m, bool Incomplete = false);
 
 public sealed record AvailabilityResult(FulfillStatus Status, IReadOnlyList<AvailabilityLine> Lines);
 
@@ -19,19 +20,24 @@ public static class Stock
     {
         var pos = stock.ToDictionary(s => s.MaterialCode);
         var lines = new List<AvailabilityLine>();
-        foreach (var (mat, need) in demand.TotalByMaterial.OrderBy(k => k.Key, StringComparer.Ordinal))
+        var incomplete = demand.IncompleteMaterials;
+        var all = demand.TotalByMaterial.Keys.Union(incomplete).Distinct().OrderBy(k => k, StringComparer.Ordinal);
+        foreach (var mat in all)
         {
+            var need = demand.TotalByMaterial.GetValueOrDefault(mat);
             pos.TryGetValue(mat, out var p);
             var onHand = p?.OnHand ?? 0m;
             var reserved = p?.ReservedForOthers ?? 0m;
             var avail = onHand - reserved;
             var issued = p?.IssuedToOrder ?? 0m;
             // Thiếu = nhu cầu − phần đã cấp cho đơn − tồn khả dụng.
-            lines.Add(new(mat, need, onHand, reserved, avail, Math.Max(0m, need - issued - avail), issued));
+            lines.Add(new(mat, need, onHand, reserved, avail, Math.Max(0m, need - issued - avail), issued, incomplete.Contains(mat)));
         }
-        // Dữ liệu chưa đủ thì không bao giờ kết luận ĐỦ.
-        var status = !demand.IsComplete ? FulfillStatus.Incomplete
-            : lines.Any(l => l.Shortage > 0) ? FulfillStatus.Short : FulfillStatus.Enough;
+        // Dữ liệu chưa đủ thì không bao giờ kết luận ĐỦ: lỗi cấp đơn → cả đơn chưa đủ; NPL thiếu định mức → chỉ dòng đó,
+        // các NPL khác vẫn kết luận THIẾU / ĐỦ; còn dòng chưa đủ dữ liệu thì không kết luận ĐỦ cho cả đơn.
+        var status = !demand.OrderComplete ? FulfillStatus.Incomplete
+            : lines.Any(l => !l.Incomplete && l.Shortage > 0) ? FulfillStatus.Short
+            : lines.Any(l => l.Incomplete) ? FulfillStatus.Incomplete : FulfillStatus.Enough;
         return new(status, lines);
     }
 }

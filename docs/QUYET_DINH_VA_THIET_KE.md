@@ -176,7 +176,9 @@ Quy trình thực tế: một đơn hàng do nhiều tổ cùng làm, mỗi tổ
 ## 14. Định mức theo Vóc / Chiều cao / Size / Nền (bản 1.8.0)
 
 - Dòng BOM có phạm vi: `*` nền (mọi size), `V:<vóc>`, `C:<chiều cao>`, hoặc mã size `Vóc/Cao`. Khi tính cho một size: **Size cụ thể → Vóc → Chiều cao → Nền** (`BomScope.Rank`); vóc/chiều cao tách từ mã size theo quy tắc lưới.
-- **Không âm thầm tính 0**: NPL có trong BOM mà không tra ra định mức cho một size của đơn → báo "BOM …: NPL … chưa có định mức cho size …", đơn ở trạng thái CHƯA ĐỦ DỮ LIỆU, không cấp phát. NPL không dùng ở size nào thì khai 0.
-- Lưu phiên bản BOM kiểm tra phạm vi hợp lệ theo lưới (vóc / chiều cao có trong lưới) và độ phủ: mỗi NPL phải có định mức cho mọi size của lưới.
+- **Không âm thầm tính 0, nhưng không bắt khai đủ cả lưới (1.8.1)**: lưu BOM chỉ kiểm tra phạm vi hợp lệ; thiếu định mức chỉ xét ở các size thật sự được tính:
+  - Kiểm tra đáp ứng / nhu cầu đơn: các size có trong đơn. NPL thiếu định mức ở size đó → **riêng dòng NPL đó** "CHƯA ĐỦ DỮ LIỆU" (nhu cầu tạm tính phần size đã có); NPL khác vẫn kết luận ĐỦ / THIẾU; đơn không được kết luận ĐỦ khi còn dòng chưa đủ dữ liệu (`Issue.Material`, `DemandResult.IncompleteMaterials`, `AvailabilityLine.Incomplete`).
+  - Lập phiếu cấp: chỉ các size trên phiếu; NPL thiếu định mức ở size đó → không lập được phiếu, báo đúng NPL / size (không cấp khi chưa biết nhu cầu).
+  - Lỗi cấp đơn (chủng loại không có BOM…) vẫn làm cả đơn CHƯA ĐỦ DỮ LIỆU.
 - Màn BOM: mỗi NPL một dòng, chọn cách khai Chung / Theo vóc / Theo chiều cao / Theo size (lưới size chữ: Chung / Theo size); phiên bản đang xem hiện ma trận NPL × size đã tra, ô thiếu ghi THIẾU. File Excel nhận `V:` / `C:` ở cột size_code.
 - Phiên bản BOM cũ có NPL thiếu size: đơn dùng phiên bản đó sẽ báo CHƯA ĐỦ DỮ LIỆU – tạo phiên bản mới để bổ sung (hoặc điều chỉnh đơn, áp dụng BOM mới).

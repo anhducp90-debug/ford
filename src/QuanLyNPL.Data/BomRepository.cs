@@ -119,13 +119,7 @@ public sealed class BomRepository(SqliteConnection c)
             if (!ValidScope(l.SizeCode)) errors.Add($"Dòng {row}: '{l.SizeCode}' không thuộc lưới size của mã hàng (dùng *, V:<vóc>, C:<chiều cao> hoặc mã size)");
             if (!seen.Add((l.MaterialCode, l.SizeCode))) errors.Add($"Dòng {row}: trùng (NPL, size) với dòng trước");
         }
-        // Mỗi NPL phải tra ra được định mức cho MỌI size của lưới (Size → Vóc → Chiều cao → Nền); không dùng thì khai 0.
-        if (errors.Count == 0)
-            foreach (var g in lines.GroupBy(l => l.MaterialCode))
-            {
-                var gaps = sizes.Where(z => g.All(l => BomScope.Rank(l.SizeCode, z) < 0)).ToList();
-                if (gaps.Count > 0) errors.Add($"NPL {g.Key} chưa có định mức cho size {string.Join(", ", gaps)} – khai thêm (theo size / vóc / chiều cao / nền); không dùng thì ghi 0.");
-            }
+        // Không bắt buộc phủ mọi size của lưới: thiếu định mức chỉ bị báo khi đơn / phiếu cấp có size đó (theo từng dòng NPL).
         if (errors.Count > 0) throw new BusinessException(string.Join("\n", errors));
 
         using var tx = c.BeginTransaction();

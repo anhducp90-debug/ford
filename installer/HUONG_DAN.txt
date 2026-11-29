@@ -98,5 +98,6 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 12. Khai báo BOM theo Vóc / Chiều cao / Size:
    - Mỗi NPL một dòng. Chọn "Cách khai": Chung (một định mức cho mọi size), Theo vóc, Theo chiều cao hoặc Theo size.
    - Khi tính nhu cầu phần mềm lấy theo thứ tự: Size cụ thể > Vóc > Chiều cao > Chung.
-   - Mỗi NPL phải có định mức cho mọi size của lưới; NPL không dùng ở size nào thì ghi 0.
-     Thiếu thì không lưu được BOM, và đơn dùng BOM thiếu sẽ báo "CHƯA ĐỦ DỮ LIỆU".
+   - Không cần khai đủ mọi size của lưới. Chỉ khi đơn / phiếu cấp có size mà NPL chưa có định mức thì riêng
+     dòng NPL đó báo "CHƯA ĐỦ DỮ LIỆU" (các NPL khác vẫn tính bình thường); phiếu cấp có size đó không lập được.
+     NPL không dùng ở size nào thì ghi 0.

@@ -58,14 +58,17 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
         {
             var label = $"{o.No} – {o.ProductCode}";
             var demand = orders.CalculateDemand(o.Id);
-            if (!demand.IsComplete)
+            if (demand.OrderComplete && demand.IncompleteMaterials.Count > 0)
+                items.Add(new("Đơn hàng cần xử lý", "bad", $"{label}: {demand.IncompleteMaterials.Count} NPL chưa đủ định mức",
+                    string.Join("; ", demand.Issues.Select(i => i.Message).Distinct().Take(3)) + (demand.Issues.Count > 3 ? " …" : ""), "Mở đơn", o.Id, Target: "order"));
+            if (!demand.OrderComplete)
             {
                 items.Add(new("Đơn hàng cần xử lý", "bad", $"{label}: thiếu dữ liệu BOM",
                     string.Join("; ", demand.Issues.Select(i => i.Message).Distinct().Take(3)) + (demand.Issues.Count > 3 ? " …" : ""), "Mở đơn", o.Id, Target: "order"));
                 continue;
             }
             var chk = stock.CheckOrder(o.Id, orders);
-            var shortLines = chk.Lines.Where(l => l.Shortage > 0).ToList();
+            var shortLines = chk.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList();
             if (shortLines.Count > 0)
                 items.Add(new("Đơn hàng cần xử lý", "warn", $"{label}: thiếu NPL để cấp",
                     string.Join(", ", shortLines.Take(5).Select(l => $"{l.MaterialCode} thiếu {AuditLog.N(l.Shortage)}")) + (shortLines.Count > 5 ? " …" : ""), "Nhập phần thiếu", o.Id, Target: "receipt-short"));
@@ -92,10 +95,13 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
         var list = new List<OrderStage>();
         list.Add(demand.IsComplete
             ? new("Đơn hàng", "done", $"{AuditLog.N(o.TotalSets)} bộ · BOM đủ")
+            : demand.OrderComplete
+            ? new("Đơn hàng", "warn", $"{demand.IncompleteMaterials.Count} NPL chưa đủ định mức: " + string.Join(", ", demand.IncompleteMaterials.Take(3)), "bom")
             : new("Đơn hàng", "bad", "BOM chưa đủ: " + demand.Issues.Select(i => i.Message).Distinct().First(), "bom"));
-        var chk = demand.IsComplete ? stock.CheckOrder(orderId, orders) : null;
-        var shortLines = chk?.Lines.Where(l => l.Shortage > 0).ToList() ?? new();
+        var chk = demand.OrderComplete ? stock.CheckOrder(orderId, orders) : null;
+        var shortLines = chk?.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList() ?? new();
         list.Add(chk is null ? new("Đáp ứng", "todo", "Chờ đủ dữ liệu BOM")
+            : shortLines.Count == 0 && chk.Lines.Any(l => l.Incomplete) ? new("Đáp ứng", "warn", $"{chk.Lines.Count(l => l.Incomplete)} NPL chưa đủ dữ liệu", "check")
             : shortLines.Count == 0 ? new("Đáp ứng", "done", "Tồn khả dụng đủ cho phần chưa cấp")
             : new("Đáp ứng", "warn", $"Thiếu {shortLines.Count} mã NPL", "check"));
         list.Add(chk is null ? new("Nhập kho", "todo", "")

@@ -92,7 +92,7 @@ public static class DemandCalculator
         }
         void Missing(Bom bom, string size)
         {
-            if (missing.Count > 0) issues.Add(new(IssueKind.MissingBom, $"BOM {bom.Label}: NPL {string.Join(", ", missing)} chưa có định mức cho size {size}"));
+            foreach (var m in missing) issues.Add(new(IssueKind.MissingBom, $"BOM {bom.Label}: NPL {m} chưa có định mức cho size {size}", m));
         }
 
         bool Add(Bom bom, string variant, string size, decimal qty, IEnumerable<BomLine> chosen)

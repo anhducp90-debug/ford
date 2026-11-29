@@ -69,11 +69,13 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
     public ReportTable OrderDemand(long orderId)
     {
         var d = orders.CalculateDemand(orderId);
-        var rows = d.TotalByMaterial.OrderBy(k => k.Key, StringComparer.Ordinal)
-            .Select(k => new object?[] { k.Key, MatName(k.Key), k.Value }).ToList();
+        var inc = d.IncompleteMaterials;
+        var rows = d.TotalByMaterial.Keys.Union(inc).Distinct().OrderBy(k => k, StringComparer.Ordinal)
+            .Select(k => new object?[] { k, MatName(k), d.TotalByMaterial.GetValueOrDefault(k),
+                inc.Contains(k) ? "CHƯA ĐỦ DỮ LIỆU – thiếu định mức size " + string.Join(", ", d.Issues.Where(i => i.Material == k).Select(i => i.Message.Split("size ").Last()).Distinct()) : "" }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId));
-        if (!d.IsComplete) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message)));
-        return new("Nhu cầu theo đơn", filters, new[] { "Mã NPL", "Tên", "Tổng nhu cầu" }, rows);
+        if (!d.IsComplete) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()));
+        return new("Nhu cầu theo đơn", filters, new[] { "Mã NPL", "Tên", "Tổng nhu cầu", "Ghi chú" }, rows);
     }
 
     /// <summary>Drill-down: nhu cầu phát sinh từ BOM nào, chủng loại nào, size nào.</summary>
@@ -172,9 +174,13 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
     {
         var r = stock.CheckOrder(orderId, orders);
         var rows = r.Lines.Where(l => !onlyShortage || l.Shortage > 0)
-            .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), l.Demand, l.Issued, l.OnHand, l.Reserved, l.Available, l.Shortage, l.Shortage > 0 ? "THIẾU" : "ĐỦ" }).ToList();
+            .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), l.Demand, l.Issued, l.OnHand, l.Reserved, l.Available, l.Shortage,
+                l.Incomplete ? "CHƯA ĐỦ DỮ LIỆU" : l.Shortage > 0 ? "THIẾU" : "ĐỦ" }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId, OnlyShortage: onlyShortage));
         filters.Insert(0, "Trạng thái đơn: " + StatusText(r.Status));
+        var d = orders.CalculateDemand(orderId);
+        if (d.Issues.Count > 0) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()) +
+            (d.OrderComplete ? " – nhu cầu các dòng này chỉ tạm tính phần size đã có định mức." : ""));
         return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "Nhu cầu", "Đã cấp cho đơn", "Tồn thực tế", "Giữ cho đơn khác", "Tồn khả dụng", "Thiếu", "Trạng thái" }, rows);
     }
 
@@ -190,7 +196,8 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
             {
                 var r = stock.CheckOrder(o.id, orders);
                 status = StatusText(r.Status);
-                missing = string.Join(", ", r.Lines.Where(l => l.Shortage > 0).Select(l => l.MaterialCode));
+                missing = string.Join(", ", r.Lines.Where(l => !l.Incomplete && l.Shortage > 0).Select(l => l.MaterialCode))
+                    + (r.Lines.Any(l => l.Incomplete) ? (r.Lines.Any(l => !l.Incomplete && l.Shortage > 0) ? " · " : "") + "chưa đủ dữ liệu: " + string.Join(", ", r.Lines.Where(l => l.Incomplete).Select(l => l.MaterialCode)) : "");
             }
             catch (Exception) { status = StatusText(FulfillStatus.Incomplete); }
             if (f.OnlyShortage && status != "THIẾU NPL") continue;

@@ -236,7 +236,18 @@ public class BomScopeTests
         // Vải chỉ khai size 110/56, chỉ có nền: trước đây size 120/60 bị tính 0 vải mà không báo
         var r = Calc(new[] { "110/56", "120/60" }, new BomLine("B", "VAI", "110/56", 1m), new BomLine("B", "CHI", "*", 0.1m));
         Assert.False(r.IsComplete);
-        Assert.Contains(r.Issues, i => i.Message.Contains("NPL VAI chưa có định mức cho size 120/60"));
+        Assert.Contains(r.Issues, i => i.Message.Contains("NPL VAI chưa có định mức cho size 120/60") && i.Material == "VAI");
+        Assert.True(r.OrderComplete);                                   // chỉ dòng NPL VAI chưa đủ, không phải cả đơn
+        Assert.Equal(new[] { "VAI" }, r.IncompleteMaterials);
+        // Kiểm tra đáp ứng: VAI "chưa đủ dữ liệu", CHI vẫn kết luận được
+        var chk = Stock.Check(r, new[] { new StockPosition("VAI", 100, 0), new StockPosition("CHI", 0.5m, 0) });
+        Assert.True(chk.Lines.Single(l => l.MaterialCode == "VAI").Incomplete);
+        Assert.False(chk.Lines.Single(l => l.MaterialCode == "CHI").Incomplete);
+        Assert.Equal(FulfillStatus.Short, chk.Status);                  // CHI thiếu 1,5 → THIẾU
+        var chk2 = Stock.Check(r, new[] { new StockPosition("VAI", 100, 0), new StockPosition("CHI", 10, 0) });
+        Assert.Equal(FulfillStatus.Incomplete, chk2.Status);            // CHI đủ, VAI chưa đủ dữ liệu → không kết luận ĐỦ
+        // Đơn chỉ có size 110/56 (đã có định mức) → đủ dữ liệu
+        Assert.True(Calc(new[] { "110/56" }, new BomLine("B", "VAI", "110/56", 1m), new BomLine("B", "CHI", "*", 0.1m)).IsComplete);
         // Khai 0 rõ ràng = không dùng → đủ dữ liệu
         var ok = Calc(new[] { "110/56", "120/60" }, new BomLine("B", "VAI", "110/56", 1m), new BomLine("B", "VAI", "120/60", 0m), new BomLine("B", "CHI", "*", 0.1m));
         Assert.True(ok.IsComplete);

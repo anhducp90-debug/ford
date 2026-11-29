@@ -339,12 +339,14 @@ public sealed class CheckScreen : Screen
         var table = X.Reports.OrderAvailability(o, _onlyShort);
         var only = new CheckBox { Content = "Chỉ mã thiếu", IsChecked = _onlyShort };
         only.IsCheckedChanged += (_, _) => { _onlyShort = only.IsChecked == true; Reload(); };
-        var banner = r.Status switch
-        {
-            FulfillStatus.Enough => Ui.Banner("ĐỦ NPL – tồn khả dụng đáp ứng toàn bộ nhu cầu.", "ok"),
-            FulfillStatus.Short => Ui.Banner($"THIẾU NPL – {r.Lines.Count(l => l.Shortage > 0)} mã thiếu: {string.Join(", ", r.Lines.Where(l => l.Shortage > 0).Select(l => l.MaterialCode))}", "bad"),
-            _ => Ui.Banner("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()), "warn")
-        };
+        var shortL = r.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList();
+        var incL = r.Lines.Where(l => l.Incomplete).ToList();
+        var banner = Ui.Col(
+            !d.OrderComplete ? Ui.Banner("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Where(i => i.Material is null).Select(i => i.Message).Distinct()), "warn") : null,
+            d.OrderComplete && shortL.Count > 0 ? Ui.Banner($"THIẾU NPL – {shortL.Count} mã thiếu: {string.Join(", ", shortL.Select(l => l.MaterialCode))}", "bad") : null,
+            d.OrderComplete && incL.Count > 0 ? Ui.Banner($"CHƯA ĐỦ DỮ LIỆU cho {incL.Count} mã NPL (thiếu định mức ở size có trong đơn – nhu cầu chỉ tạm tính): " +
+                string.Join("; ", d.Issues.Where(i => i.Material is not null).Select(i => i.Message).Distinct()), "warn") : null,
+            r.Status == FulfillStatus.Enough ? Ui.Banner("ĐỦ NPL – tồn khả dụng đáp ứng toàn bộ nhu cầu.", "ok") : null);
         var max = X.Reports.MaxSets(o).Summary;
         var maxLine = max.Complete
             ? Ui.Banner($"Có thể sản xuất tối đa {Ui.N(max.MaxSets)} / {Ui.N(max.OrderedSets)} bộ theo cơ cấu size của đơn ({Ui.N(Math.Round(max.Ratio * 100, 1))}%)" +
