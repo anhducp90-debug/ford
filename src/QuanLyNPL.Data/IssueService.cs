@@ -76,7 +76,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     /// <summary>Số lượng đã đưa vào phiếu cấp (true = đã xác nhận, false = đang nháp) theo đối tượng/size.</summary>
     Dictionary<(string obj, string size, bool confirmed), decimal> IssuedQuantities(long orderId, string type, SqliteTransaction? tx = null) =>
         Db.Query(c, @"SELECT q.object,q.size_code,d.status,q.qty FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
-                      WHERE d.order_id=$o AND q.bom_type=$t AND d.type='OUT' AND d.ref_doc_id IS NULL",
+                      WHERE d.order_id=$o AND q.bom_type=$t AND d.type='OUT' AND d.ref_doc_id IS NULL AND d.cancelled_by IS NULL",
                 r => (obj: r.GetString(0), size: r.GetString(1), conf: r.GetString(2) == "CONFIRMED", q: Db.D(r.GetString(3))), tx, ("$o", orderId), ("$t", type))
             .GroupBy(x => (x.obj, x.size, x.conf)).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
 
@@ -204,7 +204,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     /// Đề xuất = max(0, nhu cầu − số dư của nơi nhận); NPL nơi nhận đang thiếu từ lần trước được cộng vào.
     /// Để trống số bộ: phiếu chỉ cấp bù phần nơi nhận đang thiếu.
     /// </summary>
-    public long CreateIssueDraft(long orderId, long placeId, IReadOnlyList<string> types, IReadOnlyList<string> variants, IReadOnlyList<OrderLine> sets, string docNo)
+    public long CreateIssueDraft(long orderId, long placeId, IReadOnlyList<string> types, IReadOnlyList<string> variants, IReadOnlyList<OrderLine> sets, string docNo, string? overReason = null)
     {
         OrderService.RequireOpen(c, orderId);
         RequireReceiver(placeId);
@@ -228,7 +228,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             {
                 var ob = objs[q.Object];
                 var sp = ob.Sizes.First(x => x.Size == q.Size);
-                if (q.Qty > sp.Remaining)
+                if (q.Qty > sp.Remaining && string.IsNullOrWhiteSpace(overReason))
                     errs.Add($"{IssueScopes.Label(t)} – {ob.Label} size {q.Size}: cấp {AuditLog.N(q.Qty)} vượt số lượng còn lại {AuditLog.N(sp.Remaining)} (đơn {AuditLog.N(sp.Ordered)}, đã cấp {AuditLog.N(sp.Issued)}, đang nháp {AuditLog.N(sp.Draft)}).");
             }
         }
@@ -253,9 +253,11 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var scope = IssueScopes.Join(types);
 
         using var tx = c.BeginTransaction(deferred: false);
-        var id = Db.Insert(c, @"INSERT INTO stock_doc(type,doc_no,order_id,scope,issue_place_id,to_place_id,issue_variants,created_at,customer_id)
-                                VALUES('OUT',$n,$o,$s,$p,$p,$v,$d,(SELECT customer_id FROM ""order"" WHERE id=$o))", tx,
-            ("$n", docNo), ("$o", orderId), ("$s", scope), ("$p", placeId), ("$v", string.Join(",", variants)), ("$d", Db.Date(DateTime.Now)));
+        var over = string.IsNullOrWhiteSpace(overReason) ? null : overReason.Trim();
+        var id = Db.Insert(c, @"INSERT INTO stock_doc(type,doc_no,order_id,scope,issue_place_id,to_place_id,issue_variants,created_at,customer_id,over_reason)
+                                VALUES('OUT',$n,$o,$s,$p,$p,$v,$d,(SELECT customer_id FROM ""order"" WHERE id=$o),$ov)", tx,
+            ("$n", docNo), ("$o", orderId), ("$s", scope), ("$p", placeId), ("$v", string.Join(",", variants)), ("$d", Db.Date(DateTime.Now)), ("$ov", over));
+        if (over is not null) AuditLog.Write(c, "stock_doc", "Cấp vượt đơn", docNo, null, "Cho phép cấp vượt số lượng đơn", over, null, tx);
         foreach (var x in st)
             Db.Exec(c, "INSERT INTO issue_set(doc_id,size_code,qty) VALUES($d,$s,$q)", tx, ("$d", id), ("$s", x.DefaultSize), ("$q", Db.D(x.Sets)));
         foreach (var q in rows)
@@ -308,7 +310,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var o = Db.Query(c, "SELECT order_id,scope,status,type,issue_place_id,ref_doc_id,to_place_id FROM stock_doc WHERE id=$i",
             r => (order: r.IsDBNull(0) ? (long?)null : r.GetInt64(0), scope: r.IsDBNull(1) ? null : r.GetString(1), st: r.GetString(2), t: r.GetString(3),
                   place: r.IsDBNull(4) ? (long?)null : r.GetInt64(4), refd: !r.IsDBNull(5), to: r.IsDBNull(6) ? (long?)null : r.GetInt64(6)), null, ("$i", refDocId)).SingleOrDefault();
-        if (o == default || o.order is null || o.scope is null || o.t != "OUT" || o.st != "CONFIRMED" || o.refd)
+        if (o == default || o.order is null || o.scope is null || o.t != "OUT" || o.st != "CONFIRMED" || o.refd || Db.Scalar(c, "SELECT cancelled_by FROM stock_doc WHERE id=$i", null, ("$i", refDocId)) is long)
             throw new BusinessException("Xuất bù phải liên kết một phiếu cấp phát theo đơn đã xác nhận.");
         return (o.order.Value, IssueScopes.Ledger(o.scope), o.place, o.to);
     }
@@ -472,5 +474,65 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             .Select(p => $"  {IssueScopes.Label(p.Type)} / {p.Obj.Label} size {p.P.Size}: chưa cấp {AuditLog.N(p.P.Ordered - p.P.Issued)} / {AuditLog.N(p.P.Ordered)}"));
         if (msgs.Count > 0 && !allowShortage) throw new ShortageOnCloseException("Đơn còn chưa cấp đủ:\n" + string.Join("\n", msgs));
         orders.SetStatus(orderId, false);
+    }
+
+    // ---------------- Thao tác nhanh ----------------
+
+    /// <summary>Hồ sơ nơi nhận: loại BOM và chủng loại nơi đó hay làm (nhớ từ lần cấp gần nhất).</summary>
+    public (List<string> types, List<string> variants) Profile(long placeId)
+    {
+        var v = Db.Scalar(c, "SELECT value FROM app_setting WHERE key=$k", null, ("$k", $"place_profile:{placeId}")) as string;
+        if (v is null) return (new(), new());
+        var p = v.Split('|');
+        return (IssueScopes.Split(p[0]).ToList(), p.Length > 1 ? p[1].Split(',', StringSplitOptions.RemoveEmptyEntries).ToList() : new());
+    }
+
+    public void SaveProfile(long placeId, IEnumerable<string> types, IEnumerable<string> variants) =>
+        Db.Exec(c, "INSERT INTO app_setting(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v", null,
+            ("$k", $"place_profile:{placeId}"), ("$v", IssueScopes.Join(types) + "|" + string.Join(",", variants)));
+
+    /// <summary>Đặt thực cấp = đề xuất cho mọi dòng chưa nhập của phiếu nháp.</summary>
+    public void FillActualFromSuggested(long docId)
+    {
+        foreach (var l in new Queries(c).DocLines(docId).Where(l => !l.Entered)) SetActual(docId, l.Material, l.Suggested ?? 0);
+    }
+
+    /// <summary>
+    /// Cấp ngay: lập phiếu, thực cấp = đề xuất, xác nhận trong một bước; nhớ hồ sơ nơi nhận.
+    /// Không xác nhận được (vd. thiếu tồn) thì giữ phiếu nháp và báo lý do.
+    /// </summary>
+    public long IssueNow(long orderId, long placeId, IReadOnlyList<string> types, IReadOnlyList<string> variants, IReadOnlyList<OrderLine> sets, string docNo, string? overReason = null)
+    {
+        var id = CreateIssueDraft(orderId, placeId, types, variants, sets, docNo, overReason);
+        SaveProfile(placeId, types, variants);
+        FillActualFromSuggested(id);
+        try { stock.Confirm(id); }
+        catch (BusinessException ex) { throw new BusinessException($"Đã lập phiếu nháp {docNo} nhưng chưa xác nhận được: {ex.Message}\nSửa thực cấp trên phiếu nháp rồi xác nhận."); }
+        return id;
+    }
+
+    /// <summary>Trả toàn bộ phần đang dư của nơi nhận về kho (lập + xác nhận).</summary>
+    public long ReturnSurplus(long orderId, long placeId, string docNo)
+    {
+        var lines = Settlement(orderId).Where(s => s.PlaceId == placeId && Math.Round(s.Balance, 2) > 0).Select(s => (s.Material, Math.Round(s.Balance, 2))).ToList();
+        if (lines.Count == 0) throw new BusinessException("Nơi nhận này không có NPL dư.");
+        var id = CreateReturn(orderId, placeId, docNo, lines);
+        stock.Confirm(id);
+        return id;
+    }
+
+    /// <summary>Bù toàn bộ phần đang thiếu của nơi nhận (gắn phiếu cấp gần nhất của nơi đó; lập + xác nhận).</summary>
+    public long SupplementShortage(long orderId, long placeId, string docNo)
+    {
+        var lines = Settlement(orderId).Where(s => s.PlaceId == placeId && Math.Round(s.Balance, 2) < 0).Select(s => (s.Material, Math.Round(-s.Balance, 2))).ToList();
+        if (lines.Count == 0) throw new BusinessException("Nơi nhận này không thiếu NPL.");
+        var src = Db.Scalar(c, @"SELECT id FROM stock_doc WHERE order_id=$o AND issue_place_id=$p AND type='OUT' AND status='CONFIRMED' AND ref_doc_id IS NULL
+                                 AND scope IS NOT NULL AND cancelled_by IS NULL AND reversal_of IS NULL ORDER BY id DESC LIMIT 1", null, ("$o", orderId), ("$p", placeId))
+            ?? throw new BusinessException("Nơi nhận chưa có phiếu cấp đã xác nhận để bù.");
+        var id = CreateSupplement(Convert.ToInt64(src), docNo, lines, SupplementKind.BuThieu);
+        var srcDoc = new Queries(c).Docs().First(x => x.Id == Convert.ToInt64(src));
+        new PlaceService(c).SetDocPlaces(id, srcDoc.FromPlaceId, srcDoc.ToPlaceId ?? placeId);
+        stock.Confirm(id);
+        return id;
     }
 }

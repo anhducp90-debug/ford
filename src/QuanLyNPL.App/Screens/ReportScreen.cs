@@ -15,6 +15,7 @@ public sealed class ReportScreen : Screen
     DateTime? _from, _to; long? _cust; long? _order; string? _mat; bool _onlyShort, _detail;
     public long? ProductId { get; set; }
     public long? OrderId { get => _order; set => _order = value; }
+    public string? Material { get => _mat; set => _mat = value; }
     DateTime _asOf = DateTime.Today;
 
     public ReportScreen(string kind)

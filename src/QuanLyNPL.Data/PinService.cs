@@ -20,6 +20,25 @@ public sealed class PinService(SqliteConnection c)
         AuditLog.Write(c, "security", first ? "Tạo mã PIN" : "Đổi mã PIN", "Mã PIN");   // không ghi giá trị PIN
     }
 
+    /// <summary>PIN quản lý: duyệt các ngoại lệ (cấp vượt đơn, hủy phiếu đã xác nhận). Chưa đặt thì dùng PIN đăng nhập.</summary>
+    public bool HasManagerPin => Get("mgr_pin_hash") is not null;
+
+    public void SetManagerPin(string pin)
+    {
+        if (pin is null || pin.Length < 4 || !pin.All(char.IsDigit)) throw new BusinessException("PIN quản lý phải gồm ít nhất 4 chữ số.");
+        var salt = RandomNumberGenerator.GetBytes(16);
+        Set("mgr_pin_salt", Convert.ToBase64String(salt));
+        Set("mgr_pin_hash", Convert.ToBase64String(Rfc2898DeriveBytes.Pbkdf2(pin, salt, Iter, HashAlgorithmName.SHA256, 32)));
+        AuditLog.Write(c, "security", "Đặt PIN quản lý", "PIN quản lý");
+    }
+
+    public bool VerifyManager(string pin)
+    {
+        if (!HasManagerPin) return Verify(pin);
+        var test = Rfc2898DeriveBytes.Pbkdf2(pin, Convert.FromBase64String(Get("mgr_pin_salt")!), Iter, HashAlgorithmName.SHA256, 32);
+        return CryptographicOperations.FixedTimeEquals(test, Convert.FromBase64String(Get("mgr_pin_hash")!));
+    }
+
     public bool Verify(string pin)
     {
         var s = Get("pin_salt"); var h = Get("pin_hash");

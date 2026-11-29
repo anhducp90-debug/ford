@@ -18,16 +18,16 @@ public sealed class MainWindow : Window
 {
     public static readonly Module[] Modules =
     {
-        new("Trang chủ", new NavItem[] { new("Việc cần làm", () => new HomeScreen()) }),
-        new("Quản trị", new NavItem[] { new("Sao lưu / Phục hồi", () => new BackupScreen()), new("Bảo mật & khóa PIN", () => new SecurityScreen()), new("Nơi xuất / Nơi nhận", () => new PlaceScreen()), new("Nhật ký thay đổi", () => new AuditScreen()) }),
-        new("Khai báo", new NavItem[] { new("Khách hàng", () => new CustomerScreen()), new("Nguyên phụ liệu", () => new MaterialScreen()), new("Lưới size", () => new GridScreen()),
-            new("Mã hàng", () => new ProductScreen()), new("Chủng loại", () => new VariantScreen()), new("BOM & định mức", () => new BomScreen()),
-            new("Đơn hàng", () => new OrderScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()) }),
-        new("Nhập kho", new NavItem[] { new("Phiếu nhập", () => new ReceiptScreen()), new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()) }),
-        new("Xuất kho", new NavItem[] { new("Kiểm tra đáp ứng", () => new CheckScreen()),
-            new("Phiếu xuất (cấp phát)", () => new IssueScreen()), new("Trả NPL & xuất bù", () => new ReturnScreen()), new("Điều chuyển NPL dư", () => new SurplusScreen()),
-            new("Chuyển NPL giữa khách hàng", () => new TransferScreen()), new("Cân đối cấp phát", () => new CarryScreen()), new("Quyết toán & đóng đơn", () => new SettleScreen()) }),
+        new("Trang chủ", new NavItem[] { new("Việc cần làm", () => new HomeScreen()), new("Tra cứu nhanh", () => new SearchScreen()) }),
+        new("Đơn hàng", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new("Kiểm tra đáp ứng", () => new CheckScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()),
+            new("Quyết toán & đóng đơn", () => new SettleScreen()) }),
+        new("Kho", new NavItem[] { new("Phiếu nhập", () => new ReceiptScreen()), new("Cấp phát cho tổ", () => new IssueScreen()), new("Cân đối tổ", () => new BalanceScreen()),
+            new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()), new("Chuyển NPL giữa khách hàng", () => new TransferScreen()) }),
         new("Báo cáo", ReportScreen.Kinds.Select(k => new NavItem(k.Title, () => new ReportScreen(k.Id))).ToArray()),
+        new("Danh mục", new NavItem[] { new("Khách hàng", () => new CustomerScreen()), new("Nguyên phụ liệu", () => new MaterialScreen()), new("Lưới size", () => new GridScreen()),
+            new("Mã hàng", () => new ProductScreen()), new("Chủng loại", () => new VariantScreen()), new("BOM & định mức", () => new BomScreen()), new("Nơi xuất / Nơi nhận", () => new PlaceScreen()) }),
+        new("Quản trị", new NavItem[] { new("Sao lưu / Phục hồi", () => new BackupScreen()), new("Bảo mật & khóa PIN", () => new SecurityScreen()), new("Nhật ký thay đổi", () => new AuditScreen()),
+            new("Trả NPL & xuất bù", () => new ReturnScreen()), new("Điều chuyển NPL dư", () => new SurplusScreen()), new("Cân đối cấp phát", () => new CarryScreen()) }),
     };
 
     readonly StackPanel _modBar = new() { Orientation = Orientation.Horizontal, Spacing = 2, Margin = new Thickness(10, 0) };
@@ -56,6 +56,7 @@ public sealed class MainWindow : Window
                 Children =
                 {
                     Dock(Ui.Btn("Khóa ngay", Lock), Avalonia.Controls.Dock.Right),
+                    Dock(_search, Avalonia.Controls.Dock.Right),
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = {
                         new TextBlock { Text = "Quản lý Nguyên phụ liệu", FontWeight = FontWeight.Bold, FontSize = 15, Foreground = Ui.Ink, VerticalAlignment = VerticalAlignment.Center },
                         new TextBlock { Text = "Dữ liệu: " + App.X.DbPath, Foreground = Ui.Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center } } }
@@ -79,6 +80,18 @@ public sealed class MainWindow : Window
         AddHandler(PointerPressedEvent, (_, _) => _autoLock.Touch(), RoutingStrategies.Tunnel, true);
         AddHandler(PointerMovedEvent, (_, _) => _autoLock.Touch(), RoutingStrategies.Tunnel, true);
         AddHandler(KeyDownEvent, (_, _) => _autoLock.Touch(), RoutingStrategies.Tunnel, true);
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.K && e.KeyModifiers.HasFlag(KeyModifiers.Control) && !_lockLayer.IsVisible) { e.Handled = true; _search.Focus(); _search.SelectAll(); }
+        }, RoutingStrategies.Tunnel);
+        _search.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            var t = _search.Text ?? "";
+            var hits = App.X.Q.Search(t);
+            if (hits.Count == 1) Ui.Try(() => SearchScreen.Go(hits[0])); else Open("Tra cứu nhanh", new SearchScreen(t));
+        };
         _timer.Tick += (_, _) => { if (!_lockLayer.IsVisible && _autoLock.Tick()) ShowLock(); };
         _timer.Start();
 
@@ -86,6 +99,8 @@ public sealed class MainWindow : Window
         Navigate(_mod, _item);
         ShowLock();
     }
+
+    readonly TextBox _search = new() { Width = 300, Watermark = "Tra cứu (Ctrl+K): đơn, NPL, phiếu, hóa đơn…", Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
 
     static Control Dock(Control c, Avalonia.Controls.Dock d) { DockPanel.SetDock(c, d); return c; }
 

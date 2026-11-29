@@ -15,8 +15,8 @@ internal static class Keys
 
 public sealed class IssueScreen : Screen
 {
-    public override string Title => "Phiếu xuất (cấp phát)";
-    public override string Subtitle => "Mỗi phiếu cấp cho MỘT nơi nhận: tích loại BOM (Tổ cắt cho nhà cắt, Sản xuất cho các tổ, Đóng gói theo bộ; tích cả ba = trọn gói A–Z), tích chủng loại (tất cả = cả bộ, một = lẻ, vài = gộp), nhập số bộ theo size. Hệ thống tính NPL theo BOM và chặn khi lũy kế số lượng cấp vượt đơn hàng ở từng size. Đề xuất NPL = nhu cầu − số dư của đúng nơi nhận đó.";
+    public override string Title => "Cấp phát cho tổ";
+    public override string Subtitle => "Chọn nơi nhận → loại BOM, chủng loại tự theo lần cấp trước, số bộ tự điền phần còn lại → Cấp ngay. Hệ thống tính NPL theo BOM, đề xuất = nhu cầu − số dư của đúng nơi nhận, và chặn cấp vượt đơn ở từng size.";
     long? _order; long? _place; DocRow? _sel;
     readonly HashSet<string> _types = new() { IssueScopes.ToCat };
     HashSet<string>? _vars;                                   // null = tất cả chủng loại (mặc định cấp theo bộ)
@@ -59,8 +59,24 @@ public sealed class IssueScreen : Screen
         return t.Length == 0 ? null : Ui.Text("Số lượng: " + t, Ui.Muted);
     }
 
+    bool _over, _cleared; string? _lastKey; long? _profileFor;
+
+    /// <summary>Hồ sơ nơi nhận: tự tích loại BOM và chủng loại nơi đó đã cấp lần gần nhất.</summary>
+    void ApplyProfile(long o)
+    {
+        if (_place is not long p || _profileFor == p) return;
+        _profileFor = p;
+        var (types, vars) = X.Issue.Profile(p);
+        if (types.Count == 0) return;
+        _types.Clear(); foreach (var t in types) _types.Add(t);
+        var orderVars = X.Issue.Variants(o).Select(v => v.Code).ToHashSet();
+        var keep = vars.Where(orderVars.Contains).ToHashSet();
+        _vars = keep.Count == 0 || orderVars.All(keep.Contains) ? null : keep;
+    }
+
     Control NewCard(long o, List<Opt<long?>> places)
     {
+        ApplyProfile(o);
         var types = IssueScopes.Types.Where(_types.Contains).ToList();
         var orderVars = X.Issue.Variants(o).Select(v => v.Code).ToList();
         var (variants, setOnly) = X.Issue.VariantsFor(o, types);              // mọi chủng loại + loại BOM còn thiếu
@@ -103,8 +119,18 @@ public sealed class IssueScreen : Screen
         var grid = SizeMatrix.Build(orderItems, _qty, hint: sz => $"còn {Ui.N(capBy[sz].MaxSets)}/{Ui.N(capBy[sz].OrderedSets)}", bad: sz => capBy[sz].MaxSets <= 0);
         List<OrderLine> Read() => _qty.Where(kv => !string.IsNullOrWhiteSpace(kv.Value) && cap.Any(c => c.Size == kv.Key))
             .Select(kv => new OrderLine(kv.Key, Ui.Dec(kv.Value, "số bộ size " + kv.Key))).Where(x => x.Sets != 0).ToList();
+        // Đổi lựa chọn (nơi nhận / loại BOM / chủng loại) → tự điền số bộ = phần còn lại
+        var key = $"{o}|{_place}|{string.Join(",", types)}|{string.Join(",", chosen)}";
+        if (key != _lastKey) { _lastKey = key; _qty.Clear(); _cleared = false; }
+        if (_qty.Count == 0 && !_cleared && cap.Count > 0) { foreach (var c0 in cap) _qty[c0.Size] = c0.MaxSets > 0 ? Ui.N(c0.MaxSets) : ""; grid = Grid2(); }
+        Control Grid2() => SizeMatrix.Build(orderItems, _qty, hint: sz => $"còn {Ui.N(capBy[sz].MaxSets)}/{Ui.N(capBy[sz].OrderedSets)}", bad: sz => capBy[sz].MaxSets <= 0);
+        var overCb = new CheckBox { Content = new TextBlock { Text = "Cấp vượt số lượng đơn (cần lý do + PIN quản lý)" }, IsChecked = _over };
+        overCb.IsCheckedChanged += (_, _) => _over = overCb.IsChecked == true;
+        async Task<string?> OverReason() => !_over ? null : await Dialog.ReasonAndPin("Cấp vượt số lượng đơn", "Phiếu này được phép cấp vượt số lượng còn lại của đơn. Nhập lý do và PIN quản lý.") is string r ? r : throw new OperationCanceledException();
+        string Summary() => $"{X.Q.Places().First(x => x.Id == _place).Name} · {mode} · {Ui.N(Read().Sum(x => x.Sets))} bộ";
         return Ui.Card("Lập phiếu cấp",
-            Ui.Row(Ui.Label("Nơi nhận", true), Ui.Combo(places, _place, 300, v => { _place = v; Reload(); })),
+            Ui.Row(Ui.Label("Nơi nhận", true), Ui.Combo(places, _place, 300, v => { _place = v; ApplyProfile(o); Reload(); }),
+                _place is long pp && X.Issue.Profile(pp).types.Count > 0 ? Ui.Hint("Đã tự chọn loại BOM / chủng loại theo lần cấp trước của nơi này.") : null),
             Ui.Row(Ui.Label("Loại BOM", true), typeRow),
             Ui.Row(Ui.Label("Chủng loại", true), varRow),
             setOnly ? Ui.Hint("Có loại BOM khai báo theo bộ (ví dụ Đóng gói) nên phiếu này cấp cả bộ.") : null,
@@ -112,19 +138,40 @@ public sealed class IssueScreen : Screen
             errs.Count > 0 ? Ui.Banner("Không lập được phiếu:\n" + string.Join("\n", errs), "bad") : null,
             cap.Count == 0 ? null : Ui.Text(all ? "Số bộ cấp theo size:" : "Số lượng cấp theo size (tính theo bộ – mỗi chủng loại đã tích = số này × SL chủng loại/bộ):", Ui.Muted),
             cap.Count == 0 ? null : grid,
+            cap.Count == 0 ? null : overCb,
             cap.Count == 0 ? null : Ui.Row(
-                Ui.Btn("Tạo phiếu xuất nháp", () => Ui.Try(() =>
+                Ui.BtnAsync("Cấp ngay", async () =>
                 {
                     var place = _place ?? throw new BusinessException("Chọn nơi nhận.");
-                    var id = X.Issue.CreateIssueDraft(o, place, types, chosen, Read(), X.Q.NextNo("PX"));
+                    string? over; try { over = await OverReason(); } catch (OperationCanceledException) { return; }
+                    if (!await Dialog.Confirm("Cấp ngay", $"Cấp cho {Summary()}?\nHệ thống tính NPL theo BOM, thực cấp = đề xuất và xác nhận xuất kho luôn.\nCần cấp khác đề xuất thì dùng \"Lập phiếu nháp\".", "Cấp ngay")) return;
+                    var no = X.Q.NextNo("PX");
+                    try
+                    {
+                        var id = X.Issue.IssueNow(o, place, types, chosen, Read(), no, over);
+                        X.Places.SetDocPlaces(id, X.Places.DefaultOutFrom == place ? null : X.Places.DefaultOutFrom, place);
+                        _sel = X.Q.Docs("OUT", o).First(d => d.Id == id); App.Main.Status($"Đã cấp và xác nhận phiếu {no}.", "ok");
+                    }
+                    finally
+                    {   // không xác nhận được thì mở luôn phiếu nháp vừa lập để sửa thực cấp
+                        _qty.Clear(); _lastKey = null; _actual.Clear();
+                        if (X.Q.Docs("OUT", o).FirstOrDefault(d => d.DocNo == no) is { } made) _sel = made;
+                        Reload();
+                    }
+                }, primary: true),
+                Ui.BtnAsync("Lập phiếu nháp", async () =>
+                {
+                    var place = _place ?? throw new BusinessException("Chọn nơi nhận.");
+                    string? over; try { over = await OverReason(); } catch (OperationCanceledException) { return; }
+                    var id = X.Issue.CreateIssueDraft(o, place, types, chosen, Read(), X.Q.NextNo("PX"), over);
+                    X.Issue.SaveProfile(place, types, chosen);
+                    X.Issue.FillActualFromSuggested(id);
                     X.Places.SetDocPlaces(id, X.Places.DefaultOutFrom == place ? null : X.Places.DefaultOutFrom, place);
-                    _sel = X.Q.Docs("OUT", o).First(d => d.Id == id); _actual.Clear(); _qty.Clear(); Reload();
-                }, "Đã tạo phiếu xuất nháp."), primary: true),
-                Ui.Btn("Điền tối đa còn lại", () => { foreach (var c in cap) _qty[c.Size] = c.MaxSets > 0 ? Ui.N(c.MaxSets) : ""; Reload(); }),
-                Ui.Btn("Xóa số lượng", () => { _qty.Clear(); Reload(); })),
-            Ui.Hint("Chủng loại chưa có BOM của loại đã tích được đánh dấu ⚠; nếu tích chủng loại đó, hệ thống chặn lập phiếu (tránh thiếu NPL trong số liệu). Tổ cắt mặc định cấp theo bộ (tích \"Cả bộ\"); bỏ tích để cấp lẻ một hoặc vài chủng loại. Sản xuất: tích 1 chủng loại = cấp lẻ, tích nhiều = cấp gộp, tích tất cả = cả bộ. " +
-                    "Tích cả ba loại BOM = cấp trọn gói từ A–Z cho một đơn vị sản xuất. Đóng gói khai báo theo bộ nên phải tích đủ chủng loại. " +
-                    "\"còn x/y bộ\": số bộ còn cấp được cho lựa chọn này (không vượt số lượng đơn ở từng size). Để trống số bộ: chỉ lập phiếu cấp bù phần nơi nhận đang thiếu."));
+                    _sel = X.Q.Docs("OUT", o).First(d => d.Id == id); _actual.Clear(); _qty.Clear(); _lastKey = null; Reload();
+                    App.Main.Status("Đã lập phiếu nháp, thực cấp đã điền = đề xuất – sửa dòng cấp khác rồi Xác nhận xuất.", "ok");
+                }),
+                Ui.Btn("Xóa số lượng", () => { _qty.Clear(); _cleared = true; Reload(); })),
+            Ui.Hint("Số bộ đã điền sẵn = phần còn lại; sửa ô nào cấp ít hơn. \"Cấp ngay\" lập + xác nhận trong một bước; \"Lập phiếu nháp\" khi cần sửa thực cấp. Chủng loại ⚠ chưa có BOM của loại đã tích. Tích cả ba loại BOM = trọn gói A–Z."));
     }
 
     Control DraftCard(DocRow d)

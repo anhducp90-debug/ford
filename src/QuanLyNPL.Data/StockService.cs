@@ -248,7 +248,7 @@ public sealed class StockService(SqliteConnection c)
         foreach (var (m, q, u, f) in entries)
         {
             var alt = Db.Scalar(c, "SELECT alt_unit FROM material WHERE code=$c", tx, ("$c", m)) as string;
-            if (!string.Equals(alt, u, StringComparison.OrdinalIgnoreCase)) throw new BusinessException($"{m}: chưa khai báo đơn vị nhập {u} (Khai báo > Nguyên phụ liệu > Quy đổi).");
+            if (!string.Equals(alt, u, StringComparison.OrdinalIgnoreCase)) throw new BusinessException($"{m}: chưa khai báo đơn vị nhập {u} (Danh mục > Nguyên phụ liệu > Quy đổi).");
             if (q < 0 || f <= 0) throw new BusinessException($"{m}: số nhập không được âm, hệ số phải lớn hơn 0.");
             if (Db.Exec(c, @"UPDATE stock_doc_line SET qty=$q, entry_qty=$e, entry_unit=$u, entry_factor=$f
                              WHERE doc_id=$d AND material_id=(SELECT id FROM material WHERE code=$c)", tx,
@@ -256,5 +256,56 @@ public sealed class StockService(SqliteConnection c)
                 throw new BusinessException($"{m} không có trong phiếu.");
         }
         tx.Commit();
+    }
+
+    public const string ReversalKind = "HUY";
+
+    /// <summary>
+    /// Hủy phiếu ĐÃ XÁC NHẬN bằng phiếu đảo (không xóa dữ liệu): đảo tồn kho và sổ cân đối, phiếu gốc đánh dấu "đã hủy"
+    /// nên số lượng sản phẩm trên phiếu cấp được trả lại phần còn cấp. Bắt buộc lý do; giao diện yêu cầu PIN quản lý.
+    /// </summary>
+    public long Reverse(long docId, string reason, string reversalNo)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) throw new BusinessException("Hủy phiếu đã xác nhận phải có lý do.");
+        var d = Db.Query(c, "SELECT status,doc_no,type,COALESCE(kind,''),order_id,cancelled_by,reversal_of,customer_id FROM stock_doc WHERE id=$i",
+            r => (st: r.GetString(0), no: r.GetString(1), type: r.GetString(2), kind: r.GetString(3), order: r.IsDBNull(4) ? (long?)null : r.GetInt64(4),
+                  cancelled: !r.IsDBNull(5), isRev: !r.IsDBNull(6), cust: r.IsDBNull(7) ? (long?)null : r.GetInt64(7)), null, ("$i", docId)).SingleOrDefault();
+        if (d == default) throw new BusinessException("Phiếu không tồn tại.");
+        if (d.st != "CONFIRMED") throw new BusinessException("Phiếu nháp thì hủy nháp, không cần phiếu đảo.");
+        if (d.cancelled) throw new BusinessException($"Phiếu {d.no} đã được hủy trước đó.");
+        if (d.isRev) throw new BusinessException("Không hủy phiếu hủy; lập lại phiếu đúng nếu cần.");
+        if (d.kind == TransferService.Kind) throw new BusinessException("Phiếu chuyển NPL giữa khách hàng: lập phiếu chuyển ngược để hoàn lại.");
+        if (d.order is long o) OrderService.RequireOpen(c, o);
+        var refs = Db.Query(c, "SELECT doc_no FROM stock_doc WHERE ref_doc_id=$i AND status='CONFIRMED' AND cancelled_by IS NULL", r => r.GetString(0), null, ("$i", docId));
+        if (refs.Count > 0) throw new BusinessException($"Phiếu {d.no} đã có phiếu xuất bù {string.Join(", ", refs)} – hủy các phiếu bù đó trước.");
+        var txns = Db.Query(c, "SELECT t.material_id,m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id WHERE t.doc_id=$d",
+            r => (mid: r.GetInt64(0), code: r.GetString(1), q: Db.D(r.GetString(2))), null, ("$d", docId));
+        // Đảo phiếu làm GIẢM tồn (hủy nhập / trả / điều chỉnh tăng): không được làm tồn khả dụng âm
+        foreach (var g in txns.Where(t => t.q > 0).GroupBy(t => t.code))
+        {
+            var avail = OnHand(g.Key) - ReservedForOthers(g.Key, d.order);
+            if (g.Sum(x => x.q) > avail) throw new BusinessException($"Không hủy được: {g.Key} đã dùng một phần (cần đảo {AuditLog.N(g.Sum(x => x.q))}, tồn khả dụng {AuditLog.N(avail)}).");
+        }
+        var now = Db.Date(DateTime.Now);
+        using var tx = c.BeginTransaction(deferred: false);
+        var id = Db.Insert(c, @"INSERT INTO stock_doc(type,doc_no,status,order_id,scope,issue_place_id,from_place_id,to_place_id,customer_id,note,created_at,confirmed_at,kind,reversal_of,sub_kind)
+                                SELECT type,$n,'CONFIRMED',order_id,scope,issue_place_id,from_place_id,to_place_id,customer_id,$note,$t,$t,$k,id,sub_kind FROM stock_doc WHERE id=$i", tx,
+            ("$n", reversalNo), ("$note", $"Hủy phiếu {d.no}: {reason.Trim()}"), ("$t", now), ("$k", ReversalKind), ("$i", docId));
+        Db.Exec(c, "INSERT INTO stock_doc_line(doc_id,material_id,qty,entered) SELECT $r,material_id,qty,1 FROM stock_doc_line WHERE doc_id=$i", tx, ("$r", id), ("$i", docId));
+        foreach (var t in txns)
+            Db.Exec(c, "INSERT INTO stock_txn(doc_id,material_id,qty_signed,created_at) VALUES($d,$m,$q,$t)", tx, ("$d", id), ("$m", t.mid), ("$q", Db.D(-t.q)), ("$t", now));
+        var ledger = Db.Query(c, "SELECT order_id,material_id,scope,place_id,issued,demand,loss FROM carry_ledger WHERE doc_id=$d ORDER BY id",
+            r => (o: r.GetInt64(0), m: r.GetInt64(1), s: r.GetString(2), p: r.IsDBNull(3) ? (long?)null : r.GetInt64(3), i: Db.D(r.GetString(4)), dm: Db.D(r.GetString(5)), l: Db.D(r.GetString(6))), tx, ("$d", docId));
+        foreach (var l in ledger)
+        {
+            var opening = CarryClosing(l.o, l.m, l.s, l.p, tx);
+            Db.Exec(c, "INSERT INTO carry_ledger(order_id,material_id,scope,place_id,opening,issued,demand,loss,closing,doc_id,created_at) VALUES($o,$m,$s,$p,$op,$i,$dm,$l,$cl,$doc,$t)", tx,
+                ("$o", l.o), ("$m", l.m), ("$s", l.s), ("$p", l.p), ("$op", Db.D(opening)), ("$i", Db.D(-l.i)), ("$dm", Db.D(-l.dm)), ("$l", Db.D(-l.l)),
+                ("$cl", Db.D(opening - l.i + l.dm + l.l)), ("$doc", id), ("$t", now));
+        }
+        Db.Exec(c, "UPDATE stock_doc SET cancelled_by=$r WHERE id=$i", tx, ("$r", id), ("$i", docId));
+        AuditLog.Write(c, "stock_doc", "Hủy phiếu đã xác nhận", d.no, "Đã xác nhận", $"Hủy bằng phiếu {reversalNo}", reason.Trim(), docId, tx);
+        tx.Commit();
+        return id;
     }
 }

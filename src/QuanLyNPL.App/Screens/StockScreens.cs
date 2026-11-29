@@ -7,18 +7,31 @@ namespace QuanLyNPL.App.Screens;
 
 internal static class DocText
 {
-    public static string Type(DocRow d) => d.Kind == TransferService.Kind ? (d.Type == "OUT" ? "Chuyển sang KH khác" : "Nhận từ KH khác") : d.Type switch
+    public static string Type(DocRow d) => d.ReversalOf is not null ? "Hủy phiếu" : d.Kind == TransferService.Kind ? (d.Type == "OUT" ? "Chuyển sang KH khác" : "Nhận từ KH khác") : d.Type switch
     {
         "IN" => "Nhập", "OUT" => d.RefDocId is not null ? (d.SubKind == "BU_HAO_HUT" ? "Bù hao hụt" : "Bù thiếu") : d.Scope is not null ? "Cấp phát" : "Xuất", "RETURN" => "Trả",
         "ADJUST_UP" => "Điều chỉnh tăng", "ADJUST_DOWN" => "Điều chỉnh giảm", _ => d.Type
     };
     public static string Status(string s) => s == "DRAFT" ? "Nháp" : "Đã xác nhận";
+    public static string Status(DocRow d) => d.CancelledBy is not null ? "Đã hủy" : Status(d.Status);
+
+    /// <summary>Hủy phiếu ĐÃ XÁC NHẬN bằng phiếu đảo – cần lý do + PIN quản lý.</summary>
+    public static Control? ReverseButton(DocRow d, Action reload) =>
+        d.Status != "CONFIRMED" || d.CancelledBy is not null || d.ReversalOf is not null || d.Kind == TransferService.Kind ? null :
+        Ui.BtnAsync("Hủy phiếu đã xác nhận…", async () =>
+        {
+            var reason = await Dialog.ReasonAndPin("Hủy phiếu " + d.DocNo,
+                $"Hệ thống lập phiếu đảo để hoàn lại tồn kho, sổ cân đối và số lượng đã cấp của phiếu {d.DocNo}. Phiếu gốc được giữ lại, ghi \"Đã hủy\".");
+            if (reason is null) return;
+            App.X.Stock.Reverse(d.Id, reason, App.X.Q.NextNo("HUY"));
+            App.Main.Status($"Đã hủy phiếu {d.DocNo}.", "ok"); reload();
+        }, danger: true);
     public static string Scope(string? s) => IssueScopes.Label(s);
 
     public static (string, Func<DocRow, string>, bool)[] Cols => new (string, Func<DocRow, string>, bool)[]
     {
         ("Số phiếu", d => d.DocNo, false), ("Loại", Type, false), ("Khách hàng", d => d.CustomerCode, false), ("Đơn", d => d.OrderNo, false),
-        ("Nơi nhận cấp", d => d.IssuePlace, false), ("Loại BOM", d => Scope(d.Scope), false), ("Nơi xuất", d => d.FromPlace, false), ("Nơi nhận", d => d.ToPlace, false), ("Trạng thái", d => Status(d.Status), false), ("Tạo lúc", d => Ui.DT(d.CreatedAt), false),
+        ("Nơi nhận cấp", d => d.IssuePlace, false), ("Loại BOM", d => Scope(d.Scope), false), ("Nơi xuất", d => d.FromPlace, false), ("Nơi nhận", d => d.ToPlace, false), ("Trạng thái", d => Status(d), false), ("Tạo lúc", d => Ui.DT(d.CreatedAt), false),
         ("Xác nhận lúc", d => d.ConfirmedAt is DateTime t ? Ui.DT(t) : "", false), ("Ghi chú", d => d.Note ?? "", false)
     };
 
@@ -29,7 +42,7 @@ internal static class DocText
     public static Control PlacesAndPrint(DocRow d, Action reload)
     {
         if (d.Status != "DRAFT" || d.Kind == TransferService.Kind)
-            return Ui.Row(Ui.Text($"Nơi xuất: {(d.FromPlace.Length > 0 ? d.FromPlace : "—")}   ·   Nơi nhận: {(d.ToPlace.Length > 0 ? d.ToPlace : "—")}", Ui.Muted), PrintButton(d.Id));
+            return Ui.Row(Ui.Text($"Nơi xuất: {(d.FromPlace.Length > 0 ? d.FromPlace : "—")}   ·   Nơi nhận: {(d.ToPlace.Length > 0 ? d.ToPlace : "—")}", Ui.Muted), PrintButton(d.Id), ReverseButton(d, reload));
         var from = Ui.Combo(PlaceOpts(true), d.FromPlaceId, 240);
         var to = Ui.Combo(PlaceOpts(false), d.ToPlaceId, 240);
         return Ui.Row(Ui.Label("Nơi xuất"), from, Ui.Label("Nơi nhận"), to,
@@ -63,14 +76,14 @@ internal static class DocText
     public static (string, Func<DocRow, string>, bool)[] OrderCols => new (string, Func<DocRow, string>, bool)[]
     {
         ("Số phiếu", d => d.DocNo, false), ("Loại", Type, false), ("Nơi nhận cấp", d => d.IssuePlace, false), ("Loại BOM", d => Scope(d.Scope), false),
-        ("Trạng thái", d => Status(d.Status), false), ("Tạo lúc", d => Ui.DT(d.CreatedAt), false), ("Xác nhận lúc", d => d.ConfirmedAt is DateTime t ? Ui.DT(t) : "", false), ("Ghi chú", d => d.Note ?? "", false)
+        ("Trạng thái", d => Status(d), false), ("Tạo lúc", d => Ui.DT(d.CreatedAt), false), ("Xác nhận lúc", d => d.ConfirmedAt is DateTime t ? Ui.DT(t) : "", false), ("Ghi chú", d => d.Note ?? "", false)
     };
 
     /// <summary>Cột danh sách phiếu nhập (không có cột cấp phát).</summary>
     public static (string, Func<DocRow, string>, bool)[] InCols => new (string, Func<DocRow, string>, bool)[]
     {
         ("Số phiếu", d => d.DocNo, false), ("Loại", Type, false), ("Khách hàng", d => d.CustomerCode, false), ("Số hóa đơn", d => d.InvoiceNo ?? "", false),
-        ("Nơi xuất (bên giao)", d => d.FromPlace, false), ("Nơi nhận", d => d.ToPlace, false), ("Trạng thái", d => Status(d.Status), false),
+        ("Nơi xuất (bên giao)", d => d.FromPlace, false), ("Nơi nhận", d => d.ToPlace, false), ("Trạng thái", d => Status(d), false),
         ("Tạo lúc", d => Ui.DT(d.CreatedAt), false), ("Xác nhận lúc", d => d.ConfirmedAt is DateTime t ? Ui.DT(t) : "", false), ("Ghi chú", d => d.Note ?? "", false)
     };
 }
@@ -357,7 +370,7 @@ public sealed class CheckScreen : Screen
         var resQty = Ui.Input(100, "Số lượng", _resQty); resQty.TextChanged += (_, _) => _resQty = resQty.Text ?? "";
         return Ui.Col(
             Ui.Row(Ui.Label("Đơn hàng"), orderCb, only, Ui.BtnAsync("Xuất Excel", () => Ui.Export(table, false)), Ui.BtnAsync("Xuất PDF", () => Ui.Export(table, true)),
-                Ui.Btn("Tạo phiếu xuất", () => App.Main.Open("Phiếu xuất (cấp phát)", new IssueScreen(o)))),
+                Ui.Btn("Tạo phiếu xuất", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(o)))),
             banner, maxLine,
             Ui.Row(Ui.Btn("Xem số bộ tối đa theo từng size", () => App.Main.Open("Số bộ tối đa sản xuất được", new ReportScreen("max") { OrderId = o }))),
             Ui.Table(table, row => { var m = row?[0] as string; if (m is not null && m != _mat) { _mat = m; Reload(); } }),

@@ -170,5 +170,12 @@ ALTER TABLE stock_doc_line ADD COLUMN entry_qty TEXT;
 ALTER TABLE stock_doc_line ADD COLUMN entry_unit TEXT;
 ALTER TABLE stock_doc_line ADD COLUMN entry_factor TEXT;
 "
+    ,
+@"
+-- Linh hoạt có kiểm soát: hủy phiếu đã xác nhận bằng phiếu đảo (cancelled_by / reversal_of), cấp vượt đơn có lý do.
+ALTER TABLE stock_doc ADD COLUMN cancelled_by INTEGER;
+ALTER TABLE stock_doc ADD COLUMN reversal_of INTEGER;
+ALTER TABLE stock_doc ADD COLUMN over_reason TEXT;
+"
     };
 }

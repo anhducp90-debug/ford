@@ -298,6 +298,31 @@ public sealed class ProductScreen : Screen
                         if (_sel is null) throw new BusinessException("Chọn một mã hàng trong danh sách.");
                         X.Cat.UpdateProduct(_sel.Id, Ui.Req(name, "tên")); Reload();
                     }, "Đã sửa tên mã hàng.")))),
+            Ui.Card("Khai báo cả mã hàng từ một file Excel (chủng loại + mọi BOM)",
+                Ui.Row(
+                    Ui.BtnAsync("Tải file mẫu", async () =>
+                    {
+                        var k = Ui.Sel<long?>(cust) ?? throw new BusinessException("Chọn khách hàng trước.");
+                        var g = Ui.Sel<long?>(grid) ?? throw new BusinessException("Chọn lưới size trước (file mẫu liệt kê size của lưới).");
+                        var path = await Ui.SavePath("Lưu file mẫu mã hàng", $"Mau ma hang {(code.Text ?? "").Trim()}".Trim(), "xlsx", "Bảng tính Excel");
+                        if (path is null) return;
+                        await using (var fs = File.Create(path)) ProductExcel.WriteTemplate(fs, X.Cat.GridItems(g), X.Q.Materials(k).Where(m => m.CustomerId == k && m.Active));
+                        App.Main.Status("Đã lưu file mẫu: " + path, "ok");
+                    }),
+                    Ui.BtnAsync("Tạo / bổ sung từ file Excel", async () =>
+                    {
+                        var k = Ui.Sel<long?>(cust) ?? throw new BusinessException("Chọn khách hàng.");
+                        var g = Ui.Sel<long?>(grid) ?? throw new BusinessException("Chọn lưới size.");
+                        var mc = Ui.Req(code, "mã hàng"); var mn = string.IsNullOrWhiteSpace(name.Text) ? mc : name.Text.Trim();
+                        var path = await Ui.OpenPath("Chọn file khai báo mã hàng", "xlsx", "Bảng tính Excel");
+                        if (path is null) return;
+                        ProductExcel.Result r;
+                        await using (var fs = File.OpenRead(path)) r = ProductExcel.Import(X.C, k, mc, mn, g, fs, DateTime.Now);
+                        Reload();
+                        await Dialog.Info("Đã khai báo mã hàng", $"{(r.ProductCreated ? "Tạo mới" : "Bổ sung")} mã hàng {mc}: thêm {r.VariantsAdded} chủng loại, {r.BomVersions} phiên bản BOM." +
+                            (r.Notes.Count > 0 ? "\n\n" + string.Join("\n", r.Notes) : ""));
+                    }, primary: true)),
+                Ui.Hint("Điền khách hàng, mã, tên, lưới size ở trên → Tải file mẫu → điền sheet \"Chủng loại\" và \"BOM\" (phạm vi size: * = nền, V:<vóc>, C:<cao>, hoặc mã size) → Tạo từ file. Kiểm tra toàn bộ file trước khi ghi; lỗi dòng nào báo dòng đó, không ghi gì.")),
             Ui.Row(Ui.Btn("Ngừng sử dụng / Dùng lại mã hàng đang chọn", () => Ui.Try(() =>
             {
                 if (_sel is null) throw new BusinessException("Chọn một mã hàng trong danh sách.");

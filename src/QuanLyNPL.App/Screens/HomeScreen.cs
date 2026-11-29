@@ -68,9 +68,9 @@ public sealed class HomeScreen : Screen
         {
             case "receipt": App.Main.Open("Phiếu nhập", new ReceiptScreen(docId: t.DocId)); break;
             case "receipt-short": App.Main.Open("Phiếu nhập", new ReceiptScreen(shortForOrder: t.OrderId)); break;
-            case "issue": App.Main.Open("Phiếu xuất (cấp phát)", new IssueScreen(t.OrderId, t.DocId)); break;
-            case "return" when t.DocId is null: App.Main.Open("Trả NPL & xuất bù", new ReturnScreen(t.OrderId, t.PlaceId, ReturnScreen.Prefill.Surplus)); break;
-            case "supplement": App.Main.Open("Trả NPL & xuất bù", new ReturnScreen(t.OrderId, t.PlaceId, ReturnScreen.Prefill.Shortage)); break;
+            case "issue": App.Main.Open("Cấp phát cho tổ", new IssueScreen(t.OrderId, t.DocId)); break;
+            case "return" when t.DocId is null: App.Main.Go("Cân đối tổ"); break;
+            case "supplement": App.Main.Go("Cân đối tổ"); break;
             case "return": App.Main.Open("Trả NPL & xuất bù", new ReturnScreen(t.OrderId, docId: t.DocId)); break;
             case "count": App.Main.Go("Kiểm kê & điều chỉnh tồn"); break;
             case "transfer": App.Main.Go("Chuyển NPL giữa khách hàng"); break;

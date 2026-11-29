@@ -21,8 +21,17 @@ Dialog.AutoAnswer = true;
 
 var log = new List<string>();
 int actions = 0, shot = 0; string step = ""; var sw = new Stopwatch();
+var tally = new List<(string step, int n)>();
 void Step(string name) { End(); step = name; actions = 0; sw.Restart(); log.Add($"\n## {name}"); Console.WriteLine("== " + name); }
-void End() { if (step.Length > 0) log.Add($"- Số thao tác: {actions} · thời gian xử lý giao diện {sw.ElapsedMilliseconds} ms"); }
+void End() { if (step.Length > 0) { log.Add($"- Số thao tác: {actions} · thời gian xử lý giao diện {sw.ElapsedMilliseconds} ms"); tally.Add((step, actions)); step = ""; } }
+// Bấm nút thứ n trong số các nút cùng tên nằm trong khối có dòng chữ `owner` (vd. nút của đúng một nơi nhận)
+int NthFor(string owner, string button)
+{
+    var btns = All<Button>().Where(b => (b.Content as string) == button).ToList();
+    var idx = btns.FindIndex(b => b.Parent is Control row && row.Parent is Panel col &&
+        col.Children.IndexOf(row) is var k && k > 0 && col.Children[k - 1].GetTexts().Any(t => t == owner));
+    return idx < 0 ? throw new Exception($"Không thấy nút {button} của {owner}") : idx;
+}
 void Note(string s) { log.Add("- " + s); Console.WriteLine("   " + s); }
 void Ok(bool c, string what) { Note((c ? "ĐẠT: " : "KHÔNG ĐẠT: ") + what + (c ? "" : $" | trạng thái: {w.StatusText} | hộp thoại: {Dialog.LastMessage}")); }
 void Shot(string name) { var f = w.CaptureRenderedFrame(); var p = $"{++shot:00}_{name}.png"; f?.Save(Path.Combine(outDir, p)); log.Add($"- Ảnh: {p}"); }
@@ -162,17 +171,16 @@ Go("Kiểm tra đáp ứng"); Shot("kiem_tra_dap_ung_sau_nhap");
 Note(Shows("THIẾU NPL") ? "Sau nhập: còn THIẾU (nút) – đúng dữ liệu" : "Sau nhập: ĐỦ");
 
 // ---------------- 7. Cấp nhà cắt ----------------
-Step("7. Cấp NPL cho nhà cắt – cả bộ, toàn đơn");
-Go("Phiếu xuất (cấp phát)");
+Step("7. Cấp NPL cho nhà cắt – cả bộ, toàn đơn (cấp tròn cây vải → phiếu nháp)");
+Go("Cấp phát cho tổ");
 Pick(Place("CAT"), "CAT");
-Click("Điền tối đa còn lại");
+Ok(All<TextBox>().Where(t => t.Watermark == "0").Any(t => t.Text == "50"), "chọn nơi nhận → số bộ tự điền = phần còn lại của đơn");
 Shot("lap_phieu_cap_nha_cat");
-Click("Tạo phiếu xuất nháp");
+Click("Lập phiếu nháp");
 var catDoc = x.Q.Docs("OUT", oid).First(d => d.IssuePlace == "Nhà cắt");
 var catLines = x.Q.DocLines(catDoc.Id);
 Note("Đề xuất: " + string.Join(", ", catLines.Select(l => $"{l.Material} {Ui.N(l.Suggested ?? 0)}")));
-// Thủ kho cấp tròn cây vải
-Click("Thực cấp = đề xuất");
+Ok(catLines.All(l => l.Entered), "phiếu nháp đã điền sẵn thực cấp = đề xuất");
 var act = All<TextBox>().Where(t => t.Watermark == "chưa nhập").ToList();
 TypeBox(act[0], "550"); TypeBox(act[1], "90");   // cấp tròn cây vải
 Shot("nhap_thuc_cap_nha_cat");
@@ -186,12 +194,11 @@ Step("8. Cấp tổ may 1 (áo) và tổ may 2 (quần) – BOM Sản xuất, l�
 Pick(Place("MAY1"), "MAY1");
 Check("BOM Tổ cắt", false); Check("BOM Sản xuất", true);
 Check("Cả bộ (tất cả)", false); Check("AO – Áo bảo hộ", true);
-Click("Điền tối đa còn lại"); Click("Tạo phiếu xuất nháp");
+Click("Cấp ngay");   // nút không đủ tồn → hệ thống giữ phiếu nháp và báo lý do
 var may1 = x.Q.Docs("OUT", oid).First(d => d.IssuePlace == "Tổ may 1");
-act = All<TextBox>().Where(t => t.Watermark == "chưa nhập").ToList();
+Ok(may1.Status == "DRAFT" && (Dialog.LastMessage ?? w.StatusText).Contains("chưa xác nhận được"), "Cấp ngay khi thiếu tồn: không mất dữ liệu, giữ phiếu nháp + báo lý do");
 var may1Lines = x.Q.DocLines(may1.Id);
 Note("Đề xuất tổ may 1: " + string.Join(", ", may1Lines.Select(l => $"{l.Material} {Ui.N(l.Suggested ?? 0)}")));
-Click("Thực cấp = đề xuất");
 act = All<TextBox>().Where(t => t.Watermark == "chưa nhập").ToList();
 TypeBox(act[1], "1000");   // nút chỉ cấp được 1000
 Shot("tom_may1_thuc_cap");
@@ -199,15 +206,19 @@ Click("Xác nhận xuất");
 Ok(x.Q.Docs("OUT", oid).First(d => d.Id == may1.Id).Status == "CONFIRMED", "tổ may 1 xác nhận (nút cấp thiếu)");
 Pick(Place("MAY2"), "MAY2");
 Check("AO – Áo bảo hộ", false); Check("QUAN – Quần bảo hộ", true);
-Click("Điền tối đa còn lại"); Click("Tạo phiếu xuất nháp");
+Click("Cấp ngay");
 var may2 = x.Q.Docs("OUT", oid).First(d => d.IssuePlace == "Tổ may 2");
-Click("Thực cấp = đề xuất");
-Click("Xác nhận xuất");
-Ok(x.Q.Docs("OUT", oid).First(d => d.Id == may2.Id).Status == "CONFIRMED", "tổ may 2 xác nhận");
+Ok(may2.Status == "CONFIRMED", "tổ may 2: Cấp ngay – lập + xác nhận một bước");
 Note($"Tồn nút sau cấp: {Ui.N(x.Stock.OnHand("AP-NUT"))}");
+// Lần cấp sau cho tổ may 2: chỉ chọn nơi nhận là tự tích lại BOM Sản xuất + quần
+Go("Kiểm tra đáp ứng"); actions--; Go("Cấp phát cho tổ"); actions--;
+Pick(Place("MAY2"), "MAY2"); actions--;
+Ok(All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "BOM Sản xuất").IsChecked == true
+   && All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "QUAN – Quần bảo hộ").IsChecked == true
+   && All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "BOM Tổ cắt").IsChecked != true, "hồ sơ nơi nhận: chọn tổ may 2 → tự tích BOM Sản xuất + quần như lần trước");
 
 // ---------------- 9. Nhập bổ sung + bù thiếu ----------------
-Step("9. Nhập bổ sung nút, xuất bù thiếu cho tổ may 1");
+Step("9. Nhập bổ sung nút, xuất bù thiếu cho tổ may 1 (một nút)");
 Go("Phiếu nhập"); Pick(ComboWith("NCC-TT"), "NCC-TT"); Qty(("AP-NUT", "400")); Click("Xác nhận nhập");
 Ok(x.Q.DocLines(x.Q.Docs("IN").First().Id).Count == 1, "phiếu nhập bổ sung chỉ ghi dòng có số lượng (các dòng trống = 0 bị bỏ)");
 Go("Việc cần làm");
@@ -215,10 +226,10 @@ var shortNut = -x.Stock.CarryClosing(oid, x.Cat.MaterialId("AP-NUT"), IssueScope
 Ok(Shows("Tổ may 1 đang THIẾU NPL"), $"trang Việc cần làm báo tổ may 1 thiếu {Ui.N(shortNut)} nút");
 Shot("viec_can_lam");
 Click("Bù phần thiếu");
-Ok(All<TextBox>().Any(t => t.Text == Ui.N(shortNut)), "phiếu xuất bù đã điền sẵn số đang thiếu");
-Click("Tạo phiếu xuất bù nháp"); Click("Xác nhận");
-Ok(x.Stock.CarryClosing(oid, x.Cat.MaterialId("AP-NUT"), IssueScopes.Place, may1.IssuePlaceId) == 0, "bù thiếu xong, tổ may 1 cân đối nút");
-Shot("xuat_bu");
+Ok(Shows("Cân đối tổ"), "Việc cần làm → mở Cân đối tổ");
+Shot("can_doi_to");
+Click("Bù đủ phần thiếu", NthFor("Tổ may 1", "Bù đủ phần thiếu"));
+Ok(x.Stock.CarryClosing(oid, x.Cat.MaterialId("AP-NUT"), IssueScopes.Place, may1.IssuePlaceId) == 0, "bù thiếu một nút bấm, tổ may 1 cân đối nút");
 
 // ---------------- 10. Bù hao hụt + trả dư ----------------
 Step("10. Nhà cắt cắt hỏng (bù hao hụt 8 m) và trả vải dư");
@@ -229,23 +240,36 @@ Pick(mcb[1], "AP-VC"); TypeBox(All<TextBox>().Where(t => t.Width == 110 && t.Wat
 Click("Tạo phiếu xuất bù nháp"); Click("Xác nhận");
 var vcBal = x.Stock.CarryClosing(oid, x.Cat.MaterialId("AP-VC"), IssueScopes.Place, catDoc.IssuePlaceId);
 Note($"Số dư vải chính nhà cắt: {Ui.N(vcBal)}");
-Pick(ComboWith("Nhà cắt"), "Nhà cắt");
-Click("Nạp phần đang dư của nơi nhận");
-Click("Tạo phiếu trả nháp"); Click("Xác nhận");
+Go("Cân đối tổ");
+Click("Trả hết phần dư", NthFor("Nhà cắt", "Trả hết phần dư"));
 Ok(x.Stock.CarryClosing(oid, x.Cat.MaterialId("AP-VC"), IssueScopes.Place, catDoc.IssuePlaceId) == 0 && x.Stock.CarryClosing(oid, x.Cat.MaterialId("AP-VL"), IssueScopes.Place, catDoc.IssuePlaceId) == 0,
-   "nạp phần dư + trả: nhà cắt cân đối cả vải chính và vải lót");
+   "trả hết phần dư một nút bấm: nhà cắt cân đối cả vải chính và vải lót");
 Shot("tra_npl");
 
 // ---------------- 11. Đóng gói ----------------
 Step("11. Cấp đóng gói cho tổ hoàn thiện");
-Go("Phiếu xuất (cấp phát)");
+Go("Cấp phát cho tổ");
 Pick(Place("HT"), "HT"); Check("BOM Tổ cắt", false); Check("BOM Đóng gói", true);
-Click("Điền tối đa còn lại"); Click("Tạo phiếu xuất nháp");
+Click("Cấp ngay");
 var ht = x.Q.Docs("OUT", oid).First(d => d.IssuePlace == "Tổ hoàn thiện");
-Click("Thực cấp = đề xuất");
-Click("Xác nhận xuất");
-Ok(x.Q.Docs("OUT", oid).First(d => d.Id == ht.Id).Status == "CONFIRMED", "cấp đóng gói");
+Ok(ht.Status == "CONFIRMED", "cấp đóng gói – Cấp ngay");
 
+// ---------------- 11b. Ngoại lệ có kiểm soát ----------------
+Step("11b. Ngoại lệ: hủy phiếu đã xác nhận (lý do + PIN quản lý)");
+Go("Cấp phát cho tổ"); actions--;
+var htDocs = x.Q.Docs("OUT", oid).Where(d => d.IssuePlace == "Tổ hoàn thiện").ToList();
+Note("Kiểm tra thử nút Hủy phiếu (bộ dùng thử tự trả lời hộp thoại; thao tác không tính vào đơn).");
+w.Open("Cấp phát cho tổ", new IssueScreen(oid, ht.Id)); Pump();
+var nutBefore = x.Stock.OnHand("AP-TUI");
+Click("Hủy phiếu đã xác nhận…");
+var htAfter = x.Q.Docs("OUT", oid).First(d => d.Id == ht.Id);
+Ok(htAfter.CancelledBy is not null && x.Stock.OnHand("AP-TUI") > nutBefore, "hủy phiếu đã xác nhận: lập phiếu đảo, hoàn tồn kho, phiếu gốc ghi Đã hủy");
+Ok(x.Q.Audit().Any(a => (a.Action ?? "").Contains("Hủy phiếu")), "nhật ký ghi lần hủy kèm lý do");
+Go("Cấp phát cho tổ");
+Pick(Place("HT"), "HT");
+Ok(All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "BOM Đóng gói").IsChecked == true, "hồ sơ tổ hoàn thiện tự tích BOM Đóng gói");
+Click("Cấp ngay");
+Ok(x.Q.Docs("OUT", oid).Count(d => d.IssuePlace == "Tổ hoàn thiện" && d.Status == "CONFIRMED" && d.CancelledBy is null && d.ReversalOf is null) == 1, "cấp lại đóng gói sau khi hủy");
 // ---------------- 12. Kiểm kê ----------------
 Step("12. Kiểm kê cuối tháng (chỉ hụt 1 cuộn)");
 Go("Kiểm kê & điều chỉnh tồn");
@@ -270,9 +294,9 @@ Ok(closed, "đóng đơn");
 if (!closed) Note("Lý do không đóng: " + (Dialog.LastMessage ?? w.StatusText));
 if (!closed)
 {
-    Step("13b. Trả phần dư từ màn quyết toán rồi đóng đơn");
-    Click("Trả phần dư về kho");
-    Click("Tạo phiếu trả nháp"); Click("Xác nhận");
+    Step("13b. Trả phần dư từ Cân đối tổ rồi đóng đơn");
+    Go("Cân đối tổ");
+    while (All<Button>().Any(b => (b.Content as string) == "Trả hết phần dư")) Click("Trả hết phần dư");
     Go("Quyết toán & đóng đơn"); Click("Đóng đơn");
     Ok(x.Q.Orders(status: null).Single().Status == "CLOSED", "đóng đơn sau khi trả dư");
 }
@@ -290,7 +314,31 @@ Go("Thẻ kho"); Pick(ComboWith("AP-VC"), "AP-VC"); Shot("the_kho_vai_chinh");
 Go("Tiến độ cấp phát theo size"); Shot("tien_do_cap");
 Go("Nhật ký thay đổi"); Shot("nhat_ky");
 Note($"Nhật ký ghi {x.Q.Audit().Count} sự kiện");
+// ---------------- 15. Đơn lặp lại: hệ thống đã nhớ hồ sơ từng tổ ----------------
+Step("15. Đơn thứ hai cùng mã hàng (đơn thường ngày, đã có hồ sơ tổ)");
+Go("Đơn hàng");
+sb = All<TextBox>().Where(t => t.Watermark == "0").ToList();
+TypeBox(sb[0], "20"); TypeBox(sb[1], "30"); TypeBox(sb[2], "30"); TypeBox(sb[3], "20");
+Click("Lưu đơn");
+var o2 = x.Q.Orders().Single(o => o.Status == "OPEN");
+Go("Phiếu nhập"); Pick(ComboWith("NCC-TT"), "NCC-TT");
+Qty(("AP-VC", "300"), ("AP-VL", "50"), ("AP-CHI", "6"), ("AP-NUT", "800"), ("AP-NHAN", "200"), ("AP-TUI", "100"));
+Click("Xác nhận nhập");
+Go("Cấp phát cho tổ");
+foreach (var pl in new[] { "CAT", "MAY1", "MAY2", "HT" }) { Pick(Place(pl), pl); Click("Cấp ngay"); }
+Ok(x.Q.Docs("OUT", o2.Id).Count(d => d.Status == "CONFIRMED") == 4, "4 tổ: mỗi tổ 2 thao tác (chọn tổ → Cấp ngay), loại BOM / chủng loại tự theo hồ sơ");
+Go("Quyết toán & đóng đơn"); Click("Đóng đơn");
+Ok(x.Q.Orders(status: null).First(o => o.Id == o2.Id).Status == "CLOSED", "đóng đơn thứ hai");
+Step("16. Tra cứu");
+Go("Tra cứu nhanh"); TypeBox(All<TextBox>().First(t => t.Watermark?.StartsWith("Số đơn") == true), "PX-0001");
+Ok(Shows("PX-0001"), "tra cứu nhanh số phiếu PX-0001"); Shot("tra_cuu_nhanh");
 End();
+var orderSteps = tally.Where(t => t.step.Length > 1 && char.IsDigit(t.step[0]) && int.TryParse(t.step.Split('.')[0], out var n) && n >= 4 && n <= 13).ToList();
+log.Add("\n## Tổng hợp số thao tác");
+foreach (var t in tally) log.Add($"- {t.step}: {t.n}");
+log.Add($"- **Đơn đầu tiên, nhiều ngoại lệ (bước 4–13): {orderSteps.Sum(t => t.n)} thao tác**");
+log.Add($"- **Đơn thường ngày (bước 15: lập đơn, nhập NPL, cấp 4 tổ, đóng đơn): {tally.First(t => t.step.StartsWith("15.")).n} thao tác**");
+Console.WriteLine($"TONG DON: {orderSteps.Sum(t => t.n)} / DON THUONG: {tally.First(t => t.step.StartsWith("15.")).n}");
 
 var logs = Path.Combine(dataDir, "logs");
 if (Directory.Exists(logs)) foreach (var f in Directory.GetFiles(logs)) log.Add("\nLỖI ỨNG DỤNG:\n" + File.ReadAllText(f));

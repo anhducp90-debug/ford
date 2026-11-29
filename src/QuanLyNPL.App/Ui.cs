@@ -341,6 +341,29 @@ public static class Dialog
         await w.ShowDialog(App.Main);
     }
 
+    /// <summary>Duyệt ngoại lệ: nhập lý do + PIN quản lý. Trả lý do nếu PIN đúng, null nếu hủy.</summary>
+    public static async Task<string?> ReasonAndPin(string title, string message)
+    {
+        LastMessage = message;
+        if (AutoAnswer is not null) return AutoAnswer == true ? "Kiểm thử tự động" : null;
+        string? result = null;
+        var w = Make(title, message);
+        var reason = new TextBox { Watermark = "Lý do (bắt buộc)", AcceptsReturn = false };
+        var pin = new TextBox { Watermark = "PIN quản lý", PasswordChar = '•', Width = 160, HorizontalAlignment = HorizontalAlignment.Left };
+        var err = new TextBlock { Foreground = Ui.Bad };
+        var ok = Ui.Btn("Đồng ý", () =>
+        {
+            if (string.IsNullOrWhiteSpace(reason.Text)) { err.Text = "Chưa nhập lý do."; return; }
+            if (!App.X.Pin.VerifyManager(pin.Text ?? "")) { err.Text = "PIN quản lý không đúng."; pin.Text = ""; return; }
+            result = reason.Text!.Trim(); w.Close();
+        }, primary: true);
+        var panel = (StackPanel)w.Content!;
+        panel.Children.Add(reason); panel.Children.Add(pin); panel.Children.Add(err);
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { Ui.Btn("Hủy", () => w.Close()), ok } });
+        await w.ShowDialog(App.Main);
+        return result;
+    }
+
     static Window Make(string title, string message) => new()
     {
         Title = title, Width = 520, SizeToContent = SizeToContent.Height, MaxHeight = 640, CanResize = false,

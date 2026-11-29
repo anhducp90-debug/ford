@@ -339,7 +339,8 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
 
     public static string StatusText(FulfillStatus s) => s switch { FulfillStatus.Enough => "ĐỦ NPL", FulfillStatus.Short => "THIẾU NPL", _ => "CHƯA ĐỦ DỮ LIỆU" };
 
-    static string TypeText(string t, bool bu, string kind = "", string? scope = null, string sub = "") => kind == TransferService.Kind ? (t == "OUT" ? "Chuyển sang khách hàng khác" : "Nhận từ khách hàng khác") : t switch
+    static string TypeText(string t, bool bu, string kind = "", string? scope = null, string sub = "") => kind == StockService.ReversalKind ? "Hủy phiếu (" + TypeText(t, bu, "", scope, sub).ToLowerInvariant() + ")"
+        : kind == TransferService.Kind ? (t == "OUT" ? "Chuyển sang khách hàng khác" : "Nhận từ khách hàng khác") : t switch
     {
         "IN" => "Nhập", "OUT" => bu ? (sub == "BU_HAO_HUT" ? "Xuất bù hao hụt" : "Xuất bù thiếu") : scope is not null ? "Xuất cấp phát" : "Xuất", "RETURN" => "Trả", "ADJUST_UP" => "Điều chỉnh tăng", "ADJUST_DOWN" => "Điều chỉnh giảm", _ => t
     };

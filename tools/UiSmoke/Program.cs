@@ -105,7 +105,7 @@ All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ElementAt(chiRow
 Click("Xác nhận nhập");
 Expect(x.Stock.OnHand("CHI") == 12m, "nhập + xác nhận phiếu nhập (CHI 4 → 12)");
 
-Go("Phiếu xuất (cấp phát)"); Pick(All<ComboBox>().First(), "DH-0412");
+Go("Cấp phát cho tổ"); Pick(All<ComboBox>().First(), "DH-0412");
 var actual = All<TextBox>().Where(t => t.Watermark == "chưa nhập").ToList();
 foreach (var a in actual) a.Text = "0"; Pump();
 actual[0].Text = "4,8"; Pump();
@@ -116,9 +116,8 @@ ComboBox ComboWith(string item) => All<ComboBox>().First(cb => cb.Items.Cast<obj
 void Check(string content, bool on) { var cb = All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == content); cb.IsChecked = on; Pump(); }
 var dh0 = x.Q.Orders().First(o => o.No == "DH-0412").Id;
 Pick(ComboWith("TO-CAT-2"), "TO-CAT-2");
-Click("Điền tối đa còn lại");
 Shot(w, "901b_phieu_cap_to_cat_ca_bo");
-Click("Tạo phiếu xuất nháp");
+Click("Lập phiếu nháp");
 var pxCat2 = x.Q.Docs("OUT", dh0).FirstOrDefault(d => d.IssuePlace == "Tổ cắt 2" && d.Status == "DRAFT");
 Expect(pxCat2 is not null && x.Issue.DocQuantities(pxCat2.Id).Sum(q => q.Qty) == 150m, "phiếu tổ cắt 2 cả bộ phần size còn lại (3 chủng loại × 50)");
 Expect(x.Issue.Objects(dh0, IssueScopes.ToCat).All(ob => ob.Sizes.All(p => p.Remaining == 0)), "tổ cắt đã nhận đủ số lượng đơn");
@@ -126,18 +125,16 @@ Pick(ComboWith("CHUYEN-2"), "CHUYEN-2");
 Check("BOM Tổ cắt", false); Check("BOM Sản xuất", true);
 Check("Cả bộ (tất cả)", false); Check("AO_DO – Áo đỏ", true);
 All<TextBox>().First(t => t.Watermark == "0").Text = "5"; Pump();
-Click("Tạo phiếu xuất nháp");
+Click("Lập phiếu nháp");
 Expect(w.StatusText.Contains("vượt số lượng còn lại"), "chặn cấp vượt số lượng đơn theo size (áo đỏ đã cấp đủ cho chuyền 1)");
 Check("AO_DO – Áo đỏ", false); Check("QUAN_DEN – Quần đen", true);
-Click("Điền tối đa còn lại");
 Shot(w, "901c_phieu_cap_san_xuat_le_chung_loai");
-Click("Tạo phiếu xuất nháp");
+Click("Lập phiếu nháp");
 Expect(x.Q.Docs("OUT", dh0).Any(d => d.IssuePlace == "Chuyền may 2" && d.Status == "DRAFT"), "lập phiếu chuyền may 2 lẻ chủng loại quần (120 quần)");
 // Trọn gói A–Z cho tổ hoàn thiện ở đơn mới lập trên giao diện
 Pick(All<ComboBox>().First(), x.Q.Orders().First(o => o.No != "DH-0412").No);
 Pick(ComboWith("HT"), "HT");
 Check("BOM Tổ cắt", true); Check("BOM Sản xuất", true); Check("BOM Đóng gói", true);
-Click("Điền tối đa còn lại");
 Shot(w, "901d_phieu_cap_tron_goi_A_Z");
 Expect(All<CheckBox>().Where(c => (c.Content as TextBlock)?.Text?.Contains(" – ") == true).All(c => !c.IsEnabled), "trọn gói có Đóng gói (theo bộ) → khóa ở cả bộ");
 // Chủng loại chưa có BOM: hiện ⚠, cảnh báo và chặn lập phiếu (không bỏ qua âm thầm)
@@ -147,17 +144,23 @@ x.Bom.AddVersion(x.Bom.CreateBom(aoTt, BomType.ToCat), new DateTime(2026, 1, 5),
 x.Bom.AddVersion(x.Bom.CreateBom(quanTt, BomType.ToCat), new DateTime(2026, 1, 5), new[] { new BomLineInput("VAI_DEN", "*", 1m) });
 x.Bom.AddVersion(x.Bom.CreateBom(aoTt, BomType.SanXuat), new DateTime(2026, 1, 5), new[] { new BomLineInput("CHI", "*", 0.02m) });   // quần thể thao CHƯA khai báo BOM sản xuất
 x.Orders.CreateOrder(mh5, "DH-0414", new DateTime(2026, 4, 5), new[] { new OrderLine("110/56", 10) });
-Go("Kiểm tra đáp ứng"); Go("Phiếu xuất (cấp phát)");
+Go("Kiểm tra đáp ứng"); Go("Cấp phát cho tổ");
 Pick(All<ComboBox>().First(), "DH-0414");
 Pick(ComboWith("CHUYEN-2"), "CHUYEN-2");
 Check("BOM Tổ cắt", false); Check("BOM Sản xuất", true);
 Shot(w, "901e_canh_bao_chung_loai_chua_co_BOM");
 Expect(All<CheckBox>().Any(c => (c.Content as TextBlock)?.Text?.Contains("QUAN_TT – Quần thể thao ⚠ chưa có BOM Sản xuất") == true), "hiện chủng loại thiếu BOM kèm ⚠");
-Expect(w.GetVisualDescendantsTexts().Any(t => t.Contains("QUAN_TT chưa có BOM Sản xuất")) && !All<Button>().Any(b => (b.Content as string) == "Tạo phiếu xuất nháp"), "cảnh báo và chặn lập phiếu khi tích chủng loại thiếu BOM");
+Expect(w.GetVisualDescendantsTexts().Any(t => t.Contains("QUAN_TT chưa có BOM Sản xuất")) && !All<Button>().Any(b => (b.Content as string) == "Lập phiếu nháp"), "cảnh báo và chặn lập phiếu khi tích chủng loại thiếu BOM");
 Check("QUAN_TT – Quần thể thao ⚠ chưa có BOM Sản xuất", false);
-Expect(All<Button>().Any(b => (b.Content as string) == "Tạo phiếu xuất nháp"), "bỏ tích chủng loại thiếu BOM → lập phiếu lẻ áo được");
+Expect(All<Button>().Any(b => (b.Content as string) == "Lập phiếu nháp"), "bỏ tích chủng loại thiếu BOM → lập phiếu lẻ áo được");
 Shot(w, "901_sau_xuat");
 
+w.Open("Tra cứu nhanh", new QuanLyNPL.App.Screens.SearchScreen("DH-0412")); Pump();
+Expect(All<Button>().Any(b => b.GetVisualDescendantsTexts().Contains("DH-0412")), "tra cứu nhanh tìm thấy đơn DH-0412");
+Shot(w, "901f_tra_cuu_nhanh");
+QuanLyNPL.App.Screens.SearchScreen.Go(x.Q.Search("DH-0412").First(h => h.Kind == "Đơn hàng")); Pump();
+Expect(w.GetVisualDescendantsTexts().Any(t => t.Contains("DH-0412")), "bấm kết quả → mở màn đơn hàng");
+Go("Cân đối tổ"); Shot(w, "901g_can_doi_to");
 Go("Kiểm tra đáp ứng"); Shot(w, "902_kiem_tra");
 Go("Điều chỉnh đơn"); Type("Lý do điều chỉnh (bắt buộc)", "Khách tăng đơn"); Click("Xem chênh lệch"); Shot(w, "903_dieu_chinh");
 Click("Lưu điều chỉnh");
@@ -189,7 +192,7 @@ Go("Lịch sử giao dịch"); RShot(Num() + "_lich_su_giao_dich");
 Go("Lịch sử cấu hình"); Pick(All<ComboBox>().First(), "DH-0413"); RShot(Num() + "_lich_su_cau_hinh");
 Go("Kiểm tra đáp ứng"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_man_kiem_tra_dap_ung");
 Go("Nơi xuất / Nơi nhận"); RShot(Num() + "_quan_tri_noi_xuat_noi_nhan");
-Go("Phiếu xuất (cấp phát)"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_phieu_xuat_noi_xuat_nhan");
+Go("Cấp phát cho tổ"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_phieu_xuat_noi_xuat_nhan");
 foreach (var d in x.Q.Docs().Where(d => d.DocNo is "NK-0001" or "PX-0001"))
 {
     var pdf = Path.Combine(repDir, $"phieu_{d.DocNo}.pdf");
@@ -217,7 +220,7 @@ Expect(x.Q.SurplusTransfers(dh).Count == 1, "điều chuyển dư từ giao di�
 Go("Cân đối cấp phát"); RShot(Num() + "_can_doi_theo_noi_nhan");
 Go("Quyết toán & đóng đơn"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_quyet_toan_don");
 Go("Hao hụt vượt định mức"); RShot(Num() + "_hao_hut_vuot_dinh_muc");
-Go("Phiếu xuất (cấp phát)"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_phieu_xuat_theo_noi_nhan");
+Go("Cấp phát cho tổ"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_phieu_xuat_theo_noi_nhan");
 Expect(x.Issue.Settlement(dh).Any(s => s.Loss == 3m && s.Material == "VAI_XANH"), "quyết toán ghi bù hao hụt VAI_XANH 3");
 var mx = x.Reports.MaxSets(x.Q.Orders().First(o => o.No == "DH-0412").Id).Summary;
 Expect(mx.Complete && mx.MaxSets > 0, $"số bộ tối đa DH-0412 = {mx.MaxSets}/{mx.OrderedSets}, giới hạn {string.Join(",", mx.Limiting)}");

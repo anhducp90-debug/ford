@@ -9,7 +9,7 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Nên sao lưu ra USB/ổ khác định kỳ: Quản trị > Sao lưu / Phục hồi.
    - Gỡ cài đặt KHÔNG xóa dữ liệu.
 
-3. Trình tự khai báo (phân hệ Khai báo):
+3. Trình tự khai báo (menu Danh mục):
    Khách hàng → Nguyên phụ liệu (gắn khách hàng) → Lưới size → Mã hàng (chọn khách hàng
    + lưới size) → Chủng loại (chọn mã hàng, SL trong 1 bộ) → BOM & định mức.
    - BOM: chọn mã hàng, loại (Tổ cắt / Sản xuất / Đóng gói), phạm vi (theo bộ hoặc theo
@@ -20,12 +20,12 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Báo cáo > Định mức một bộ: xem lượng NPL cho 1 bộ theo từng size.
 
 4. Vận hành hằng ngày:
-   - Nhập kho > Phiếu nhập: lập phiếu, Lưu nháp, Xác nhận nhập (chỉ khi xác nhận mới cộng tồn).
+   - Kho > Phiếu nhập: lập phiếu, Lưu nháp, Xác nhận nhập (chỉ khi xác nhận mới cộng tồn).
      Chọn khách hàng: phiếu tự điền toàn bộ NPL của khách hàng; chỉ gõ số lượng thực nhận ở dòng có hàng,
      dòng để trống (= 0) không đưa vào phiếu. Ô "Lọc" để tìm nhanh dòng theo mã / tên.
-   - Khai báo > Đơn hàng: chọn mã hàng, nhập số bộ theo size, Lưu đơn.
-   - Xuất kho > Kiểm tra đáp ứng: xem ĐỦ / THIẾU / CHƯA ĐỦ DỮ LIỆU, giữ kho cho đơn.
-   - Xuất kho > Phiếu xuất (cấp phát): chọn nơi nhận, rồi TÍCH:
+   - Đơn hàng > Đơn hàng: chọn mã hàng, nhập số bộ theo size, Lưu đơn.
+   - Đơn hàng > Kiểm tra đáp ứng: xem ĐỦ / THIẾU / CHƯA ĐỦ DỮ LIỆU, giữ kho cho đơn.
+   - Kho > Cấp phát cho tổ (xem thêm mục 13): chọn nơi nhận, rồi TÍCH:
        * Loại BOM: Tổ cắt (nhà cắt) / Sản xuất (các tổ) / Đóng gói.
          Tích cả ba = cấp trọn gói A-Z cho một đơn vị sản xuất.
        * Chủng loại: chủng loại chưa có BOM của loại đã tích được đánh dấu "!" màu đỏ;
@@ -33,26 +33,27 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
          "Cả bộ" = tất cả chủng loại (mặc định, dùng cho tổ cắt);
          tích 1 chủng loại = cấp lẻ; tích nhiều = cấp gộp.
          Đóng gói tính theo bộ nên phải tích đủ chủng loại.
-     Nhập số bộ theo size (dưới mỗi ô có "còn x/y bộ"; nút "Điền tối đa còn lại").
+     Số bộ theo size được điền sẵn = phần còn lại của đơn (dưới mỗi ô có "còn x/y bộ"); sửa ô nào cấp ít hơn.
      Tổng số lượng cấp của mọi nơi nhận không được vượt số lượng đơn ở từng size.
-     Tạo phiếu nháp -> hệ thống tính NPL theo BOM, đề xuất = nhu cầu - số dư của nơi nhận đó,
-     nhập thực cấp, Xác nhận xuất. Các nơi nhận lập phiếu song song được.
+     "Cấp ngay": tính NPL theo BOM (đề xuất = nhu cầu - số dư của nơi nhận đó), thực cấp = đề xuất,
+     xác nhận xuất luôn. "Lập phiếu nháp": khi cần cấp khác đề xuất (vd. cấp tròn cây vải) - thực cấp
+     đã điền sẵn, sửa dòng cần sửa rồi Xác nhận xuất. Các nơi nhận lập phiếu song song được.
    - Báo cáo > Tiến độ cấp phát theo size: số lượng đơn / đã cấp / đang nháp / còn lại.
    - Cân đối cấp phát tính riêng từng nơi nhận: số dư của tổ này KHÔNG dùng cho tổ khác.
-     Muốn dùng NPL dư của tổ này cho tổ/đơn khác: Xuất kho > Điều chuyển NPL dư.
+     Muốn dùng NPL dư của tổ này cho tổ/đơn khác: Kho > Cân đối tổ (hoặc Quản trị > Điều chuyển NPL dư).
    - Xuất bù: "Bù thiếu" (tính vào cân đối) hoặc "Bù hao hụt" (hao hụt vượt định mức, xem Báo cáo
      > Hao hụt vượt định mức). Trả NPL theo nơi nhận.
-   - Xuất kho > Quyết toán & đóng đơn: còn DƯ phải trả kho hoặc điều chuyển trước khi đóng;
+   - Đơn hàng > Quyết toán & đóng đơn: còn DƯ phải trả kho hoặc điều chuyển trước khi đóng;
      còn THIẾU phải xác nhận khi đóng.
    - Trả NPL, xuất bù, chuyển NPL giữa khách hàng, kiểm kê: ở các mục tương ứng.
    - Báo cáo: tồn, nhập–xuất–tồn, nhu cầu, cảnh báo thiếu…; xuất Excel / PDF.
 
-5. Nơi xuất / Nơi nhận (Quản trị > Nơi xuất / Nơi nhận):
+5. Nơi xuất / Nơi nhận (Danh mục > Nơi xuất / Nơi nhận):
    - Khai báo kho, nhà cung cấp, tổ cắt, chuyền may…; chọn nơi mặc định cho phiếu nhập và phiếu xuất.
    - Khai báo Thông tin đơn vị để in trên đầu chứng từ.
    - Trên phiếu nhập/xuất/trả/bù: chọn nơi xuất, nơi nhận khi phiếu còn nháp; bấm "In phiếu (PDF)" để in và ký.
 
-6. Số bộ tối đa sản xuất được (Báo cáo, hoặc ở Xuất kho > Kiểm tra đáp ứng):
+6. Số bộ tối đa sản xuất được (Báo cáo, hoặc ở Đơn hàng > Kiểm tra đáp ứng):
    - Theo cơ cấu size của đơn và riêng từng size; đã tính cả phần NPL đã cấp cho đơn.
 
 7. Lịch sử và nhật ký:
@@ -70,7 +71,7 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Mới dùng: làm lần lượt các bước "Thiết lập ban đầu" (mỗi bước có nút mở đúng màn hình).
    - Hằng ngày: phiếu nháp chờ xác nhận, đơn thiếu BOM / thiếu NPL, tổ đang dư / thiếu, đơn sẵn sàng đóng.
      Bấm nút ở từng dòng: "Nhập phần thiếu", "Bù phần thiếu", "Trả phần dư"... phiếu đã điền sẵn số.
-   - Khai báo > Đơn hàng: chọn đơn để xem 7 chặng (Đơn hàng > Đáp ứng > Nhập kho > Cấp phát > Cân đối
+   - Đơn hàng > Đơn hàng: chọn đơn để xem 7 chặng (Đơn hàng > Đáp ứng > Nhập kho > Cấp phát > Cân đối
      > Quyết toán > Đóng đơn) và nút việc tiếp theo.
 
 8. Nhập liệu nhanh:
@@ -81,16 +82,16 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Danh sách có ô "Tìm"; bảng dòng nhiều NPL có ô "Lọc NPL theo mã / tên".
 
 9. Vải nhập theo kg, tồn và cấp theo mét:
-   - Khai báo > Nguyên phụ liệu: chọn mã vải > "Quy đổi đơn vị nhập": 1 kg = ... m
+   - Danh mục > Nguyên phụ liệu: chọn mã vải > "Quy đổi đơn vị nhập": 1 kg = ... m
      (hoặc nhập định lượng g/m2 và khổ cm rồi bấm "Tính": m/kg = 1000 / (g/m2 x khổ m)).
    - Phiếu nhập: ở dòng vải chọn Đơn vị nhập = kg, sửa hệ số theo lô nếu khác; hệ thống quy ra mét.
      Phiếu lưu và in lại số kg, hệ số đã dùng.
 
-10. Nhập danh mục NPL từ Excel (Khai báo > Nguyên phụ liệu):
+10. Nhập danh mục NPL từ Excel (Danh mục > Nguyên phụ liệu):
    - Chọn khách hàng > "Tải file mẫu" (có sẵn NPL hiện có) > điền thêm/sửa > "Nhập từ Excel".
    - Có lỗi ở dòng nào thì phần mềm báo số dòng và không ghi dòng nào; sửa file rồi nhập lại.
 
-11. Lưới size Vóc x Chiều cao (Khai báo > Lưới size):
+11. Lưới size Vóc x Chiều cao (Danh mục > Lưới size):
    - Chọn kiểu "Vóc x Chiều cao", nhập Dải vóc (vd. 100-150/10) và Dải chiều cao (vd. 52-68/4), bấm "Tạo ma trận".
    - Bỏ tích ô không sản xuất (bấm số vóc / chiều cao để đảo cả hàng / cột), kiểm tra dòng "Sẽ lưu ... size", bấm Lưu.
    - Đơn hàng, điều chỉnh đơn, phiếu cấp nhập số bộ ngay trên ma trận, có tổng theo hàng / cột.
@@ -101,3 +102,22 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Không cần khai đủ mọi size của lưới. Chỉ khi đơn / phiếu cấp có size mà NPL chưa có định mức thì riêng
      dòng NPL đó báo "CHƯA ĐỦ DỮ LIỆU" (các NPL khác vẫn tính bình thường); phiếu cấp có size đó không lập được.
      NPL không dùng ở size nào thì ghi 0.
+
+13. Thao tác nhanh (bản 1.9.0):
+   - Menu: Trang chủ | Đơn hàng | Kho | Báo cáo | Danh mục | Quản trị.
+   - Tra cứu: gõ vào ô "Tra cứu" góc trên (hoặc Ctrl+K) số đơn, mã NPL, số phiếu, số hóa đơn, mã hàng...
+     Enter: 1 kết quả thì mở thẳng; nhiều kết quả thì hiện danh sách, bấm để mở đúng màn hình.
+   - Hồ sơ tổ: phần mềm nhớ loại BOM và chủng loại mỗi nơi nhận đã cấp lần trước. Lần sau chỉ cần
+     chọn nơi nhận -> bấm "Cấp ngay" (2 thao tác).
+   - Cấp ngay mà kho không đủ: phiếu được giữ ở dạng nháp và mở ra để sửa thực cấp, không mất dữ liệu.
+   - Kho > Cân đối tổ: mọi tổ đang dư / thiếu NPL của các đơn đang mở. Một nút "Trả hết phần dư"
+     hoặc "Bù đủ phần thiếu" (lập + xác nhận phiếu luôn); "Chuyển phần dư sang đơn khác...";
+     "Sửa số lượng..." khi cần trả / bù một phần.
+   - Ngoại lệ có kiểm soát (cần lý do + PIN quản lý, ghi nhật ký):
+       * Cấp vượt số lượng đơn: tích "Cấp vượt số lượng đơn" trên màn Cấp phát cho tổ.
+       * Hủy phiếu ĐÃ XÁC NHẬN: mở phiếu > "Hủy phiếu đã xác nhận...". Phần mềm lập phiếu đảo
+         hoàn lại tồn kho, sổ cân đối, số lượng đã cấp; phiếu gốc giữ lại, ghi "Đã hủy".
+     Đặt PIN quản lý ở Quản trị > Bảo mật & khóa PIN (chưa đặt thì dùng PIN đăng nhập).
+   - Danh mục > Mã hàng > "Khai báo cả mã hàng từ một file Excel": nhập khách hàng, mã, tên, lưới size
+     > "Tải file mẫu" > điền sheet "Chủng loại" và "BOM" > "Tạo / bổ sung từ file Excel".
+     Tạo mã hàng, mọi chủng loại và mọi BOM trong một lần; lỗi dòng nào báo dòng đó, không ghi gì.

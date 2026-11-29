@@ -1,0 +1,152 @@
+using ClosedXML.Excel;
+using QuanLyNPL.Core;
+
+namespace QuanLyNPL.Data;
+
+/// <summary>
+/// Khai báo trọn một mã hàng từ MỘT file Excel (thường lấy từ phòng kỹ thuật):
+/// sheet "Chủng loại" (Mã | Tên | Nhóm | SL trong 1 bộ) và sheet "BOM" (Loại BOM | Áp dụng (mã chủng loại hoặc BỘ) | Mã NPL | Phạm vi size | Định mức | Hao hụt %).
+/// Kiểm tra toàn bộ trước khi ghi; lỗi báo theo sheet + số dòng.
+/// </summary>
+public static class ProductExcel
+{
+    public sealed record VariantRow(int Row, string Code, string Name, string Group, decimal QtyPerSet);
+    public sealed record BomRowX(int Row, BomType Type, string Target, string Material, string Scope, decimal Usage, decimal Waste);
+    public sealed record Result(bool ProductCreated, int VariantsAdded, int BomVersions, List<string> Notes);
+    public const string SetTarget = "BỘ";
+
+    public static void WriteTemplate(Stream output, IEnumerable<SizeItem> sizes, IEnumerable<MaterialRow> materials)
+    {
+        using var wb = new XLWorkbook();
+        var v = wb.AddWorksheet("Chủng loại");
+        string[] vh = { "Mã chủng loại", "Tên", "Nhóm (Áo/Quần/Khác)", "SL trong 1 bộ" };
+        for (var i = 0; i < vh.Length; i++) v.Cell(1, i + 1).Value = vh[i];
+        v.Row(1).Style.Font.Bold = true;
+        v.Cell(2, 1).Value = "AO"; v.Cell(2, 2).Value = "Áo (ví dụ – sửa / xóa)"; v.Cell(2, 3).Value = "Áo"; v.Cell(2, 4).Value = 1;
+        var b = wb.AddWorksheet("BOM");
+        string[] bh = { "Loại BOM (Tổ cắt/Sản xuất/Đóng gói)", "Áp dụng (mã chủng loại hoặc BỘ)", "Mã NPL", "Phạm vi size (*, V:vóc, C:chiều cao, size)", "Định mức", "Hao hụt %" };
+        for (var i = 0; i < bh.Length; i++) b.Cell(1, i + 1).Value = bh[i];
+        b.Row(1).Style.Font.Bold = true;
+        b.Cell(2, 1).Value = "Tổ cắt"; b.Cell(2, 2).Value = "AO"; b.Cell(2, 3).Value = "MÃ-NPL"; b.Cell(2, 4).Value = "*"; b.Cell(2, 5).Value = 1.2; b.Cell(2, 6).Value = 3;
+        var g = wb.AddWorksheet("Hướng dẫn");
+        var guide = new[]
+        {
+            "Sheet Chủng loại: mỗi dòng một chủng loại của mã hàng.",
+            "Sheet BOM: mỗi dòng một định mức. Áp dụng = mã chủng loại (BOM theo chủng loại) hoặc BỘ (BOM theo bộ). Đóng gói luôn theo BỘ.",
+            "Phạm vi size: * = chung mọi size; V:110 = theo vóc 110; C:56 = theo chiều cao 56; 110/56 = riêng size đó. Ưu tiên: size → vóc → chiều cao → chung.",
+            "Một loại BOM chỉ khai theo BỘ hoặc theo chủng loại, không trộn.",
+            "Có lỗi ở dòng nào thì phần mềm báo sheet + số dòng và không ghi gì.",
+        };
+        for (var i = 0; i < guide.Length; i++) g.Cell(i + 1, 1).Value = guide[i];
+        g.Column(1).Width = 120;
+        var s = wb.AddWorksheet("Size"); s.Cell(1, 1).Value = "Size của mã hàng"; var r = 2; foreach (var z in sizes) s.Cell(r++, 1).Value = z.Code;
+        var m = wb.AddWorksheet("NPL"); m.Cell(1, 1).Value = "Mã NPL"; m.Cell(1, 2).Value = "Tên"; m.Cell(1, 3).Value = "ĐVT";
+        r = 2; foreach (var x in materials) { m.Cell(r, 1).Value = x.Code; m.Cell(r, 2).Value = x.Name; m.Cell(r, 3).Value = x.Unit; r++; }
+        foreach (var ws in wb.Worksheets) ws.Columns().AdjustToContents();
+        wb.SaveAs(output);
+    }
+
+    static BomType? ParseType(string t) => t.Trim().ToLowerInvariant() switch
+    {
+        "tổ cắt" or "to cat" or "cắt" or "to_cat" => BomType.ToCat, "sản xuất" or "san xuat" or "san_xuat" or "may" => BomType.SanXuat,
+        "đóng gói" or "dong goi" or "dong_goi" => BomType.DongGoi, _ => null
+    };
+
+    static bool Dec(IXLCell cell, out decimal v)
+    {
+        if (cell.IsEmpty()) { v = 0; return true; }
+        if (cell.DataType == XLDataType.Number) { v = (decimal)cell.GetDouble(); return true; }
+        var t = cell.GetString().Trim().Replace(" ", ""); if (t.Contains(',') && t.Contains('.')) t = t.Replace(".", "").Replace(',', '.'); else t = t.Replace(',', '.');
+        return decimal.TryParse(t, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out v);
+    }
+
+    public static (List<VariantRow> variants, List<BomRowX> bom) Read(Stream input)
+    {
+        using var wb = new XLWorkbook(input);
+        IXLWorksheet Sheet(string name) => wb.Worksheets.FirstOrDefault(w => string.Equals(w.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new BusinessException($"File thiếu sheet \"{name}\".");
+        var errs = new List<string>(); var vars = new List<VariantRow>(); var bom = new List<BomRowX>();
+        foreach (var row in Sheet("Chủng loại").RowsUsed().Skip(1))
+        {
+            var code = row.Cell(1).GetString().Trim(); var n = row.RowNumber();
+            if (code.Length == 0) continue;
+            if (!Dec(row.Cell(4), out var q) || q <= 0) { errs.Add($"Chủng loại dòng {n}: SL trong 1 bộ phải là số > 0."); continue; }
+            var grp = row.Cell(3).GetString().Trim();
+            vars.Add(new(n, code, row.Cell(2).GetString().Trim() is { Length: > 0 } nm ? nm : code, grp.Length == 0 ? "Khác" : grp, q));
+        }
+        foreach (var row in Sheet("BOM").RowsUsed().Skip(1))
+        {
+            var n = row.RowNumber();
+            var mat = row.Cell(3).GetString().Trim();
+            if (mat.Length == 0 && row.Cell(1).GetString().Trim().Length == 0) continue;
+            var type = ParseType(row.Cell(1).GetString());
+            if (type is null) { errs.Add($"BOM dòng {n}: loại BOM \"{row.Cell(1).GetString()}\" không hợp lệ (Tổ cắt / Sản xuất / Đóng gói)."); continue; }
+            var target = row.Cell(2).GetString().Trim();
+            if (string.Equals(target, "bo", StringComparison.OrdinalIgnoreCase) || string.Equals(target, SetTarget, StringComparison.OrdinalIgnoreCase)) target = SetTarget;
+            if (target.Length == 0) { errs.Add($"BOM dòng {n}: thiếu cột Áp dụng (mã chủng loại hoặc BỘ)."); continue; }
+            if (mat.Length == 0) { errs.Add($"BOM dòng {n}: thiếu mã NPL."); continue; }
+            var scope = row.Cell(4).GetString().Trim(); if (scope.Length == 0) scope = BomScope.Base;
+            if (!Dec(row.Cell(5), out var u) || row.Cell(5).IsEmpty()) { errs.Add($"BOM dòng {n}: định mức không hợp lệ."); continue; }
+            if (!Dec(row.Cell(6), out var w)) { errs.Add($"BOM dòng {n}: hao hụt không hợp lệ."); continue; }
+            bom.Add(new(n, type.Value, target, mat, scope, u, w));
+        }
+        if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
+        return (vars, bom);
+    }
+
+    /// <summary>Tạo (hoặc bổ sung) mã hàng, chủng loại và BOM. Kiểm tra toàn bộ trước khi ghi.</summary>
+    public static Result Import(Microsoft.Data.Sqlite.SqliteConnection c, long customerId, string productCode, string productName, long gridId, Stream input, DateTime createdAt)
+    {
+        var (vars, bom) = Read(input);
+        var cat = new CatalogRepository(c); var repo = new BomRepository(c); var q = new Queries(c);
+        var errs = new List<string>(); var notes = new List<string>();
+        var prod = q.Products().FirstOrDefault(p => string.Equals(p.Code, productCode.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (prod is not null && prod.CustomerId != customerId) throw new BusinessException($"Mã hàng {prod.Code} đã có và thuộc khách hàng khác.");
+        var items = prod is null ? cat.GridItems(gridId) : cat.ProductSizeItems(prod.Id);
+        var existingVars = prod is null ? new List<VariantRow>() : q.Variants(prod.Id).Select(v => new VariantRow(0, v.Code, v.Name, v.Group, v.QtyPerSet)).ToList();
+        foreach (var g in vars.GroupBy(v => v.Code, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)) errs.Add($"Chủng loại {g.Key} lặp ở các dòng {string.Join(", ", g.Select(x => x.Row))}.");
+        var newVars = vars.Where(v => existingVars.All(e => !string.Equals(e.Code, v.Code, StringComparison.OrdinalIgnoreCase))).ToList();
+        notes.AddRange(vars.Except(newVars).Select(v => $"Chủng loại {v.Code} đã có – giữ nguyên."));
+        var allVars = existingVars.Select(v => v.Code).Concat(newVars.Select(v => v.Code)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var mats = q.Materials(customerId).Where(m => m.CustomerId == customerId && m.Active).Select(m => m.Code).ToHashSet();
+        bool ValidScope(string s) => s == BomScope.Base || items.Any(i => i.Code == s)
+            || (BomScope.IsVoc(s) && items.Any(i => i.Voc == s[2..])) || (BomScope.IsCao(s) && items.Any(i => i.Cao == s[2..]));
+        foreach (var r in bom)
+        {
+            var at = $"BOM dòng {r.Row}";
+            if (r.Target != SetTarget && !allVars.Contains(r.Target)) errs.Add($"{at}: chủng loại {r.Target} không có (khai ở sheet Chủng loại).");
+            if (r.Type == BomType.DongGoi && r.Target != SetTarget) errs.Add($"{at}: BOM Đóng gói phải áp dụng cho BỘ.");
+            if (!mats.Contains(r.Material)) errs.Add($"{at}: mã NPL {r.Material} không có hoặc không thuộc khách hàng này.");
+            if (!ValidScope(r.Scope)) errs.Add($"{at}: phạm vi size \"{r.Scope}\" không thuộc lưới size của mã hàng.");
+            if (r.Usage < 0 || r.Waste < 0) errs.Add($"{at}: định mức / hao hụt không được âm.");
+        }
+        foreach (var g in bom.GroupBy(r => (r.Type, r.Target.ToUpperInvariant(), r.Material, r.Scope)).Where(g => g.Count() > 1))
+            errs.Add($"BOM: trùng {BomTypes.Label(g.Key.Type)} / {g.Key.Item2} / {g.Key.Material} / {g.Key.Scope} ở các dòng {string.Join(", ", g.Select(x => x.Row))}.");
+        foreach (var g in bom.GroupBy(r => r.Type).Where(g => g.Any(r => r.Target == SetTarget) && g.Any(r => r.Target != SetTarget)))
+            errs.Add($"BOM {BomTypes.Label(g.Key)}: không trộn dòng theo BỘ và theo chủng loại trong cùng một loại BOM.");
+        if (prod is not null)
+            foreach (var g in bom.GroupBy(r => r.Type))
+            {
+                var perSet = g.First().Target == SetTarget;
+                var conflict = q.Boms(prod.Id).Any(b => b.Type == BomTypes.Code(g.Key) && b.PerSet != perSet);
+                if (conflict) errs.Add($"BOM {BomTypes.Label(g.Key)}: mã hàng đã khai {(perSet ? "theo chủng loại" : "theo bộ")}, file lại khai {(perSet ? "theo bộ" : "theo chủng loại")}.");
+            }
+        if (prod is null && vars.Count == 0) errs.Add("Mã hàng mới phải có ít nhất một chủng loại.");
+        if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
+
+        var created = prod is null;
+        var pid = prod?.Id ?? cat.AddProduct(customerId, productCode.Trim(), productName.Trim().Length > 0 ? productName.Trim() : productCode.Trim(), gridId);
+        foreach (var v in newVars) cat.AddVariant(pid, v.Code, v.Name, v.Group, v.QtyPerSet);
+        var varIds = q.Variants(pid).ToDictionary(v => v.Code, v => v.Id, StringComparer.OrdinalIgnoreCase);
+        var versions = 0;
+        foreach (var g in bom.GroupBy(r => (r.Type, Target: r.Target.ToUpperInvariant())))
+        {
+            var bomId = g.Key.Target == SetTarget
+                ? repo.FindSet(pid, g.Key.Type) ?? repo.CreateSetBom(pid, g.Key.Type)
+                : repo.Find(varIds[g.Key.Target], g.Key.Type) ?? repo.CreateBom(varIds[g.Key.Target], g.Key.Type);
+            repo.AddVersion(bomId, createdAt, g.Select(r => new BomLineInput(r.Material, r.Scope, r.Usage, r.Waste)).ToList(), g.Select(r => r.Row).ToList());
+            versions++;
+        }
+        return new(created, newVars.Count, versions, notes);
+    }
+}

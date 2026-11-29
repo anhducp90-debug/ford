@@ -73,7 +73,23 @@ public sealed class SecurityScreen : Screen
                     if (newPin.Text != newPin2.Text) throw new BusinessException("Hai lần nhập PIN mới không khớp.");
                     X.Pin.SetPin(newPin.Text ?? "");
                     oldPin.Text = newPin.Text = newPin2.Text = "";
-                }, "Đã đổi mã PIN."), primary: true))));
+                }, "Đã đổi mã PIN."), primary: true))),
+            ManagerCard());
+    }
+
+    Control ManagerCard()
+    {
+        var cur = new TextBox { PasswordChar = '•', Width = 160, Watermark = X.Pin.HasManagerPin ? "PIN quản lý hiện tại" : "PIN đăng nhập" };
+        var p1 = new TextBox { PasswordChar = '•', Width = 160, Watermark = "PIN quản lý mới" };
+        var p2 = new TextBox { PasswordChar = '•', Width = 160, Watermark = "Nhập lại" };
+        return Ui.Card("PIN quản lý (duyệt ngoại lệ)", Ui.Row(cur, p1, p2,
+                Ui.Btn(X.Pin.HasManagerPin ? "Đổi PIN quản lý" : "Đặt PIN quản lý", () => Ui.Try(() =>
+                {
+                    if (!X.Pin.VerifyManager(cur.Text ?? "")) throw new BusinessException("PIN hiện tại không đúng.");
+                    if (p1.Text != p2.Text) throw new BusinessException("Hai lần nhập không khớp.");
+                    X.Pin.SetManagerPin(p1.Text ?? ""); Reload();
+                }, "Đã lưu PIN quản lý."), primary: true)),
+            Ui.Hint("Cấp vượt số lượng đơn và hủy phiếu đã xác nhận phải nhập lý do + PIN quản lý; mọi lần duyệt ghi vào nhật ký. Chưa đặt PIN quản lý thì dùng PIN đăng nhập."));
     }
 }
 

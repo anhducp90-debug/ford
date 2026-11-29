@@ -347,7 +347,7 @@ public sealed class OrderScreen : Screen
                         case "bom": App.Main.Open("BOM & định mức", new BomScreen(target.ProductId)); break;
                         case "check": App.Main.Open("Kiểm tra đáp ứng", new CheckScreen(target.Id)); break;
                         case "receipt-short": App.Main.Open("Phiếu nhập", new ReceiptScreen(shortForOrder: target.Id)); break;
-                        case "issue": App.Main.Open("Phiếu xuất (cấp phát)", new IssueScreen(target.Id)); break;
+                        case "issue": App.Main.Open("Cấp phát cho tổ", new IssueScreen(target.Id)); break;
                         case "settle": App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(target.Id)); break;
                         case "close": _ = SettleScreen.CloseFlow(target.Id, target.No, Reload); break;
                     }
@@ -369,7 +369,7 @@ public sealed class OrderScreen : Screen
                 Ui.Text($"Ngày đặt {Ui.D(o.OrderDate)} · Số bộ: " + string.Join(", ", lines.Select(l => $"{l.DefaultSize}: {Ui.N(l.Sets)}"))),
                 Ui.Btn("Kiểm tra đáp ứng", () => App.Main.Open("Kiểm tra đáp ứng", new CheckScreen(o.Id))),
                 Ui.Btn("Điều chỉnh đơn", () => App.Main.Open("Điều chỉnh đơn", new AdjustScreen(o.Id))),
-                Ui.Btn("Cấp phát", () => App.Main.Open("Phiếu xuất (cấp phát)", new IssueScreen(o.Id))),
+                Ui.Btn("Cấp phát", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(o.Id))),
                 Ui.Btn("Quyết toán", () => App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(o.Id))),
                 o.Status == "OPEN"
                     ? Ui.BtnAsync("Đóng đơn", () => SettleScreen.CloseFlow(o.Id, o.No, Reload))

@@ -12,7 +12,7 @@ public sealed record BomVersionRow(long Id, int No, DateTime CreatedAt);
 public sealed record BomLineRow(string Material, string MaterialName, string Size, decimal Usage, decimal Waste);
 public sealed record OrderRow(long Id, string No, long CustomerId, string CustomerCode, long ProductId, string ProductCode, DateTime OrderDate, DateTime? DueDate, string Status, decimal TotalSets);
 public sealed record DocRow(long Id, string Type, string DocNo, string Status, long? OrderId, string OrderNo, string CustomerCode, string? Scope, string? Kind, long? RefDocId, DateTime CreatedAt, DateTime? ConfirmedAt, string? Note,
-    long? FromPlaceId = null, string FromPlace = "", long? ToPlaceId = null, string ToPlace = "", long? IssuePlaceId = null, string IssuePlace = "", string? SubKind = null, string? InvoiceNo = null);
+    long? FromPlaceId = null, string FromPlace = "", long? ToPlaceId = null, string ToPlace = "", long? IssuePlaceId = null, string IssuePlace = "", string? SubKind = null, string? InvoiceNo = null, long? CancelledBy = null, long? ReversalOf = null);
 public sealed record PlaceRow(long Id, string Code, string Name, string? Address, string Kind, bool Active);
 public sealed record DocLineRow(string Material, string MaterialName, string Unit, decimal Qty, decimal? Suggested, bool Entered,
     decimal? EntryQty = null, string? EntryUnit = null, decimal? EntryFactor = null)
@@ -98,12 +98,12 @@ public sealed class Queries(SqliteConnection c)
 
     public List<DocRow> Docs(string? type = null, long? orderId = null, string? status = null) =>
         Db.Query(c, @"SELECT d.id,d.type,d.doc_no,d.status,d.order_id,COALESCE(o.order_no,''),COALESCE(k.code,''),d.scope,d.kind,d.ref_doc_id,d.created_at,d.confirmed_at,d.note,
-                        d.from_place_id,COALESCE(pf.name,''),d.to_place_id,COALESCE(pt.name,''),d.issue_place_id,COALESCE(pi.name,''),d.sub_kind,d.invoice_no
+                        d.from_place_id,COALESCE(pf.name,''),d.to_place_id,COALESCE(pt.name,''),d.issue_place_id,COALESCE(pi.name,''),d.sub_kind,d.invoice_no,d.cancelled_by,d.reversal_of
                       FROM stock_doc d LEFT JOIN ""order"" o ON o.id=d.order_id LEFT JOIN customer k ON k.id=d.customer_id
                       LEFT JOIN place pf ON pf.id=d.from_place_id LEFT JOIN place pt ON pt.id=d.to_place_id LEFT JOIN place pi ON pi.id=d.issue_place_id
                       WHERE ($t IS NULL OR d.type=$t) AND ($o IS NULL OR d.order_id=$o) AND ($s IS NULL OR d.status=$s) ORDER BY d.id DESC",
             r => new DocRow(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), OptLong(r, 4), r.GetString(5), r.GetString(6), OptStr(r, 7), OptStr(r, 8), OptLong(r, 9),
-                Db.Date(r.GetString(10)), OptDate(r, 11), OptStr(r, 12), OptLong(r, 13), r.GetString(14), OptLong(r, 15), r.GetString(16), OptLong(r, 17), r.GetString(18), OptStr(r, 19), OptStr(r, 20)), null, ("$t", type), ("$o", orderId), ("$s", status));
+                Db.Date(r.GetString(10)), OptDate(r, 11), OptStr(r, 12), OptLong(r, 13), r.GetString(14), OptLong(r, 15), r.GetString(16), OptLong(r, 17), r.GetString(18), OptStr(r, 19), OptStr(r, 20), OptLong(r, 21), OptLong(r, 22)), null, ("$t", type), ("$o", orderId), ("$s", status));
 
     /// <summary>Nơi xuất / nơi nhận. forFrom: lấy nơi dùng làm "nơi xuất" (XUAT, CA_HAI); forFrom=false: "nơi nhận" (NHAN, CA_HAI).</summary>
     public List<PlaceRow> Places(bool? forFrom = null, bool activeOnly = false) =>
@@ -181,4 +181,34 @@ public sealed class Queries(SqliteConnection c)
                       .Select(t => int.TryParse(t, out var v) ? v : 0).DefaultIfEmpty(0).Max();
         return $"{prefix}-{max + 1:0000}";
     }
+
+    /// <summary>Tra cứu nhanh toàn phần mềm: đơn hàng, mã hàng, NPL, phiếu (số phiếu / số hóa đơn), nơi nhận, khách hàng.</summary>
+    public List<SearchHit> Search(string text, int limit = 40)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0) return new();
+        var like = "%" + t + "%";
+        var hits = new List<SearchHit>();
+        hits.AddRange(Db.Query(c, @"SELECT o.id,o.order_no,p.code,k.code,o.status FROM ""order"" o JOIN product p ON p.id=o.product_id JOIN customer k ON k.id=o.customer_id
+                                    WHERE o.order_no LIKE $l OR p.code LIKE $l OR p.name LIKE $l ORDER BY o.id DESC LIMIT 10",
+            r => new SearchHit("Đơn hàng", r.GetString(1), $"{r.GetString(2)} · {r.GetString(3)} · {(r.GetString(4) == "OPEN" ? "đang mở" : "đã đóng")}", r.GetInt64(0), r.GetString(1)), null, ("$l", like)));
+        hits.AddRange(Db.Query(c, @"SELECT m.id,m.code,m.name,m.unit,COALESCE(k.code,'') FROM material m LEFT JOIN customer k ON k.id=m.customer_id
+                                    WHERE m.code LIKE $l OR m.name LIKE $l ORDER BY m.code LIMIT 15",
+            r => new SearchHit("NPL", r.GetString(1), $"{r.GetString(2)} ({r.GetString(3)}) · {r.GetString(4)}", r.GetInt64(0), r.GetString(1)), null, ("$l", like)));
+        hits.AddRange(Db.Query(c, @"SELECT d.id,d.doc_no,d.type,d.status,COALESCE(d.invoice_no,''),COALESCE(o.order_no,''),d.scope,d.ref_doc_id FROM stock_doc d LEFT JOIN ""order"" o ON o.id=d.order_id
+                                    WHERE d.doc_no LIKE $l OR d.invoice_no LIKE $l ORDER BY d.id DESC LIMIT 10",
+            r => new SearchHit("Phiếu", r.GetString(1), $"{r.GetString(2) switch { "IN" => "Nhập", "OUT" => r.IsDBNull(7) ? (r.IsDBNull(6) ? "Xuất" : "Cấp phát") : "Xuất bù", "RETURN" => "Trả", _ => "Điều chỉnh" }}" +
+                $" · {(r.GetString(3) == "DRAFT" ? "nháp" : "đã xác nhận")}{(r.GetString(4).Length > 0 ? " · HĐ " + r.GetString(4) : "")}{(r.GetString(5).Length > 0 ? " · " + r.GetString(5) : "")}",
+                r.GetInt64(0), r.GetString(2) + (r.IsDBNull(6) || !r.IsDBNull(7) ? "" : ":issue")), null, ("$l", like)));
+        hits.AddRange(Db.Query(c, "SELECT id,code,name FROM product WHERE code LIKE $l OR name LIKE $l LIMIT 5",
+            r => new SearchHit("Mã hàng", r.GetString(1), r.GetString(2), r.GetInt64(0), r.GetString(1)), null, ("$l", like)));
+        hits.AddRange(Db.Query(c, "SELECT id,code,name FROM place WHERE code LIKE $l OR name LIKE $l LIMIT 5",
+            r => new SearchHit("Nơi nhận", r.GetString(1), r.GetString(2), r.GetInt64(0), r.GetString(1)), null, ("$l", like)));
+        hits.AddRange(Db.Query(c, "SELECT id,code,name FROM customer WHERE code LIKE $l OR name LIKE $l LIMIT 5",
+            r => new SearchHit("Khách hàng", r.GetString(1), r.GetString(2), r.GetInt64(0), r.GetString(1)), null, ("$l", like)));
+        return hits.Take(limit).ToList();
+    }
 }
+
+/// <summary>Kết quả tra cứu: loại, tiêu đề, mô tả, id và khóa phụ để mở đúng màn hình.</summary>
+public sealed record SearchHit(string Kind, string Title, string Detail, long Id, string Key);

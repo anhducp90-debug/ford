@@ -182,3 +182,21 @@ Quy trình thực tế: một đơn hàng do nhiều tổ cùng làm, mỗi tổ
   - Lỗi cấp đơn (chủng loại không có BOM…) vẫn làm cả đơn CHƯA ĐỦ DỮ LIỆU.
 - Màn BOM: mỗi NPL một dòng, chọn cách khai Chung / Theo vóc / Theo chiều cao / Theo size (lưới size chữ: Chung / Theo size); phiên bản đang xem hiện ma trận NPL × size đã tra, ô thiếu ghi THIẾU. File Excel nhận `V:` / `C:` ở cột size_code.
 - Phiên bản BOM cũ có NPL thiếu size: đơn dùng phiên bản đó sẽ báo CHƯA ĐỦ DỮ LIỆU – tạo phiên bản mới để bổ sung (hoặc điều chỉnh đơn, áp dụng BOM mới).
+
+## 15. Thiết kế lại theo luồng công việc – ít thao tác, ngoại lệ có kiểm soát (bản 1.9.0)
+
+Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nhưng phải có lý do + PIN quản lý và để lại dấu vết.
+
+- **Menu theo công việc**: Trang chủ (Việc cần làm, Tra cứu nhanh) · Đơn hàng (Đơn, Kiểm tra đáp ứng, Điều chỉnh, Quyết toán & đóng đơn) · Kho (Phiếu nhập, Cấp phát cho tổ, Cân đối tổ, Kiểm kê, Chuyển NPL giữa KH) · Báo cáo · Danh mục · Quản trị (gồm các màn chi tiết Trả NPL & xuất bù, Điều chuyển NPL dư, Cân đối cấp phát).
+- **Cấp phát cho tổ**: hồ sơ nơi nhận (`app_setting place_profile:{id}` = loại BOM | chủng loại, lưu khi lập phiếu) tự tích lại lựa chọn; số bộ tự điền = phần còn lại; **Cấp ngay** = lập + thực cấp = đề xuất + xác nhận (`IssueService.IssueNow`); không xác nhận được (thiếu tồn) thì giữ phiếu nháp, mở ra để sửa. **Lập phiếu nháp** điền sẵn thực cấp = đề xuất (`FillActualFromSuggested`).
+- **Cân đối tổ** (`BalanceScreen`): mọi nơi nhận dư/thiếu trên mọi đơn đang mở; `ReturnSurplus` / `SupplementShortage` lập + xác nhận một bước (bù gắn phiếu cấp gần nhất còn hiệu lực của nơi đó).
+- **Tra cứu nhanh** (`Queries.Search`, ô tìm trên đầu + Ctrl+K): đơn, NPL, phiếu/số hóa đơn, mã hàng, nơi nhận, khách hàng → mở đúng màn hình.
+- **Khai báo mã hàng từ một file Excel** (`ProductExcel`): sheet Chủng loại + BOM (phạm vi size `*`, `V:`, `C:`, mã size), kiểm tra toàn bộ trước khi ghi.
+- **Ngoại lệ có kiểm soát** (migration 13: `stock_doc.cancelled_by`, `reversal_of`, `over_reason`):
+  - Cấp vượt số lượng đơn: tích ô → lý do + PIN quản lý → `over_reason`, nhật ký "Cấp vượt đơn".
+  - Hủy phiếu đã xác nhận: `StockService.Reverse` lập phiếu đảo (kind `HUY`, số âm ở `stock_txn` và `carry_ledger`), phiếu gốc `cancelled_by`; chặn khi đơn đã đóng, phiếu đã có phiếu bù xác nhận gắn vào, hoặc tồn không đủ để đảo; lượng đã cấp theo size bỏ qua phiếu đã hủy.
+  - PIN quản lý riêng (`PinService.SetManagerPin`), chưa đặt thì dùng PIN đăng nhập.
+- **Đo bằng bộ dùng thử UiTrial** (đếm mỗi lần bấm / chọn / gõ một ô):
+  - Đơn đầu tiên nhiều ngoại lệ (cấp tròn cây vải, thiếu nút, cắt hỏng, trả dư, kiểm kê), bước 4–13: **84 → 71 thao tác**.
+  - Đơn thường ngày (lập đơn 4 size, nhập 6 NPL, cấp 4 tổ, đóng đơn) khi đã có hồ sơ tổ: **26 thao tác**; mỗi tổ 2 thao tác (chọn tổ → Cấp ngay).
+

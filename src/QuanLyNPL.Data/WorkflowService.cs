@@ -23,15 +23,15 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
 
     public List<SetupStep> Setup() => new()
     {
-        new("Khai báo nơi nhận (nhà cắt, tổ may, tổ hoàn thiện…) và kho", Count("SELECT COUNT(*) FROM place WHERE kind<>'XUAT'") > 0, "Nơi xuất / Nơi nhận", "Quản trị > Nơi xuất / Nơi nhận"),
-        new("Khai báo khách hàng", Count("SELECT COUNT(*) FROM customer") > 0, "Khách hàng", "Khai báo > Khách hàng"),
-        new("Khai báo nguyên phụ liệu của khách hàng", Count("SELECT COUNT(*) FROM material") > 0, "Nguyên phụ liệu", "Khai báo > Nguyên phụ liệu"),
-        new("Khai báo lưới size", Count("SELECT COUNT(*) FROM size_grid") > 0, "Lưới size", "Khai báo > Lưới size"),
-        new("Khai báo mã hàng", Count("SELECT COUNT(*) FROM product") > 0, "Mã hàng", "Khai báo > Mã hàng"),
-        new("Khai báo chủng loại của mã hàng", Count("SELECT COUNT(*) FROM variant") > 0, "Chủng loại", "Khai báo > Chủng loại"),
-        new("Khai báo BOM (Tổ cắt, Sản xuất, Đóng gói)", Count("SELECT COUNT(*) FROM bom_version") > 0, "BOM & định mức", "Khai báo > BOM & định mức"),
-        new("Nhập kho NPL", Count("SELECT COUNT(*) FROM stock_doc WHERE type='IN' AND status='CONFIRMED'") > 0, "Phiếu nhập", "Nhập kho > Phiếu nhập"),
-        new("Lập đơn hàng", Count("SELECT COUNT(*) FROM \"order\"") > 0, "Đơn hàng", "Khai báo > Đơn hàng"),
+        new("Khai báo nơi nhận (nhà cắt, tổ may, tổ hoàn thiện…) và kho", Count("SELECT COUNT(*) FROM place WHERE kind<>'XUAT'") > 0, "Nơi xuất / Nơi nhận", "Danh mục > Nơi xuất / Nơi nhận"),
+        new("Khai báo khách hàng", Count("SELECT COUNT(*) FROM customer") > 0, "Khách hàng", "Danh mục > Khách hàng"),
+        new("Khai báo nguyên phụ liệu của khách hàng", Count("SELECT COUNT(*) FROM material") > 0, "Nguyên phụ liệu", "Danh mục > Nguyên phụ liệu"),
+        new("Khai báo lưới size", Count("SELECT COUNT(*) FROM size_grid") > 0, "Lưới size", "Danh mục > Lưới size"),
+        new("Khai báo mã hàng", Count("SELECT COUNT(*) FROM product") > 0, "Mã hàng", "Danh mục > Mã hàng"),
+        new("Khai báo chủng loại của mã hàng", Count("SELECT COUNT(*) FROM variant") > 0, "Chủng loại", "Danh mục > Chủng loại"),
+        new("Khai báo BOM (Tổ cắt, Sản xuất, Đóng gói)", Count("SELECT COUNT(*) FROM bom_version") > 0, "BOM & định mức", "Danh mục > BOM & định mức"),
+        new("Nhập kho NPL", Count("SELECT COUNT(*) FROM stock_doc WHERE type='IN' AND status='CONFIRMED'") > 0, "Phiếu nhập", "Kho > Phiếu nhập"),
+        new("Lập đơn hàng", Count("SELECT COUNT(*) FROM \"order\"") > 0, "Đơn hàng", "Đơn hàng > Đơn hàng"),
     };
 
     /// <summary>Việc cần làm: phiếu nháp chờ xác nhận, đơn thiếu dữ liệu / thiếu NPL, nơi nhận đang dư / thiếu, đơn sẵn sàng đóng.</summary>
