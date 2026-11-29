@@ -212,3 +212,11 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
 - **Đổi quy tắc 1.8.1** theo xác nhận của người dùng (bảng NPL áo 307): NPL / hạng mục không có dòng nào áp dụng cho một size = **không dùng ở size đó (0)**, không chặn cấp phát. Ví dụ khóa 2 chiều 61 cm chỉ dùng chiều cao 158; cấp size 52/182 trước đây bị báo "chưa đủ dữ liệu". Chỉ khi **cả BOM** không có dòng nào cho size mới báo thiếu định mức. Áp dụng ngay cho BOM và đơn đã có (không cần khai lại). Màn BOM hiện ô "–" = không dùng để rà soát.
 - **TechSheet**: đọc bảng kỹ thuật dạng ma trận (Tên NPL | Vị trí SD | ĐVT | Рост | cột vóc), ô gộp, dòng nhóm / dòng lặp tiêu đề vóc, chiều cao trống / đơn / khoảng, biểu thức `2x28`, ĐVT (cm → m tự 0,01; khác loại phải nhập hệ số), NPL theo chiều dài (mẫu mã `K2C5-{L}`, tạo mã còn thiếu), ghép tên → mã nhớ theo khách hàng (`app_setting techmap:{kh}:{tên}`), tự rút gọn mỗi (NPL, vị trí) thành Chung / Vóc / Chiều cao / Size; ô trống không sinh dòng (= không dùng).
 
+## 18. Nhập BOM từ Excel với bố cục bất kỳ – ghép cột (bản 1.9.3)
+
+- Phản hồi: bảng áo 307 chỉ là một trong nhiều kiểu BOM; không cố định bố cục được.
+- `TechSheet.Analyze` tìm trang + dòng tiêu đề (chấm điểm theo từ khóa và số cột khớp lưới size), nhận dòng tiêu đề size thứ 2 (vóc trên / chiều cao dưới hoặc ngược lại), đoán vai trò cột: Mã / Tên NPL, Vị trí, ĐVT, Hao hụt, Định mức (một cột), Chiều cao / Vóc / Size của dòng, Cột vóc / chiều cao / size, Bỏ qua.
+- `TechSheet.Read(data, grid, Layout)`: mỗi ô giá trị áp cho tập size = giao của ràng buộc dòng (chiều cao, vóc, size/phạm vi: `158`, `164-170`, `S;M`, `S-L`, `V:110`, `C:56`, `*`) và ràng buộc cột (vóc / chiều cao / mã size; cột Định mức = mọi size). Lưới size chữ dùng được (không có vai trò vóc / chiều cao).
+- Người dùng sửa trang / dòng tiêu đề / vai trò từng cột trên màn BOM; vai trò được nhớ theo tiêu đề cột cho từng khách hàng (`app_setting colrole:{kh}:{tiêu đề}`). Mã NPL trên bảng khớp trực tiếp danh mục; tên thì ghép một lần và nhớ (`techmap`).
+- Hao hụt đọc theo dòng; rút gọn cách khai so sánh cả định mức lẫn hao hụt.
+

@@ -14,6 +14,7 @@ public sealed class BomScreen : Screen
     long? _editFor;
     // Nhập bảng định mức kỹ thuật
     TechSheet.Parsed? _tech; Dictionary<string, TechSheet.Mapping> _techMap = new(); long? _techFor;
+    byte[]? _techData; TechSheet.Analysis? _ana; TechSheet.Layout? _layout; string? _techErr;
 
     static readonly (BomType t, string label)[] Types = { (BomType.ToCat, "Tổ cắt"), (BomType.SanXuat, "Sản xuất"), (BomType.DongGoi, "Đóng gói") };
 
@@ -159,14 +160,13 @@ public sealed class BomScreen : Screen
     /// </summary>
     Control TechCard(long bomId, ProductRow p, List<SizeItem> items)
     {
-        if (!items.All(i => i.IsMatrix)) return Ui.Hint("Nhập bảng định mức kỹ thuật (dạng ma trận vóc × chiều cao) dùng cho mã hàng có lưới size Vóc × Chiều cao.");
-        if (_techFor != bomId) { _tech = null; _techFor = bomId; }
-        var pick = Ui.BtnAsync(_tech is null ? "Chọn file bảng định mức kỹ thuật…" : "Chọn file khác…", async () =>
+        if (_techFor != bomId) { _tech = null; _techData = null; _techFor = bomId; }
+        var pick = Ui.BtnAsync(_techData is null ? "Chọn file bảng định mức kỹ thuật…" : "Chọn file khác…", async () =>
         {
             var path = await Ui.OpenPath("Chọn bảng định mức kỹ thuật", "xlsx", "Bảng tính Excel");
             if (path is null) return;
             LoadTech(path, p, items);
-        }, primary: _tech is null);
+        }, primary: _techData is null);
         var tpl = Ui.BtnAsync("Tải mẫu", async () =>
         {
             var path = await Ui.SavePath("Lưu mẫu bảng định mức kỹ thuật", $"Mau bang dinh muc {p.Code}", "xlsx", "Bảng tính Excel");
@@ -174,10 +174,15 @@ public sealed class BomScreen : Screen
             await using (var fs = File.Create(path)) TechSheet.WriteTemplate(fs, items);
             App.Main.Status("Đã lưu mẫu: " + path, "ok");
         });
+        if (_techData is null)
+            return Ui.Card("Nhập nhanh từ bảng định mức Excel (bố cục bất kỳ)", Ui.Row(pick, tpl),
+                Ui.Hint("Dùng thẳng bảng định mức đang có, bố cục nào cũng được: bảng ngang (cột là vóc / chiều cao / size, tiêu đề size 1 hoặc 2 dòng) hoặc bảng dọc (mỗi dòng một NPL + size + định mức). " +
+                        "Phần mềm tự đoán vai trò từng cột (mã / tên NPL, vị trí, ĐVT, định mức, chiều cao, các cột size…); đoán sai thì chọn lại – phần mềm nhớ cho lần sau. " +
+                        "Ô gộp, khoảng 164-170, giá trị 2x28 đều đọc được; ô trống = không dùng."));
+        var head = Ui.Row(pick, Ui.Btn("Hủy", () => { _tech = null; _techData = null; Reload(); }));
+        var layoutBox = LayoutBox(p, items);
         if (_tech is null)
-            return Ui.Card("Nhập nhanh từ bảng định mức kỹ thuật (Excel)", Ui.Row(pick, tpl),
-                Ui.Hint("Dùng thẳng bảng NPL của phòng kỹ thuật: Tên NPL | Vị trí SD | ĐVT | Chiều cao (Рост) | các cột vóc. Ô gộp, chiều cao dạng khoảng (164-170), giá trị dạng 2x28 đều đọc được; " +
-                        "ô trống = không dùng. Phần mềm tự chọn cách khai gọn nhất (chung / theo vóc / theo chiều cao / theo size) cho từng NPL + vị trí."));
+            return Ui.Card("Nhập bảng định mức Excel – ghép cột", head, layoutBox, Ui.Banner(_techErr ?? "Chưa đọc được bảng.", "warn"));
 
         var mats = App.X.Q.Materials(p.CustomerId).Where(m => m.CustomerId == p.CustomerId && m.Active).ToList();
         var opts = Opts.Materials(p.CustomerId);
@@ -225,8 +230,9 @@ public sealed class BomScreen : Screen
         }
         var plan = TechSheet.Build(_tech, items, _techMap, mats);
         var notes = new TextBlock { Text = string.Join("\n", plan.Notes), TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = Ui.Muted, FontSize = 12 };
-        return Ui.Card($"Nhập bảng định mức kỹ thuật → {X.Bom.Info(bomId).Name}",
-            Ui.Row(pick, Ui.Btn("Hủy", () => { _tech = null; Reload(); })),
+        return Ui.Card($"Nhập bảng định mức Excel → {X.Bom.Info(bomId).Name}",
+            head, layoutBox,
+            Ui.Text("Ghép NPL trên bảng với danh mục", null, true),
             new ScrollViewer { Content = map, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto },
             Ui.Hint("Ghép mỗi tên NPL trên bảng với mã NPL (phần mềm nhớ cho khách hàng này). Hệ số để trống = tự (cùng ĐVT = 1, cm → m = 0,01). " +
                     "Khóa 2 chiều tồn theo chiều dài: tích \"theo chiều dài\", mẫu mã vd. K2C5-{L} → ô 61 = 1 cái K2C5-61."),
@@ -242,7 +248,8 @@ public sealed class BomScreen : Screen
                 if (plan.Errors.Count > 0) throw new BusinessException(string.Join("\n", plan.Errors));
                 _version = X.Bom.AddVersion(bomId, DateTime.Now, plan.Lines);
                 TechSheet.SaveMappings(X.C, p.CustomerId, _techMap);
-                _tech = null; _editFor = null; Reload();
+                if (_ana is not null && _layout is not null) TechSheet.SaveRoles(X.C, p.CustomerId, _ana, _layout);
+                _tech = null; _techData = null; _editFor = null; Reload();
             }, "Đã lưu phiên bản BOM từ bảng định mức kỹ thuật."), primary: true)));
     }
 
@@ -255,10 +262,78 @@ public sealed class BomScreen : Screen
     /// <summary>Đọc file bảng định mức kỹ thuật (dùng cả cho kiểm thử tự động).</summary>
     public void LoadTech(string path, ProductRow p, List<SizeItem> items)
     {
-        using var fs = File.OpenRead(path);
-        _tech = TechSheet.Read(fs, items);
-        _techMap = TechSheet.LoadMappings(X.C, p.CustomerId, _tech.Names);
+        _techData = File.ReadAllBytes(path);
+        Analyze(p, items, null, null, null);
+    }
+
+    void Analyze(ProductRow p, List<SizeItem> items, int? sheet, int? header, int? header2)
+    {
+        var remembered = TechSheet.LoadRoles(X.C, p.CustomerId);
+        try { _ana = TechSheet.Analyze(_techData!, items, sheet, header, header2, remembered); }
+        catch (BusinessException ex)
+        {   // không tự tìm được tiêu đề: mở bố cục để người dùng chọn tay
+            _ana = TechSheet.Analyze(_techData!, items, sheet ?? 1, header ?? 1, header2 ?? 0, remembered);
+            _techErr = ex.Message;
+        }
+        _layout = _ana.Layout with { Roles = new Dictionary<int, TechSheet.Role>(_ana.Layout.Roles) };
+        Reparse(p, items);
+    }
+
+    void Reparse(ProductRow p, List<SizeItem> items)
+    {
+        try
+        {
+            _tech = TechSheet.Read(_techData!, items, _layout!);
+            var fresh = TechSheet.LoadMappings(X.C, p.CustomerId, _tech.Names);
+            foreach (var k in fresh.Keys.ToList()) if (_techMap.TryGetValue(k, out var mine)) fresh[k] = mine;   // giữ lựa chọn đang làm dở
+            _techMap = fresh; _techErr = null;
+        }
+        catch (BusinessException ex) { _tech = null; _techErr = ex.Message; }
         Reload();
+    }
+
+    /// <summary>Bố cục bảng: trang, dòng tiêu đề, vai trò từng cột (tự đoán, sửa được).</summary>
+    Control LayoutBox(ProductRow p, List<SizeItem> items)
+    {
+        var a = _ana!; var L = _layout!;
+        var sheet = Ui.Combo(a.Sheets.Select((n, i) => new Opt<int>(n, i + 1)), L.Sheet, 200, v => Analyze(p, items, v, null, null));
+        var hr = Ui.Input(60, null, L.HeaderRow.ToString()); var h2 = Ui.Input(60, "0", L.Header2Row == 0 ? "" : L.Header2Row.ToString());
+        var roleOpts = TechSheet.Roles.Select(r => new Opt<TechSheet.Role>(r.Label, r.Role)).ToList();
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto") };
+        var sizeGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto") };
+        int row = 0, srow = 0;
+        void Add(Grid g, ref int r, params Control[] cs)
+        {
+            g.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            for (var i = 0; i < cs.Length; i++) { Grid.SetRow(cs[i], r); Grid.SetColumn(cs[i], i); cs[i].Margin = new Avalonia.Thickness(0, 2, 12, 2); g.Children.Add(cs[i]); }
+            r++;
+        }
+        Add(grid, ref row, Ui.Text("Cột", Ui.Muted, true), Ui.Text("Tiêu đề", Ui.Muted, true), Ui.Text("Dữ liệu mẫu", Ui.Muted, true), Ui.Text("Vai trò", Ui.Muted, true));
+        var sizeCols = 0;
+        foreach (var c in a.Columns)
+        {
+            var role = L.Roles.GetValueOrDefault(c.Col);
+            var col = c.Col;
+            var cb = Ui.Combo(roleOpts, role, 280, v => { _layout!.Roles[col] = v; Reparse(p, items); });
+            cb.Classes.Add("tech-role");
+            var letter = ClosedXML.Excel.XLHelper.GetColumnLetterFromNumber(c.Col);
+            if (TechSheet.IsSizeCol(c.Guess)) { sizeCols++; Add(sizeGrid, ref srow, Ui.Text(letter, Ui.Muted), Ui.Text(c.Header), cb); }
+            else Add(grid, ref row, Ui.Text(letter, Ui.Muted), Ui.Text(c.Header.Length > 0 ? c.Header : "(trống)"), new TextBlock { Text = c.Samples, Foreground = Ui.Muted, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, MaxWidth = 420, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }, cb);
+        }
+        var sizeHeads = a.Columns.Where(c => TechSheet.IsSizeCol(c.Guess)).Select(c => c.Header).ToList();
+        return new Expander
+        {
+            Header = $"Bố cục bảng: trang \"{a.Sheets[L.Sheet - 1]}\", tiêu đề dòng {L.HeaderRow}{(L.Header2Row > 0 ? $" + {L.Header2Row}" : "")}, {a.Columns.Count(c => !TechSheet.IsSizeCol(c.Guess))} cột thông tin, {sizeCols} cột size" +
+                     (sizeHeads.Count > 0 ? $" ({sizeHeads.First()} … {sizeHeads.Last()})" : ""),
+            IsExpanded = _tech is null, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+            Content = Ui.Col(
+                Ui.Row(Ui.Label("Trang"), sheet, Ui.Label("Dòng tiêu đề"), hr, Ui.Label("Dòng tiêu đề size thứ 2 (nếu có)"), h2,
+                    Ui.Btn("Đọc lại", () => Ui.Try(() => Analyze(p, items, L.Sheet, int.Parse(hr.Text ?? "1"), string.IsNullOrWhiteSpace(h2.Text) ? 0 : int.Parse(h2.Text))))),
+                new ScrollViewer { Content = grid, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto },
+                sizeCols == 0 ? null : new Expander { Header = $"{sizeCols} cột size (tự nhận theo lưới size)", Content = sizeGrid },
+                Ui.Hint("Vai trò: Mã / Tên NPL, Vị trí (hạng mục), ĐVT, Hao hụt %, Định mức (bảng dọc: một cột giá trị), Chiều cao / Vóc / Size của dòng (trống = mọi size; nhận 158, 164-170, S;M, V:110, C:56, *), " +
+                        "Cột vóc / chiều cao / size (bảng ngang: tiêu đề cột là size). Phần mềm nhớ vai trò theo tiêu đề cột cho khách hàng này."))
+        };
     }
 
     /// <summary>Phiên bản đang xem: ma trận NPL × size đã tra theo ưu tiên, kèm cách khai; ô thiếu tô đỏ.</summary>

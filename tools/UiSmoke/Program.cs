@@ -160,6 +160,30 @@ Shot(w, "900a4_bom_hang_muc_da_tra");
     Expect(d307.TotalByMaterial.GetValueOrDefault("K2C5-64") == 5 && d307.TotalByMaterial.GetValueOrDefault("K2C5-67") == 2 && !d307.TotalByMaterial.ContainsKey("K2C5-61") &&
            !d307.IncompleteMaterials.Any(), "đơn size 110/60 + 130/64: khóa 64 cm × 5, 67 cm × 2, không báo thiếu dữ liệu");
     Shot(w, "900b3_bom_tu_bang_ky_thuat");
+    // Bảng khác bố cục: dọc, tiêu đề lạ → phần mềm không đoán được → chọn vai trò cột bằng tay, lần sau tự nhận
+    var longPath = Path.Combine(dataDir, "bang_doc.xlsx");
+    using (var wb = new ClosedXML.Excel.XLWorkbook())
+    {
+        var ws = wb.AddWorksheet("Sheet1");
+        ws.Cell(1, 1).Value = "Hàng hóa"; ws.Cell(1, 2).Value = "Cỡ"; ws.Cell(1, 3).Value = "Lượng dùng";
+        ws.Cell(2, 1).Value = "KC5"; ws.Cell(2, 2).Value = "V:110"; ws.Cell(2, 3).Value = 0.5;
+        ws.Cell(3, 1).Value = "KC5"; ws.Cell(3, 2).Value = "120/60;130/64"; ws.Cell(3, 3).Value = 0.6;
+        wb.SaveAs(longPath);
+    }
+    bomScreen = All<QuanLyNPL.App.Screens.BomScreen>().First();
+    bomScreen.LoadTech(longPath, prod04, x.Cat.ProductSizeItems(prod04.Id)); Pump();
+    Shot(w, "900c1_bang_doc_chua_nhan_cot");
+    var roleCbs = All<ComboBox>().Where(cb => cb.Classes.Contains("tech-role")).ToList();
+    Pick(roleCbs[0], "Mã NPL");
+    roleCbs = All<ComboBox>().Where(cb => cb.Classes.Contains("tech-role")).ToList();
+    Pick(roleCbs[2], "Định mức");
+    Shot(w, "900c2_bang_doc_da_chon_cot");
+    Click("Lưu phiên bản BOM mới");
+    var lv = x.Q.BomLines(x.Q.BomVersions(aoBom).First().Id);
+    Expect(lv.Count == 3 && lv.Any(l => l.Size == "V:110" && l.Usage == 0.5m), "bảng dọc tiêu đề lạ: chọn vai trò cột bằng tay → lưu đúng (V:110 = 0,5; 120/60, 130/64 = 0,6)");
+    bomScreen.LoadTech(longPath, prod04, x.Cat.ProductSizeItems(prod04.Id)); Pump();
+    Expect(All<Button>().Any(b => (b.Content as string) == "Lưu phiên bản BOM mới") && !w.GetVisualDescendantsTexts().Any(t => t.Contains("Không tìm thấy dòng tiêu đề")), "mở lại cùng kiểu bảng: tự nhận vai trò cột đã chọn lần trước");
+    Click("Hủy");
 }
 
 Go("Phiếu nhập"); Click("Phiếu mới");
