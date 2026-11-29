@@ -15,7 +15,7 @@ public static class SizeMatrix
     /// <param name="hint">Dòng chú thích dưới ô (vd. "còn 30/40"); trả null nếu không có.</param>
     /// <param name="bad">Tô đỏ chú thích (vd. hết số lượng).</param>
     public static Control Build(IReadOnlyList<SizeItem> items, Dictionary<string, string> values, string unit = "bộ",
-        Func<string, string?>? hint = null, Func<string, bool>? bad = null, Action? changed = null)
+        Func<string, string?>? hint = null, Func<string, bool>? bad = null, Action? changed = null, bool totals = true, string watermark = "0")
     {
         var matrix = items.Count > 0 && items.All(i => i.IsMatrix);
         var rows = matrix ? items.Select(i => i.Voc!).Distinct().OrderBy(Num).ThenBy(x => x).ToList() : new List<string> { "" };
@@ -32,7 +32,7 @@ public static class SizeMatrix
 
         Put(Head(matrix ? "Vóc \\ Cao" : "Size"), 0, 0);
         for (var c = 0; c < cols.Count; c++) { var h = Head(cols[c]); h.HorizontalAlignment = HorizontalAlignment.Center; Put(h, 0, c + 1); }
-        Put(Head("Cộng", true), 0, cols.Count + 1);
+        if (totals) Put(Head("Cộng", true), 0, cols.Count + 1);
 
         var rowTotals = new List<TextBlock>(); var colTotals = new List<TextBlock>();
         var grand = new TextBlock { FontWeight = FontWeight.Bold, Foreground = Ui.Ink, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -50,24 +50,27 @@ public static class SizeMatrix
             {
                 var code = CodeAt(rows[r], cols[c]);
                 if (code is null) { Put(new TextBlock { Text = "—", Foreground = Ui.Line, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, r + 1, c + 1); continue; }
-                var tb = Ui.Input(80, "0", values.GetValueOrDefault(code, "")); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
+                var tb = Ui.Input(80, watermark, values.GetValueOrDefault(code, "")); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
                 ToolTip.SetTip(tb, "Size " + code);
-                tb.TextChanged += (_, _) => { values[code] = tb.Text ?? ""; Totals(); changed?.Invoke(); };
+                tb.TextChanged += (_, _) => { values[code] = tb.Text ?? ""; if (totals) Totals(); changed?.Invoke(); };
                 var cell = new StackPanel { Children = { tb } };
                 if (hint?.Invoke(code) is string h) cell.Children.Add(new TextBlock { Text = h, FontSize = 11.5, Foreground = bad?.Invoke(code) == true ? Ui.Bad : Ui.Muted });
                 Put(cell, r + 1, c + 1);
             }
             var rt = new TextBlock { FontWeight = FontWeight.SemiBold, Foreground = Ui.Ink, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-            rowTotals.Add(rt); Put(rt, r + 1, cols.Count + 1);
+            rowTotals.Add(rt); if (totals) Put(rt, r + 1, cols.Count + 1);
         }
-        Put(Head("Cộng"), rows.Count + 1, 0);
-        for (var c = 0; c < cols.Count; c++)
+        if (totals)
         {
-            var ct = new TextBlock { FontWeight = FontWeight.SemiBold, Foreground = Ui.Ink, HorizontalAlignment = HorizontalAlignment.Right };
-            colTotals.Add(ct); Put(ct, rows.Count + 1, c + 1);
+            Put(Head("Cộng"), rows.Count + 1, 0);
+            for (var c = 0; c < cols.Count; c++)
+            {
+                var ct = new TextBlock { FontWeight = FontWeight.SemiBold, Foreground = Ui.Ink, HorizontalAlignment = HorizontalAlignment.Right };
+                colTotals.Add(ct); Put(ct, rows.Count + 1, c + 1);
+            }
+            Put(grand, rows.Count + 1, cols.Count + 1);
+            Totals();
         }
-        Put(grand, rows.Count + 1, cols.Count + 1);
-        Totals();
         return new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = g };
     }
 

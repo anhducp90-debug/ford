@@ -1,5 +1,35 @@
 namespace QuanLyNPL.Core;
 
+/// <summary>
+/// Phạm vi một dòng định mức BOM: "*" nền (mọi size), "V:110" theo vóc, "C:56" theo chiều cao, hoặc mã size cụ thể "110/56".
+/// Thứ tự ưu tiên khi tính cho một size: Size cụ thể → Vóc → Chiều cao → Nền.
+/// Size dạng ma trận có mã "Vóc/Chiều cao" (quy tắc lưới size) nên tách được hai trục từ mã size.
+/// </summary>
+public static class BomScope
+{
+    public const string Base = "*";
+    public static string Voc(string voc) => "V:" + voc;
+    public static string Cao(string cao) => "C:" + cao;
+    public static bool IsVoc(string code) => code.StartsWith("V:", StringComparison.Ordinal);
+    public static bool IsCao(string code) => code.StartsWith("C:", StringComparison.Ordinal);
+
+    /// <summary>Độ ưu tiên của dòng cho size (0 = size cụ thể … 3 = nền); -1 nếu không áp dụng.</summary>
+    public static int Rank(string lineScope, string size)
+    {
+        if (lineScope == size) return 0;
+        var p = size.Split('/');
+        if (p.Length == 2)
+        {
+            if (lineScope == Voc(p[0])) return 1;
+            if (lineScope == Cao(p[1])) return 2;
+        }
+        return lineScope == Base ? 3 : -1;
+    }
+
+    public static string Label(string code) =>
+        code == Base ? "Nền (mọi size)" : IsVoc(code) ? "Vóc " + code[2..] : IsCao(code) ? "Chiều cao " + code[2..] : "Size " + code;
+}
+
 public static class DemandCalculator
 {
     public const string BaseSize = "*";
@@ -44,13 +74,26 @@ public static class DemandCalculator
         var linesByBom = bomLines.GroupBy(l => l.BomId).ToDictionary(g => g.Key, g => g.ToList());
         var sources = new List<DemandSource>();
 
-        // Chọn dòng định mức cho một size: dòng size cụ thể ghi đè dòng nền '*' của cùng (BOM, NPL).
-        List<BomLine> Pick(IEnumerable<BomLine> ls, string size) =>
-            ls.GroupBy(l => l.MaterialCode).SelectMany(g =>
+        // Chọn dòng định mức cho một size theo ưu tiên Size → Vóc → Chiều cao → Nền của từng (BOM, NPL).
+        // NPL có trong BOM nhưng không có dòng nào áp dụng cho size → ghi vào missing (không âm thầm tính 0).
+        List<string> missing = new();
+        List<BomLine> Pick(IEnumerable<BomLine> ls, string size)
+        {
+            missing = new();
+            var chosen = new List<BomLine>();
+            foreach (var g in ls.GroupBy(l => l.MaterialCode))
             {
-                var specific = g.Where(l => l.SizeCode == size).ToList();
-                return specific.Count > 0 ? specific : g.Where(l => l.SizeCode == BaseSize).ToList();
-            }).ToList();
+                var ranked = g.Select(l => (l, r: BomScope.Rank(l.SizeCode, size))).Where(x => x.r >= 0).ToList();
+                if (ranked.Count == 0) { missing.Add(g.Key); continue; }
+                var best = ranked.Min(x => x.r);
+                chosen.AddRange(ranked.Where(x => x.r == best).Select(x => x.l));
+            }
+            return chosen;
+        }
+        void Missing(Bom bom, string size)
+        {
+            if (missing.Count > 0) issues.Add(new(IssueKind.MissingBom, $"BOM {bom.Label}: NPL {string.Join(", ", missing)} chưa có định mức cho size {size}"));
+        }
 
         bool Add(Bom bom, string variant, string size, decimal qty, IEnumerable<BomLine> chosen)
         {
@@ -72,8 +115,10 @@ public static class DemandCalculator
             var ls = linesByBom.GetValueOrDefault(bom.Id) ?? new();
             foreach (var ol in lines.Where(l => l.Sets > 0))
             {
-                if (Add(bom, SetScope, ol.DefaultSize, ol.Sets, Pick(ls, ol.DefaultSize))) setCovered.Add(ol.DefaultSize);
-                else issues.Add(new(IssueKind.MissingBom, $"BOM {bom.Label} chưa có định mức cho size {ol.DefaultSize}"));
+                var picked = Pick(ls, ol.DefaultSize);
+                if (Add(bom, SetScope, ol.DefaultSize, ol.Sets, picked)) setCovered.Add(ol.DefaultSize);
+                else if (missing.Count == 0) issues.Add(new(IssueKind.MissingBom, $"BOM {bom.Label} chưa có định mức cho size {ol.DefaultSize}"));
+                Missing(bom, ol.DefaultSize);
             }
         }
 
@@ -92,8 +137,9 @@ public static class DemandCalculator
                 var ls = (linesByBom.GetValueOrDefault(bom.Id) ?? new()).Where(l => l.VariantCode is null || l.VariantCode == r.Variant);
                 var added = Add(bom, r.Variant, r.VariantSize, r.Qty, Pick(ls, r.VariantSize));
                 any |= added;
-                if (!added && bom.ScopeVariant is not null)
+                if (!added && bom.ScopeVariant is not null && missing.Count == 0)
                     issues.Add(new(IssueKind.MissingBom, $"BOM {bom.Label} chưa có định mức cho size {r.VariantSize}"));
+                Missing(bom, r.VariantSize);
             }
             if (!any && !coveredBySet.Contains((r.Variant, r.VariantSize)))
                 issues.Add(new(IssueKind.MissingBom, $"Chưa có định mức cho chủng loại {r.Variant} size {r.VariantSize}"));

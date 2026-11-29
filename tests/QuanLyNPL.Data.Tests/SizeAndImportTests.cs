@@ -94,3 +94,24 @@ public class SizeAndImportTests
         Assert.DoesNotContain(new Queries(f.C).Materials(), x => x.Code == "MOI");                // không ghi dòng nào
     }
 }
+
+public class BomScopeDataTests
+{
+    [Fact]
+    public void AddVersion_AcceptsVocAndCao_RejectsUnknownAxis_AndGaps()
+    {
+        var f = new Fixture();   // lưới 110/56, 110/60, 120/60
+        var b = f.Bom.CreateBom(f.VAo, BomType.ToCat);
+        var v = f.Bom.AddVersion(b, new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "V:110", 1.1m), new BomLineInput("VAI", "V:120", 1.2m), new BomLineInput("CHI", "C:56", 0.1m), new BomLineInput("CHI", "C:60", 0.2m) });
+        var res = f.Bom.Resolve(v).ToDictionary(x => (x.Material, x.Size));
+        Assert.Equal((1.1m, "V:110"), (res[("VAI", "110/60")].Usage!.Value, res[("VAI", "110/60")].Scope));
+        Assert.Equal(0.2m, res[("CHI", "120/60")].Usage);
+        Assert.Contains("không thuộc lưới", Assert.Throws<BusinessException>(() => f.Bom.AddVersion(b, DateTime.Now, new[] { new BomLineInput("VAI", "V:999", 1m) })).Message);
+        var gap = Assert.Throws<BusinessException>(() => f.Bom.AddVersion(b, DateTime.Now, new[] { new BomLineInput("VAI", "V:110", 1m) }));
+        Assert.Contains("NPL VAI chưa có định mức cho size 120/60", gap.Message);
+        f.Bom.AddVersion(f.Bom.CreateBom(f.VQuan, BomType.ToCat), new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
+        var o = f.Orders.CreateOrder(f.Prod, "DH", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 10), new OrderLine("120/60", 10) });
+        var d = f.Orders.CalculateDemand(o);
+        Assert.Equal(10 * 1.1m + 10 * 1.2m + 20 * 1m, d.TotalByMaterial["VAI"]);
+    }
+}

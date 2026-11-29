@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using QuanLyNPL.Core;
 
 namespace QuanLyNPL.Data;
 
@@ -97,6 +98,9 @@ public sealed class BomRepository(SqliteConnection c)
     {
         var info = Info(bomId);
         var sizes = Sizes(bomId);
+        var axes = new CatalogRepository(c).ProductSizeItems(info.ProductId);
+        bool ValidScope(string code) => code == BomScope.Base || sizes.Contains(code)
+            || (BomScope.IsVoc(code) && axes.Any(a => a.Voc == code[2..])) || (BomScope.IsCao(code) && axes.Any(a => a.Cao == code[2..]));
         var mats = Db.Query(c, "SELECT code,id,active,customer_id FROM material",
                 r => (code: r.GetString(0), id: r.GetInt64(1), active: r.GetInt32(2) == 1, cust: r.IsDBNull(3) ? (long?)null : r.GetInt64(3)))
             .ToDictionary(x => x.code);
@@ -112,9 +116,16 @@ public sealed class BomRepository(SqliteConnection c)
             else if (m.cust != info.CustomerId) errors.Add($"Dòng {row}: mã NPL '{l.MaterialCode}' thuộc khách hàng khác với mã hàng");
             if (l.Usage < 0) errors.Add($"Dòng {row}: định mức âm");
             if (l.WastePercent < 0) errors.Add($"Dòng {row}: hao hụt âm");
-            if (l.SizeCode != "*" && !sizes.Contains(l.SizeCode)) errors.Add($"Dòng {row}: size '{l.SizeCode}' không thuộc lưới size của mã hàng");
+            if (!ValidScope(l.SizeCode)) errors.Add($"Dòng {row}: '{l.SizeCode}' không thuộc lưới size của mã hàng (dùng *, V:<vóc>, C:<chiều cao> hoặc mã size)");
             if (!seen.Add((l.MaterialCode, l.SizeCode))) errors.Add($"Dòng {row}: trùng (NPL, size) với dòng trước");
         }
+        // Mỗi NPL phải tra ra được định mức cho MỌI size của lưới (Size → Vóc → Chiều cao → Nền); không dùng thì khai 0.
+        if (errors.Count == 0)
+            foreach (var g in lines.GroupBy(l => l.MaterialCode))
+            {
+                var gaps = sizes.Where(z => g.All(l => BomScope.Rank(l.SizeCode, z) < 0)).ToList();
+                if (gaps.Count > 0) errors.Add($"NPL {g.Key} chưa có định mức cho size {string.Join(", ", gaps)} – khai thêm (theo size / vóc / chiều cao / nền); không dùng thì ghi 0.");
+            }
         if (errors.Count > 0) throw new BusinessException(string.Join("\n", errors));
 
         using var tx = c.BeginTransaction();
@@ -153,16 +164,41 @@ public sealed class BomRepository(SqliteConnection c)
             var raw = Db.Query(c, "SELECT m.code,l.size_code,l.usage,l.waste_percent FROM bom_line l JOIN material m ON m.id=l.material_id WHERE l.bom_version_id=$v ORDER BY l.id",
                 r => new BomLineInput(r.GetString(0), r.GetString(1), Db.D(r.GetString(2)), Db.D(r.GetString(3))), null, ("$v", Convert.ToInt64(vid)));
             var label = $"{BomTypes.Label(type.Value)} {(b.perSet ? "theo bộ" : "chủng loại " + b.variant)}";
-            var dropped = raw.Where(l => l.SizeCode != "*" && !targetSizes.Contains(l.SizeCode)).Select(l => $"{l.MaterialCode}/{l.SizeCode}").ToList();
-            if (dropped.Count > 0) notes.Add($"{label}: bỏ {dropped.Count} dòng size không có ở mã hàng đích ({string.Join(", ", dropped)}).");
-            var lines = raw.Where(l => l.SizeCode == "*" || targetSizes.Contains(l.SizeCode)).ToList();
+            bool Fits(string code) => code == BomScope.Base || targetSizes.Contains(code)
+                || (BomScope.IsVoc(code) && targetSizes.Any(z => z.Split('/')[0] == code[2..])) || (BomScope.IsCao(code) && targetSizes.Any(z => z.Split('/') is { Length: 2 } p && p[1] == code[2..]));
+            var dropped = raw.Where(l => !Fits(l.SizeCode)).Select(l => $"{l.MaterialCode}/{l.SizeCode}").ToList();
+            if (dropped.Count > 0) notes.Add($"{label}: bỏ {dropped.Count} dòng không có ở lưới size đích ({string.Join(", ", dropped)}).");
+            var lines = raw.Where(l => Fits(l.SizeCode)).ToList();
             if (lines.Count == 0) continue;
             if (b.perSet) plan.Add((FindSet(toProductId, type.Value), () => CreateSetBom(toProductId, type.Value), lines, label));
             else if (b.variant is not null && targetVars.TryGetValue(b.variant, out var tv)) plan.Add((Find(tv, type.Value), () => CreateBom(tv, type.Value), lines, label));
             else notes.Add($"{label}: mã hàng đích không có chủng loại {b.variant}, bỏ qua.");
         }
         if (plan.Count == 0) throw new BusinessException("Không có BOM nào chép được." + (notes.Count > 0 ? "\n" + string.Join("\n", notes) : ""));
-        foreach (var (target, create, lines, _) in plan) AddVersion(target ?? create(), createdAt, lines);
-        return (plan.Count, notes);
+        var copied = 0;
+        foreach (var (target, create, lines, label) in plan)
+        {
+            try { AddVersion(target ?? create(), createdAt, lines); copied++; }
+            catch (BusinessException ex) { notes.Add($"{label}: KHÔNG chép được – {ex.Message.Replace("\n", "; ")}"); }
+        }
+        if (copied == 0) throw new BusinessException("Không chép được BOM nào.\n" + string.Join("\n", notes));
+        return (copied, notes);
+    }
+
+    /// <summary>Định mức đã tra cho từng NPL × size của một phiên bản (để hiển thị ma trận và kiểm tra thiếu).</summary>
+    public List<(string Material, string Size, decimal? Usage, decimal Waste, string Scope)> Resolve(long versionId)
+    {
+        var bomId = Convert.ToInt64(Db.Scalar(c, "SELECT bom_id FROM bom_version WHERE id=$v", null, ("$v", versionId)));
+        var sizes = Sizes(bomId);
+        var lines = Db.Query(c, "SELECT m.code,l.size_code,l.usage,l.waste_percent FROM bom_line l JOIN material m ON m.id=l.material_id WHERE l.bom_version_id=$v ORDER BY l.id",
+            r => (mat: r.GetString(0), scope: r.GetString(1), usage: Db.D(r.GetString(2)), waste: Db.D(r.GetString(3))), null, ("$v", versionId));
+        var res = new List<(string, string, decimal?, decimal, string)>();
+        foreach (var g in lines.GroupBy(l => l.mat))
+            foreach (var z in sizes)
+            {
+                var best = g.Select(l => (l, r: BomScope.Rank(l.scope, z))).Where(x => x.r >= 0).OrderBy(x => x.r).Select(x => x.l).FirstOrDefault();
+                res.Add(best.mat is null ? (g.Key, z, null, 0m, "") : (g.Key, z, best.usage, best.waste, best.scope));
+            }
+        return res;
     }
 }

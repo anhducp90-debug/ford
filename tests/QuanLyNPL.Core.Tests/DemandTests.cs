@@ -199,3 +199,56 @@ public class PerSetBomTests
         Assert.Contains(r.Issues, i => i.Message.Contains("AO – Sản xuất") && i.Message.Contains("size S"));
     }
 }
+
+/// <summary>Định mức theo Vóc / Chiều cao / Size / Nền và kiểm tra thiếu định mức từng NPL.</summary>
+public class BomScopeTests
+{
+    static SizeMap IdMap(params string[] sizes) => sizes.Aggregate(new SizeMap(), (m, s) => m.Add("A", s, s));
+    static DemandResult Calc(string[] sizes, params BomLine[] lines) =>
+        DemandCalculator.Calculate(sizes.Select(s => new OrderLine(s, 10)).ToList(), new[] { new VariantConfig("A", 1) }, IdMap(sizes),
+            new[] { new Bom("B", "A") }, lines);
+
+    [Fact]
+    public void Priority_Size_Voc_Cao_Base()
+    {
+        var r = Calc(new[] { "110/56", "110/60", "120/56", "120/60" },
+            new BomLine("B", "VAI", "*", 1m),          // nền
+            new BomLine("B", "VAI", "C:60", 2m),       // chiều cao 60
+            new BomLine("B", "VAI", "V:120", 3m),      // vóc 120 (ưu tiên hơn chiều cao)
+            new BomLine("B", "VAI", "120/60", 4m));    // size cụ thể (ưu tiên nhất)
+        var bySize = r.Sources.ToDictionary(s => s.VariantSize, s => s.Qty / 10);
+        Assert.Equal((1m, 2m, 3m, 4m), (bySize["110/56"], bySize["110/60"], bySize["120/56"], bySize["120/60"]));
+        Assert.True(r.IsComplete);
+    }
+
+    [Fact]
+    public void ByVocOnly_FourLinesInsteadOfEverySize()
+    {
+        var sizes = new[] { "110/56", "110/60", "120/56", "120/60", "130/60", "130/64" };
+        var r = Calc(sizes, new BomLine("B", "VAI", "V:110", 1.1m), new BomLine("B", "VAI", "V:120", 1.2m), new BomLine("B", "VAI", "V:130", 1.3m));
+        Assert.True(r.IsComplete);
+        Assert.Equal(10 * (1.1m * 2 + 1.2m * 2 + 1.3m * 2), r.TotalByMaterial["VAI"]);
+    }
+
+    [Fact]
+    public void MaterialWithoutValueForSize_IsReported_NotSilentZero()
+    {
+        // Vải chỉ khai size 110/56, chỉ có nền: trước đây size 120/60 bị tính 0 vải mà không báo
+        var r = Calc(new[] { "110/56", "120/60" }, new BomLine("B", "VAI", "110/56", 1m), new BomLine("B", "CHI", "*", 0.1m));
+        Assert.False(r.IsComplete);
+        Assert.Contains(r.Issues, i => i.Message.Contains("NPL VAI chưa có định mức cho size 120/60"));
+        // Khai 0 rõ ràng = không dùng → đủ dữ liệu
+        var ok = Calc(new[] { "110/56", "120/60" }, new BomLine("B", "VAI", "110/56", 1m), new BomLine("B", "VAI", "120/60", 0m), new BomLine("B", "CHI", "*", 0.1m));
+        Assert.True(ok.IsComplete);
+    }
+
+    [Fact]
+    public void Rank_LetterSizes_OnlySizeOrBase()
+    {
+        Assert.Equal(0, BomScope.Rank("M", "M"));
+        Assert.Equal(3, BomScope.Rank("*", "M"));
+        Assert.Equal(-1, BomScope.Rank("V:110", "M"));
+        Assert.Equal(1, BomScope.Rank("V:110", "110/56"));
+        Assert.Equal(2, BomScope.Rank("C:56", "110/56"));
+    }
+}

@@ -82,6 +82,18 @@ Go("Đơn hàng"); Shot(w, "900c_don_hang_ma_tran");
 
 Go("BOM & định mức"); Click("Lưu phiên bản mới");
 Expect(x.Q.BomVersions(x.Bom.Find(x.Q.Variants(x.Q.Products().First(p => p.Code == "MH-2204").Id)[0].Id, BomType.ToCat)!.Value).Count == 2, "lưu phiên bản BOM mới từ dòng chép sẵn");
+// Khai vải "Theo vóc": 3 ô thay vì 4 dòng size
+var modeCb = All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString() == "Theo vóc"));
+Pick(modeCb, "Theo vóc");
+var vocBoxes = All<TextBox>().Where(t => t.Watermark == "định mức").ToList();
+foreach (var (tb, val) in vocBoxes.Zip(new[] { "1,2", "1,3", "1,4" })) tb.Text = val; Pump();
+Shot(w, "900a_bom_theo_voc");
+Click("Lưu phiên bản mới");
+var aoBom = x.Bom.Find(x.Q.Variants(x.Q.Products().First(p => p.Code == "MH-2204").Id)[0].Id, BomType.ToCat)!.Value;
+var lastV = x.Q.BomVersions(aoBom).First().Id;
+Expect(x.Q.BomLines(lastV).Count == 3 && x.Q.BomLines(lastV).All(l => l.Size.StartsWith("V:")) && x.Bom.Resolve(lastV).Single(r => r.Size == "130/64").Usage == 1.4m,
+    "khai BOM theo vóc: 3 dòng V:110/V:120/V:130, size 130/64 tra ra 1,4");
+Shot(w, "900a2_bom_ma_tran_da_tra");
 
 Go("Phiếu nhập"); Click("Phiếu mới");
 Pick(All<ComboBox>().First(), "KH01");

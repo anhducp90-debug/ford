@@ -107,7 +107,13 @@ void Bom(string type, string? variant, params (string mat, string qty)[] lines)
     Radio(type);
     if (variant is null) Radio("Theo bộ"); else { Radio("Theo chủng loại"); Pick(ComboWith("AO –"), variant); }
     if (All<Button>().Any(b => (b.Content as string) == "Tạo BOM")) Click("Tạo BOM");
-    Lines(lines);
+    for (var i = 0; i < lines.Length; i++)
+    {   // mỗi NPL một dòng, cách khai mặc định "Chung (nền)"
+        var mc = All<ComboBox>().Where(cb => cb.Classes.Contains("bom-mat")).ToList();
+        if (i >= mc.Count) { Click("+ Thêm NPL"); mc = All<ComboBox>().Where(cb => cb.Classes.Contains("bom-mat")).ToList(); }
+        Pick(mc[i], lines[i].mat);
+        TypeBox(All<TextBox>().Where(t => t.Watermark == "định mức chung").ElementAt(i), lines[i].qty);
+    }
     Click("Lưu phiên bản mới");
 }
 Bom("Tổ cắt", "AO", ("AP-VC", "1,35"), ("AP-VL", "0,4"));

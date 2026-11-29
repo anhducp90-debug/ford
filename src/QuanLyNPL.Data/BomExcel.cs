@@ -27,7 +27,8 @@ public static class BomExcel
         var g = wb.AddWorksheet("HƯỚNG DẪN");
         var guide = new[] {
             $"Khách hàng: {customer}", $"Mã hàng: {product}", $"Chủng loại: {variant}", $"BOM: {bomName}",
-            "", "size_code = '*' là định mức nền; dòng size cụ thể ghi đè dòng nền cho đúng size đó.",
+            "", "size_code: '*' = định mức nền (mọi size); 'V:110' = theo vóc 110; 'C:56' = theo chiều cao 56; mã size (vd. 110/56) = riêng size đó.",
+            "Ưu tiên khi tính: Size cụ thể → Vóc → Chiều cao → Nền. Mỗi NPL phải tra ra định mức cho MỌI size của lưới; không dùng ở size nào thì ghi 0.",
             "usage ≥ 0; waste_percent ≥ 0 (để trống = 0). Chỉ dùng NPL của khách hàng trên và size trong sheet DANH SÁCH SIZE (size của mã hàng).",
             "Hệ thống không quy đổi size: định mức theo quy ước size khác phải quy đổi sang size của mã hàng trước khi nhập.",
             "Nếu có bất kỳ lỗi nào, không ghi dòng nào; phần mềm báo số dòng và nguyên nhân.",

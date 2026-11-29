@@ -11,7 +11,6 @@ public sealed class BomScreen : Screen
     public override string Subtitle => "Chọn mã hàng, loại BOM và phạm vi. Tổ cắt, Sản xuất: theo bộ hoặc theo chủng loại; Đóng gói: luôn theo bộ. Đổi định mức thì tạo phiên bản mới; đơn hàng dùng phiên bản hiệu lực tại ngày lập đơn.";
 
     long? _prod; BomType _type = BomType.ToCat; bool _perSet; long? _variant; long? _version; long? _copyFrom;
-    readonly List<LineState> _edit = new();
     long? _editFor;
 
     static readonly (BomType t, string label)[] Types = { (BomType.ToCat, "Tổ cắt"), (BomType.SanXuat, "Sản xuất"), (BomType.DongGoi, "Đóng gói") };
@@ -96,37 +95,43 @@ public sealed class BomScreen : Screen
         return Ui.Col(head, body, overview);
     }
 
+    /// <summary>Một NPL trong bộ nhập BOM: cách khai (Nền / Vóc / Chiều cao / Size), hao hụt và các giá trị định mức.</summary>
+    sealed class NplRow
+    {
+        public string? Mat; public string Mode = "*"; public string Waste = "";
+        public Dictionary<string, string> Vals = new();
+    }
+    readonly List<NplRow> _rows = new();
+
+    static readonly (string mode, string label)[] Modes = { ("*", "Chung (nền)"), ("V", "Theo vóc"), ("C", "Theo chiều cao"), ("S", "Theo size") };
+
     Control BomBody(long bomId, ProductRow p, List<string> sizes)
     {
         var versions = X.Q.BomVersions(bomId);
         if (_version is null || versions.All(v => v.Id != _version)) _version = versions.FirstOrDefault()?.Id;
-        if (_editFor != bomId) { _edit.Clear(); _editFor = bomId; if (_version is long cur) CopyLines(cur); }
+        var items = X.Cat.ProductSizeItems(p.Id);
+        var vocs = items.Where(i => i.IsMatrix).Select(i => i.Voc!).Distinct().ToList();
+        var caos = items.Where(i => i.IsMatrix).Select(i => i.Cao!).Distinct().OrderBy(x => decimal.TryParse(x, out var d) ? d : decimal.MaxValue).ToList();
+        if (_editFor != bomId) { _rows.Clear(); _editFor = bomId; if (_version is long cur) CopyLines(cur, vocs, caos, sizes); }
+        if (_rows.Count == 0) _rows.Add(new NplRow());
         var info = X.Bom.Info(bomId);
-        var current = _version is long vv ? X.Q.BomLines(vv) : new List<BomLineRow>();
         var mats = Opts.Materials(p.CustomerId);
-        var sizeOpts = new[] { new Opt<string>("* (nền)", "*") }.Concat(sizes.Select(s => new Opt<string>(s, s))).ToList();
-        var editor = new LinesEditor(_edit, mats, info.PerSet ? "Định mức / bộ" : "Định mức / SP", sizeOpts, waste: true);
+        var per = info.PerSet ? "bộ" : "SP";
 
         return Ui.Col(
             Ui.Card($"{info.Name}",
                 versions.Count == 0 ? Ui.Banner("BOM chưa có phiên bản nào: nhập định mức ở dưới rồi lưu phiên bản.", "warn")
                 : Ui.Row(Ui.Label("Phiên bản"), Ui.Combo(versions.Select(v => new Opt<long?>($"v{v.No} – {Ui.DT(v.CreatedAt)}", v.Id)), _version, 240, v => { _version = v; Reload(); })),
-                versions.Count == 0 ? null : Ui.List(current, new (string, Func<BomLineRow, string>, bool)[]
-                {
-                    ("Mã NPL", l => l.Material, false), ("Tên", l => l.MaterialName, false), ("Size", l => l.Size == "*" ? "* (nền)" : l.Size, false),
-                    ("Định mức", l => Ui.N(l.Usage), true), ("Hao hụt %", l => Ui.N(l.Waste), true), ("Ghi chú", l => l.Size == "*" ? "" : "ghi đè nền", false)
-                }, maxHeight: 300)),
+                _version is long vv ? Resolved(vv, sizes, mats) : null),
             Ui.Card("Tạo phiên bản mới",
-                Ui.Hint("Size '*' là định mức nền; dòng size cụ thể thay thế dòng nền cho đúng size đó. Chỉ chọn được NPL của khách hàng " + p.CustomerCode + ". Có lỗi thì không lưu dòng nào."),
-                editor.View,
+                Ui.Hint($"Mỗi NPL một dòng, chọn cách khai: Chung (một định mức cho mọi size) · Theo vóc · Theo chiều cao · Theo size. Định mức tính cho 1 {per}. " +
+                        "Khi tính nhu cầu, hệ thống lấy theo thứ tự Size → Vóc → Chiều cao → Nền; NPL phải có định mức cho mọi size của lưới (không dùng ở size nào thì ghi 0). " +
+                        $"Chỉ chọn được NPL của khách hàng {p.CustomerCode}. Có lỗi thì không lưu dòng nào."),
+                Editor(mats, items, vocs, caos),
                 Ui.Row(
-                    Ui.Btn("Lưu phiên bản mới", () => Ui.Try(() =>
-                    {
-                        var lines = _edit.Where(l => !string.IsNullOrEmpty(l.Mat)).Select((l, i) => new BomLineInput(l.Mat!, l.Size ?? "*",
-                            Ui.Dec(l.Qty, $"định mức dòng {i + 1}"), string.IsNullOrWhiteSpace(l.Waste) ? 0m : Ui.Dec(l.Waste, $"hao hụt dòng {i + 1}"))).ToList();
-                        _version = X.Bom.AddVersion(bomId, DateTime.Now, lines); Reload();
-                    }, "Đã lưu phiên bản BOM mới."), primary: true),
-                    _version is long v2 ? Ui.Btn("Chép từ phiên bản đang xem", () => { CopyLines(v2); Reload(); }) : null,
+                    Ui.Btn("+ Thêm NPL", () => { _rows.Add(new NplRow()); Reload(); }),
+                    Ui.Btn("Lưu phiên bản mới", () => Ui.Try(() => { _version = X.Bom.AddVersion(bomId, DateTime.Now, Lines(vocs, caos, sizes)); _editFor = null; Reload(); }, "Đã lưu phiên bản BOM mới."), primary: true),
+                    _version is long v2 ? Ui.Btn("Chép từ phiên bản đang xem", () => { CopyLines(v2, vocs, caos, sizes); Reload(); }) : null,
                     Ui.BtnAsync("Tải file mẫu Excel", async () =>
                     {
                         var path = await Ui.SavePath("Lưu file mẫu BOM", $"Mau BOM {info.Name}", "xlsx", "Bảng tính Excel");
@@ -144,10 +149,117 @@ public sealed class BomScreen : Screen
                     }))));
     }
 
-    void CopyLines(long versionId)
+    /// <summary>Phiên bản đang xem: ma trận NPL × size đã tra theo ưu tiên, kèm cách khai; ô thiếu tô đỏ.</summary>
+    static Control Resolved(long versionId, List<string> sizes, List<Opt<string>> mats)
     {
-        _edit.Clear();
-        _edit.AddRange(X.Q.BomLines(versionId).Select(l => new LineState { Mat = l.Material, Size = l.Size, Qty = Ui.N(l.Usage), Waste = l.Waste == 0 ? "" : Ui.N(l.Waste) }));
+        var res = App.X.Bom.Resolve(versionId);
+        var lines = App.X.Q.BomLines(versionId);
+        string How(string m)
+        {
+            var sc = lines.Where(l => l.Material == m).Select(l => l.Size).ToList();
+            var parts = new List<string>();
+            if (sc.Contains("*")) parts.Add("nền");
+            if (sc.Any(BomScope.IsVoc)) parts.Add("vóc");
+            if (sc.Any(BomScope.IsCao)) parts.Add("chiều cao");
+            if (sc.Any(x => x != "*" && !BomScope.IsVoc(x) && !BomScope.IsCao(x))) parts.Add("size");
+            return string.Join(" + ", parts);
+        }
+        var matsInVersion = res.Select(r => r.Material).Distinct().ToList();
+        var headers = new List<string> { "Mã NPL", "Cách khai", "Hao hụt %" }.Concat(sizes).ToList();
+        var rows = matsInVersion.Select(m =>
+        {
+            var cells = new List<object?> { m, How(m), res.First(r => r.Material == m).Waste };
+            cells.AddRange(sizes.Select(z => { var c = res.First(r => r.Material == m && r.Size == z); return (object?)(c.Usage is decimal u ? Ui.N(u) : "THIẾU"); }));
+            return cells.ToArray();
+        }).ToList();
+        var gaps = res.Count(r => r.Usage is null);
+        return Ui.Col(
+            gaps > 0 ? Ui.Banner($"Phiên bản này thiếu định mức ở {gaps} ô (NPL × size) – đơn dùng phiên bản này sẽ báo CHƯA ĐỦ DỮ LIỆU. Tạo phiên bản mới để bổ sung.", "bad") : null,
+            Ui.Table(new ReportTable("", Array.Empty<string>(), headers, rows), maxHeight: 340),
+            Ui.Hint("Bảng hiện định mức đã tra cho từng size theo ưu tiên Size → Vóc → Chiều cao → Nền."));
+    }
+
+    Control Editor(List<Opt<string>> mats, List<SizeItem> items, List<string> vocs, List<string> caos)
+    {
+        var matrix = vocs.Count > 0 && items.All(i => i.IsMatrix);
+        var modes = Modes.Where(m => matrix || m.mode is "*" or "S").Select(m => new Opt<string>(m.label, m.mode)).ToList();
+        var col = new StackPanel { Spacing = 10 };
+        foreach (var r in _rows.ToList())
+        {
+            var mat = Ui.Combo(mats, r.Mat, double.NaN, v => r.Mat = v); mat.MinWidth = 240; mat.Classes.Add("bom-mat");
+            var mode = Ui.Combo(modes, r.Mode, 160, v => { r.Mode = v; Reload(); });
+            var waste = Ui.Input(80, "0", r.Waste); waste.HorizontalContentAlignment = HorizontalAlignment.Right; waste.TextChanged += (_, _) => r.Waste = waste.Text ?? "";
+            Control values = r.Mode switch
+            {
+                "V" => Axis(r, vocs, "Vóc ", BomScope.Voc),
+                "C" => Axis(r, caos, "Cao ", BomScope.Cao),
+                "S" => SizeMatrix.Build(items, r.Vals, unit: "", totals: false, watermark: "định mức"),
+                _ => Ui.Row(Single(r))
+            };
+            col.Children.Add(new Border
+            {
+                BorderBrush = Ui.Line, BorderThickness = new Avalonia.Thickness(0, 0, 0, 1), Padding = new Avalonia.Thickness(0, 0, 0, 8),
+                Child = Ui.Col(Ui.Row(Ui.Label("NPL"), mat, Ui.Label("Cách khai"), mode, Ui.Label("Hao hụt %"), waste,
+                    Ui.Btn("✕ Bỏ NPL", () => { _rows.Remove(r); Reload(); }, danger: true)), values)
+            });
+        }
+        return col;
+    }
+
+    static Control Single(NplRow r)
+    {
+        var tb = Ui.Input(110, "định mức chung", r.Vals.GetValueOrDefault("*", "")); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
+        tb.TextChanged += (_, _) => r.Vals["*"] = tb.Text ?? "";
+        return tb;
+    }
+
+    static Control Axis(NplRow r, List<string> keys, string label, Func<string, string> code)
+    {
+        var w = new WrapPanel();
+        foreach (var k in keys)
+        {
+            var c = code(k);
+            var tb = Ui.Input(80, "định mức", r.Vals.GetValueOrDefault(c, "")); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
+            tb.TextChanged += (_, _) => r.Vals[c] = tb.Text ?? "";
+            w.Children.Add(new StackPanel { Margin = new Avalonia.Thickness(0, 0, 10, 4), Children = { Ui.Text(label + k, Ui.Muted), tb } });
+        }
+        return w;
+    }
+
+    /// <summary>Đổi bộ nhập thành dòng BOM: mỗi NPL ghi đủ giá trị theo cách khai đã chọn.</summary>
+    List<BomLineInput> Lines(List<string> vocs, List<string> caos, List<string> sizes)
+    {
+        var res = new List<BomLineInput>();
+        foreach (var (r, i) in _rows.Where(r => !string.IsNullOrEmpty(r.Mat)).Select((r, i) => (r, i + 1)))
+        {
+            var waste = string.IsNullOrWhiteSpace(r.Waste) ? 0m : Ui.Dec(r.Waste, $"hao hụt NPL {r.Mat}");
+            var keys = r.Mode switch { "V" => vocs.Select(BomScope.Voc).ToList(), "C" => caos.Select(BomScope.Cao).ToList(), "S" => sizes, _ => new List<string> { "*" } };
+            foreach (var k in keys)
+                if (!string.IsNullOrWhiteSpace(r.Vals.GetValueOrDefault(k)))
+                    res.Add(new BomLineInput(r.Mat!, k, Ui.Dec(r.Vals[k], $"định mức {r.Mat} ({BomScope.Label(k)})"), waste));
+        }
+        if (res.Count == 0) throw new BusinessException("Chưa nhập định mức nào.");
+        return res;
+    }
+
+    /// <summary>Nạp phiên bản vào bộ nhập: chọn cách khai gọn nhất mô tả đúng định mức đã có.</summary>
+    void CopyLines(long versionId, List<string> vocs, List<string> caos, List<string> sizes)
+    {
+        _rows.Clear();
+        var res = X.Bom.Resolve(versionId);
+        foreach (var g in X.Q.BomLines(versionId).GroupBy(l => l.Material))
+        {
+            var scopes = g.Select(l => l.Size).ToList();
+            var r = new NplRow { Mat = g.Key, Waste = g.First().Waste == 0 ? "" : Ui.N(g.First().Waste) };
+            string? Val(string size) => res.FirstOrDefault(x => x.Material == g.Key && x.Size == size).Usage is decimal u ? Ui.N(u) : null;
+            if (scopes.All(x => x == "*")) { r.Mode = "*"; r.Vals["*"] = Ui.N(g.First().Usage); }
+            else if (scopes.All(x => x == "*" || BomScope.IsVoc(x)) && vocs.Count > 0)
+            { r.Mode = "V"; foreach (var v in vocs) if (Val(sizes.FirstOrDefault(z => z.Split('/')[0] == v) ?? "") is string s) r.Vals[BomScope.Voc(v)] = s; }
+            else if (scopes.All(x => x == "*" || BomScope.IsCao(x)) && caos.Count > 0)
+            { r.Mode = "C"; foreach (var c in caos) if (Val(sizes.FirstOrDefault(z => z.Split('/') is { Length: 2 } p && p[1] == c) ?? "") is string s) r.Vals[BomScope.Cao(c)] = s; }
+            else { r.Mode = "S"; foreach (var z in sizes) if (Val(z) is string s) r.Vals[z] = s; }
+            _rows.Add(r);
+        }
     }
 }
 

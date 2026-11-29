@@ -172,3 +172,11 @@ Quy trình thực tế: một đơn hàng do nhiều tổ cùng làm, mỗi tổ
 - Kiểm thử `tools/UiSmoke` có biến `QLNPL_SMOKE_SIZE` (vd. 1024x700) và tự dò điều khiển tràn khung (`bo_cuc.txt`); đã đạt 0 lỗi ở 1024×700, 1366×768, 1920×1040.
 
 - **Phiếu nhập (1.7.2)**: chọn khách hàng → điền sẵn mọi NPL đang dùng của khách hàng; chỉ dòng có số lượng ≠ 0 được ghi vào phiếu; phiếu nháp mở lại hiện đủ danh sách; ô lọc lọc cả dòng; đếm số dòng có số lượng.
+
+## 14. Định mức theo Vóc / Chiều cao / Size / Nền (bản 1.8.0)
+
+- Dòng BOM có phạm vi: `*` nền (mọi size), `V:<vóc>`, `C:<chiều cao>`, hoặc mã size `Vóc/Cao`. Khi tính cho một size: **Size cụ thể → Vóc → Chiều cao → Nền** (`BomScope.Rank`); vóc/chiều cao tách từ mã size theo quy tắc lưới.
+- **Không âm thầm tính 0**: NPL có trong BOM mà không tra ra định mức cho một size của đơn → báo "BOM …: NPL … chưa có định mức cho size …", đơn ở trạng thái CHƯA ĐỦ DỮ LIỆU, không cấp phát. NPL không dùng ở size nào thì khai 0.
+- Lưu phiên bản BOM kiểm tra phạm vi hợp lệ theo lưới (vóc / chiều cao có trong lưới) và độ phủ: mỗi NPL phải có định mức cho mọi size của lưới.
+- Màn BOM: mỗi NPL một dòng, chọn cách khai Chung / Theo vóc / Theo chiều cao / Theo size (lưới size chữ: Chung / Theo size); phiên bản đang xem hiện ma trận NPL × size đã tra, ô thiếu ghi THIẾU. File Excel nhận `V:` / `C:` ở cột size_code.
+- Phiên bản BOM cũ có NPL thiếu size: đơn dùng phiên bản đó sẽ báo CHƯA ĐỦ DỮ LIỆU – tạo phiên bản mới để bổ sung (hoặc điều chỉnh đơn, áp dụng BOM mới).
