@@ -93,6 +93,31 @@ public sealed class MaterialScreen : Screen
                         X.Cat.SetMaterialActive(_sel.Code, !_sel.Active); Reload();
                     }, "Đã cập nhật trạng thái."))),
                 Ui.Hint("Chọn một dòng để nạp vào ô nhập khi cần sửa. NPL đã có giao dịch thì không đổi đơn vị tính; đã dùng thì không đổi khách hàng.")),
+            Ui.Card("Nhập danh mục NPL từ Excel",
+                Ui.Row(
+                    Ui.BtnAsync("Tải file mẫu (kèm NPL hiện có của khách hàng)", async () =>
+                    {
+                        var k = Ui.Sel<long?>(cust) ?? throw new BusinessException("Chọn khách hàng trước.");
+                        var kc = X.Q.Customers().First(c => c.Id == k).Code;
+                        var path = await Ui.SavePath("Lưu file mẫu NPL", $"Mau NPL {kc}", "xlsx", "Bảng tính Excel");
+                        if (path is null) return;
+                        await using (var fs = File.Create(path)) MaterialExcel.WriteTemplate(X.Q.Materials(k).Where(m => m.CustomerId == k), fs);
+                        App.Main.Status("Đã lưu file mẫu: " + path, "ok");
+                    }),
+                    Ui.BtnAsync("Nhập từ Excel", async () =>
+                    {
+                        var k = Ui.Sel<long?>(cust) ?? throw new BusinessException("Chọn khách hàng trước.");
+                        var path = await Ui.OpenPath("Chọn file danh mục NPL", "xlsx", "Bảng tính Excel");
+                        if (path is null) return;
+                        List<MaterialExcelLine> rows;
+                        await using (var fs = File.OpenRead(path)) rows = MaterialExcel.Read(fs);
+                        var kc = X.Q.Customers().First(c => c.Id == k).Code;
+                        if (!await Dialog.Confirm("Nhập NPL từ Excel", $"Nhập {rows.Count} dòng NPL cho khách hàng {kc}? Mã mới được thêm; mã đã có được cập nhật tên / ĐVT / ghi chú / quy đổi.", "Nhập")) return;
+                        var (added, updated) = X.Cat.ImportMaterials(k, rows);
+                        _filter = k; Reload();
+                        await Dialog.Info("Đã nhập NPL", $"Thêm mới {added} mã, cập nhật {updated} mã cho khách hàng {kc}.");
+                    }, primary: false)),
+                Ui.Hint("Cột: Mã NPL, Tên, ĐVT tồn, Ghi chú, Đơn vị nhập phụ (vd. kg), Hệ số quy đổi. Kiểm tra toàn bộ file trước khi ghi: có lỗi ở dòng nào thì báo theo số dòng và không ghi dòng nào.")),
             ConversionCard(),
             Ui.Row(Ui.Label("Lọc theo khách hàng"), Ui.Combo(Opts.Customers(false, "Tất cả khách hàng"), _filter, 260, v => { _filter = v; Reload(); })),
             Ui.SearchList("materials", X.Q.Materials(_filter), new (string, Func<MaterialRow, string>, bool)[]
@@ -135,23 +160,62 @@ public sealed class MaterialScreen : Screen
 public sealed class GridScreen : Screen
 {
     public override string Title => "Lưới size";
-    public override string Subtitle => "Khai báo một lần, dùng chung cho mọi khách hàng và mã hàng. Lưới đã dùng không sửa cấu trúc: sao chép thành lưới mới rồi gán cho mã hàng mới.";
+    public override string Subtitle => "Khai báo một lần, dùng chung cho mọi khách hàng và mã hàng. Size quần áo trẻ em/đồng phục: chọn kiểu Vóc × Chiều cao, nhập dải vóc và dải chiều cao rồi tích các ô có size – mã size tự sinh đúng quy tắc Vóc/Chiều cao (vd. 110/56). Lưới đã dùng không sửa cấu trúc: sao chép thành lưới mới.";
     SizeGridRow? _sel;
+    bool _matrix = true;
+    string _code = "", _name = "", _vocText = "", _caoText = "", _list = "";
+    List<string> _vocs = new(), _caos = new();
+    readonly HashSet<string> _on = new();
 
     protected override Control Build()
     {
-        var code = Ui.Input(140, "Mã lưới"); var name = Ui.Input(220, "Tên lưới");
-        var sizes = Ui.Input(460, "Ví dụ: 110/56; 110/60; 120/60 hoặc S; M; L; XL");
-        static List<(string, string?, string?)> Parse(string? text) =>
-            (text ?? "").Split(new[] { ';', ',', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(s => { var p = s.Split('/'); return (s, p.Length == 2 ? p[0] : (string?)null, p.Length == 2 ? p[1] : (string?)null); }).ToList();
+        var code = Ui.Input(140, "Mã lưới", _code); code.TextChanged += (_, _) => _code = code.Text ?? "";
+        var name = Ui.Input(220, "Tên lưới", _name); name.TextChanged += (_, _) => _name = name.Text ?? "";
+        var modeRow = new WrapPanel();
+        foreach (var (m, label) in new[] { (true, "Vóc × Chiều cao (ma trận)"), (false, "Size chữ (S, M, L…)") })
+        {
+            var rb = new RadioButton { Content = label, GroupName = "gm", IsChecked = _matrix == m, Margin = new Avalonia.Thickness(0, 0, 16, 0) };
+            rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true && _matrix != m) { _matrix = m; Reload(); } };
+            modeRow.Children.Add(rb);
+        }
+        List<SizeItem> Items() => _matrix
+            ? SizeRules.Matrix(_vocs, _caos, (v, h) => _on.Contains(SizeRules.Code(v, h)))
+            : SizeRules.ParseList(_list);
+        Control body;
+        if (_matrix)
+        {
+            var voc = Ui.Input(260, "vd. 100-150/10 hoặc 100; 110; 120", _vocText); voc.TextChanged += (_, _) => _vocText = voc.Text ?? "";
+            var cao = Ui.Input(260, "vd. 52-68/4 hoặc 52; 56; 60", _caoText); cao.TextChanged += (_, _) => _caoText = cao.Text ?? "";
+            body = Ui.Col(
+                Ui.Row(Ui.Label("Dải vóc", true), voc, Ui.Label("Dải chiều cao", true), cao,
+                    Ui.Btn("Tạo ma trận", () => Ui.Try(() =>
+                    {
+                        _vocs = SizeRules.ParseAxis(_vocText, "Vóc"); _caos = SizeRules.ParseAxis(_caoText, "Chiều cao");
+                        _on.Clear(); foreach (var v in _vocs) foreach (var h in _caos) _on.Add(SizeRules.Code(v, h));
+                        Reload();
+                    }, "Đã tạo ma trận: bỏ tích các ô không có size."))),
+                Ui.Hint("Dải viết từ-đến/bước (110-150/10 = 110, 120, 130, 140, 150) hoặc liệt kê cách nhau bằng dấu chấm phẩy. Sau khi tạo ma trận, bỏ tích ô nào không sản xuất; bấm tên hàng/cột để tích hoặc bỏ cả hàng/cột."),
+                _vocs.Count == 0 ? null : MatrixPicker());
+        }
+        else
+        {
+            var sizes = Ui.Input(460, "Ví dụ: 110/56; 110/60; 120/60 hoặc S; M; L; XL", _list); sizes.TextChanged += (_, _) => _list = sizes.Text ?? "";
+            body = Ui.Col(Ui.Row(Ui.Label("Các size", true), sizes),
+                Ui.Hint("Phân cách size bằng dấu chấm phẩy, theo đúng thứ tự muốn hiển thị. Size dạng Vóc/Chiều cao (110/56) tự tách thành Vóc 110, Chiều cao 56 – nên dùng kiểu ma trận."));
+        }
+        string Preview() { try { var it = Items(); SizeRules.Validate(it); return $"{it.Count} size: {string.Join(", ", it.Select(i => i.Code))}"; } catch (BusinessException ex) { return ex.Message.Split('\n')[0]; } }
         return Ui.Col(
             Ui.Card("Khai báo lưới size",
                 Ui.Row(Ui.Label("Mã", true), code, Ui.Label("Tên", true), name),
-                Ui.Row(Ui.Label("Các size", true), sizes),
-                Ui.Hint("Phân cách size bằng dấu chấm phẩy. Size dạng Vóc/Chiều cao (110/56) tự tách thành Vóc 110, Chiều cao 56."),
+                Ui.Row(Ui.Label("Kiểu size", true), modeRow),
+                body,
+                _matrix && _vocs.Count == 0 ? null : Ui.Text("Sẽ lưu " + Preview(), Ui.Muted),
                 Ui.Row(
-                    Ui.Btn("Lưu lưới mới", () => Ui.Try(() => { X.Cat.AddGrid(Ui.Req(code, "mã lưới"), Ui.Req(name, "tên lưới"), Parse(sizes.Text)); Reload(); }, "Đã lưu lưới size."), primary: true),
+                    Ui.Btn("Lưu lưới mới", () => Ui.Try(() =>
+                    {
+                        X.Cat.AddGrid(_code.Trim(), _name.Trim(), Items().Select(i => (i.Code, i.Voc, i.Cao)));
+                        _code = _name = _vocText = _caoText = _list = ""; _vocs.Clear(); _caos.Clear(); _on.Clear(); Reload();
+                    }, "Đã lưu lưới size."), primary: true),
                     Ui.Btn("Sao chép lưới đang chọn thành lưới mới (mã, tên ở trên)", () => Ui.Try(() =>
                     {
                         if (_sel is null) throw new BusinessException("Chọn một lưới trong danh sách.");
@@ -162,11 +226,49 @@ public sealed class GridScreen : Screen
                         if (_sel is null) throw new BusinessException("Chọn một lưới trong danh sách.");
                         X.Cat.SetGridActive(_sel.Id, !_sel.Active); Reload();
                     }, "Đã cập nhật trạng thái.")))),
-            Ui.List(X.Q.Grids(), new (string, Func<SizeGridRow, string>, bool)[]
+            Ui.SearchList("grids", X.Q.Grids(), new (string, Func<SizeGridRow, string>, bool)[]
             {
                 ("Mã", g => g.Code, false), ("Tên", g => g.Name, false), ("Các size", g => g.Sizes, false),
                 ("Tình trạng", g => g.Used ? "Đã dùng – khóa cấu trúc" : "Chưa dùng", false), ("Trạng thái", g => g.Active ? "Đang dùng" : "Ngừng sử dụng", false)
-            }, g => _sel = g));
+            }, g => { if (g is not null && g.Id != _sel?.Id) { _sel = g; Reload(); } }, 300, g => g.Id == _sel?.Id),
+            _sel is null ? null : Ui.Card($"Cấu trúc lưới {_sel.Code}", View(X.Cat.GridItems(_sel.Id))));
+    }
+
+    /// <summary>Ma trận tích chọn: hàng = vóc, cột = chiều cao. Bấm tiêu đề hàng/cột để đảo cả hàng/cột.</summary>
+    Control MatrixPicker()
+    {
+        var g = new Grid();
+        for (var i = 0; i <= _caos.Count; i++) g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        for (var i = 0; i <= _vocs.Count; i++) g.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        void Put(Control c, int r, int col) { c.Margin = new Avalonia.Thickness(0, 1, 6, 1); Grid.SetRow(c, r); Grid.SetColumn(c, col); g.Children.Add(c); }
+        void Toggle(IEnumerable<string> codes) { var l = codes.ToList(); var all = l.All(_on.Contains); foreach (var x in l) { if (all) _on.Remove(x); else _on.Add(x); } Reload(); }
+        Put(Ui.Text("Vóc \\ Cao", Ui.Muted, true), 0, 0);
+        for (var c = 0; c < _caos.Count; c++) { var h = _caos[c]; Put(Ui.Btn(h, () => Toggle(_vocs.Select(v => SizeRules.Code(v, h)))), 0, c + 1); }
+        for (var r = 0; r < _vocs.Count; r++)
+        {
+            var v = _vocs[r];
+            Put(Ui.Btn(v, () => Toggle(_caos.Select(h => SizeRules.Code(v, h)))), r + 1, 0);
+            for (var c = 0; c < _caos.Count; c++)
+            {
+                var code = SizeRules.Code(v, _caos[c]);
+                var cb = new CheckBox { Content = new TextBlock { Text = code, FontSize = 12 }, IsChecked = _on.Contains(code), MinWidth = 86 };
+                cb.IsCheckedChanged += (_, _) => { if (cb.IsChecked == true) _on.Add(code); else _on.Remove(code); Reload(); };
+                Put(cb, r + 1, c + 1);
+            }
+        }
+        return Ui.Col(new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = g },
+            Ui.Row(Ui.Btn("Chọn tất cả", () => { foreach (var v in _vocs) foreach (var h in _caos) _on.Add(SizeRules.Code(v, h)); Reload(); }),
+                Ui.Btn("Bỏ chọn tất cả", () => { _on.Clear(); Reload(); })));
+    }
+
+    /// <summary>Xem cấu trúc lưới: ma trận nếu là Vóc/Chiều cao, ngược lại là danh sách.</summary>
+    static Control View(List<SizeItem> items)
+    {
+        if (!items.All(i => i.IsMatrix)) return Ui.Text(string.Join(", ", items.Select(i => i.Code)));
+        var vocs = items.Select(i => i.Voc!).Distinct().ToList(); var caos = items.Select(i => i.Cao!).Distinct().OrderBy(x => decimal.TryParse(x, out var d) ? d : decimal.MaxValue).ToList();
+        var t = new ReportTable("", Array.Empty<string>(), new[] { "Vóc \\ Cao" }.Concat(caos).ToList(),
+            vocs.Select(v => new object?[] { v }.Concat(caos.Select(h => (object?)(items.Any(i => i.Voc == v && i.Cao == h) ? SizeRules.Code(v, h) : "—"))).ToArray()).ToList());
+        return Ui.Col(Ui.Table(t, maxHeight: 360), Ui.Hint($"{items.Count} size."));
     }
 }
 

@@ -83,3 +83,12 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      (hoặc nhập định lượng g/m2 và khổ cm rồi bấm "Tính": m/kg = 1000 / (g/m2 x khổ m)).
    - Phiếu nhập: ở dòng vải chọn Đơn vị nhập = kg, sửa hệ số theo lô nếu khác; hệ thống quy ra mét.
      Phiếu lưu và in lại số kg, hệ số đã dùng.
+
+10. Nhập danh mục NPL từ Excel (Khai báo > Nguyên phụ liệu):
+   - Chọn khách hàng > "Tải file mẫu" (có sẵn NPL hiện có) > điền thêm/sửa > "Nhập từ Excel".
+   - Có lỗi ở dòng nào thì phần mềm báo số dòng và không ghi dòng nào; sửa file rồi nhập lại.
+
+11. Lưới size Vóc x Chiều cao (Khai báo > Lưới size):
+   - Chọn kiểu "Vóc x Chiều cao", nhập Dải vóc (vd. 100-150/10) và Dải chiều cao (vd. 52-68/4), bấm "Tạo ma trận".
+   - Bỏ tích ô không sản xuất (bấm số vóc / chiều cao để đảo cả hàng / cột), kiểm tra dòng "Sẽ lưu ... size", bấm Lưu.
+   - Đơn hàng, điều chỉnh đơn, phiếu cấp nhập số bộ ngay trên ma trận, có tổng theo hàng / cột.

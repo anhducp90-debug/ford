@@ -103,11 +103,9 @@ public sealed class CatalogRepository(SqliteConnection c)
     /// <summary>Tạo lưới size cùng các size (không trùng mã size trong lưới).</summary>
     public long AddGrid(string code, string name, IEnumerable<(string size, string? voc, string? cao)> items)
     {
-        var list = items.ToList();
+        var list = items.Select(i => (size: i.size?.Trim() ?? "", voc: i.voc?.Trim(), cao: i.cao?.Trim())).ToList();
         if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name)) throw new BusinessException("Nhập mã và tên lưới size.");
-        if (list.Count == 0) throw new BusinessException("Lưới size chưa có size nào.");
-        if (list.Any(i => string.IsNullOrWhiteSpace(i.size) || i.size.Trim() == "*")) throw new BusinessException("Mã size không hợp lệ.");
-        if (list.GroupBy(i => i.size).Any(g => g.Count() > 1)) throw new BusinessException("Trùng mã size trong lưới.");
+        SizeRules.Validate(list.Select(i => new SizeItem(i.size, i.voc, i.cao)).ToList());
         items = list;
         using var tx = c.BeginTransaction();
         var id = Db.Insert(c, "INSERT INTO size_grid(code,name) VALUES($c,$n)", tx, ("$c", code), ("$n", name));
@@ -125,7 +123,9 @@ public sealed class CatalogRepository(SqliteConnection c)
     public void AddGridItem(long gridId, string size)
     {
         if (IsGridUsed(gridId)) throw new BusinessException("Lưới size đã được sử dụng, không sửa cấu trúc. Hãy tạo lưới mới.");
-        Db.Exec(c, "INSERT INTO size_grid_item(grid_id,size_code) VALUES($g,$s)", null, ("$g", gridId), ("$s", size));
+        var item = SizeRules.ParseList(size).SingleOrDefault() ?? throw new BusinessException("Mã size không hợp lệ.");
+        SizeRules.Validate(GridItems(gridId).Append(item).ToList());
+        Db.Exec(c, "INSERT INTO size_grid_item(grid_id,size_code,voc,chieu_cao) VALUES($g,$s,$v,$h)", null, ("$g", gridId), ("$s", item.Code), ("$v", item.Voc), ("$h", item.Cao));
         AuditLog.Write(c, "size_grid", "Thêm size", Db.Scalar(c, "SELECT code FROM size_grid WHERE id=$g", null, ("$g", gridId)) as string, null, size, entityId: gridId);
     }
 
@@ -135,6 +135,14 @@ public sealed class CatalogRepository(SqliteConnection c)
             r => (r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2)), null, ("$g", gridId));
         return AddGrid(newCode, newName, items);
     }
+
+    public List<SizeItem> GridItems(long gridId) =>
+        Db.Query(c, "SELECT size_code,voc,chieu_cao FROM size_grid_item WHERE grid_id=$g ORDER BY id",
+            r => new SizeItem(r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2)), null, ("$g", gridId));
+
+    /// <summary>Size của mã hàng (theo lưới của mã hàng), kèm trục Vóc / Chiều cao nếu có.</summary>
+    public List<SizeItem> ProductSizeItems(long productId) =>
+        GridItems(Convert.ToInt64(Db.Scalar(c, "SELECT default_grid_id FROM product WHERE id=$p", null, ("$p", productId)) ?? throw new BusinessException("Mã hàng không tồn tại.")));
 
     public List<string> GridSizes(long gridId) =>
         Db.Query(c, "SELECT size_code FROM size_grid_item WHERE grid_id=$g ORDER BY id", r => r.GetString(0), null, ("$g", gridId));
@@ -181,6 +189,51 @@ public sealed class CatalogRepository(SqliteConnection c)
         return id;
     }
 
+
+    // ---------------- Nhập NPL từ Excel ----------------
+
+    /// <summary>
+    /// Nhập danh mục NPL cho một khách hàng: mã mới thì thêm, mã đã có (cùng khách hàng) thì cập nhật tên / ĐVT / ghi chú / quy đổi.
+    /// Kiểm tra toàn bộ trước; có lỗi thì không ghi dòng nào. Trả về số dòng thêm mới và cập nhật.
+    /// </summary>
+    public (int added, int updated) ImportMaterials(long customerId, IReadOnlyList<MaterialExcelLine> rows)
+    {
+        RequireActiveCustomer(customerId);
+        var existing = Db.Query(c, "SELECT code,customer_id,unit,(SELECT COUNT(*) FROM stock_doc_line l WHERE l.material_id=m.id) FROM material m",
+            r => (code: r.GetString(0), cust: r.IsDBNull(1) ? (long?)null : r.GetInt64(1), unit: r.GetString(2), used: r.GetInt64(3) > 0)).ToDictionary(x => x.code, StringComparer.Ordinal);
+        var errs = new List<string>();
+        foreach (var g in rows.GroupBy(r => r.Code, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            errs.Add($"Mã {g.Key} lặp ở các dòng {string.Join(", ", g.Select(x => x.Row))}.");
+        foreach (var r in rows)
+        {
+            var at = $"Dòng {r.Row} ({r.Code})";
+            if (r.Code.Any(char.IsWhiteSpace)) errs.Add($"{at}: mã NPL không được có khoảng trắng.");
+            if (string.IsNullOrWhiteSpace(r.Name)) errs.Add($"{at}: thiếu tên.");
+            if (string.IsNullOrWhiteSpace(r.Unit)) errs.Add($"{at}: thiếu đơn vị tính.");
+            if (r.AltUnit is not null && (r.AltFactor is not > 0 || string.Equals(r.AltUnit, r.Unit, StringComparison.OrdinalIgnoreCase)))
+                errs.Add($"{at}: đơn vị nhập phụ {r.AltUnit} cần hệ số > 0 và khác đơn vị tồn.");
+            if (existing.TryGetValue(r.Code, out var ex))
+            {
+                if (ex.cust is long k && k != customerId) errs.Add($"{at}: mã đã có và thuộc khách hàng khác (mã NPL là duy nhất toàn hệ thống).");
+                else if (ex.used && !string.Equals(ex.unit, r.Unit, StringComparison.Ordinal)) errs.Add($"{at}: NPL đã phát sinh giao dịch, không đổi đơn vị tính {ex.unit} → {r.Unit}.");
+            }
+            else if (existing.Keys.FirstOrDefault(k => string.Equals(k, r.Code, StringComparison.OrdinalIgnoreCase)) is string near)
+                errs.Add($"{at}: trùng mã {near} đã có (khác chữ hoa/thường).");
+        }
+        if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
+        int added = 0, updated = 0;
+        foreach (var r in rows)
+        {
+            if (existing.TryGetValue(r.Code, out var ex))
+            {
+                if (ex.cust is null) AssignMaterialCustomer(r.Code, customerId);
+                UpdateMaterial(r.Code, r.Name, r.Unit, r.Note); updated++;
+            }
+            else { AddMaterial(r.Code, r.Name, r.Unit, customerId, r.Note); added++; }
+            if (r.AltUnit is not null) SetMaterialConversion(r.Code, r.AltUnit, r.AltFactor);
+        }
+        return (added, updated);
+    }
 
     // ---------------- Sửa danh mục ----------------
 

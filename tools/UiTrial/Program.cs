@@ -89,7 +89,7 @@ Shot("quy_doi_kg_m");
 Ok(x.Q.Materials().Count == 6, "khai báo 6 NPL");
 Note($"Sau khi lưu, ô khách hàng {(Ui.Sel<long?>(All<ComboBox>().First()) is null ? "BỊ XÓA, phải chọn lại mỗi lần" : "được giữ")}.");
 Shot("khai_bao_npl");
-Go("Lưới size"); Type("Mã lưới", "SML"); Type("Tên lưới", "S M L XL"); Type("Ví dụ: 110/56; 110/60; 120/60 hoặc S; M; L; XL", "S; M; L; XL"); Click("Lưu lưới mới");
+Go("Lưới size"); Radio("Size chữ (S, M, L…)"); Type("Mã lưới", "SML"); Type("Tên lưới", "S M L XL"); Type("Ví dụ: 110/56; 110/60; 120/60 hoặc S; M; L; XL", "S; M; L; XL"); Click("Lưu lưới mới");
 Go("Mã hàng"); Pick(All<ComboBox>().First(), "AP"); Type("Mã hàng", "AP-BL01"); Type("Tên", "Bộ bảo hộ lao động"); Pick(ComboWith("SML"), "SML"); Click("Lưu mã hàng");
 Go("Chủng loại");
 Type("Mã", "AO"); Type("Tên", "Áo bảo hộ"); Click("Lưu chủng loại");

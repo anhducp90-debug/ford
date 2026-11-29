@@ -1,0 +1,96 @@
+using QuanLyNPL.Core;
+using QuanLyNPL.Data;
+using Xunit;
+
+/// <summary>Lưới size ma trận Vóc × Chiều cao và nhập danh mục NPL từ Excel.</summary>
+public class SizeAndImportTests
+{
+    [Fact]
+    public void Axis_RangeAndList()
+    {
+        Assert.Equal(new[] { "100", "110", "120", "130" }, SizeRules.ParseAxis("100; 110-130/10", "Vóc"));
+        Assert.Equal(new[] { "56", "60", "64" }, SizeRules.ParseAxis("56-64/4", "Chiều cao"));
+        Assert.Throws<BusinessException>(() => SizeRules.ParseAxis("130-110/10", "Vóc"));
+        Assert.Throws<BusinessException>(() => SizeRules.ParseAxis("110;110", "Vóc"));
+        Assert.Throws<BusinessException>(() => SizeRules.ParseAxis("", "Vóc"));
+    }
+
+    [Fact]
+    public void Matrix_SelectedCells_FollowCodeRule_AndSaveAsGrid()
+    {
+        var f = new Fixture();
+        var vocs = SizeRules.ParseAxis("110-130/10", "Vóc"); var caos = SizeRules.ParseAxis("56;60;64", "Chiều cao");
+        var valid = new HashSet<string> { "110/56", "110/60", "120/60", "120/64", "130/64" };
+        var items = SizeRules.Matrix(vocs, caos, (v, h) => valid.Contains(SizeRules.Code(v, h)));
+        Assert.Equal(new[] { "110/56", "110/60", "120/60", "120/64", "130/64" }, items.Select(i => i.Code));
+        var g = f.Cat.AddGrid("G_MT", "Ma trận", items.Select(i => (i.Code, i.Voc, i.Cao)));
+        Assert.All(f.Cat.GridItems(g), i => Assert.True(i.IsMatrix));
+        // quy tắc: không trộn, mã đúng Vóc/Cao, không trùng
+        Assert.Throws<BusinessException>(() => f.Cat.AddGrid("G_X", "x", new[] { ("110/56", (string?)"110", (string?)"56"), ("S", null, null) }));
+        Assert.Throws<BusinessException>(() => f.Cat.AddGrid("G_Y", "y", new[] { ("110-56", (string?)"110", (string?)"56") }));
+        Assert.Throws<BusinessException>(() => f.Cat.AddGrid("G_Z", "z", new[] { ("S", (string?)null, (string?)null), ("s", null, null) }));
+        Assert.Throws<BusinessException>(() => f.Cat.AddGrid("G_W", "w", new[] { ("110/56", (string?)null, (string?)null) }));   // có / thì phải có trục
+    }
+
+    [Fact]
+    public void ProductSizeItems_ExposeAxesForOrderMatrix()
+    {
+        var f = new Fixture();
+        var items = f.Cat.ProductSizeItems(f.Prod);
+        Assert.Equal(new[] { ("110/56", "110", "56"), ("110/60", "110", "60"), ("120/60", "120", "60") }, items.Select(i => (i.Code, i.Voc!, i.Cao!)));
+    }
+
+    static List<MaterialExcelLine> RoundTrip(Action<ClosedXML.Excel.IXLWorksheet> fill)
+    {
+        using var ms = new MemoryStream();
+        MaterialExcel.WriteTemplate(Array.Empty<MaterialRow>(), ms);
+        ms.Position = 0;
+        using var outMs = new MemoryStream();
+        using (var wb = new ClosedXML.Excel.XLWorkbook(ms))
+        {
+            var ws = wb.Worksheet(1);
+            ws.Row(2).Delete();               // dòng ví dụ
+            fill(ws); wb.SaveAs(outMs);
+        }
+        outMs.Position = 0;
+        return MaterialExcel.Read(outMs);
+    }
+
+    [Fact]
+    public void ImportMaterials_AddsAndUpdates_WithConversion()
+    {
+        var f = new Fixture();
+        var rows = RoundTrip(ws =>
+        {
+            ws.Cell(2, 1).Value = "VAI"; ws.Cell(2, 2).Value = "Vải chính kaki"; ws.Cell(2, 3).Value = "m"; ws.Cell(2, 5).Value = "kg"; ws.Cell(2, 6).Value = "3,2";
+            ws.Cell(3, 1).Value = "NUT"; ws.Cell(3, 2).Value = "Nút 4 lỗ"; ws.Cell(3, 3).Value = "cái"; ws.Cell(3, 4).Value = "18L đen";
+        });
+        Assert.Equal(new MaterialExcelLine(3, "NUT", "Nút 4 lỗ", "cái", "18L đen", null, null), rows[1]);
+        var (added, updated) = f.Cat.ImportMaterials(f.Cust, rows);
+        Assert.Equal((1, 1), (added, updated));
+        var m = new Queries(f.C).Materials().ToDictionary(x => x.Code);
+        Assert.Equal(("Vải chính kaki", "kg", 3.2m), (m["VAI"].Name, m["VAI"].AltUnit, m["VAI"].AltFactor!.Value));
+        Assert.Equal(f.Cust, m["NUT"].CustomerId);
+    }
+
+    [Fact]
+    public void ImportMaterials_AllOrNothing_ReportsEveryRow()
+    {
+        var f = new Fixture();
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("CHI", 5m) }));
+        var kh2 = f.Cat.AddCustomer("KH2", "K2");
+        f.Cat.AddMaterial("K2-VAI", "Vải KH2", "m", kh2);
+        var rows = new List<MaterialExcelLine>
+        {
+            new(2, "MOI", "Mã mới hợp lệ", "cái", null, null, null),
+            new(3, "CHI", "Chỉ", "kg", null, null, null),            // đã giao dịch, đổi ĐVT
+            new(4, "K2-VAI", "x", "m", null, null, null),            // thuộc khách hàng khác
+            new(5, "MOI", "Trùng trong file", "cái", null, null, null),
+            new(6, "TUI", "", "cái", null, null, null),              // thiếu tên
+            new(7, "VAI2", "Vải", "m", null, "kg", null),            // thiếu hệ số
+        };
+        var ex = Assert.Throws<BusinessException>(() => f.Cat.ImportMaterials(f.Cust, rows));
+        foreach (var s in new[] { "Mã MOI lặp", "Dòng 3 (CHI)", "Dòng 4 (K2-VAI)", "Dòng 6 (TUI)", "Dòng 7 (VAI2)" }) Assert.Contains(s, ex.Message);
+        Assert.DoesNotContain(new Queries(f.C).Materials(), x => x.Code == "MOI");                // không ghi dòng nào
+    }
+}

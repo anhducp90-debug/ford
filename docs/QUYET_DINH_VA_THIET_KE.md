@@ -154,3 +154,10 @@ Quy trình thực tế: một đơn hàng do nhiều tổ cùng làm, mỗi tổ
 - **Quy đổi kg → m** (migration 12): NPL có đơn vị nhập phụ (`material.alt_unit`) và hệ số mặc định (`alt_factor`, m/kg; tính từ định lượng g/m² và khổ: m/kg = 1000 / (GSM × khổ m)). Dòng phiếu nhập chọn kg, sửa hệ số theo lô; tồn = kg × hệ số (làm tròn 2 số lẻ, nửa lên); lưu `entry_qty / entry_unit / entry_factor` để đối chiếu, in trên phiếu.
 - **Sửa lỗi phát hiện khi dùng thử (1.5.3)**: BOM tạo trong ngày áp dụng cho đơn cùng ngày (so theo ngày); size hiển thị theo thứ tự lưới; thông báo không lưu sang màn khác.
 - Công cụ `tools/UiTrial`: dùng thử từ dữ liệu trống theo luồng thủ kho, đếm thao tác, chụp màn hình.
+
+## 12. Nhập NPL từ Excel, lưới size ma trận, nhập số lượng theo ma trận (bản 1.7.0)
+
+- **Nhập NPL từ Excel** (Khai báo > Nguyên phụ liệu): file mẫu kèm NPL hiện có của khách hàng; cột Mã, Tên, ĐVT tồn, Ghi chú, Đơn vị nhập phụ, Hệ số. Mã mới thêm, mã đã có (cùng khách hàng) cập nhật. Kiểm tra toàn bộ trước (trùng mã trong file, trùng khác hoa/thường, mã thuộc khách hàng khác, đổi ĐVT khi đã giao dịch, thiếu tên/ĐVT, quy đổi thiếu hệ số); có lỗi thì báo theo số dòng và không ghi dòng nào (`CatalogRepository.ImportMaterials`, `MaterialExcel`).
+- **Quy tắc size** (`SizeRules`): size ma trận có mã đúng dạng `Vóc/Chiều cao` và lưu hai trục; size chữ không có dấu `/`; không trộn hai kiểu trong một lưới; không trùng (kể cả khác hoa/thường), không khoảng trắng, không dùng `*`. Áp dụng cho tạo lưới, sao chép, thêm size.
+- **Khai báo lưới ma trận**: nhập dải vóc và dải chiều cao (`110-150/10` = từ–đến/bước, hoặc liệt kê `110; 120`), tạo ma trận, bỏ tích ô không sản xuất (bấm tiêu đề hàng/cột để đảo cả hàng/cột); xem trước danh sách size sẽ lưu. Lưới đã có xem dưới dạng ma trận.
+- **Nhập số lượng theo ma trận** (`SizeMatrix`): đơn hàng, điều chỉnh đơn, phiếu cấp – hàng = vóc, cột = chiều cao, ô "—" là size không có; tổng theo hàng, cột và tổng chung cập nhật khi gõ; phiếu cấp hiện "còn x/y" ở từng ô. Lưới size chữ hiện một hàng.

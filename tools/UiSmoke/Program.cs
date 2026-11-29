@@ -67,6 +67,15 @@ sizeBoxes[0].Text = "10"; sizeBoxes[2].Text = "5"; Pump();
 Click("Lưu đơn");
 Expect(x.Q.Orders().Count == 2 && x.Q.Orders().First().TotalSets == 15, "lập đơn từ giao diện (15 bộ)");
 Shot(w, "900_don_moi");
+// Lưới size dạng ma trận Vóc × Chiều cao
+Go("Lưới size"); Type("Mã lưới", "G_MT"); Type("Tên lưới", "Trẻ em ma trận");
+Type("vd. 100-150/10 hoặc 100; 110; 120", "110-130/10"); Type("vd. 52-68/4 hoặc 52; 56; 60", "56-64/4"); Click("Tạo ma trận");
+var off = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "130/56"); off.IsChecked = false; Pump();
+Shot(w, "900b_luoi_size_ma_tran");
+Click("Lưu lưới mới");
+var mt = x.Q.Grids().FirstOrDefault(g => g.Code == "G_MT");
+Expect(mt is not null && x.Cat.GridItems(mt.Id).Count == 8 && x.Cat.GridItems(mt.Id).All(i => i.IsMatrix), "tạo lưới ma trận 3 vóc × 3 chiều cao bỏ 130/56 → 8 size");
+Go("Đơn hàng"); Shot(w, "900c_don_hang_ma_tran");
 
 Go("BOM & định mức"); Click("Lưu phiên bản mới");
 Expect(x.Q.BomVersions(x.Bom.Find(x.Q.Variants(x.Q.Products().First(p => p.Code == "MH-2204").Id)[0].Id, BomType.ToCat)!.Value).Count == 2, "lưu phiên bản BOM mới từ dòng chép sẵn");

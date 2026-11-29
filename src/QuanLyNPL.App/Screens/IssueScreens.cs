@@ -98,15 +98,9 @@ public sealed class IssueScreen : Screen
               + " · " + (all ? "cấp cả bộ" : chosen.Count == 1 ? "cấp lẻ chủng loại " + chosen[0] : $"cấp gộp {chosen.Count} chủng loại");
         var (cap, errs) = types.Count == 0 || chosen.Count == 0 || noBom ? (new List<SizeCapacity>(), new List<string>()) : X.Issue.Capacity(o, types, chosen);
 
-        var grid = new WrapPanel();
-        foreach (var c in cap)
-        {
-            var size = c.Size;
-            var tb = Ui.Input(90, "0", _qty.GetValueOrDefault(size, "")); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
-            tb.TextChanged += (_, _) => _qty[size] = tb.Text ?? "";
-            grid.Children.Add(new StackPanel { Margin = new Avalonia.Thickness(0, 0, 16, 6), Children = {
-                Ui.Text(size, Ui.Muted, true), tb, Ui.Text($"còn {Ui.N(c.MaxSets)}/{Ui.N(c.OrderedSets)} bộ", c.MaxSets <= 0 ? Ui.Bad : Ui.Muted) } });
-        }
+        var capBy = cap.ToDictionary(c => c.Size);
+        var orderItems = X.Cat.ProductSizeItems(X.Q.Orders().First(x => x.Id == o).ProductId).Where(i => capBy.ContainsKey(i.Code)).ToList();
+        var grid = SizeMatrix.Build(orderItems, _qty, hint: sz => $"còn {Ui.N(capBy[sz].MaxSets)}/{Ui.N(capBy[sz].OrderedSets)}", bad: sz => capBy[sz].MaxSets <= 0);
         List<OrderLine> Read() => _qty.Where(kv => !string.IsNullOrWhiteSpace(kv.Value) && cap.Any(c => c.Size == kv.Key))
             .Select(kv => new OrderLine(kv.Key, Ui.Dec(kv.Value, "số bộ size " + kv.Key))).Where(x => x.Sets != 0).ToList();
         return Ui.Card("Lập phiếu cấp",
