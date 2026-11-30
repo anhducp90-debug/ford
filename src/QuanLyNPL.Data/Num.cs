@@ -1,10 +1,31 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace QuanLyNPL.Data;
 
-/// <summary>Đọc số nhập tay / từ Excel: dấu phẩy hoặc chấm thập phân, và biểu thức tích "2x28", "2*37,0", "6×11" (số lượng × chiều dài).</summary>
+/// <summary>
+/// Đọc số nhập tay / từ Excel theo cách viết Việt Nam – cùng quy ước phần mềm dùng để HIỂN THỊ (1.234,5):
+/// - có cả "." và ",": "." là phân cách hàng nghìn, "," là thập phân (1.234,5 = 1234,5);
+/// - chỉ có ",": thập phân (1,5);
+/// - chỉ có ".": nếu đúng dạng nhóm 3 chữ số (1.000, 12.500, 1.234.567) là phân cách hàng nghìn, còn lại là thập phân (1.5, 13.34, 0.125).
+/// Nhờ vậy số phần mềm điền sẵn (vd. "1.000") đọc lại đúng 1000, không thành 1.
+/// Biểu thức tích "2x28", "2*37,0", "6×11" (số lượng × kích thước) = tích các số.
+/// </summary>
 public static class Num
 {
+    static readonly Regex Thousands = new(@"^-?[1-9]\d{0,2}(\.\d{3})+$", RegexOptions.Compiled);
+
+    public static bool TryDec(string? text, out decimal v)
+    {
+        v = 0;
+        var t = (text ?? "").Trim().Replace(" ", "").Replace("\u00a0", "");
+        if (t.Length == 0) return false;
+        if (t.Contains(',') && t.Contains('.')) t = t.Replace(".", "").Replace(',', '.');
+        else if (t.Contains(',')) t = t.Replace(',', '.');
+        else if (Thousands.IsMatch(t)) t = t.Replace(".", "");
+        return decimal.TryParse(t, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out v);
+    }
+
     public static bool TryQty(string? text, out decimal v)
     {
         v = 0;
@@ -13,9 +34,7 @@ public static class Num
         var prod = 1m;
         foreach (var part in t.Split('x'))
         {
-            var p = part;
-            if (p.Contains(',') && p.Contains('.')) p = p.Replace(".", "").Replace(',', '.'); else p = p.Replace(',', '.');
-            if (!decimal.TryParse(p, NumberStyles.Number, CultureInfo.InvariantCulture, out var x)) return false;
+            if (!TryDec(part, out var x)) return false;
             prod *= x;
         }
         v = prod; return true;

@@ -43,14 +43,11 @@ public static class Ui
         null => "", decimal d => N(d), DateTime t => D(t), bool b => b ? "Có" : "", _ => v.ToString() ?? ""
     };
 
-    /// <summary>Đọc số: chấp nhận "1,5" và "1.5"; có cả hai dấu thì hiểu theo kiểu Việt Nam (1.234,5).</summary>
+    /// <summary>Đọc số kiểu Việt Nam, khớp cách hiển thị: "1,5", "1.5", "1.234,5", "1.000" (= 1000). Xem Num.TryDec.</summary>
     public static decimal Dec(string? text, string field)
     {
-        var t = (text ?? "").Trim().Replace(" ", "");
-        if (t.Length == 0) throw new BusinessException($"Chưa nhập {field}.");
-        if (t.Contains(',') && t.Contains('.')) t = t.Replace(".", "").Replace(',', '.');
-        else t = t.Replace(',', '.');
-        if (!decimal.TryParse(t, NumberStyles.Number, CultureInfo.InvariantCulture, out var v)) throw new BusinessException($"{field} không phải số: \"{text}\".");
+        if (string.IsNullOrWhiteSpace(text)) throw new BusinessException($"Chưa nhập {field}.");
+        if (!Num.TryDec(text, out var v)) throw new BusinessException($"{field} không phải số: \"{text}\".");
         return v;
     }
 

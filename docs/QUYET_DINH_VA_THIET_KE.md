@@ -238,3 +238,8 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
 - Bảng phẳng: BomExcel thêm cột tùy chọn `part`, `qty`, `dim`, `dim_unit` (nhận theo tiêu đề); file mã hàng thêm cột Vị trí sử dụng, Số lượng, Kích thước, ĐV kích thước; có SL / kích thước thì bỏ trống Định mức. File mẫu không còn dòng ví dụ trong sheet nhập (ví dụ nằm ở sheet hướng dẫn) để tránh dữ liệu ví dụ bị nhập nhầm.
 - Màn BOM: ô "Vị trí", ô "Nhập" (định mức hoặc SL × kích thước cm / mm / m / inch); ô size nhận `2x29` (2 chiếc × 29) hoặc `29` (1 chiếc). Hai dòng cùng NPL cùng vị trí bị chặn.
 
+## 21. Sửa lỗi đọc số hàng nghìn (bản 2.1.1)
+
+- Phát hiện khi thử cấp phát Tổ sản xuất 1 (áo, 3 size, 13 mã NPL – `tools/IssueDemo`): mắt mèo đề xuất 1.000 cái nhưng thực cấp lưu thành **1**. Nguyên nhân: phần mềm hiển thị số kiểu Việt Nam ("1.000") nhưng hàm đọc coi dấu chấm duy nhất là thập phân.
+- Ảnh hưởng mọi ô điền sẵn số ≥ 1.000 (thực cấp, phiếu nhập, kiểm kê, trả / bù, số bộ…). Sửa tập trung: `Num.TryDec` – có cả "." và "," thì "." là hàng nghìn; chỉ ","→ thập phân; chỉ "." mà đúng dạng nhóm 3 chữ số (1.000, 12.500, 1.234.567) → hàng nghìn, còn lại (1.5, 13.34, 0.125) → thập phân. `Ui.Dec`, Excel NPL / phiếu nhập / BOM dùng chung. Có test đọc lại đúng mọi số phần mềm hiển thị.
+

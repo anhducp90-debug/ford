@@ -53,8 +53,6 @@ public static class ReceiptExcel
     static bool TryDec(IXLCell cell, out decimal v)
     {
         if (cell.DataType == XLDataType.Number) { v = (decimal)cell.GetDouble(); return true; }
-        var t = cell.GetString().Trim().Replace(" ", "");
-        if (t.Contains(',') && t.Contains('.')) t = t.Replace(".", "").Replace(',', '.'); else t = t.Replace(',', '.');
-        return decimal.TryParse(t, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out v);
+        return Num.TryDec(cell.GetString(), out v);
     }
 }

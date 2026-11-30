@@ -51,8 +51,7 @@ public static class MaterialExcel
                 if (cell.DataType == XLDataType.Number) factor = (decimal)cell.GetDouble();
                 else
                 {
-                    var t = S(6).Replace(" ", ""); if (t.Contains(',') && t.Contains('.')) t = t.Replace(".", "").Replace(',', '.'); else t = t.Replace(',', '.');
-                    if (decimal.TryParse(t, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var f)) factor = f;
+                    if (Num.TryDec(S(6), out var f)) factor = f;
                     else { errs.Add($"Dòng {n}: hệ số quy đổi không phải số."); continue; }
                 }
             }
