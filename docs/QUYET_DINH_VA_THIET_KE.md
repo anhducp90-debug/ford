@@ -230,3 +230,11 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
   - Xuất (nhà cung cấp): màn Gói cấu hình, chọn mã hàng, phiên bản tự tăng (`app_setting cfg_out:{id}`), chọn tệp khóa riêng.
   - Chưa làm (cần quyết định kinh doanh): khóa chức năng khai báo tay ở bản miễn phí; gắn gói với máy / khách hàng mua (bản quyền theo máy).
 
+## 20. Một NPL nhiều vị trí, mỗi vị trí số lượng × kích thước (bản 2.1.0)
+
+- Yêu cầu: trên một chủng loại, một NPL có thể dùng ở nhiều vị trí; mỗi vị trí kích thước và số lượng khác nhau (vd. khóa cuộn #5: túi sườn 2 × 29 cm, túi tay 2 × 21 cm, nách 2 × 43 cm).
+- `bom_line.part` = **vị trí sử dụng** (đổi tên từ "hạng mục"); thêm `qty`, `dim`, `dim_unit` (migration 16). Có số lượng / kích thước thì định mức tự tính = SL × kích thước quy về ĐVT tồn (`BomQty.Usage`: cm, mm, m, inch, yard ↔ m / cm / mm); NPL tồn theo cái / bộ → định mức = SL (kích thước để mô tả). Vẫn lưu SL và kích thước để hiển thị "2 × 29 cm = 0,58" và xuất gói cấu hình.
+- Ưu tiên Size → Vóc → Chiều cao → Nền áp dụng trong từng (NPL, vị trí); các vị trí cộng dồn; bảng phiên bản có dòng "= Tổng".
+- Bảng phẳng: BomExcel thêm cột tùy chọn `part`, `qty`, `dim`, `dim_unit` (nhận theo tiêu đề); file mã hàng thêm cột Vị trí sử dụng, Số lượng, Kích thước, ĐV kích thước; có SL / kích thước thì bỏ trống Định mức. File mẫu không còn dòng ví dụ trong sheet nhập (ví dụ nằm ở sheet hướng dẫn) để tránh dữ liệu ví dụ bị nhập nhầm.
+- Màn BOM: ô "Vị trí", ô "Nhập" (định mức hoặc SL × kích thước cm / mm / m / inch); ô size nhận `2x29` (2 chiếc × 29) hoặc `29` (1 chiếc). Hai dòng cùng NPL cùng vị trí bị chặn.
+

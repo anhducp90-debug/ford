@@ -44,7 +44,7 @@ public class BomPartTests
         using var f = new Fixture();
         var b = f.Bom.CreateBom(f.VAo, BomType.ToCat);
         var ex = Assert.Throws<BusinessException>(() => f.Bom.AddVersion(b, DateTime.Now, new[] { L("VAI", "*", 1m, ""), L("VAI", "*", 0.2m, "") }));
-        Assert.Contains("hạng mục", ex.Message);
+        Assert.Contains("vị trí", ex.Message);
         f.Bom.AddVersion(b, DateTime.Now, new[] { L("VAI", "*", 1m, "Thân"), L("VAI", "*", 0.2m, "Túi") });   // khác hạng mục → hợp lệ
         var v = Convert.ToInt64(Db.Scalar(f.C, "SELECT MAX(id) FROM bom_version"));
         Assert.Equal(new[] { "Thân", "Túi" }, new Queries(f.C).BomLines(v).Select(l => l.Part).ToArray());
@@ -80,7 +80,7 @@ public class BomPartTests
         ms.Position = 0;
         using var wb = new XLWorkbook(ms);
         var b = wb.Worksheet("BOM");
-        Assert.StartsWith("Hạng mục", b.Cell(1, 7).GetString());
+        Assert.StartsWith("Vị trí", b.Cell(1, 7).GetString());
         b.Row(2).Clear();
         void Row(int r, string scope, decimal u, string part) { b.Cell(r, 1).Value = "Tổ cắt"; b.Cell(r, 2).Value = "AO"; b.Cell(r, 3).Value = "VAI"; b.Cell(r, 4).Value = scope; b.Cell(r, 5).Value = u; b.Cell(r, 7).Value = part; }
         Row(2, "C:56", 0.8m, "Thân"); Row(3, "C:60", 0.9m, "Thân"); Row(4, "V:110", 0.3m, "Tay"); Row(5, "V:120", 0.35m, "Tay"); Row(6, "*", 0.05m, "Túi");

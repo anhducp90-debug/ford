@@ -186,6 +186,12 @@ ALTER TABLE bom_line ADD COLUMN part TEXT NOT NULL DEFAULT '';
 CREATE TABLE config_install(id INTEGER PRIMARY KEY, config_id TEXT NOT NULL, version INTEGER NOT NULL, title TEXT NOT NULL,
   installed_at TEXT NOT NULL, hash TEXT NOT NULL, key_id TEXT NOT NULL, summary TEXT NOT NULL);
 CREATE INDEX ix_config_install ON config_install(config_id);
+",
+@"
+-- Một NPL dùng ở nhiều vị trí trên một chủng loại: mỗi vị trí số lượng và kích thước riêng; định mức = SL × kích thước quy về ĐVT tồn.
+ALTER TABLE bom_line ADD COLUMN qty TEXT;
+ALTER TABLE bom_line ADD COLUMN dim TEXT;
+ALTER TABLE bom_line ADD COLUMN dim_unit TEXT;
 "
     };
 }

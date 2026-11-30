@@ -127,8 +127,13 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      > "Tải file mẫu" > điền sheet "Chủng loại" và "BOM" > "Tạo / bổ sung từ file Excel".
      Tạo mã hàng, mọi chủng loại và mọi BOM trong một lần; lỗi dòng nào báo dòng đó, không ghi gì.
 
-14. BOM nhập bằng BẢNG PHẲNG (bản 2.0.0):
-   - Mỗi dòng một định mức: Mã NPL | Phạm vi size | Định mức | Hao hụt % | Hạng mục.
+14. BOM nhập bằng BẢNG PHẲNG (bản 2.1.0):
+   - Mỗi dòng một định mức: Mã NPL | Phạm vi size | Định mức | Hao hụt % | Vị trí sử dụng | Số lượng | Kích thước | ĐV kích thước.
+   - MỘT NPL DÙNG Ở NHIỀU VỊ TRÍ trên một chủng loại (vd. khóa cuộn #5: túi sườn 2 x 29 cm, túi tay 2 x 21 cm,
+     nách thông gió 2 x 43 cm): mỗi vị trí một dòng, ghi Vị trí khác nhau; nhu cầu NPL = tổng các vị trí.
+     Mỗi vị trí có Số lượng và Kích thước riêng (+ đơn vị cm / mm / m / inch); để trống Định mức, phần mềm tự
+     tính = SL x kích thước quy về ĐVT tồn (2 x 29 cm = 0,58 m). NPL tồn theo cái: định mức = SL.
+   - Trên màn BOM: mỗi dòng có ô "Vị trí" và ô "Nhập": chọn "SL x kích thước cm" rồi gõ 2x29 vào ô size.
      Phạm vi size: * (mọi size), V:110 (vóc), C:56 (chiều cao), mã size (110/56), hoặc nhiều size
      cùng định mức cách nhau bằng ; (110/56;110/60). Định mức nhận dạng 2x28. Size không dùng: không ghi dòng.
    - Bảng định mức dạng ma trận (cột là size) phải chuyển sang bảng phẳng trước khi nhập.

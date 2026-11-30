@@ -9,7 +9,7 @@ public sealed record ProductRow(long Id, string Code, string Name, long Customer
 public sealed record VariantRow(long Id, string Code, string Name, string Group, decimal QtyPerSet);
 public sealed record BomRow(long Id, string Name, string Type, bool PerSet, long? VariantId, string VariantCode, int VersionCount);
 public sealed record BomVersionRow(long Id, int No, DateTime CreatedAt);
-public sealed record BomLineRow(string Material, string MaterialName, string Size, decimal Usage, decimal Waste, string Part = "");
+public sealed record BomLineRow(string Material, string MaterialName, string Size, decimal Usage, decimal Waste, string Part = "", decimal? Qty = null, decimal? Dim = null, string? DimUnit = null);
 public sealed record OrderRow(long Id, string No, long CustomerId, string CustomerCode, long ProductId, string ProductCode, DateTime OrderDate, DateTime? DueDate, string Status, decimal TotalSets);
 public sealed record DocRow(long Id, string Type, string DocNo, string Status, long? OrderId, string OrderNo, string CustomerCode, string? Scope, string? Kind, long? RefDocId, DateTime CreatedAt, DateTime? ConfirmedAt, string? Note,
     long? FromPlaceId = null, string FromPlace = "", long? ToPlaceId = null, string ToPlace = "", long? IssuePlaceId = null, string IssuePlace = "", string? SubKind = null, string? InvoiceNo = null, long? CancelledBy = null, long? ReversalOf = null);
@@ -85,8 +85,9 @@ public sealed class Queries(SqliteConnection c)
             r => new BomVersionRow(r.GetInt64(0), r.GetInt32(1), Db.Date(r.GetString(2))), null, ("$b", bomId));
 
     public List<BomLineRow> BomLines(long versionId) =>
-        Db.Query(c, "SELECT m.code,m.name,l.size_code,l.usage,l.waste_percent,l.part FROM bom_line l JOIN material m ON m.id=l.material_id WHERE l.bom_version_id=$v ORDER BY m.code, l.part, l.size_code<>'*', l.size_code",
-            r => new BomLineRow(r.GetString(0), r.GetString(1), r.GetString(2), Db.D(r.GetString(3)), Db.D(r.GetString(4)), r.GetString(5)), null, ("$v", versionId));
+        Db.Query(c, "SELECT m.code,m.name,l.size_code,l.usage,l.waste_percent,l.part,l.qty,l.dim,l.dim_unit FROM bom_line l JOIN material m ON m.id=l.material_id WHERE l.bom_version_id=$v ORDER BY m.code, l.part, l.size_code<>'*', l.size_code",
+            r => new BomLineRow(r.GetString(0), r.GetString(1), r.GetString(2), Db.D(r.GetString(3)), Db.D(r.GetString(4)), r.GetString(5),
+                r.IsDBNull(6) ? null : Db.D(r.GetString(6)), r.IsDBNull(7) ? null : Db.D(r.GetString(7)), r.IsDBNull(8) ? null : r.GetString(8)), null, ("$v", versionId));
 
     public List<OrderRow> Orders(long? customerId = null, string? status = null) =>
         Db.Query(c, @"SELECT o.id,o.order_no,o.customer_id,k.code,o.product_id,p.code,o.order_date,o.due_date,o.status,

@@ -17,8 +17,36 @@ public static class BomTypes
 }
 
 /// <summary>Dòng định mức của một BOM (BOM đã gắn chủng loại nên dòng không cần mã chủng loại). Size "*" là định mức nền.</summary>
-/// <summary>Dòng nhập BOM. Part = hạng mục (vd. Thân, Tay): cùng NPL nhiều hạng mục thì cộng dồn; "" = hạng mục mặc định.</summary>
-public sealed record BomLineInput(string MaterialCode, string SizeCode, decimal Usage, decimal WastePercent = 0m, string Part = "");
+/// <summary>
+/// Dòng nhập BOM. Part = VỊ TRÍ sử dụng (vd. Túi sườn, Nách thông gió): một NPL dùng ở nhiều vị trí trên một chủng loại thì cộng dồn; "" = mặc định.
+/// Qty = số lượng (chiếc) ở vị trí đó, Dim = kích thước mỗi chiếc, DimUnit = đơn vị kích thước (cm / mm / m / inch / yard).
+/// Có Qty / Dim thì định mức tự tính = Qty × Dim quy về ĐVT tồn của NPL (vd. 2 × 28 cm = 0,56 m); NPL tồn theo cái / bộ thì định mức = Qty (kích thước để mô tả).
+/// </summary>
+public sealed record BomLineInput(string MaterialCode, string SizeCode, decimal Usage, decimal WastePercent = 0m, string Part = "",
+    decimal? Qty = null, decimal? Dim = null, string? DimUnit = null);
+
+/// <summary>Số lượng × kích thước → định mức theo ĐVT tồn.</summary>
+public static class BomQty
+{
+    /// <summary>Số mét của 1 đơn vị độ dài; null nếu không phải đơn vị độ dài.</summary>
+    public static decimal? Meters(string? unit) => (unit ?? "").Trim().ToLowerInvariant() switch
+    {
+        "m" or "mét" or "met" or "mét." => 1m, "cm" => 0.01m, "mm" => 0.001m, "inch" or "in" or "\"" => 0.0254m, "yd" or "yard" or "yds" => 0.9144m, _ => null
+    };
+
+    public static bool IsLength(string? unit) => Meters(unit) is not null;
+
+    public static decimal Usage(decimal? qty, decimal? dim, string? dimUnit, string stockUnit)
+    {
+        var q = qty ?? 1m;
+        if (dim is null) return q;
+        if (Meters(dimUnit) is decimal a && Meters(stockUnit) is decimal b) return Math.Round(q * dim.Value * a / b, 6);
+        return q;   // NPL tồn theo cái / bộ…: kích thước chỉ mô tả
+    }
+
+    public static string Text(decimal? qty, decimal? dim, string? dimUnit) =>
+        dim is null ? AuditLog.N(qty ?? 0) : $"{AuditLog.N(qty ?? 1)} × {AuditLog.N(dim.Value)} {dimUnit}".Trim();
+}
 
 /// <summary>VariantId = 0 khi BOM theo bộ (PerSet).</summary>
 public sealed record BomInfo(long Id, long VariantId, string VariantCode, long ProductId, long CustomerId, string Type, string Name, bool PerSet);
@@ -102,13 +130,25 @@ public sealed class BomRepository(SqliteConnection c)
         var axes = new CatalogRepository(c).ProductSizeItems(info.ProductId);
         bool ValidScope(string code) => code == BomScope.Base || sizes.Contains(code)
             || (BomScope.IsVoc(code) && axes.Any(a => a.Voc == code[2..])) || (BomScope.IsCao(code) && axes.Any(a => a.Cao == code[2..]));
-        var mats = Db.Query(c, "SELECT code,id,active,customer_id FROM material",
-                r => (code: r.GetString(0), id: r.GetInt64(1), active: r.GetInt32(2) == 1, cust: r.IsDBNull(3) ? (long?)null : r.GetInt64(3)))
+        var mats = Db.Query(c, "SELECT code,id,active,customer_id,unit FROM material",
+                r => (code: r.GetString(0), id: r.GetInt64(1), active: r.GetInt32(2) == 1, cust: r.IsDBNull(3) ? (long?)null : r.GetInt64(3), unit: r.GetString(4)))
             .ToDictionary(x => x.code);
         var errors = new List<string>();
         if (lines.Count == 0) errors.Add("BOM chưa có dòng định mức nào.");
         var seen = new HashSet<(string, string, string)>();
-        lines = lines.Select(l => l with { Part = (l.Part ?? "").Trim() }).ToList();
+        var work = lines.Select(l => l with { Part = (l.Part ?? "").Trim(), DimUnit = string.IsNullOrWhiteSpace(l.DimUnit) ? null : l.DimUnit.Trim() }).ToList();
+        lines = work;
+        // Số lượng × kích thước → định mức theo ĐVT tồn
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var l = lines[i]; var row = rowLabels?[i] ?? i + 1;
+            if (l.Qty is null && l.Dim is null) continue;
+            if (l.Qty is <= 0) errors.Add($"Dòng {row}: số lượng phải > 0");
+            if (l.Dim is <= 0) errors.Add($"Dòng {row}: kích thước phải > 0");
+            if (l.Dim is not null && l.DimUnit is null) errors.Add($"Dòng {row}: thiếu đơn vị kích thước (cm, mm, m…)");
+            else if (l.Dim is not null && !BomQty.IsLength(l.DimUnit)) errors.Add($"Dòng {row}: đơn vị kích thước \"{l.DimUnit}\" không hợp lệ (cm, mm, m, inch, yard)");
+            if (mats.TryGetValue(l.MaterialCode, out var mu)) work[i] = l with { Usage = BomQty.Usage(l.Qty, l.Dim, l.DimUnit, mu.unit) };
+        }
         for (var i = 0; i < lines.Count; i++)
         {
             var l = lines[i]; var row = rowLabels?[i] ?? i + 1;
@@ -120,8 +160,8 @@ public sealed class BomRepository(SqliteConnection c)
             if (l.WastePercent < 0) errors.Add($"Dòng {row}: hao hụt âm");
             if (!ValidScope(l.SizeCode)) errors.Add($"Dòng {row}: '{l.SizeCode}' không thuộc lưới size của mã hàng (dùng *, V:<vóc>, C:<chiều cao> hoặc mã size)");
             if (!seen.Add((l.MaterialCode, l.Part.ToUpperInvariant(), l.SizeCode)))
-                errors.Add($"Dòng {row}: trùng NPL {l.MaterialCode}{(l.Part.Length > 0 ? " / hạng mục " + l.Part : "")} / {BomScope.Label(l.SizeCode)} với dòng trước. " +
-                           "Nếu NPL này dùng cho nhiều phần (vd. thân theo chiều cao, tay theo vóc, túi dùng chung) thì ghi tên hạng mục khác nhau – các hạng mục được cộng dồn.");
+                errors.Add($"Dòng {row}: trùng NPL {l.MaterialCode}{(l.Part.Length > 0 ? " / vị trí " + l.Part : "")} / {BomScope.Label(l.SizeCode)} với dòng trước. " +
+                           "NPL dùng ở nhiều vị trí (vd. túi sườn, túi tay, nách) thì ghi tên vị trí khác nhau cho từng dòng – các vị trí được cộng dồn.");
         }
         // Không bắt buộc phủ mọi size của lưới: thiếu định mức chỉ bị báo khi đơn / phiếu cấp có size đó (theo từng dòng NPL).
         if (errors.Count > 0) throw new BusinessException(string.Join("\n", errors));
@@ -131,10 +171,11 @@ public sealed class BomRepository(SqliteConnection c)
         var vidNew = Db.Insert(c, "INSERT INTO bom_version(bom_id,version_no,created_at) VALUES($b,$n,$d)", tx,
             ("$b", bomId), ("$n", next), ("$d", Db.Date(createdAt)));
         foreach (var l in lines)
-            Db.Exec(c, "INSERT INTO bom_line(bom_version_id,material_id,size_code,usage,waste_percent,part) VALUES($v,$m,$s,$u,$w,$p)", tx,
-                ("$v", vidNew), ("$m", mats[l.MaterialCode].id), ("$s", l.SizeCode), ("$u", Db.D(l.Usage)), ("$w", Db.D(l.WastePercent)), ("$p", l.Part));
+            Db.Exec(c, "INSERT INTO bom_line(bom_version_id,material_id,size_code,usage,waste_percent,part,qty,dim,dim_unit) VALUES($v,$m,$s,$u,$w,$p,$q,$d,$du)", tx,
+                ("$v", vidNew), ("$m", mats[l.MaterialCode].id), ("$s", l.SizeCode), ("$u", Db.D(l.Usage)), ("$w", Db.D(l.WastePercent)), ("$p", l.Part),
+                ("$q", l.Qty is decimal q ? Db.D(q) : null), ("$d", l.Dim is decimal dd ? Db.D(dd) : null), ("$du", l.DimUnit));
         AuditLog.Write(c, "bom", "Tạo phiên bản", $"{info.Name} v{next}", null,
-            string.Join("; ", lines.Select(l => $"{l.MaterialCode}{(l.Part.Length > 0 ? "[" + l.Part + "]" : "")}/{l.SizeCode}: {AuditLog.N(l.Usage)}" + (l.WastePercent != 0 ? $" (+{AuditLog.N(l.WastePercent)}%)" : ""))), entityId: bomId, tx: tx);
+            string.Join("; ", lines.Select(l => $"{l.MaterialCode}{(l.Part.Length > 0 ? "[" + l.Part + "]" : "")}/{l.SizeCode}: {(l.Qty is not null || l.Dim is not null ? BomQty.Text(l.Qty, l.Dim, l.DimUnit) + " = " : "")}{AuditLog.N(l.Usage)}" + (l.WastePercent != 0 ? $" (+{AuditLog.N(l.WastePercent)}%)" : ""))), entityId: bomId, tx: tx);
         tx.Commit();
         return vidNew;
     }
@@ -159,8 +200,9 @@ public sealed class BomRepository(SqliteConnection c)
             if (type is null) { notes.Add($"Bỏ qua BOM kiểu cũ #{b.id}."); continue; }
             var vid = Db.Scalar(c, "SELECT id FROM bom_version WHERE bom_id=$b ORDER BY version_no DESC LIMIT 1", null, ("$b", b.id));
             if (vid is null) continue;
-            var raw = Db.Query(c, "SELECT m.code,l.size_code,l.usage,l.waste_percent,l.part FROM bom_line l JOIN material m ON m.id=l.material_id WHERE l.bom_version_id=$v ORDER BY l.id",
-                r => new BomLineInput(r.GetString(0), r.GetString(1), Db.D(r.GetString(2)), Db.D(r.GetString(3)), r.GetString(4)), null, ("$v", Convert.ToInt64(vid)));
+            var raw = Db.Query(c, "SELECT m.code,l.size_code,l.usage,l.waste_percent,l.part,l.qty,l.dim,l.dim_unit FROM bom_line l JOIN material m ON m.id=l.material_id WHERE l.bom_version_id=$v ORDER BY l.id",
+                r => new BomLineInput(r.GetString(0), r.GetString(1), Db.D(r.GetString(2)), Db.D(r.GetString(3)), r.GetString(4),
+                    r.IsDBNull(5) ? null : Db.D(r.GetString(5)), r.IsDBNull(6) ? null : Db.D(r.GetString(6)), r.IsDBNull(7) ? null : r.GetString(7)), null, ("$v", Convert.ToInt64(vid)));
             var label = $"{BomTypes.Label(type.Value)} {(b.perSet ? "theo bộ" : "chủng loại " + b.variant)}";
             bool Fits(string code) => code == BomScope.Base || targetSizes.Contains(code)
                 || (BomScope.IsVoc(code) && targetSizes.Any(z => z.Split('/')[0] == code[2..])) || (BomScope.IsCao(code) && targetSizes.Any(z => z.Split('/') is { Length: 2 } p && p[1] == code[2..]));

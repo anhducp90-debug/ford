@@ -10,7 +10,7 @@ namespace QuanLyNPL.Data;
 public sealed record CfgMaterial(string Code, string Name, string Unit, string? Note, string? AltUnit, decimal? AltFactor);
 public sealed record CfgGridItem(string Size, string? Voc, string? Cao);
 public sealed record CfgVariant(string Code, string Name, string Group, decimal QtyPerSet);
-public sealed record CfgBomLine(string Material, string Size, decimal Usage, decimal Waste, string Part);
+public sealed record CfgBomLine(string Material, string Size, decimal Usage, decimal Waste, string Part, decimal? Qty = null, decimal? Dim = null, string? DimUnit = null);
 /// <summary>Type = TO_CAT / SAN_XUAT / DONG_GOI; Variant null khi PerSet. ValidFrom = ngày hiệu lực của phiên bản BOM ở nhà cung cấp.</summary>
 public sealed record CfgBom(string Type, bool PerSet, string? Variant, List<CfgBomLine> Lines, DateTime? ValidFrom = null);
 
@@ -78,7 +78,7 @@ public sealed class ConfigService(SqliteConnection c)
             var ver = q.BomVersions(b.Id).FirstOrDefault();   // phiên bản mới nhất
             if (ver is null) continue;
             boms.Add(new(b.Type, b.PerSet, b.PerSet ? null : b.VariantCode,
-                q.BomLines(ver.Id).Select(l => new CfgBomLine(l.Material, l.Size, l.Usage, l.Waste, l.Part)).ToList(), ver.CreatedAt.Date));
+                q.BomLines(ver.Id).Select(l => new CfgBomLine(l.Material, l.Size, l.Usage, l.Waste, l.Part, l.Qty, l.Dim, l.DimUnit)).ToList(), ver.CreatedAt.Date));
         }
         if (boms.Count == 0) throw new BusinessException($"Mã hàng {p.Code} chưa có BOM nào có phiên bản: chưa xuất cấu hình được.");
         var used = boms.SelectMany(b => b.Lines.Select(l => l.Material)).ToHashSet();
@@ -137,8 +137,11 @@ public sealed class ConfigService(SqliteConnection c)
     static BomType ParseType(string t) => t switch { "TO_CAT" => BomType.ToCat, "SAN_XUAT" => BomType.SanXuat, "DONG_GOI" => BomType.DongGoi, _ => throw new BusinessException($"Loại BOM \"{t}\" không hợp lệ.") };
     static string Lbl(CfgBom b) => $"BOM {BomTypes.Label(ParseType(b.Type))} {(b.PerSet ? "theo bộ" : "chủng loại " + b.Variant)}";
 
-    static string LinesKey(IEnumerable<(string m, string s, decimal u, decimal w, string p)> ls) =>
-        string.Join("|", ls.Select(l => $"{l.m}~{l.s}~{l.u.ToString(System.Globalization.CultureInfo.InvariantCulture)}~{l.w.ToString(System.Globalization.CultureInfo.InvariantCulture)}~{l.p}").OrderBy(x => x, StringComparer.Ordinal));
+    static string Inv(decimal? d) => d?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    static string LinesKey(IEnumerable<(string m, string s, decimal u, decimal w, string p, decimal? q, decimal? d, string? du)> ls) =>
+        string.Join("|", ls.Select(l => $"{l.m}~{l.s}~{Inv(l.u)}~{Inv(l.w)}~{l.p}~{Inv(l.q)}~{Inv(l.d)}~{l.du}").OrderBy(x => x, StringComparer.Ordinal));
+    static string Key(IEnumerable<BomLineRow> ls) => LinesKey(ls.Select(l => (l.Material, l.Size, l.Usage, l.Waste, l.Part, l.Qty, l.Dim, l.DimUnit)));
+    static string Key(IEnumerable<CfgBomLine> ls) => LinesKey(ls.Select(l => (l.Material, l.Size, l.Usage, l.Waste, l.Part ?? "", l.Qty, l.Dim, l.DimUnit)));
 
     public List<InstalledConfig> Installed() =>
         Db.Query(c, "SELECT config_id,version,title,installed_at,key_id,summary FROM config_install ORDER BY id DESC",
@@ -235,8 +238,8 @@ public sealed class ConfigService(SqliteConnection c)
             var e = boms.FirstOrDefault(x => x.Type == b.Type && x.PerSet == b.PerSet && (b.PerSet || x.VariantCode == b.Variant));
             var ver = e is null ? null : q.BomVersions(e.Id).FirstOrDefault();
             if (e is null || ver is null) { adds.Add($"{label} ({b.Lines.Count} dòng)"); continue; }
-            var cur = LinesKey(q.BomLines(ver.Id).Select(l => (l.Material, l.Size, l.Usage, l.Waste, l.Part)));
-            var nw = LinesKey(b.Lines.Select(l => (l.Material, l.Size, l.Usage, l.Waste, l.Part ?? "")));
+            var cur = Key(q.BomLines(ver.Id));
+            var nw = Key(b.Lines);
             if (cur == nw) same.Add(label); else upd.Add($"{label}: phiên bản mới v{ver.No + 1} ({b.Lines.Count} dòng, thay v{ver.No})");
         }
         foreach (var e in boms.Where(x => d.Boms.All(b => b.Type != x.Type || b.PerSet != x.PerSet || (!b.PerSet && b.Variant != x.VariantCode))))
@@ -303,12 +306,11 @@ public sealed class ConfigService(SqliteConnection c)
             var bomId = b.PerSet ? bomRepo.FindSet(prodId, t) ?? bomRepo.CreateSetBom(prodId, t)
                                  : bomRepo.Find(varIds[b.Variant!], t) ?? bomRepo.CreateBom(varIds[b.Variant!], t);
             var ver = q.BomVersions(bomId).FirstOrDefault();
-            var nw = LinesKey(b.Lines.Select(l => (l.Material, l.Size, l.Usage, l.Waste, l.Part ?? "")));
-            if (ver is not null && LinesKey(q.BomLines(ver.Id).Select(l => (l.Material, l.Size, l.Usage, l.Waste, l.Part))) == nw) continue;
+            if (ver is not null && Key(q.BomLines(ver.Id)) == Key(b.Lines)) continue;
             // Ngày hiệu lực theo nhà cung cấp (đơn lập trước ngày cài vẫn dùng được); không sớm hơn phiên bản đang có để bản mới được áp dụng
             var from = b.ValidFrom ?? DateTime.Now;
             if (ver is not null && ver.CreatedAt > from) from = ver.CreatedAt;
-            bomRepo.AddVersion(bomId, from, b.Lines.Select(l => new BomLineInput(l.Material, l.Size, l.Usage, l.Waste, l.Part ?? "")).ToList());
+            bomRepo.AddVersion(bomId, from, b.Lines.Select(l => new BomLineInput(l.Material, l.Size, l.Usage, l.Waste, l.Part ?? "", l.Qty, l.Dim, l.DimUnit)).ToList());
             versions++;
         }
 

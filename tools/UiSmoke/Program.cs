@@ -94,25 +94,30 @@ var lastV = x.Q.BomVersions(aoBom).First().Id;
 Expect(x.Q.BomLines(lastV).Count == 3 && x.Q.BomLines(lastV).All(l => l.Size.StartsWith("V:")) && x.Bom.Resolve(lastV).Single(r => r.Size == "130/64").Usage == 1.4m,
     "khai BOM theo vóc: 3 dòng V:110/V:120/V:130, size 130/64 tra ra 1,4");
 Shot(w, "900a2_bom_ma_tran_da_tra");
-// Cùng một NPL, 3 hạng mục: Thân theo vóc + Tay theo chiều cao + Túi dùng chung → cộng dồn
+// Cùng một NPL ở 3 vị trí: Thân theo vóc (định mức) + Tay theo chiều cao (2 chiếc × 25 cm) + Túi dùng chung (1 chiếc × 5 cm) → cộng dồn
 var mat0 = All<ComboBox>().First(cb => cb.Classes.Contains("bom-mat")).SelectedItem!.ToString()!.Split(' ')[0];
 Click("+ Thêm NPL"); Click("+ Thêm NPL");
 var bm = All<ComboBox>().Where(cb => cb.Classes.Contains("bom-mat")).ToList();
 Pick(bm[1], mat0); Pick(bm[2], mat0);
 Click("Lưu phiên bản mới");
-Expect(w.StatusText.Contains("cùng hạng mục") || (Dialog.LastMessage ?? "").Contains("cùng hạng mục"), "cùng NPL nhiều dòng chưa ghi hạng mục → báo hướng dẫn ghi hạng mục (không lưu sai)");
-var parts = All<TextBox>().Where(t => t.Watermark == "vd. Thân, Tay").ToList();
+Expect(w.StatusText.Contains("cùng vị trí") || (Dialog.LastMessage ?? "").Contains("cùng vị trí"), "cùng NPL nhiều dòng chưa ghi vị trí → báo hướng dẫn ghi vị trí (không lưu sai)");
+var parts = All<TextBox>().Where(t => t.Watermark == "vd. Túi sườn").ToList();
 parts[0].Text = "Thân"; parts[1].Text = "Tay"; parts[2].Text = "Túi"; Pump();
 var mcs = All<ComboBox>().Where(cb => cb.Items.Cast<object>().Any(o => o.ToString() == "Theo vóc")).ToList();
 Pick(mcs[1], "Theo chiều cao");
-var caoBoxes = All<TextBox>().Where(t => t.Watermark == "định mức").Skip(3).ToList();
-foreach (var tb in caoBoxes) tb.Text = "0,5"; Pump();
-All<TextBox>().Where(t => t.Watermark == "định mức chung").Last().Text = "0,05"; Pump();
-Shot(w, "900a3_bom_mot_npl_nhieu_hang_muc");
+var dims = All<ComboBox>().Where(cb => cb.Classes.Contains("bom-dim")).ToList();
+Pick(dims[1], "SL × kích thước cm");
+dims = All<ComboBox>().Where(cb => cb.Classes.Contains("bom-dim")).ToList();
+Pick(dims[2], "SL × kích thước cm");
+foreach (var tb in All<TextBox>().Where(t => t.Watermark == "SL×cm")) tb.Text = "2x25"; Pump();
+All<TextBox>().Last(t => t.Watermark?.StartsWith("SL×cm, vd.") == true).Text = "1x5"; Pump();
+Shot(w, "900a3_bom_mot_npl_nhieu_vi_tri");
 Click("Lưu phiên bản mới");
 var pv = x.Q.BomVersions(aoBom).First().Id;
-Expect(x.Q.BomLines(pv).Select(l => l.Part).Distinct().Count() == 3 && x.Bom.Resolve(pv).Where(r => r.Size == "130/64").Sum(r => r.Usage ?? 0) == 1.4m + 0.5m + 0.05m,
-    "một NPL 3 hạng mục (vóc + chiều cao + chung): size 130/64 = 1,4 + 0,5 + 0,05");
+var tay = x.Q.BomLines(pv).Where(l => l.Part == "Tay").ToList();
+Expect(x.Q.BomLines(pv).Select(l => l.Part).Distinct().Count() == 3 && tay.All(l => l.Qty == 2 && l.Dim == 25 && l.DimUnit == "cm") &&
+       x.Bom.Resolve(pv).Where(r => r.Size == "130/64").Sum(r => r.Usage ?? 0) == 1.4m + 0.5m + 0.05m,
+    "một NPL 3 vị trí (vóc + chiều cao 2×25 cm + chung 1×5 cm): size 130/64 = 1,4 + 0,5 + 0,05; lưu số lượng và kích thước");
 Shot(w, "900a4_bom_hang_muc_da_tra");
 
 

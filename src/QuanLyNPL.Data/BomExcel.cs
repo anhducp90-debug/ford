@@ -3,12 +3,24 @@ using ClosedXML.Excel;
 
 namespace QuanLyNPL.Data;
 
-/// <summary>Mẫu và đọc file Excel BOM của MỘT BOM (theo bộ hoặc theo một chủng loại). Cột: material_code, size_code, usage, waste_percent, [part = hạng mục, tùy chọn]. '*' là định mức nền.</summary>
+/// <summary>
+/// Mẫu và đọc file Excel BOM (BẢNG PHẲNG) của MỘT BOM (theo bộ hoặc theo một chủng loại).
+/// Cột bắt buộc: material_code, size_code, usage, waste_percent. Cột tùy chọn (nhận theo tiêu đề): part (vị trí sử dụng),
+/// qty (số lượng), dim (kích thước), dim_unit (đơn vị kích thước). Có qty / dim thì usage để trống – phần mềm tự tính.
+/// </summary>
 public static class BomExcel
 {
     public static readonly string[] Headers = { "material_code", "size_code", "usage", "waste_percent" };
     /// <summary>Cột 5 (tùy chọn): hạng mục – cùng NPL nhiều hạng mục thì cộng dồn, mỗi hạng mục khai theo cách riêng.</summary>
     public const string PartHeader = "part";
+    public static readonly string[] Optional = { "part", "qty", "dim", "dim_unit" };
+    static readonly Dictionary<string, string> Alias = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["part"] = "part", ["vị trí"] = "part", ["vị trí sử dụng"] = "part", ["hạng mục"] = "part",
+        ["qty"] = "qty", ["số lượng"] = "qty", ["sl"] = "qty",
+        ["dim"] = "dim", ["kích thước"] = "dim", ["kt"] = "dim",
+        ["dim_unit"] = "dim_unit", ["đv kích thước"] = "dim_unit", ["đơn vị kích thước"] = "dim_unit",
+    };
 
     /// <summary>Mẫu cho BOM đã khai báo: khách hàng, mã hàng, chủng loại, loại BOM và danh sách size lấy từ hệ thống.</summary>
     public static void WriteTemplate(Microsoft.Data.Sqlite.SqliteConnection c, long bomId, Stream output)
@@ -24,7 +36,7 @@ public static class BomExcel
         using var wb = new XLWorkbook();
         var ws = wb.AddWorksheet("BOM");
         for (var i = 0; i < Headers.Length; i++) ws.Cell(1, i + 1).SetValue(Headers[i]).Style.Font.Bold = true;
-        ws.Cell(1, Headers.Length + 1).SetValue(PartHeader).Style.Font.Bold = true;
+        for (var i = 0; i < Optional.Length; i++) ws.Cell(1, Headers.Length + 1 + i).SetValue(Optional[i]).Style.Font.Bold = true;
         ws.Cell(2, 1).SetValue("VAI01"); ws.Cell(2, 2).SetValue("*"); ws.Cell(2, 3).SetValue(1.25m); ws.Cell(2, 4).SetValue(3m);
         ws.Columns().AdjustToContents();
         var g = wb.AddWorksheet("HƯỚNG DẪN");
@@ -32,7 +44,9 @@ public static class BomExcel
             $"Khách hàng: {customer}", $"Mã hàng: {product}", $"Chủng loại: {variant}", $"BOM: {bomName}",
             "", "size_code: '*' = định mức nền (mọi size); 'V:110' = theo vóc 110; 'C:56' = theo chiều cao 56; mã size (vd. 110/56) = riêng size đó.",
             "Ưu tiên khi tính (trong cùng NPL + hạng mục): Size cụ thể → Vóc → Chiều cao → Nền. NPL không có dòng nào áp dụng cho một size = không dùng ở size đó (tính 0).",
-            "part (hạng mục, tùy chọn): cùng một NPL dùng cho nhiều phần, mỗi phần thay đổi khác nhau (vd. Thân theo chiều cao, Tay theo vóc, Túi dùng chung) → ghi mỗi phần một tên hạng mục. Nhu cầu NPL = tổng các hạng mục.",
+            "part (vị trí sử dụng): một NPL dùng ở nhiều vị trí trên chủng loại (vd. khóa cuộn: túi sườn, túi tay, nách) → mỗi vị trí một dòng, tên vị trí khác nhau. Nhu cầu NPL = tổng các vị trí.",
+            "Ví dụ: KHOACUON5 | * | (trống) | 0 | Túi sườn | 2 | 28 | cm  và  KHOACUON5 | * | (trống) | 0 | Nách thông gió | 2 | 41 | cm.",
+            "qty (số lượng chiếc ở vị trí đó), dim (kích thước mỗi chiếc), dim_unit (cm / mm / m / inch / yard): có các cột này thì để trống usage – định mức = qty × dim quy về ĐVT tồn (vd. 2 × 28 cm = 0,56 m). NPL tồn theo cái thì định mức = qty, kích thước để mô tả.",
             "usage ≥ 0; waste_percent ≥ 0 (để trống = 0). Chỉ dùng NPL của khách hàng trên và size trong sheet DANH SÁCH SIZE (size của mã hàng).",
             "Hệ thống không quy đổi size: định mức theo quy ước size khác phải quy đổi sang size của mã hàng trước khi nhập.",
             "Nếu có bất kỳ lỗi nào, không ghi dòng nào; phần mềm báo số dòng và nguyên nhân.",
@@ -56,26 +70,32 @@ public static class BomExcel
         if (errors.Count > 0) return (lines, rows, errors);
 
         var seen = new HashSet<(string, string, string)>();
-        var hasPart = string.Equals(ws.Cell(1, Headers.Length + 1).GetString().Trim(), PartHeader, StringComparison.OrdinalIgnoreCase)
-                      || string.Equals(ws.Cell(1, Headers.Length + 1).GetString().Trim(), "hạng mục", StringComparison.OrdinalIgnoreCase);
+        var opt = new Dictionary<string, int>();
+        for (var col = Headers.Length + 1; col <= (ws.LastColumnUsed()?.ColumnNumber() ?? 0); col++)
+            if (Alias.TryGetValue(ws.Cell(1, col).GetString().Trim(), out var k) && !opt.ContainsKey(k)) opt[k] = col;
+        string Opt(int r, string k) => opt.TryGetValue(k, out var col) ? ws.Cell(r, col).GetString().Trim() : "";
         var last = ws.LastRowUsed()?.RowNumber() ?? 1;
         for (var r = 2; r <= last; r++)
         {
-            if (Enumerable.Range(1, 4).All(c => ws.Cell(r, c).IsEmpty())) continue;
+            if (Enumerable.Range(1, 4).All(c => ws.Cell(r, c).IsEmpty()) && opt.Values.All(c => ws.Cell(r, c).IsEmpty())) continue;
             var mat = ws.Cell(r, 1).GetString().Trim(); var size = ws.Cell(r, 2).GetString().Trim();
             var ok = true;
             if (mat == "") { errors.Add($"Dòng {r}: thiếu material_code"); ok = false; }
             if (size == "") { errors.Add($"Dòng {r}: thiếu size_code"); ok = false; }
-            if (!TryNum(ws.Cell(r, 3), out var usage)) { errors.Add($"Dòng {r}: usage không phải số"); ok = false; }
+            decimal? qty = null, dim = null; var dimUnit = Opt(r, "dim_unit");
+            if (Opt(r, "qty") is { Length: > 0 } qt) { if (Num.TryQty(qt, out var q)) qty = q; else { errors.Add($"Dòng {r}: qty không phải số"); ok = false; } }
+            if (Opt(r, "dim") is { Length: > 0 } dt) { if (Num.TryQty(dt, out var d)) dim = d; else { errors.Add($"Dòng {r}: dim không phải số"); ok = false; } }
+            var usage = 0m;
+            if (qty is null && dim is null && !TryNum(ws.Cell(r, 3), out usage)) { errors.Add($"Dòng {r}: usage không phải số (hoặc nhập qty / dim)"); ok = false; }
             var waste = 0m;
             if (!ws.Cell(r, 4).IsEmpty() && !TryNum(ws.Cell(r, 4), out waste)) { errors.Add($"Dòng {r}: waste_percent không phải số"); ok = false; }
             if (!ok) continue;
-            var part = hasPart ? ws.Cell(r, Headers.Length + 1).GetString().Trim() : "";
+            var part = Opt(r, "part");
             foreach (var sz in size.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))   // "110/56;110/60" = nhiều size cùng định mức
             {
                 if (!seen.Add((mat, part.ToUpperInvariant(), sz)))
-                { errors.Add($"Dòng {r}: trùng NPL {mat}{(part.Length > 0 ? " / hạng mục " + part : "")} / size {sz} với dòng trước. Cùng NPL dùng cho nhiều phần thì ghi cột part (hạng mục) khác nhau."); continue; }
-                lines.Add(new BomLineInput(mat, sz, usage, waste, part)); rows.Add(r);
+                { errors.Add($"Dòng {r}: trùng NPL {mat}{(part.Length > 0 ? " / vị trí " + part : "")} / size {sz} với dòng trước. NPL dùng ở nhiều vị trí thì ghi cột part (vị trí) khác nhau."); continue; }
+                lines.Add(new BomLineInput(mat, sz, usage, waste, part, qty, dim, dimUnit.Length > 0 ? dimUnit : null)); rows.Add(r);
             }
         }
         if (lines.Count == 0 && errors.Count == 0) errors.Add("File không có dòng định mức nào.");
