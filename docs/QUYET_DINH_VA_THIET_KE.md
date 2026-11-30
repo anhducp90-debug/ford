@@ -277,3 +277,11 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
 - Nút chọn (RadioButton) mất dấu chọn sau khi dựng lại màn (nút cũ chưa gỡ cùng tên nhóm): mỗi lần dựng dùng tên nhóm riêng (`Ui.Group`) – sửa ở BOM, Lưới size, Trả NPL & xuất bù. Chip size gọn "106 size: 40/158 … 64/200".
 - `tools/BomScreenCheck`: dựng dữ liệu lớn từ bộ file nhập, đo thời gian / số điều khiển các màn BOM, đơn hàng, cấp phát, báo cáo; kiểm tra lưu lại phiên bản không mất dữ liệu.
 
+
+## 26. Khai báo BOM theo nguyên tắc mới: một bảng cho màn hình và file (bản 2.5.0)
+
+- Yêu cầu: file mẫu và màn khai báo cùng các cột Mã NPL / Size code / Số lượng / Kích thước / Đơn vị kích thước / Vị trí sử dụng; chuyển loại BOM, phạm vi không được treo.
+- Lưu trữ không đổi (bom_line: qty, dim, dim_unit, part, usage). `BomFlat` là lớp chung: `FromVersion` gộp các dòng cùng (NPL, vị trí, SL, KT, ĐV, hao hụt) thành một dòng nhiều size (`;`), `ToLines` kiểm tra và tách ra dòng định mức. Định mức tính = SL × KT quy về ĐVT tồn; NPL tồn theo cái: định mức = SL.
+- File một BOM (7 cột) và sheet BOM của file cả mã hàng (2 cột đầu Loại BOM, Áp dụng) dùng đúng các cột trên. Nhận diện file cũ (material_code / cột "Định mức") và vẫn nhập được.
+- File mẫu xuất kèm định mức hiện có, xuất rồi nhập lại cho kết quả giống hệt (có kiểm thử).
+- Màn hình: bỏ bộ soạn ma trận, thay bằng bảng các dòng giống file, phân trang 20 dòng, ô lọc. Bảng tra theo size chỉ dựng khi mở. Đo với dữ liệu 307 (185 dòng BOM áo): chuyển loại BOM / phạm vi 40–450 ms (trước đây vài giây), lưu lại giữ nguyên 4.982 ô định mức đã tra.

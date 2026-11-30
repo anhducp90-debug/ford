@@ -128,7 +128,7 @@ public class ProductExcelTests
                 new object[] { "Tổ cắt", "AO", "VAI", "V:110", 1.1, 3 }, new object[] { "Tổ cắt", "AO", "VAI", "V:120", 1.2, 3 },
                 new object[] { "Tổ cắt", "QUAN", "VAI", "*", 1.0, 0 }, new object[] { "Sản xuất", "AO", "CHI", "*", 0.05, 0 },
                 new object[] { "Đóng gói", "BỘ", "KHOA", "*", 1, 0 } };
-            for (var i = 0; i < rows.Length; i++) for (var j = 0; j < 6; j++) b.Cell(i + 2, j + 1).Value = XLCellValueOf(rows[i][j]);
+            for (var i = 0; i < rows.Length; i++) for (var j = 0; j < 6; j++) b.Cell(i + 2, j < 5 ? j + 1 : 9).Value = XLCellValueOf(rows[i][j]);   // hao hụt ở cột 9
         }, f);
         var res = ProductExcel.Import(f.C, f.Cust, "MH-NEW", "Mẫu mới", f.Grid, ms, new DateTime(2026, 1, 1));
         Assert.True(res.ProductCreated); Assert.Equal(2, res.VariantsAdded); Assert.Equal(4, res.BomVersions);

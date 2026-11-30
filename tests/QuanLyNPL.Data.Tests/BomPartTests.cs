@@ -80,9 +80,9 @@ public class BomPartTests
         ms.Position = 0;
         using var wb = new XLWorkbook(ms);
         var b = wb.Worksheet("BOM");
-        Assert.StartsWith("Vị trí", b.Cell(1, 7).GetString());
+        Assert.StartsWith("Vị trí", b.Cell(1, 8).GetString());
         b.Row(2).Clear();
-        void Row(int r, string scope, decimal u, string part) { b.Cell(r, 1).Value = "Tổ cắt"; b.Cell(r, 2).Value = "AO"; b.Cell(r, 3).Value = "VAI"; b.Cell(r, 4).Value = scope; b.Cell(r, 5).Value = u; b.Cell(r, 7).Value = part; }
+        void Row(int r, string scope, decimal u, string part) { b.Cell(r, 1).Value = "Tổ cắt"; b.Cell(r, 2).Value = "AO"; b.Cell(r, 3).Value = "VAI"; b.Cell(r, 4).Value = scope; b.Cell(r, 5).Value = u; b.Cell(r, 8).Value = part; }
         Row(2, "C:56", 0.8m, "Thân"); Row(3, "C:60", 0.9m, "Thân"); Row(4, "V:110", 0.3m, "Tay"); Row(5, "V:120", 0.35m, "Tay"); Row(6, "*", 0.05m, "Túi");
         var ws2 = wb.Worksheet("Chủng loại"); ws2.Row(2).Clear();
         var outMs = new MemoryStream(); wb.SaveAs(outMs); outMs.Position = 0;

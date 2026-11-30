@@ -117,11 +117,11 @@ void Bom(string type, string? variant, params (string mat, string qty)[] lines)
     if (variant is null) Radio("Theo bộ"); else { Radio("Theo chủng loại"); Pick(ComboWith("AO –"), variant); }
     if (All<Button>().Any(b => (b.Content as string) == "Tạo BOM")) Click("Tạo BOM");
     for (var i = 0; i < lines.Length; i++)
-    {   // mỗi NPL một dòng, cách khai mặc định "Chung (nền)"
+    {   // mỗi dòng: Mã NPL | Size code (mặc định * = mọi size) | Số lượng
         var mc = All<ComboBox>().Where(cb => cb.Classes.Contains("bom-mat")).ToList();
-        if (i >= mc.Count) { Click("+ Thêm NPL"); mc = All<ComboBox>().Where(cb => cb.Classes.Contains("bom-mat")).ToList(); }
+        if (i >= mc.Count) { Click("+ Thêm dòng"); mc = All<ComboBox>().Where(cb => cb.Classes.Contains("bom-mat")).ToList(); }
         Pick(mc[i], lines[i].mat);
-        TypeBox(All<TextBox>().Where(t => t.Watermark == "định mức chung").ElementAt(i), lines[i].qty);
+        TypeBox(All<TextBox>().Where(t => t.Classes.Contains("bom-qty")).ElementAt(i), lines[i].qty);
     }
     Click("Lưu phiên bản mới");
 }

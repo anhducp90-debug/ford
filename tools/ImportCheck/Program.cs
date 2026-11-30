@@ -34,4 +34,15 @@ foreach (var v in snap.Variants)
     }
 }
 File.WriteAllText(outPath, JsonSerializer.Serialize(result));
+// Xuất file mẫu từng BOM (đúng định dạng màn BOM & định mức) nếu có biến môi trường QLNPL_EXPORT_DIR
+if (Environment.GetEnvironmentVariable("QLNPL_EXPORT_DIR") is { Length: > 0 } ex)
+{
+    Directory.CreateDirectory(ex);
+    foreach (var b in new Queries(c).Boms(prod.Id))
+    {
+        var path = Path.Combine(ex, $"BOM_{b.Name.Replace(" – ", "_").Replace(" ", "_")}_307.xlsx");
+        using var fs = File.Create(path); BomExcel.WriteTemplate(c, b.Id, fs);
+        Console.WriteLine("Xuất " + path);
+    }
+}
 Console.WriteLine($"Đã tính {result.Count} ô (chủng loại × size × NPL).");

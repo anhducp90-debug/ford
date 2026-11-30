@@ -64,9 +64,9 @@ public class PositionTests
         var tpl = new MemoryStream(); BomExcel.WriteTemplate(f.C, bom, tpl); tpl.Position = 0;
         using var wb = new XLWorkbook(tpl);
         var ws = wb.Worksheet("BOM");
-        Assert.Equal(new[] { "part", "qty", "dim", "dim_unit" }, Enumerable.Range(5, 4).Select(c => ws.Cell(1, c).GetString()));
+        Assert.Equal(new[] { "Mã NPL", "Size code", "Số lượng", "Kích thước", "Đơn vị kích thước", "Vị trí sử dụng" }, Enumerable.Range(1, 6).Select(c => ws.Cell(1, c).GetString()));
         ws.Rows(2, 4).Clear();
-        void Row(int r, string m, string s, string part, double q, double d, string u) { ws.Cell(r, 1).Value = m; ws.Cell(r, 2).Value = s; ws.Cell(r, 5).Value = part; ws.Cell(r, 6).Value = q; ws.Cell(r, 7).Value = d; ws.Cell(r, 8).Value = u; }
+        void Row(int r, string m, string s, string part, double q, double d, string u) { ws.Cell(r, 1).Value = m; ws.Cell(r, 2).Value = s; ws.Cell(r, 6).Value = part; ws.Cell(r, 3).Value = q; ws.Cell(r, 4).Value = d; ws.Cell(r, 5).Value = u; }
         Row(2, "KC5", "*", "Túi sườn", 2, 29, "cm"); Row(3, "KC5", "*", "Túi tay", 2, 21, "cm"); Row(4, "KC5", "110/56;110/60", "Nách", 2, 41, "cm");
         var ms = new MemoryStream(); wb.SaveAs(ms); ms.Position = 0;
         var v = BomExcel.Import(f.Bom, bom, ms, new DateTime(2026, 1, 1));
@@ -83,9 +83,9 @@ public class PositionTests
         var ms = new MemoryStream(); ProductExcel.WriteTemplate(ms, f.Cat.ProductSizeItems(f.Prod), new Queries(f.C).Materials()); ms.Position = 0;
         using var wb = new XLWorkbook(ms);
         var b = wb.Worksheet("BOM");
-        Assert.Equal("Vị trí sử dụng", b.Cell(1, 7).GetString());
+        Assert.Equal("Vị trí sử dụng", b.Cell(1, 8).GetString());
         b.Rows(2, 10).Clear(); wb.Worksheet("Chủng loại").Row(2).Clear();
-        object[] r1 = { "Sản xuất", "AO", "KC5", "*", "", 0, "Túi sườn", 2, 29, "cm" }, r2 = { "Sản xuất", "AO", "KC5", "*", "", 0, "Túi tay", 2, 21, "cm" };
+        object[] r1 = { "Sản xuất", "AO", "KC5", "*", 2, 29, "cm", "Túi sườn" }, r2 = { "Sản xuất", "AO", "KC5", "*", 2, 21, "cm", "Túi tay" };
         for (var j = 0; j < r1.Length; j++) { b.Cell(2, j + 1).Value = r1[j] is string s1 ? s1 : Convert.ToDouble(r1[j]); b.Cell(3, j + 1).Value = r2[j] is string s2 ? s2 : Convert.ToDouble(r2[j]); }
         var o = new MemoryStream(); wb.SaveAs(o); o.Position = 0;
         ProductExcel.Import(f.C, f.Cust, "MH1", "x", 0, o, new DateTime(2026, 1, 1));

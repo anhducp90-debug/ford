@@ -42,8 +42,15 @@ if (inDir is not null)
     Timed("BOM – chọn lại Áo", () => { var cb = All<ComboBox>().First(c => c.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("AO"))); cb.SelectedItem = cb.Items.Cast<object>().First(o => o.ToString()!.StartsWith("AO")); }); Errors();
     var bom = x.Q.Boms(x.Q.Products().Single().Id).First(b => b.VariantCode == "AO");
     var v1 = x.Q.BomVersions(bom.Id).First().Id;
-    Timed("BOM – mở sửa 1 dòng", () => { All<Button>().First(b => (b.Content as string) == "Sửa").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); }); Errors(); Shot("bom_307_sua_dong");
-    Timed("BOM – thu gọn", () => { All<Button>().First(b => (b.Content as string) == "✓ Thu gọn").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); });
+    void RB(string t) => All<RadioButton>().First(r => (r.Content as string) == t).IsChecked = true;
+    Timed("Chuyển → Tổ cắt", () => RB("Tổ cắt")); Errors();
+    Timed("Chuyển → Đóng gói", () => RB("Đóng gói")); Errors();
+    Timed("Chuyển → Sản xuất", () => RB("Sản xuất")); Errors();
+    Timed("Phạm vi → Theo bộ", () => RB("Theo bộ")); Errors();
+    Timed("Phạm vi → Theo chủng loại", () => RB("Theo chủng loại")); Errors();
+    Timed("Trang sau", () => All<Button>().First(b => (b.Content as string) == "▶").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent))); Errors();
+    Shot("bom_307_trang2");
+    Timed("Mở 'Xem định mức đã tra'", () => All<Expander>().First(e => (e.Header as string)?.StartsWith("Xem định mức") == true).IsExpanded = true); Errors(); Shot("bom_307_tra_size");
     Timed("BOM – lưu phiên bản mới (không sửa gì)", () => { All<Button>().First(b => (b.Content as string) == "Lưu phiên bản mới").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); }); Errors();
     var v2 = x.Q.BomVersions(bom.Id).First().Id;
     var r1 = x.Bom.Resolve(v1).Select(r => $"{r.Material}|{r.Part}|{r.Size}|{r.Usage}|{r.Waste}").OrderBy(t => t).ToList();

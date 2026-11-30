@@ -127,18 +127,21 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      > "Tải file mẫu" > điền sheet "Chủng loại" và "BOM" > "Tạo / bổ sung từ file Excel".
      Tạo mã hàng, mọi chủng loại và mọi BOM trong một lần; lỗi dòng nào báo dòng đó, không ghi gì.
 
-14. BOM nhập bằng BẢNG PHẲNG (bản 2.1.0):
-   - Mỗi dòng một định mức: Mã NPL | Phạm vi size | Định mức | Hao hụt % | Vị trí sử dụng | Số lượng | Kích thước | ĐV kích thước.
-   - MỘT NPL DÙNG Ở NHIỀU VỊ TRÍ trên một chủng loại (vd. khóa cuộn #5: túi sườn 2 x 29 cm, túi tay 2 x 21 cm,
-     nách thông gió 2 x 43 cm): mỗi vị trí một dòng, ghi Vị trí khác nhau; nhu cầu NPL = tổng các vị trí.
-     Mỗi vị trí có Số lượng và Kích thước riêng (+ đơn vị cm / mm / m / inch); để trống Định mức, phần mềm tự
-     tính = SL x kích thước quy về ĐVT tồn (2 x 29 cm = 0,58 m). NPL tồn theo cái: định mức = SL.
-   - Trên màn BOM: mỗi dòng có ô "Vị trí" và ô "Nhập": chọn "SL x kích thước cm" rồi gõ 2x29 vào ô size.
-     Phạm vi size: * (mọi size), V:110 (vóc), C:56 (chiều cao), mã size (110/56), hoặc nhiều size
-     cùng định mức cách nhau bằng ; (110/56;110/60). Định mức nhận dạng 2x28. Size không dùng: không ghi dòng.
-   - Bảng định mức dạng ma trận (cột là size) phải chuyển sang bảng phẳng trước khi nhập.
-   - Nhập một BOM: Danh mục > BOM & định mức > "Tải file mẫu Excel" / "Nhập từ Excel".
-     Nhập cả mã hàng (chủng loại + mọi BOM): Danh mục > Mã hàng > "Khai báo cả mã hàng từ một file Excel".
+14. Khai báo BOM (bản 2.5.0) - màn hình và file mẫu CÙNG MỘT BẢNG 6 cột (+ hao hụt tùy chọn):
+   Mã NPL | Size code | Số lượng | Kích thước | Đơn vị kích thước | Vị trí sử dụng | Hao hụt % (tùy chọn)
+   - Size code: * (mọi size), V:110 (theo vóc), C:56 (theo chiều cao), mã size (110/56), hoặc nhiều size
+     cùng thông số cách nhau bằng ; (110/56;112/56). Size nào không có dòng cho một NPL = không dùng NPL đó.
+   - Số lượng: số chi tiết / cái trên 1 sản phẩm (nhận 1.000 = một nghìn, 1,5 = một rưỡi, 2x28 = 56).
+   - Kích thước + Đơn vị kích thước (cm / mm / m / inch / yard): ghi khi NPL tồn theo chiều dài
+     (vd. khóa 2 chiều 61 cm, dây 25 cm). Định mức = Số lượng x Kích thước quy về ĐVT tồn (2 x 29 cm = 0,58 m).
+     NPL tồn theo cái: để trống kích thước, định mức = Số lượng (kích thước chỉ dùng để ghi chi tiết cắt).
+   - MỘT NPL DÙNG Ở NHIỀU VỊ TRÍ: mỗi vị trí một dòng, ghi Vị trí khác nhau; nhu cầu = tổng các vị trí.
+   - Danh mục > BOM & định mức: chọn mã hàng, loại BOM, phạm vi → bảng khai báo (20 dòng / trang, có ô lọc).
+     "+ Thêm dòng", sửa trực tiếp, "Lưu phiên bản mới". "Tải file mẫu Excel" xuất ĐÚNG bảng đang có
+     (kèm sheet hướng dẫn, danh sách size, danh sách NPL); sửa trong Excel rồi "Nhập từ Excel".
+   - Bảng định mức đã tra theo từng size: mở mục "Xem định mức đã tra theo size" khi cần (không tự nạp).
+   - Nhập cả mã hàng: Danh mục > Mã hàng > "Khai báo cả mã hàng từ một file Excel" (sheet BOM thêm 2 cột
+     đầu Loại BOM, Áp dụng). File mẫu kiểu cũ (Định mức / Phạm vi size) vẫn nhập được.
 
 15. Gói cấu hình mã hàng (bản 2.0.0) - Quản trị > Gói cấu hình mã hàng:
    - Mỗi gói (tệp .qlnpl) chứa đủ dữ liệu cho một mã hàng: khách hàng, NPL dùng trong BOM, lưới size,
