@@ -332,6 +332,23 @@ Ok(x.Q.Orders(status: null).First(o => o.Id == o2.Id).Status == "CLOSED", "đón
 Step("16. Tra cứu");
 Go("Tra cứu nhanh"); TypeBox(All<TextBox>().First(t => t.Watermark?.StartsWith("Số đơn") == true), "PX-0001");
 Ok(Shows("PX-0001"), "tra cứu nhanh số phiếu PX-0001"); Shot("tra_cuu_nhanh");
+// ---------------- 17. Dọn dữ liệu chạy thử ----------------
+Step("17. Xóa đơn hàng và dọn toàn bộ dữ liệu chạy thử");
+var o2del = x.Q.Orders(status: null).First(o => o.Id != oid);
+w.Open("Đơn hàng", new OrderScreen(o2del.Id)); Pump();
+Click("Xóa đơn hàng…");
+Ok(x.Q.Orders(status: null).All(o => o.Id != o2del.Id), "xóa đơn hàng đã có phiếu cấp (lý do + PIN, tự sao lưu)");
+Ok(Directory.GetFiles(x.BackupDir, "TruocXoa_*.db").Length > 0, "có bản sao lưu trước khi xóa");
+Go("Dọn dữ liệu");
+var blocks = x.Delete.CustomerPurgeInfo(x.Q.Customers().Single().Id).Blocks;
+Ok(blocks.Count == 0, "dọn khách hàng: không bị chặn" + (blocks.Count > 0 ? " – " + string.Join("; ", blocks) : ""));
+Shot("don_du_lieu");
+Click("Xóa toàn bộ dữ liệu của khách hàng…");
+Ok(x.Q.Customers().Count == 0 && x.Q.Products().Count == 0 && x.Q.Materials().Count == 0 && x.Q.Orders(status: null).Count == 0 && x.Q.Docs().Count == 0 && x.Q.Counts().Count == 0,
+   "dọn sạch: khách hàng, mã hàng, NPL, đơn, phiếu, kiểm kê");
+Go("Lưới size");
+x.Delete.DeleteGrid(x.Q.Grids().Single().Id);
+Ok(x.Q.Grids().Count == 0, "sau đó xóa được lưới size");
 End();
 var orderSteps = tally.Where(t => t.step.Length > 1 && char.IsDigit(t.step[0]) && int.TryParse(t.step.Split('.')[0], out var n) && n >= 4 && n <= 13).ToList();
 log.Add("\n## Tổng hợp số thao tác");

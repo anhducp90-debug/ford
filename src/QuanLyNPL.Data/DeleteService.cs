@@ -14,7 +14,8 @@ public sealed class DeleteService(SqliteConnection c)
 
     static BusinessException InUse(string what, IEnumerable<string> uses) =>
         new($"Không xóa được {what} vì đã được dùng:\n" + string.Join("\n", uses.Select(u => "  • " + u)) +
-            "\nDữ liệu đã phát sinh phải giữ để đối chiếu. Dùng \"Ngừng sử dụng\" để ẩn khỏi các danh sách chọn.");
+            "\nCách xử lý: xóa trước dữ liệu đang dùng (Đơn hàng > \"Xóa đơn hàng\", phiếu > \"Xóa hẳn phiếu\") hoặc dùng Quản trị > Dọn dữ liệu để xóa một lần " +
+            "toàn bộ dữ liệu của mã hàng / khách hàng. Nếu chỉ muốn ẩn khỏi danh sách chọn: \"Ngừng sử dụng\".");
 
     void Run(Action<SqliteTransaction> work)
     {
@@ -212,4 +213,195 @@ public sealed class DeleteService(SqliteConnection c)
             AuditLog.Write(c, "place", "Xóa", code, null, null, entityId: placeId, tx: tx);
         });
     }
+
+    // ======================= ĐƠN HÀNG, PHIẾU, DỌN DỮ LIỆU =======================
+
+    /// <summary>Tồn kho sau khi bỏ các phiếu: NPL nào âm thì không cho xóa (phiếu khác đã dùng số tồn đó).</summary>
+    List<string> NegativeAfterRemoving(IReadOnlyCollection<long> docIds)
+    {
+        if (docIds.Count == 0) return new();
+        var ids = string.Join(",", docIds);
+        return Db.Query(c, $@"SELECT m.code, SUM(CAST(t.qty_signed AS REAL)) - SUM(CASE WHEN t.doc_id IN ({ids}) THEN CAST(t.qty_signed AS REAL) ELSE 0 END)
+                              FROM stock_txn t JOIN material m ON m.id=t.material_id
+                              WHERE t.material_id IN (SELECT material_id FROM stock_txn WHERE doc_id IN ({ids})) GROUP BY m.code",
+                r => (code: r.GetString(0), after: r.GetDouble(1)))
+            .Where(x => x.after < -0.0001).Select(x => $"{x.code}: tồn còn {AuditLog.N((decimal)x.after)}").ToList();
+    }
+
+    void DeleteDocRows(IReadOnlyCollection<long> docIds, SqliteTransaction tx)
+    {
+        if (docIds.Count == 0) return;
+        var ids = string.Join(",", docIds);
+        Db.Exec(c, $"UPDATE stock_doc SET ref_doc_id=NULL WHERE ref_doc_id IN ({ids})", tx);
+        foreach (var t in new[] { "issue_qty", "issue_set", "stock_txn", "stock_doc_line" }) Db.Exec(c, $"DELETE FROM {t} WHERE doc_id IN ({ids})", tx);
+        Db.Exec(c, $"DELETE FROM carry_ledger WHERE doc_id IN ({ids})", tx);
+        Db.Exec(c, $"UPDATE stock_doc SET cancelled_by=NULL WHERE cancelled_by IN ({ids})", tx);
+        Db.Exec(c, $"DELETE FROM stock_doc WHERE id IN ({ids})", tx);
+    }
+
+    public sealed record OrderDeleteInfo(string OrderNo, int Confirmed, int Drafts, List<string> Blocks);
+
+    /// <summary>Đơn có gì: số phiếu xuất / trả đã xác nhận, phiếu nháp, và lý do chặn (điều chuyển dư với đơn khác, tồn âm).</summary>
+    public OrderDeleteInfo OrderInfo(long orderId, IReadOnlyCollection<long>? alsoDeleting = null)
+    {
+        var no = Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$o", null, ("$o", orderId)) as string ?? throw new BusinessException("Đơn hàng không tồn tại.");
+        var docs = OrderDocs(orderId);
+        var confirmed = Db.Query(c, $"SELECT COUNT(*) FROM stock_doc WHERE id IN ({(docs.Count == 0 ? "0" : string.Join(",", docs))}) AND status='CONFIRMED'", r => r.GetInt32(0)).Single();
+        var blocks = new List<string>();
+        var set = new HashSet<long>(alsoDeleting ?? Array.Empty<long>()) { orderId };
+        foreach (var (doc, other) in Db.Query(c, @"SELECT s.doc_no, CASE WHEN s.from_order_id=$o THEN s.to_order_id ELSE s.from_order_id END FROM surplus_transfer s
+                                                   WHERE (s.from_order_id=$o OR s.to_order_id=$o)", r => (r.GetString(0), r.GetInt64(1)), null, ("$o", orderId)))
+            if (!set.Contains(other))
+                blocks.Add($"điều chuyển NPL dư {doc} với đơn {Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$x", null, ("$x", other))} (xóa đơn đó cùng lúc hoặc giữ lại)");
+        var neg = NegativeAfterRemoving(docs);
+        if (neg.Count > 0) blocks.Add("xóa phiếu của đơn làm tồn kho âm: " + string.Join(", ", neg));
+        return new(no, confirmed, docs.Count - confirmed, blocks);
+    }
+
+    /// <summary>Phiếu thuộc luồng đơn: cấp phát, xuất bù, trả, hủy (đảo). Phiếu nhập gắn đơn KHÔNG thuộc – chỉ bỏ liên kết.</summary>
+    List<long> OrderDocs(long orderId) =>
+        Db.Query(c, "SELECT id FROM stock_doc WHERE order_id=$o AND type IN ('OUT','RETURN')", r => r.GetInt64(0), null, ("$o", orderId));
+
+    /// <summary>
+    /// Xóa đơn hàng. Chưa có phiếu đã xác nhận: xóa luôn (kèm phiếu nháp). Có phiếu đã xác nhận: chỉ xóa khi withConfirmedDocs
+    /// (giao diện yêu cầu lý do + PIN quản lý và sao lưu trước): xóa kèm phiếu cấp / bù / trả của đơn, tồn kho hoàn lại theo.
+    /// Phiếu nhập có gắn đơn được giữ, chỉ bỏ liên kết. Chặn nếu có điều chuyển dư với đơn khác hoặc tồn kho bị âm.
+    /// </summary>
+    public void DeleteOrder(long orderId, bool withConfirmedDocs = false, string? reason = null, IReadOnlyCollection<long>? alsoDeleting = null)
+    {
+        var info = OrderInfo(orderId, alsoDeleting);
+        if (info.Blocks.Count > 0) throw InUse($"đơn hàng {info.OrderNo}", info.Blocks);
+        if (info.Confirmed > 0 && !withConfirmedDocs)
+            throw new ConfirmedDocsException($"Đơn hàng {info.OrderNo} đã có {info.Confirmed} phiếu xuất / trả đã xác nhận. Xóa đơn sẽ xóa kèm các phiếu này và hoàn lại tồn kho.", info.Confirmed);
+        var docs = OrderDocs(orderId);
+        Run(tx =>
+        {
+            DeleteDocRows(docs, tx);
+            Db.Exec(c, "UPDATE stock_doc SET order_id=NULL WHERE order_id=$o", tx, ("$o", orderId));
+            Db.Exec(c, "DELETE FROM carry_ledger WHERE order_id=$o", tx, ("$o", orderId));
+            Db.Exec(c, "DELETE FROM surplus_transfer_line WHERE transfer_id IN (SELECT id FROM surplus_transfer WHERE from_order_id=$o OR to_order_id=$o)", tx, ("$o", orderId));
+            Db.Exec(c, "DELETE FROM surplus_transfer WHERE from_order_id=$o OR to_order_id=$o", tx, ("$o", orderId));
+            Db.Exec(c, "DELETE FROM assignment_line WHERE assignment_id IN (SELECT id FROM assignment WHERE order_id=$o)", tx, ("$o", orderId));
+            foreach (var t in new[] { "assignment", "reservation", "order_snapshot", "order_line" }) Db.Exec(c, $"DELETE FROM {t} WHERE order_id=$o", tx, ("$o", orderId));
+            Db.Exec(c, "DELETE FROM \"order\" WHERE id=$o", tx, ("$o", orderId));
+            AuditLog.Write(c, "order", "Xóa", info.OrderNo, info.Confirmed > 0 ? $"kèm {info.Confirmed} phiếu đã xác nhận, {info.Drafts} phiếu nháp" : $"{info.Drafts} phiếu nháp", null, reason, orderId, tx);
+        });
+    }
+
+    /// <summary>
+    /// Xóa hẳn một phiếu không thuộc luồng đơn (phiếu nhập, điều chỉnh, chuyển NPL giữa khách hàng – xóa cả cặp phiếu).
+    /// Đã xác nhận thì tồn kho hoàn lại; chặn nếu làm tồn âm. Phiếu cấp / bù / trả của đơn: dùng Hủy phiếu (đảo) hoặc xóa đơn hàng.
+    /// </summary>
+    public void DeleteDoc(long docId, string? reason = null)
+    {
+        var d = Db.Query(c, "SELECT doc_no, type, order_id, status, COALESCE(kind,'') FROM stock_doc WHERE id=$i",
+            r => (no: r.GetString(0), type: r.GetString(1), order: r.IsDBNull(2) ? (long?)null : r.GetInt64(2), status: r.GetString(3), kind: r.GetString(4)), null, ("$i", docId)).SingleOrDefault();
+        if (d == default) throw new BusinessException("Phiếu không tồn tại.");
+        if (d.order is not null && d.type is "OUT" or "RETURN")
+            throw new BusinessException($"Phiếu {d.no} thuộc đơn hàng: dùng \"Hủy phiếu đã xác nhận\" (lập phiếu đảo) hoặc xóa cả đơn hàng.");
+        var docs = new List<long> { docId };
+        var transfer = Db.Query(c, "SELECT id, out_doc_id, in_doc_id FROM material_transfer WHERE out_doc_id=$i OR in_doc_id=$i", r => (id: r.GetInt64(0), o: r.GetInt64(1), i: r.GetInt64(2)), null, ("$i", docId)).SingleOrDefault();
+        if (transfer != default) docs = new() { transfer.o, transfer.i };
+        var refs = Db.Query(c, $"SELECT doc_no FROM stock_doc WHERE ref_doc_id IN ({string.Join(",", docs)}) AND id NOT IN ({string.Join(",", docs)})", r => r.GetString(0));
+        if (refs.Count > 0) throw InUse($"phiếu {d.no}", new[] { $"phiếu {string.Join(", ", refs)} gắn với phiếu này" });
+        var neg = NegativeAfterRemoving(docs);
+        if (neg.Count > 0) throw InUse($"phiếu {d.no}", new[] { "số tồn của phiếu đã được dùng (xóa sẽ làm tồn âm): " + string.Join(", ", neg) });
+        Run(tx =>
+        {
+            if (transfer != default)
+            {
+                Db.Exec(c, "DELETE FROM material_transfer_line WHERE transfer_id=$t", tx, ("$t", transfer.id));
+                Db.Exec(c, "DELETE FROM material_transfer WHERE id=$t", tx, ("$t", transfer.id));
+            }
+            DeleteDocRows(docs, tx);
+            AuditLog.Write(c, "stock_doc", "Xóa hẳn", d.no, d.status == "CONFIRMED" ? "đã xác nhận – hoàn lại tồn kho" : "nháp", null, reason, docId, tx);
+        });
+    }
+
+    /// <summary>Xóa phiếu kiểm kê (nháp hoặc đã chốt). Phiếu điều chỉnh tồn do kiểm kê tạo ra là phiếu riêng – xóa bằng "Xóa hẳn phiếu" nếu cần.</summary>
+    public void DeleteCount(long countId, string? reason = null)
+    {
+        var no = Db.Scalar(c, "SELECT doc_no FROM stock_count WHERE id=$i", null, ("$i", countId)) as string ?? throw new BusinessException("Phiếu kiểm kê không tồn tại.");
+        Run(tx =>
+        {
+            Db.Exec(c, "DELETE FROM stock_count_line WHERE count_id=$i", tx, ("$i", countId));
+            Db.Exec(c, "DELETE FROM stock_count WHERE id=$i", tx, ("$i", countId));
+            AuditLog.Write(c, "stock_count", "Xóa", no, null, null, reason, countId, tx);
+        });
+    }
+
+    public sealed record PurgeInfo(string Title, int Orders, int OrderDocs, int OtherDocs, int Counts, int Products, int Materials, List<string> Blocks);
+
+    List<long> CustomerOtherDocs(long customerId) =>
+        Db.Query(c, @"SELECT DISTINCT d.id FROM stock_doc d WHERE (d.customer_id=$k OR d.id IN (SELECT l.doc_id FROM stock_doc_line l JOIN material m ON m.id=l.material_id WHERE m.customer_id=$k))
+                      AND NOT (d.order_id IS NOT NULL AND d.type IN ('OUT','RETURN'))", r => r.GetInt64(0), null, ("$k", customerId));
+
+    public PurgeInfo CustomerPurgeInfo(long customerId)
+    {
+        var code = Db.Scalar(c, "SELECT code FROM customer WHERE id=$k", null, ("$k", customerId)) as string ?? throw new BusinessException("Khách hàng không tồn tại.");
+        var orders = Db.Query(c, "SELECT id FROM \"order\" WHERE customer_id=$k", r => r.GetInt64(0), null, ("$k", customerId));
+        var blocks = new List<string>();
+        foreach (var o in orders) blocks.AddRange(OrderInfo(o, orders).Blocks.Where(b => !b.StartsWith("xóa phiếu của đơn làm tồn kho âm")));
+        foreach (var t in Db.Query(c, "SELECT doc_no FROM material_transfer WHERE (from_customer_id=$k) <> (to_customer_id=$k)", r => r.GetString(0), null, ("$k", customerId)))
+            blocks.Add($"phiếu chuyển NPL {t} với khách hàng khác (xóa sẽ đổi tồn của khách hàng kia) – xóa phiếu chuyển đó trước nếu chắc chắn");
+        var orderDocs = orders.Sum(o => OrderDocs(o).Count);
+        return new($"khách hàng {code}", orders.Count, orderDocs, CustomerOtherDocs(customerId).Count,
+            (int)Count("SELECT COUNT(*) FROM stock_count WHERE customer_id=$k OR id IN (SELECT l.count_id FROM stock_count_line l JOIN material m ON m.id=l.material_id WHERE m.customer_id=$k)", ("$k", customerId)),
+            (int)Count("SELECT COUNT(*) FROM product WHERE customer_id=$k", ("$k", customerId)), (int)Count("SELECT COUNT(*) FROM material WHERE customer_id=$k", ("$k", customerId)), blocks);
+    }
+
+    /// <summary>Xóa TOÀN BỘ dữ liệu của một khách hàng: đơn (kèm phiếu), phiếu nhập / điều chỉnh, kiểm kê, mã hàng (kèm BOM), NPL, khách hàng.</summary>
+    public void PurgeCustomer(long customerId, string reason)
+    {
+        var info = CustomerPurgeInfo(customerId);
+        if (info.Blocks.Count > 0) throw InUse(info.Title, info.Blocks);
+        var orders = Db.Query(c, "SELECT id FROM \"order\" WHERE customer_id=$k", r => r.GetInt64(0), null, ("$k", customerId));
+        foreach (var o in orders)
+        {
+            var docs = OrderDocs(o);
+            Run(tx => { DeleteDocRows(docs, tx); });   // tồn của khách hàng sẽ về 0 khi xóa hết phiếu, nên không xét âm từng đơn
+            DeleteOrder(o, true, reason, orders);
+        }
+        var other = CustomerOtherDocs(customerId);
+        Run(tx =>
+        {
+            foreach (var t in Db.Query(c, "SELECT id FROM material_transfer WHERE from_customer_id=$k AND to_customer_id=$k", r => r.GetInt64(0), tx, ("$k", customerId)))
+            {
+                Db.Exec(c, "DELETE FROM material_transfer_line WHERE transfer_id=$t", tx, ("$t", t));
+                Db.Exec(c, "DELETE FROM material_transfer WHERE id=$t", tx, ("$t", t));
+            }
+            DeleteDocRows(other, tx);
+            var counts = Db.Query(c, "SELECT id FROM stock_count WHERE customer_id=$k OR id IN (SELECT l.count_id FROM stock_count_line l JOIN material m ON m.id=l.material_id WHERE m.customer_id=$k)", r => r.GetInt64(0), tx, ("$k", customerId));
+            foreach (var ct in counts) { Db.Exec(c, "DELETE FROM stock_count_line WHERE count_id=$i", tx, ("$i", ct)); Db.Exec(c, "DELETE FROM stock_count WHERE id=$i", tx, ("$i", ct)); }
+            Db.Exec(c, "DELETE FROM reservation WHERE material_id IN (SELECT id FROM material WHERE customer_id=$k)", tx, ("$k", customerId));
+        });
+        foreach (var p in Db.Query(c, "SELECT id FROM product WHERE customer_id=$k", r => r.GetInt64(0), null, ("$k", customerId))) DeleteProduct(p);
+        DeleteUnusedMaterials(customerId);
+        DeleteCustomer(customerId);
+        AuditLog.Write(c, "customer", "Dọn toàn bộ dữ liệu", info.Title, $"{info.Orders} đơn, {info.OrderDocs + info.OtherDocs} phiếu, {info.Counts} kiểm kê, {info.Products} mã hàng, {info.Materials} NPL", null, reason);
+    }
+
+    public PurgeInfo ProductPurgeInfo(long productId)
+    {
+        var code = Db.Scalar(c, "SELECT code FROM product WHERE id=$p", null, ("$p", productId)) as string ?? throw new BusinessException("Mã hàng không tồn tại.");
+        var orders = Db.Query(c, "SELECT id FROM \"order\" WHERE product_id=$p", r => r.GetInt64(0), null, ("$p", productId));
+        var blocks = orders.SelectMany(o => OrderInfo(o, orders).Blocks).Distinct().ToList();
+        return new($"mã hàng {code}", orders.Count, orders.Sum(o => OrderDocs(o).Count), 0, 0, 1, 0, blocks);
+    }
+
+    /// <summary>Xóa mã hàng kèm mọi đơn hàng (và phiếu cấp / bù / trả của các đơn), chủng loại, BOM.</summary>
+    public void PurgeProduct(long productId, string reason)
+    {
+        var info = ProductPurgeInfo(productId);
+        if (info.Blocks.Count > 0) throw InUse(info.Title, info.Blocks);
+        var orders = Db.Query(c, "SELECT id FROM \"order\" WHERE product_id=$p", r => r.GetInt64(0), null, ("$p", productId));
+        foreach (var o in orders) DeleteOrder(o, true, reason, orders);
+        DeleteProduct(productId);
+    }
+}
+
+/// <summary>Đơn có phiếu đã xác nhận: giao diện hỏi lý do + PIN quản lý rồi gọi lại với withConfirmedDocs.</summary>
+public sealed class ConfirmedDocsException(string message, int count) : BusinessException(message)
+{
+    public int Count { get; } = count;
 }

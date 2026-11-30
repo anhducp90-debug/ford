@@ -427,7 +427,20 @@ public sealed class OrderScreen : Screen
                 Ui.Btn("Quyết toán", () => App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(o.Id))),
                 o.Status == "OPEN"
                     ? Ui.BtnAsync("Đóng đơn", () => SettleScreen.CloseFlow(o.Id, o.No, Reload))
-                    : Ui.Btn("Mở lại đơn", () => Ui.Try(() => { X.Orders.SetStatus(o.Id, true); Reload(); }, "Đã mở lại đơn."))),
+                    : Ui.Btn("Mở lại đơn", () => Ui.Try(() => { X.Orders.SetStatus(o.Id, true); Reload(); }, "Đã mở lại đơn.")),
+                Ui.BtnAsync("Xóa đơn hàng…", async () =>
+                {
+                    try
+                    {
+                        if (!await Dialog.Confirm("Xóa đơn hàng", $"Xóa hẳn đơn {o.No}? Xóa kèm phiếu nháp, dòng đơn, giữ kho. Không hoàn tác được.", "Xóa", danger: true)) return;
+                        X.Delete.DeleteOrder(o.Id);
+                    }
+                    catch (ConfirmedDocsException ex)
+                    {
+                        if (!await Dialog.GuardedDelete("Xóa đơn kèm phiếu đã xác nhận", ex.Message + " Phiếu nhập gắn với đơn được giữ lại.", r => X.Delete.DeleteOrder(o.Id, true, r))) return;
+                    }
+                    _sel = null; Reload(); App.Main.Status($"Đã xóa đơn {o.No}.", "ok");
+                }, danger: true)),
             Stages(o),
             d.IsComplete ? null : Ui.Banner("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()), "warn"),
             Ui.Text("Phân rã theo chủng loại và size:", Ui.Muted),

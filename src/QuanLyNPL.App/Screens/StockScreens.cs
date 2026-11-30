@@ -42,13 +42,24 @@ internal static class DocText
     public static Control PlacesAndPrint(DocRow d, Action reload)
     {
         if (d.Status != "DRAFT" || d.Kind == TransferService.Kind)
-            return Ui.Row(Ui.Text($"Nơi xuất: {(d.FromPlace.Length > 0 ? d.FromPlace : "—")}   ·   Nơi nhận: {(d.ToPlace.Length > 0 ? d.ToPlace : "—")}", Ui.Muted), PrintButton(d.Id), ReverseButton(d, reload));
+            return Ui.Row(Ui.Text($"Nơi xuất: {(d.FromPlace.Length > 0 ? d.FromPlace : "—")}   ·   Nơi nhận: {(d.ToPlace.Length > 0 ? d.ToPlace : "—")}", Ui.Muted), PrintButton(d.Id), ReverseButton(d, reload), HardDeleteButton(d, reload));
         var from = Ui.Combo(PlaceOpts(true), d.FromPlaceId, 240);
         var to = Ui.Combo(PlaceOpts(false), d.ToPlaceId, 240);
         return Ui.Row(Ui.Label("Nơi xuất"), from, Ui.Label("Nơi nhận"), to,
             Ui.Btn("Lưu nơi xuất/nhận", () => Ui.Try(() => { App.X.Places.SetDocPlaces(d.Id, Ui.Sel<long?>(from), Ui.Sel<long?>(to)); reload(); }, "Đã lưu nơi xuất / nơi nhận.")),
             PrintButton(d.Id));
     }
+
+    /// <summary>Xóa hẳn phiếu đã xác nhận không thuộc luồng đơn (nhập, điều chỉnh, chuyển NPL): lý do + PIN, sao lưu trước, tồn hoàn lại.</summary>
+    public static Control? HardDeleteButton(DocRow d, Action reload) =>
+        d.Status != "CONFIRMED" || (d.OrderId is not null && d.Type is "OUT" or "RETURN") ? null :
+        Ui.BtnAsync("Xóa hẳn phiếu…", async () =>
+        {
+            if (!await Dialog.GuardedDelete("Xóa hẳn phiếu " + d.DocNo,
+                    $"Xóa hẳn phiếu {d.DocNo} đã xác nhận: tồn kho hoàn lại như chưa có phiếu{(d.Kind == TransferService.Kind ? " (xóa cả cặp phiếu chuyển NPL giữa khách hàng)" : "")}. Chỉ dùng cho phiếu nhập nhầm / dữ liệu chạy thử.",
+                    r => App.X.Delete.DeleteDoc(d.Id, r))) return;
+            App.Main.Status($"Đã xóa hẳn phiếu {d.DocNo}.", "ok"); reload();
+        }, danger: true);
 
     public static Button PrintButton(long docId) => Ui.BtnAsync("In phiếu (PDF)", async () =>
     {
@@ -319,6 +330,7 @@ public sealed class CountScreen : Screen
                 ("Thực đếm", l => Ui.N(l.Counted), true),
                 ("Chênh lệch", l => Ui.N(l.Diff ?? l.Counted - X.Stock.OnHand(l.Material)), true)
             }, maxHeight: 300),
+            Ui.Row(Dialog.DeleteBtn("Xóa phiếu kiểm kê", () => $"phiếu kiểm kê {s.DocNo}{(s.Status == "DRAFT" ? "" : " (phiếu điều chỉnh tồn đã tạo được giữ – xóa riêng nếu cần)")}", () => X.Delete.DeleteCount(s.Id), () => { _sel = null; Reload(); })),
             s.Status != "DRAFT" ? null : Ui.Row(
                 Ui.BtnAsync("Chốt kiểm kê", async () =>
                 {

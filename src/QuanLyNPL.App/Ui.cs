@@ -326,6 +326,17 @@ public static class Dialog
             App.Main.Status($"Đã xóa {w}.", "ok");
         }, danger: true);
 
+    /// <summary>Xóa dữ liệu đã phát sinh: hỏi lý do + PIN quản lý, tự sao lưu trước rồi mới xóa. Trả về false nếu người dùng bỏ.</summary>
+    public static async Task<bool> GuardedDelete(string title, string message, Action<string> delete)
+    {
+        var reason = await ReasonAndPin(title, message + "\n\nPhần mềm sẽ tự sao lưu dữ liệu trước khi xóa (thư mục backups).");
+        if (reason is null) return false;
+        Directory.CreateDirectory(App.X.BackupDir);
+        App.X.Backup.Backup(Path.Combine(App.X.BackupDir, $"TruocXoa_{DateTime.Now:yyyy-MM-dd_HHmmss}.db"));
+        delete(reason);
+        return true;
+    }
+
     public static async Task<bool> Confirm(string title, string message, string ok = "Đồng ý", bool danger = false)
     {
         LastMessage = message;

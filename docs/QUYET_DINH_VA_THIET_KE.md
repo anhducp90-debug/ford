@@ -260,3 +260,11 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
   - Khách hàng: còn mã hàng, NPL, đơn, phiếu kho, kiểm kê, chuyển NPL. Nơi: phiếu kho, sổ cân đối, phân công, điều chuyển dư.
 - "Xóa mọi NPL chưa dùng của khách hàng" để dọn danh mục nhập nhầm; NPL đang dùng được giữ lại và liệt kê.
 
+## 24. Hoàn thiện luồng xóa: đơn hàng, phiếu, dọn dữ liệu (bản 2.4.0)
+
+- Lỗi 2.3.0: không có chức năng xóa đơn hàng / phiếu đã xác nhận, nên mã hàng, BOM, NPL, khách hàng đã dùng bởi đơn / phiếu chạy thử không bao giờ xóa được.
+- `DeleteService.DeleteOrder`: chưa có phiếu xác nhận → xóa kèm phiếu nháp, dòng đơn, chụp cấu hình, giữ kho, phân công; có phiếu cấp / bù / trả / hủy đã xác nhận → `ConfirmedDocsException`, giao diện hỏi lý do + PIN quản lý, tự sao lưu, rồi xóa kèm phiếu (giao dịch kho, sổ cân đối, số lượng cấp). Phiếu nhập gắn đơn được giữ (bỏ `order_id`). Chặn: điều chuyển dư với đơn khác; tồn kho âm sau khi bỏ phiếu.
+- `DeleteDoc`: xóa hẳn phiếu không thuộc luồng đơn (nhập, điều chỉnh, cặp phiếu chuyển NPL giữa khách hàng), chặn khi làm tồn âm hoặc có phiếu khác gắn vào. `DeleteCount`: xóa phiếu kiểm kê.
+- `PurgeProduct` / `PurgeCustomer` (màn Quản trị > Dọn dữ liệu): xóa một lần toàn bộ; xem trước số lượng và lý do chặn (chuyển NPL với khách hàng khác, điều chuyển dư với đơn ngoài phạm vi).
+- Thông báo "không xóa được" chỉ rõ cách xử lý (xóa đơn / phiếu trước hoặc Dọn dữ liệu). Bộ dùng thử (bước 17) xóa một đơn có phiếu rồi dọn sạch toàn bộ dữ liệu chạy thử.
+

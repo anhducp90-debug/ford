@@ -177,3 +177,17 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      BOM -> mọi phiên bản. Trình tự dọn sạch: Mã hàng -> Lưới size / NPL -> Khách hàng.
    - Có hỏi xác nhận; mọi lần xóa ghi nhật ký. Không hoàn tác được (có sao lưu tự động hằng ngày).
 
+18. Xóa đơn hàng, xóa hẳn phiếu, dọn dữ liệu (bản 2.4.0):
+   - Đơn hàng > chọn đơn > "Xóa đơn hàng...":
+       * Đơn chưa có phiếu đã xác nhận: xóa luôn (kèm phiếu nháp).
+       * Đơn đã có phiếu cấp / bù / trả đã xác nhận: nhập lý do + PIN quản lý; phần mềm tự sao lưu
+         (backups\TruocXoa_*.db) rồi xóa đơn KÈM các phiếu đó, tồn kho hoàn lại. Phiếu nhập gắn đơn được giữ.
+   - Phiếu nhập / điều chỉnh / chuyển NPL giữa khách hàng đã xác nhận: "Xóa hẳn phiếu..." (lý do + PIN,
+     sao lưu trước). Bị chặn nếu tồn của phiếu đã được cấp đi (xóa sẽ làm tồn âm) - xóa đơn / phiếu xuất trước.
+   - Kiểm kê: "Xóa phiếu kiểm kê".
+   - Quản trị > Dọn dữ liệu: xóa một lần
+       * mã hàng kèm mọi đơn hàng (và phiếu của đơn), chủng loại, BOM; hoặc
+       * TOÀN BỘ dữ liệu của một khách hàng: đơn, phiếu, kiểm kê, mã hàng, BOM, NPL và khách hàng.
+     Màn hình hiện trước sẽ xóa những gì và lý do bị chặn (nếu có).
+   - Trình tự khi xóa từng phần: Đơn hàng -> Phiếu nhập -> Mã hàng / BOM -> Lưới size / NPL -> Khách hàng.
+
