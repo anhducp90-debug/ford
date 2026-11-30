@@ -268,3 +268,12 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
 - `PurgeProduct` / `PurgeCustomer` (màn Quản trị > Dọn dữ liệu): xóa một lần toàn bộ; xem trước số lượng và lý do chặn (chuyển NPL với khách hàng khác, điều chuyển dư với đơn ngoài phạm vi).
 - Thông báo "không xóa được" chỉ rõ cách xử lý (xóa đơn / phiếu trước hoặc Dọn dữ liệu). Bộ dùng thử (bước 17) xóa một đơn có phiếu rồi dọn sạch toàn bộ dữ liệu chạy thử.
 
+## 25. Sửa màn BOM & định mức với mã hàng lớn (bản 2.4.1)
+
+- Lỗi 2.4.0 (thử bằng mã 307: 106 size, ~40 NPL / vị trí mỗi chủng loại, nhập từ bảng phẳng): chọn loại BOM Sản xuất dựng ~125.700 điều khiển, ~11 giây trên máy chủ thử (máy văn phòng chậm hơn) và mỗi thao tác dựng lại toàn bộ → coi như không dùng được. Dữ liệu thử trước đây nhỏ nên không lộ.
+- Khung "Tạo phiên bản mới": tổng số ô nhập > 300 thì mỗi NPL / vị trí một dòng tóm tắt, bấm "Sửa" mở ô nhập của một dòng ("✓ Thu gọn" để đóng). BOM nhỏ giữ như cũ.
+- Bảng phiên bản: lưới > 20 size thì xem theo từng size (ẩn dòng không dùng ở size đó) + "Xuất Excel ma trận đầy đủ" (chỉ dựng khi bấm). Tra cứu bằng bảng băm thay cho tìm lặp.
+- Lưu lại phiên bản từ bộ nhập giữ đúng mọi định mức (4.982 ô của áo 307) và giữ số lượng cho NPL tính theo cái (trước đây chỉ còn định mức).
+- Nút chọn (RadioButton) mất dấu chọn sau khi dựng lại màn (nút cũ chưa gỡ cùng tên nhóm): mỗi lần dựng dùng tên nhóm riêng (`Ui.Group`) – sửa ở BOM, Lưới size, Trả NPL & xuất bù. Chip size gọn "106 size: 40/158 … 64/200".
+- `tools/BomScreenCheck`: dựng dữ liệu lớn từ bộ file nhập, đo thời gian / số điều khiển các màn BOM, đơn hàng, cấp phát, báo cáo; kiểm tra lưu lại phiên bản không mất dữ liệu.
+

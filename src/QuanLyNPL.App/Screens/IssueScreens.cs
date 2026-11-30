@@ -313,9 +313,10 @@ public sealed class ReturnScreen : Screen
         var docs = X.Q.Docs(null, o.Id).Where(d => d.Type == "RETURN" || (d.Type == "OUT" && d.RefDocId is not null)).ToList();
         if (_sel is not null) _sel = docs.FirstOrDefault(d => d.Id == _sel.Id);
         var kindRow = new WrapPanel();
+        var grp_bk = Ui.Group("bk");
         foreach (var (k, label) in new[] { (SupplementKind.BuThieu, "Bù thiếu (tính vào cân đối)"), (SupplementKind.BuHaoHut, "Bù hao hụt vượt định mức") })
         {
-            var rb = new RadioButton { Content = label, GroupName = "bk", IsChecked = _kind == k, Margin = new Avalonia.Thickness(0, 0, 16, 0) };
+            var rb = new RadioButton { Content = label, GroupName = grp_bk, IsChecked = _kind == k, Margin = new Avalonia.Thickness(0, 0, 16, 0) };
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) _kind = k; };
             kindRow.Children.Add(rb);
         }

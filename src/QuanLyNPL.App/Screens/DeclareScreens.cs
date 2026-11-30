@@ -182,9 +182,10 @@ public sealed class GridScreen : Screen
         var code = Ui.Input(140, "Mã lưới", _code); code.TextChanged += (_, _) => _code = code.Text ?? "";
         var name = Ui.Input(220, "Tên lưới", _name); name.TextChanged += (_, _) => _name = name.Text ?? "";
         var modeRow = new WrapPanel();
+        var grp_gm = Ui.Group("gm");
         foreach (var (m, label) in new[] { (true, "Vóc × Chiều cao (ma trận)"), (false, "Size chữ (S, M, L…)") })
         {
-            var rb = new RadioButton { Content = label, GroupName = "gm", IsChecked = _matrix == m, Margin = new Avalonia.Thickness(0, 0, 16, 0) };
+            var rb = new RadioButton { Content = label, GroupName = grp_gm, IsChecked = _matrix == m, Margin = new Avalonia.Thickness(0, 0, 16, 0) };
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true && _matrix != m) { _matrix = m; Reload(); } };
             modeRow.Children.Add(rb);
         }

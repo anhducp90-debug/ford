@@ -51,6 +51,10 @@ public static class Ui
         return v;
     }
 
+    static int _group;
+    /// <summary>Tên nhóm nút chọn (RadioButton) duy nhất cho mỗi lần dựng màn hình: nút cũ chưa gỡ cùng tên nhóm sẽ làm nút mới mất dấu chọn.</summary>
+    public static string Group(string name) => $"{name}#{++_group}";
+
     public static string Req(TextBox tb, string field) =>
         string.IsNullOrWhiteSpace(tb.Text) ? throw new BusinessException($"Chưa nhập {field}.") : tb.Text.Trim();
 
