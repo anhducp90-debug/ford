@@ -76,7 +76,9 @@ Click("Lập phiếu nháp");
 var doc = x.Q.Docs("OUT", order).Single();
 Shot("phieu_nhap_thuc_cap");
 Click("Xác nhận xuất");
-Shot("phieu_da_xac_nhan");
+var exp = All<Expander>().FirstOrDefault(e => (e.Header as string)?.StartsWith("Chi tiết cắt") == true);
+if (exp is not null) { exp.IsExpanded = true; Pump(); exp.BringIntoView(); Pump(); }
+Shot("phieu_da_xac_nhan_chi_tiet_cat");
 using (var fs = File.Create(Path.Combine(outDir, "phieu_cap_to_san_xuat_1.pdf"))) VoucherPdf.Generate(x.C, doc.Id, fs);
 
 // ---------- Báo cáo dạng văn bản ----------
@@ -84,6 +86,9 @@ var lines = x.Q.DocLines(doc.Id);
 var rep = new List<string> { $"Phiếu {doc.DocNo} – {x.Q.Docs("OUT", order).Single().IssuePlace} – {lines.Count} mã NPL", "Mã NPL | ĐVT | Đề xuất | Thực cấp" };
 rep.AddRange(lines.Select(l => $"{l.Material} | {l.Unit} | {l.Suggested} | {l.Qty}"));
 rep.Add("Nhu cầu theo đơn: " + string.Join(", ", need.Select(kv => $"{kv.Key} {kv.Value}")));
+rep.Add("\nChi tiết cắt:");
+rep.AddRange(x.Issue.CutList(doc.Id).Select(r => $"{r.Material} | {r.Part} | {r.Spec} | SP {r.Products} | đoạn {r.Pieces} | {r.Usage} {r.Unit} | {r.Sizes}"));
+rep.Add("Thứ tự BOM: " + string.Join(", ", x.Issue.MaterialOrder(doc.Id)));
 File.WriteAllLines(Path.Combine(outDir, "ket_qua.txt"), rep);
 Console.WriteLine(string.Join("\n", rep));
 return 0;

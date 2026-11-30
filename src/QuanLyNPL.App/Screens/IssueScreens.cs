@@ -50,7 +50,24 @@ public sealed class IssueScreen : Screen
                 : NewCard(o, places),
             Ui.Card("Phiếu cấp phát của đơn", Ui.SearchList("issue-docs", docs, DocText.OrderCols, d => { if (d is not null && d.Id != _sel?.Id) { _sel = d; _actual.Clear(); Reload(); } }, 240, d => d.Id == _sel?.Id)),
             _sel is null || _sel.Status == "DRAFT" ? null
-                : Ui.Card($"Phiếu {_sel.DocNo} – {_sel.IssuePlace} · {DocText.Scope(_sel.Scope)} – đã xác nhận", QtyLine(_sel.Id), DocText.PlacesAndPrint(_sel, Reload), DocText.Lines(_sel.Id)));
+                : Ui.Card($"Phiếu {_sel.DocNo} – {_sel.IssuePlace} · {DocText.Scope(_sel.Scope)} – đã xác nhận", QtyLine(_sel.Id), DocText.PlacesAndPrint(_sel, Reload), DocText.Lines(_sel.Id), CutBox(_sel.Id)));
+    }
+
+    /// <summary>Chi tiết cắt / cấp theo vị trí của phiếu (cũng in ở trang 2 của phiếu PDF).</summary>
+    static Control? CutBox(long docId)
+    {
+        var cuts = App.X.Issue.CutList(docId);
+        if (cuts.Count == 0) return null;
+        var multi = cuts.Select(x => x.Variant).Distinct().Count() > 1;
+        var rows = cuts.Select(r => new object?[] { r.Material, r.MaterialName, (multi ? r.Variant + " · " : "") + (r.Part.Length > 0 ? r.Part : "(chung)"), r.Spec, r.Products,
+            r.PerQty is null ? "" : Ui.N(r.Pieces) + (r.Dim is decimal d ? $" × {Ui.N(d)} {r.DimUnit}" : ""), $"{Ui.N(r.Usage)} {r.Unit}", r.Sizes }).ToList();
+        return new Expander
+        {
+            Header = $"Chi tiết cắt / cấp theo vị trí ({cuts.Count} dòng) – tổ cần cắt gì, bao nhiêu đoạn, dài bao nhiêu",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = Ui.Col(Ui.Table(new ReportTable("", Array.Empty<string>(), new[] { "Mã NPL", "Tên", "Vị trí", "Quy cách / SP", "Số SP", "Số đoạn / chiếc", "Tổng", "Theo size (số SP)" }, rows), maxHeight: 420),
+                Ui.Hint("Theo định mức × số sản phẩm của phiếu, chưa gồm hao hụt. In phiếu (PDF) có trang 2 là bảng này để giao cho tổ."))
+        };
     }
 
     static Control? QtyLine(long docId)
@@ -176,7 +193,8 @@ public sealed class IssueScreen : Screen
 
     Control DraftCard(DocRow d)
     {
-        var lines = X.Q.DocLines(d.Id);
+        var order = X.Issue.MaterialOrder(d.Id);
+        var lines = X.Q.DocLines(d.Id).OrderBy(l => order.IndexOf(l.Material) is var i && i >= 0 ? i : int.MaxValue).ThenBy(l => l.Material, StringComparer.Ordinal).ToList();   // theo thứ tự BOM
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("140,240,110,130,130,*"), RowDefinitions = new RowDefinitions() };
         void Cell(Control c, int row, int col) { c.Margin = new Avalonia.Thickness(0, 2, 10, 2); Grid.SetRow(c, row); Grid.SetColumn(c, col); grid.Children.Add(c); }
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -210,7 +228,7 @@ public sealed class IssueScreen : Screen
                 warns.AddRange(X.Issue.SetActual(d.Id, m, Ui.Dec(v, "thực cấp " + m)));
             return warns;
         }
-        var card = Ui.Card($"Phiếu nháp {d.DocNo} – nơi nhận {d.IssuePlace} · {DocText.Scope(d.Scope)} – nhập thực cấp rồi Xác nhận xuất", QtyLine(d.Id), DocText.PlacesAndPrint(d, Reload), grid,
+        var card = Ui.Card($"Phiếu nháp {d.DocNo} – nơi nhận {d.IssuePlace} · {DocText.Scope(d.Scope)} – nhập thực cấp rồi Xác nhận xuất", QtyLine(d.Id), DocText.PlacesAndPrint(d, Reload), grid, CutBox(d.Id),
             Ui.Row(
                 Ui.Btn("Thực cấp = đề xuất", () =>
                 {

@@ -62,7 +62,8 @@ internal static class DocText
 
     public static Control Lines(long docId)
     {
-        var lines = App.X.Q.DocLines(docId);
+        var order = App.X.Issue.MaterialOrder(docId);   // phiếu cấp: theo thứ tự BOM; phiếu khác: theo mã
+        var lines = App.X.Q.DocLines(docId).OrderBy(l => order.IndexOf(l.Material) is var i && i >= 0 ? i : int.MaxValue).ThenBy(l => l.Material, StringComparer.Ordinal).ToList();
         var cols = new List<(string, Func<DocLineRow, string>, bool)>
         {
             ("Mã NPL", l => l.Material, false), ("Tên", l => l.MaterialName, false), ("ĐVT", l => l.Unit, false),

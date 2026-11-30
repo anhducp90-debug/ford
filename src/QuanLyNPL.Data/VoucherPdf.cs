@@ -28,13 +28,22 @@ public static class VoucherPdf
         var refNo = d.RefDocId is long rid ? q.Docs().FirstOrDefault(x => x.Id == rid)?.DocNo : null;
         var isIssue = d.Type == "OUT" && d.Scope is not null && d.RefDocId is null;
         var qtyText = isIssue ? IssueService.Describe(c, docId) : "";
+        List<CutRow> cuts = new();
+        if (isIssue)
+        {
+            var iss = new IssueService(c, new OrderService(c), new StockService(c));
+            // Xếp dòng theo thứ tự NPL trong BOM (dễ soạn hàng hơn theo mã A→Z)
+            var order = iss.MaterialOrder(docId);
+            lines = lines.OrderBy(l => order.IndexOf(l.Material) is var i && i >= 0 ? i : int.MaxValue).ThenBy(l => l.Material, StringComparer.Ordinal).ToList();
+            cuts = iss.CutList(docId);
+        }
         var date = d.ConfirmedAt ?? d.CreatedAt;
         var isIn = d.Type is "IN" or "RETURN" or "ADJUST_UP";
         string Scope(string? s) => "BOM " + IssueScopes.Label(s);
 
         QuestPDF.Settings.License = LicenseType.Community;
         QuestPDF.Settings.CheckIfAllTextGlyphsAreAvailable = false;
-        Document.Create(doc => doc.Page(p =>
+        Document.Create(doc => { doc.Page(p =>
         {
             p.Size(PageSizes.A4); p.Margin(28); p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(10));
             p.Header().Row(r =>
@@ -104,6 +113,72 @@ public static class VoucherPdf
                 });
             });
             p.Footer().AlignRight().Text(x => { x.Span("Trang ").FontSize(8); x.CurrentPageNumber().FontSize(8); x.Span(" / ").FontSize(8); x.TotalPages().FontSize(8); });
-        })).GeneratePdf(output);
+        });
+        if (cuts.Count > 0) doc.Page(p => CutPage(p, d, company, qtyText, cuts, lines));
+        }).GeneratePdf(output);
+    }
+
+    /// <summary>Trang chi tiết cắt / cấp theo vị trí: tổ biết NPL nào cắt bao nhiêu đoạn, dài bao nhiêu, cho vị trí nào, size nào.</summary>
+    static void CutPage(PageDescriptor p, DocRow d, CompanyInfo company, string qtyText, List<CutRow> cuts, List<DocLineRow> lines)
+    {
+        var multiVariant = cuts.Select(x => x.Variant).Distinct().Count() > 1;
+        p.Size(PageSizes.A4); p.Margin(28); p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(9));
+        p.Header().Row(r =>
+        {
+            r.RelativeItem().Text(company.Name).Bold();
+            r.ConstantItem(220).AlignRight().Text($"Kèm phiếu {d.DocNo} · {d.ToPlace}").Bold();
+        });
+        p.Content().PaddingTop(10).Column(col =>
+        {
+            col.Item().AlignCenter().Text("CHI TIẾT CẮT / CẤP THEO VỊ TRÍ").FontSize(14).Bold();
+            col.Item().AlignCenter().Text($"Đơn {d.OrderNo} · BOM {IssueScopes.Label(d.Scope)} · {qtyText}").FontSize(9);
+            col.Item().PaddingTop(4).Text("Tính theo định mức × số sản phẩm của phiếu (chưa gồm hao hụt). \"Số đoạn / chiếc\" = số lượng mỗi sản phẩm × số sản phẩm. Số lượng thực cấp xem trang phiếu cấp.").Italic().FontSize(8.5f);
+            col.Item().PaddingTop(8).Table(t =>
+            {
+                t.ColumnsDefinition(cd =>
+                {
+                    cd.ConstantColumn(22); cd.RelativeColumn(2.1f); cd.RelativeColumn(1.8f); cd.ConstantColumn(64); cd.ConstantColumn(34); cd.ConstantColumn(84); cd.ConstantColumn(60); cd.RelativeColumn(1.9f);
+                });
+                t.Header(h =>
+                {
+                    void H(string x) => h.Cell().Background(Colors.Grey.Lighten3).Border(0.5f).Padding(3).AlignCenter().Text(x).Bold();
+                    H("STT"); H("Nguyên phụ liệu"); H(multiVariant ? "Chủng loại · Vị trí" : "Vị trí sử dụng"); H("Quy cách / SP"); H("Số SP"); H("Số đoạn / chiếc"); H("Tổng (ĐVT tồn)"); H("Theo size (số SP)");
+                });
+                var i = 0;
+                foreach (var g in cuts.GroupBy(x => x.Material))
+                {
+                    var first = true; i++;
+                    foreach (var r in g)
+                    {
+                        t.Cell().Border(0.5f).Padding(3).AlignCenter().Text(first ? i.ToString() : "");
+                        t.Cell().Border(0.5f).Padding(3).Text(first ? $"{r.Material}\n{r.MaterialName}" : "").SemiBold();
+                        t.Cell().Border(0.5f).Padding(3).Text((multiVariant ? r.Variant + " · " : "") + (r.Part.Length > 0 ? r.Part : "(chung)"));
+                        t.Cell().Border(0.5f).Padding(3).AlignCenter().Text(r.Spec);
+                        t.Cell().Border(0.5f).Padding(3).AlignRight().Text(N(r.Products));
+                        t.Cell().Border(0.5f).Padding(3).AlignRight().Text(r.PerQty is null ? "" : N(r.Pieces) + (r.Dim is decimal dm ? $" × {N(dm)} {r.DimUnit}" : "")).Bold();
+                        t.Cell().Border(0.5f).Padding(3).AlignRight().Text($"{N(r.Usage)} {r.Unit}");
+                        t.Cell().Border(0.5f).Padding(3).Text(r.Sizes).FontSize(8);
+                        first = false;
+                    }
+                    if (g.Count() > 1)
+                    {
+                        var issued = lines.FirstOrDefault(l => l.Material == g.Key);
+                        t.Cell().ColumnSpan(6).Border(0.5f).Background(Colors.Grey.Lighten4).Padding(3).AlignRight().Text($"Cộng {g.Key}").Italic();
+                        t.Cell().Border(0.5f).Background(Colors.Grey.Lighten4).Padding(3).AlignRight().Text($"{N(g.Sum(x => x.Usage))} {g.First().Unit}").Bold();
+                        t.Cell().Border(0.5f).Background(Colors.Grey.Lighten4).Padding(3).Text(issued is { Entered: true } ? $"thực cấp {N(issued.Qty)} {issued.Unit}" : "").FontSize(8);
+                    }
+                }
+            });
+            col.Item().PaddingTop(24).Row(r =>
+            {
+                foreach (var who in new[] { "Thủ kho", "Tổ trưởng nhận" })
+                    r.RelativeItem().Column(cc =>
+                    {
+                        cc.Item().AlignCenter().Text(who).Bold();
+                        cc.Item().AlignCenter().Text("(Ký, ghi rõ họ tên)").Italic().FontSize(8.5f);
+                    });
+            });
+        });
+        p.Footer().AlignRight().Text(x => { x.Span("Trang ").FontSize(8); x.CurrentPageNumber().FontSize(8); x.Span(" / ").FontSize(8); x.TotalPages().FontSize(8); });
     }
 }

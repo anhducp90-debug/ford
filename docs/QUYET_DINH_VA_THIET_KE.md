@@ -243,3 +243,10 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
 - Phát hiện khi thử cấp phát Tổ sản xuất 1 (áo, 3 size, 13 mã NPL – `tools/IssueDemo`): mắt mèo đề xuất 1.000 cái nhưng thực cấp lưu thành **1**. Nguyên nhân: phần mềm hiển thị số kiểu Việt Nam ("1.000") nhưng hàm đọc coi dấu chấm duy nhất là thập phân.
 - Ảnh hưởng mọi ô điền sẵn số ≥ 1.000 (thực cấp, phiếu nhập, kiểm kê, trả / bù, số bộ…). Sửa tập trung: `Num.TryDec` – có cả "." và "," thì "." là hàng nghìn; chỉ ","→ thập phân; chỉ "." mà đúng dạng nhóm 3 chữ số (1.000, 12.500, 1.234.567) → hàng nghìn, còn lại (1.5, 13.34, 0.125) → thập phân. `Ui.Dec`, Excel NPL / phiếu nhập / BOM dùng chung. Có test đọc lại đúng mọi số phần mềm hiển thị.
 
+## 22. Phiếu cấp kèm chi tiết cắt theo vị trí; dòng xếp theo BOM (bản 2.2.0)
+
+- Nhu cầu: phiếu để cấp phát, nhưng tổ cần biết NPL nào cắt bao nhiêu đoạn, dài bao nhiêu, cho vị trí nào, size nào.
+- `IssueService.CutList(docId)`: từ số lượng sản phẩm theo size của phiếu (`issue_qty`) và phiên bản BOM đơn đã chụp (số lượng / kích thước đọc từ `bom_line` của phiên bản đó – phiên bản bất biến, nên đơn cũ cũng in được), mỗi (NPL, vị trí, chủng loại, quy cách) một dòng: số SP, số đoạn / chiếc = SL mỗi SP × số SP, tổng theo ĐVT tồn (định mức, chưa hao hụt), phân theo size. Ưu tiên Size → Vóc → Chiều cao → Nền như khi tính nhu cầu.
+- PDF phiếu cấp: thêm trang "CHI TIẾT CẮT / CẤP THEO VỊ TRÍ" (lặp tiêu đề bảng khi sang trang, dòng "Cộng" mỗi NPL nhiều vị trí kèm số thực cấp, chỗ ký thủ kho / tổ trưởng). Màn Cấp phát cho tổ có mục xem trước cùng nội dung.
+- Dòng NPL trên phiếu cấp (PDF và màn hình) xếp theo thứ tự khai báo trong BOM (`MaterialOrder`), NPL ngoài BOM xếp cuối theo mã.
+

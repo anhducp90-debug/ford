@@ -154,3 +154,13 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - XUẤT GÓI (nhà cung cấp): mở "Xuất gói cấu hình", chọn mã hàng, phiên bản (tự tăng), tên, ghi chú >
      "Chọn tệp khóa ký và xuất gói..." > chọn tệp khóa riêng (.pem) > lưu tệp .qlnpl gửi khách hàng.
      Tệp khóa riêng tuyệt đối không gửi cho khách hàng.
+
+16. Phiếu cấp phát kèm CHI TIẾT CẮT THEO VỊ TRÍ (bản 2.2.0):
+   - In phiếu (PDF) phiếu cấp cho tổ: trang 1 là phiếu cấp (dòng NPL xếp theo thứ tự trong BOM);
+     trang tiếp theo là "CHI TIẾT CẮT / CẤP THEO VỊ TRÍ": mỗi NPL, mỗi vị trí, mỗi quy cách một dòng:
+     Quy cách / SP (vd. 2 x 30 cm), Số SP, Số đoạn / chiếc (vd. 400 x 30 cm), Tổng theo ĐVT tồn, Theo size (số SP).
+     Kích thước khác nhau theo size thì tách dòng (vd. nách 100 đoạn x 43 cm cho chiều cao 176,
+     300 đoạn x 45 cm cho 182). NPL nhiều vị trí có dòng "Cộng ..." kèm số thực cấp để đối chiếu.
+   - Tính theo định mức x số sản phẩm của phiếu (chưa gồm hao hụt). Trên màn Cấp phát cho tổ: mở mục
+     "Chi tiết cắt / cấp theo vị trí" để xem trước khi in.
+
