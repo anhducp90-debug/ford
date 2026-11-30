@@ -316,6 +316,16 @@ public static class Dialog
     public static bool? AutoAnswer { get; set; }
     public static string? LastMessage { get; private set; }
 
+    /// <summary>Nút xóa: hỏi xác nhận (nút đỏ), xóa, báo kết quả; lỗi (đang được dùng) hiện rõ lý do.</summary>
+    public static Button DeleteBtn(string text, Func<string?> what, Action delete, Action after) =>
+        Ui.BtnAsync(text, async () =>
+        {
+            var w = what() ?? throw new BusinessException("Chọn một dòng trong danh sách trước.");
+            if (!await Dialog.Confirm("Xóa", $"Xóa hẳn {w}?\nChỉ xóa được khi chưa phát sinh dữ liệu (phiếu, đơn hàng, BOM…). Không hoàn tác được (có sao lưu tự động hằng ngày).", "Xóa", danger: true)) return;
+            delete(); after();
+            App.Main.Status($"Đã xóa {w}.", "ok");
+        }, danger: true);
+
     public static async Task<bool> Confirm(string title, string message, string ok = "Đồng ý", bool danger = false)
     {
         LastMessage = message;

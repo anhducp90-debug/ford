@@ -205,6 +205,25 @@ Go("Cân đối tổ"); Shot(w, "901g_can_doi_to");
     Expect((Dialog.LastMessage ?? w.StatusText).Contains("không do nhà cung cấp phát hành"), "gói ký bằng khóa không tin cậy bị từ chối");
     Shot(w, "907b_goi_cau_hinh_da_cai");
 }
+// Xóa dữ liệu khai báo: NPL chưa dùng xóa được; NPL đã dùng bị chặn, nêu lý do
+{
+    x.Cat.AddMaterial("XOA_THU", "NPL nhập nhầm", "cái", x.Q.Customers().First(k => k.Code == "KH01").Id);
+    Go("Nguyên phụ liệu");
+    void SelectMat(string code)
+    {
+        All<TextBox>().First(t => t.Watermark == "Tìm (mã, tên, số phiếu…)").Text = code; Pump();
+        var dg = All<DataGrid>().First(g => g.ItemsSource is System.Collections.IEnumerable e && e.Cast<object>().Any(o => (o as GridRow)?.Tag is MaterialRow));
+        dg.SelectedItem = dg.ItemsSource!.Cast<GridRow>().First(r => (r.Tag as MaterialRow)?.Code == code); Pump();
+    }
+    SelectMat("XOA_THU");
+    Click("Xóa NPL đang chọn");
+    Expect(x.Q.Materials().All(m => m.Code != "XOA_THU"), "xóa NPL chưa dùng");
+    SelectMat("VAI_DO");
+    Click("Xóa NPL đang chọn");
+    Expect(x.Q.Materials().Any(m => m.Code == "VAI_DO") && ((Dialog.LastMessage ?? "") + w.StatusText).Contains("Không xóa được"), "NPL đã dùng: chặn xóa, báo lý do");
+    Shot(w, "901h_xoa_npl_dang_dung");
+    All<TextBox>().First(t => t.Watermark == "Tìm (mã, tên, số phiếu…)").Text = ""; Pump();
+}
 Go("Kiểm tra đáp ứng"); Shot(w, "902_kiem_tra");
 Go("Điều chỉnh đơn"); Type("Lý do điều chỉnh (bắt buộc)", "Khách tăng đơn"); Click("Xem chênh lệch"); Shot(w, "903_dieu_chinh");
 Click("Lưu điều chỉnh");

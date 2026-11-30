@@ -250,3 +250,13 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
 - PDF phiếu cấp: thêm trang "CHI TIẾT CẮT / CẤP THEO VỊ TRÍ" (lặp tiêu đề bảng khi sang trang, dòng "Cộng" mỗi NPL nhiều vị trí kèm số thực cấp, chỗ ký thủ kho / tổ trưởng). Màn Cấp phát cho tổ có mục xem trước cùng nội dung.
 - Dòng NPL trên phiếu cấp (PDF và màn hình) xếp theo thứ tự khai báo trong BOM (`MaterialOrder`), NPL ngoài BOM xếp cuối theo mã.
 
+## 23. Xóa dữ liệu khai báo (bản 2.3.0)
+
+- `DeleteService`: xóa hẳn NPL, lưới size, mã hàng (kèm chủng loại, quy đổi size, BOM, phiên bản, dòng định mức), chủng loại (kèm BOM của chủng loại), BOM, phiên bản BOM, khách hàng, nơi xuất / nhận; mỗi lần trong một giao dịch, ghi nhật ký.
+- Chỉ xóa khi chưa phát sinh dữ liệu; nếu đã dùng thì báo danh sách nơi dùng + gợi ý "Ngừng sử dụng":
+  - NPL: dòng BOM, phiếu kho, giao dịch, kiểm kê, giữ kho, sổ cân đối, chuyển NPL, điều chuyển dư.
+  - Lưới size: mã hàng / chủng loại dùng lưới. Mã hàng, chủng loại: mã hàng đã có đơn (đơn chụp cấu hình).
+  - BOM / phiên bản: phiên bản được đơn hàng chụp (`"VersionId":id` trong `order_snapshot`) – đơn tính nhu cầu và in chi tiết cắt theo phiên bản đó.
+  - Khách hàng: còn mã hàng, NPL, đơn, phiếu kho, kiểm kê, chuyển NPL. Nơi: phiếu kho, sổ cân đối, phân công, điều chuyển dư.
+- "Xóa mọi NPL chưa dùng của khách hàng" để dọn danh mục nhập nhầm; NPL đang dùng được giữ lại và liệt kê.
+

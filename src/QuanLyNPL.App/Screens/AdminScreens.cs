@@ -143,7 +143,8 @@ public sealed class PlaceScreen : Screen
                         ? Ui.Btn("Lưu", () => Ui.Try(() => { X.Places.Add(Ui.Req(code, "mã"), Ui.Req(name, "tên"), Ui.Sel<PlaceKind>(kind), addr.Text); Reload(); }, "Đã lưu nơi xuất / nơi nhận."), primary: true)
                         : Ui.Btn("Lưu thay đổi", () => Ui.Try(() => { X.Places.Update(_sel.Id, Ui.Req(name, "tên"), Ui.Sel<PlaceKind>(kind), addr.Text); _sel = null; Reload(); }, "Đã cập nhật."), primary: true),
                     _sel is null ? null : Ui.Btn(_sel.Active ? "Ngừng sử dụng" : "Dùng lại", () => Ui.Try(() => { X.Places.SetActive(_sel.Id, !_sel.Active); _sel = null; Reload(); }, "Đã cập nhật trạng thái.")),
-                    _sel is null ? null : Ui.Btn("Khai báo mới", () => { _sel = null; Reload(); }))),
+                    _sel is null ? null : Ui.Btn("Khai báo mới", () => { _sel = null; Reload(); }),
+                    _sel is null ? null : Dialog.DeleteBtn("Xóa", () => $"nơi {_sel.Code} – {_sel.Name}", () => X.Delete.DeletePlace(_sel!.Id), () => { _sel = null; Reload(); }))),
             Ui.List(X.Q.Places(), new (string, Func<PlaceRow, string>, bool)[]
             {
                 ("Mã", p => p.Code, false), ("Tên", p => p.Name, false), ("Loại", p => PlaceService.Label(p.Kind), false),

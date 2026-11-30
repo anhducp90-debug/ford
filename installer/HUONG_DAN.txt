@@ -164,3 +164,16 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Tính theo định mức x số sản phẩm của phiếu (chưa gồm hao hụt). Trên màn Cấp phát cho tổ: mở mục
      "Chi tiết cắt / cấp theo vị trí" để xem trước khi in.
 
+17. Xóa dữ liệu khai báo (bản 2.3.0):
+   - Nút "Xóa ... đang chọn" ở: Khách hàng, Nguyên phụ liệu, Lưới size, Mã hàng, Chủng loại,
+     BOM & định mức ("Xóa phiên bản đang xem", "Xóa cả BOM này"), Nơi xuất / Nơi nhận.
+     Nguyên phụ liệu còn có "Xóa mọi NPL chưa dùng của khách hàng này" (khi nhập nhầm danh mục).
+   - Chỉ xóa hẳn được mục CHƯA phát sinh dữ liệu. Đã dùng thì phần mềm báo rõ dùng ở đâu, vd.:
+       * NPL: có trong BOM, phiếu kho, kiểm kê, sổ cân đối...
+       * Lưới size: mã hàng đang dùng; Mã hàng / chủng loại: đã có đơn hàng;
+       * BOM / phiên bản BOM: đơn hàng đang dùng phiên bản đó; Khách hàng: còn mã hàng, NPL, phiếu...
+     Khi đó dùng "Ngừng sử dụng" để ẩn khỏi danh sách chọn.
+   - Xóa mục cha xóa kèm dữ liệu con: mã hàng -> chủng loại + mọi BOM; chủng loại -> BOM của chủng loại;
+     BOM -> mọi phiên bản. Trình tự dọn sạch: Mã hàng -> Lưới size / NPL -> Khách hàng.
+   - Có hỏi xác nhận; mọi lần xóa ghi nhật ký. Không hoàn tác được (có sao lưu tự động hằng ngày).
+
