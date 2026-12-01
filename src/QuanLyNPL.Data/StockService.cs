@@ -82,7 +82,7 @@ public sealed class StockService(SqliteConnection c)
             {
                 var avail = OnHand(g.Key, tx) - ReservedForOthers(g.Key, doc.order, tx);
                 var need = g.Sum(x => x.qty);
-                if (need > avail) throw new BusinessException($"Không đủ tồn khả dụng cho {g.Key}: cần {need}, khả dụng {avail}.");
+                if (need > avail) throw new BusinessException($"Không đủ tồn khả dụng cho {g.Key}: cần {AuditLog.N(need)}, khả dụng {AuditLog.N(avail)}.");
             }
         if (isReturn)
             foreach (var l in lines)
@@ -210,7 +210,7 @@ public sealed class StockService(SqliteConnection c)
         var oc = Convert.ToInt64(Db.Scalar(c, "SELECT customer_id FROM \"order\" WHERE id=$o", null, ("$o", orderId)) ?? throw new BusinessException("Đơn hàng không tồn tại."));
         new CatalogRepository(c).RequireMaterialOfCustomer(materialCode, oc);
         var avail = OnHand(materialCode) - ReservedForOthers(materialCode, orderId);
-        if (qty > avail) throw new BusinessException($"Không đủ tồn khả dụng để giữ {materialCode}: khả dụng {avail}.");
+        if (qty > avail) throw new BusinessException($"Không đủ tồn khả dụng để giữ {materialCode}: khả dụng {AuditLog.N(avail)}.");
         var mid = new CatalogRepository(c).MaterialId(materialCode);
         using var tx = c.BeginTransaction();
         Db.Exec(c, "UPDATE reservation SET active=0 WHERE order_id=$o AND material_id=$m AND active=1", tx, ("$o", orderId), ("$m", mid));

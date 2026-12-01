@@ -34,7 +34,7 @@ public sealed class OrderAdjustmentService(SqliteConnection c, OrderService orde
         var mats = before.TotalByMaterial.Keys.Union(after.TotalByMaterial.Keys).OrderBy(x => x, StringComparer.Ordinal);
         var deltas = mats.Select(m => new MaterialDelta(m, before.TotalByMaterial.GetValueOrDefault(m), after.TotalByMaterial.GetValueOrDefault(m), issuedByMat.GetValueOrDefault(m))).ToList();
         foreach (var d in deltas.Where(d => d.Issued > d.After))
-            warnings.Add($"{d.Material}: đã cấp {d.Issued} vượt nhu cầu mới {d.After}. Cần xử lý phần dư bằng trả kho, giữ lại hoặc chuyển đơn.");
+            warnings.Add($"{d.Material}: đã cấp {AuditLog.N(d.Issued)} vượt nhu cầu mới {AuditLog.N(d.After)}. Cần xử lý phần dư bằng trả kho, giữ lại hoặc chuyển đơn.");
         var drafts = DraftIssueCount(orderId);
         var issues = after.Issues.ToList();
         // Giảm đơn dưới số lượng đã đưa vào phiếu cấp: cảnh báo (NPL đã cấp cho phần vượt cần trả kho / giữ lại / điều chuyển).

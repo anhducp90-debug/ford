@@ -294,3 +294,12 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
 - `DemandCalculator`: dòng phân rã số lượng 0 không tính, không cảnh báo.
 - `IssueScopes.Optional`: Tổ cắt, Đóng gói. BOM loại này chưa có phiên bản hiệu lực = không có; thiếu BOM loại này cho chủng loại/đơn thì bỏ qua (không lỗi "chưa có BOM", không "BOM chưa có phiên bản hiệu lực"). Chỉ tích loại không bắt buộc mà đơn không có BOM nào → báo rõ "tích thêm BOM Sản xuất".
 - Dữ liệu 307 (theo xác nhận của khách): mác size áo / quần là 2 mã riêng (khổ 25 mm, cắt 80 mm/chiếc, tồn theo mét → 0,08 m); long đen áo và long đen 5 mm quần chung một mã (áo 10, quần 4 chiếc); thêm chỉ 80, chỉ 100 vào danh mục, chưa có định mức.
+
+## 28. Sửa lỗi phát hiện khi mô phỏng toàn quy trình một đơn hàng (bản 2.6.1)
+
+Mô phỏng đơn áo jacket trẻ em 2.000 SP (khai báo → nhập kho → cấp Cắt / Sản xuất / Đóng gói → điều chỉnh đơn → kiểm kê → quyết toán → đóng đơn, 83 tình huống). Đã sửa:
+- Trùng mã (khách hàng, NPL, nơi xuất/nhận, lưới size, mã hàng, chủng loại), trùng số đơn / số phiếu: trước đây báo lỗi kỹ thuật SQLite tiếng Anh; nay `Db.Exec` đổi lỗi UNIQUE thành thông báo nghiệp vụ "… đã tồn tại – dùng mã / số khác".
+- Phiếu có mã NPL không có trong danh mục: báo "Mã NPL không tồn tại" (trước đây báo nhầm "chưa gán khách hàng").
+- Số trong thông báo không đủ tồn / điều chỉnh đơn và trong báo cáo PDF dùng định dạng Việt Nam (8,2; 1.560) thay vì 8.2 / 1,681.00.
+- Phiếu trả NPL: nơi nhận = kho nhập mặc định; phiếu in không hiện dòng "Loại BOM: Theo nơi nhận".
+- File khai báo mã hàng: báo cùng lúc lỗi định dạng và lỗi dữ liệu (mã NPL không có…), không dừng ở lỗi đầu.

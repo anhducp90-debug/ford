@@ -66,6 +66,14 @@ public static class ProductExcel
 
     public static (List<VariantRow> variants, List<BomRowX> bom) Read(Stream input)
     {
+        var (v, b, errs) = ReadAll(input);
+        if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
+        return (v, b);
+    }
+
+    /// <summary>Đọc file, gom mọi lỗi định dạng (không dừng ở lỗi đầu) để báo một lần cùng lỗi dữ liệu.</summary>
+    static (List<VariantRow> variants, List<BomRowX> bom, List<string> errors) ReadAll(Stream input)
+    {
         using var wb = new XLWorkbook(input);
         IXLWorksheet Sheet(string name) => wb.Worksheets.FirstOrDefault(w => string.Equals(w.Name, name, StringComparison.OrdinalIgnoreCase))
             ?? throw new BusinessException($"File thiếu sheet \"{name}\".");
@@ -113,16 +121,15 @@ public static class ProductExcel
             foreach (var sc in scope.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))   // "110/56;110/60" = nhiều size cùng định mức
                 bom.Add(new(n, type.Value, target, mat, sc, u, w, row.Cell(7).GetString().Trim(), qty, dim, dimUnit.Length > 0 ? dimUnit : null));
         }
-        if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
-        return (vars, bom);
+        return (vars, bom, errs);
     }
 
     /// <summary>Tạo (hoặc bổ sung) mã hàng, chủng loại và BOM. Kiểm tra toàn bộ trước khi ghi.</summary>
     public static Result Import(Microsoft.Data.Sqlite.SqliteConnection c, long customerId, string productCode, string productName, long gridId, Stream input, DateTime createdAt)
     {
-        var (vars, bom) = Read(input);
+        var (vars, bom, errs) = ReadAll(input);
         var cat = new CatalogRepository(c); var repo = new BomRepository(c); var q = new Queries(c);
-        var errs = new List<string>(); var notes = new List<string>();
+        var notes = new List<string>();
         var prod = q.Products().FirstOrDefault(p => string.Equals(p.Code, productCode.Trim(), StringComparison.OrdinalIgnoreCase));
         if (prod is not null && prod.CustomerId != customerId) throw new BusinessException($"Mã hàng {prod.Code} đã có và thuộc khách hàng khác.");
         var items = prod is null ? cat.GridItems(gridId) : cat.ProductSizeItems(prod.Id);

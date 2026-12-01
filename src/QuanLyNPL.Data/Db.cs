@@ -46,7 +46,32 @@ public static class Db
     public static int Exec(SqliteConnection c, string sql, SqliteTransaction? tx = null, params (string, object?)[] p)
     {
         using var cmd = Cmd(c, sql, tx, p);
-        return cmd.ExecuteNonQuery();
+        try { return cmd.ExecuteNonQuery(); }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19 && ex.Message.Contains("UNIQUE"))
+        {
+            throw new BusinessException(Duplicate(ex.Message));
+        }
+    }
+
+    /// <summary>Lỗi trùng khóa của SQLite → thông báo nghiệp vụ dễ hiểu (mã / số phiếu đã tồn tại).</summary>
+    static string Duplicate(string msg)
+    {
+        var what = msg switch
+        {
+            _ when msg.Contains("customer.code") => "Mã khách hàng",
+            _ when msg.Contains("material.code") => "Mã NPL",
+            _ when msg.Contains("size_grid.code") => "Mã lưới size",
+            _ when msg.Contains("size_grid_item") => "Size trong lưới",
+            _ when msg.Contains("place.code") => "Mã nơi xuất / nơi nhận",
+            _ when msg.Contains("order.order_no") => "Số đơn hàng",
+            _ when msg.Contains("product.customer_id") || msg.Contains("product.code") => "Mã hàng (của khách hàng này)",
+            _ when msg.Contains("variant.product_id") || msg.Contains("variant.code") => "Mã chủng loại (của mã hàng này)",
+            _ when msg.Contains("bom.") => "BOM cùng loại cho chủng loại / mã hàng này",
+            _ when msg.Contains("doc_no") => "Số phiếu",
+            _ when msg.Contains("order_line") => "Size trong đơn",
+            _ => "Dữ liệu"
+        };
+        return $"{what} đã tồn tại – dùng mã / số khác.";
     }
 
     public static object? Scalar(SqliteConnection c, string sql, SqliteTransaction? tx = null, params (string, object?)[] p)

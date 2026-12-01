@@ -216,7 +216,7 @@ public class PlaceTests
         p.DefaultInTo = kho; p.DefaultOutFrom = kho;
         Assert.Equal(kho, p.DefaultInTo);
         p.DefaultInTo = null; Assert.Null(p.DefaultInTo);
-        Assert.Throws<SqliteException>(() => p.Add("KHO", "Trùng", PlaceKind.CaHai));
+        Assert.Throws<BusinessException>(() => p.Add("KHO", "Trùng", PlaceKind.CaHai));
     }
 
     [Fact]

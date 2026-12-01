@@ -92,6 +92,7 @@ public sealed class CatalogRepository(SqliteConnection c)
 
     public void RequireMaterialOfCustomer(string code, long customerId)
     {
+        MaterialId(code);   // mã không có trong danh mục → "Mã NPL không tồn tại"
         var owner = MaterialCustomerId(code);
         if (owner is null) throw new BusinessException($"NPL {code} chưa gán khách hàng.");
         if (owner != customerId) throw new BusinessException($"NPL {code} thuộc khách hàng khác.");

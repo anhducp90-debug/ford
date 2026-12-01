@@ -69,7 +69,7 @@ public static class VoucherPdf
                     void Pair(string k, string? v) { t.Cell().PaddingVertical(2).Text(k).FontColor(Colors.Grey.Darken2); t.Cell().PaddingVertical(2).Text(v ?? "").SemiBold(); }
                     Pair("Khách hàng:", cust); Pair("Đơn hàng:", d.OrderNo.Length > 0 ? d.OrderNo + (product is null ? "" : $" ({product})") : "");
                     Pair("Nơi xuất:", d.FromPlace); Pair("Nơi nhận:", d.ToPlace);
-                    if (isIssue || d.Scope is not null) { Pair("Loại BOM:", Scope(d.Scope)); Pair("", ""); }
+                    if (isIssue || (d.Scope is not null && d.Scope != IssueScopes.Place)) { Pair("Loại BOM:", Scope(d.Scope)); Pair("", ""); }
                     if (refNo is not null) { Pair("Phiếu gốc:", refNo); Pair("", ""); }
                     if (d.InvoiceNo is not null) { Pair("Số hóa đơn:", d.InvoiceNo); Pair("", ""); }
                     Pair("Ghi chú:", d.Note); Pair("", "");

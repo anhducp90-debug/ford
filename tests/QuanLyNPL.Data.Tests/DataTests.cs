@@ -188,7 +188,7 @@ public class StockTests
     {
         using var f = new Fixture();
         f.Stock.CreateDraft("IN", "DUP", new[] { ("VAI", 1m) });
-        Assert.Throws<SqliteException>(() => f.Stock.CreateDraft("IN", "DUP", new[] { ("VAI", 1m) }));
+        Assert.Throws<BusinessException>(() => f.Stock.CreateDraft("IN", "DUP", new[] { ("VAI", 1m) }));
     }
 
     [Fact]

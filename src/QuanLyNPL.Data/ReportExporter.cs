@@ -54,7 +54,7 @@ public static class ReportExporter
                 foreach (var row in t.Rows)
                     foreach (var v in row)
                         tb.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(3)
-                          .Text(v is decimal d ? d.ToString("#,##0.00") : v?.ToString() ?? "");
+                          .Text(v is decimal d ? AuditLog.N(d) : v?.ToString() ?? "");
             });
             p.Footer().AlignRight().Text(x => { x.Span("Trang "); x.CurrentPageNumber(); x.Span(" / "); x.TotalPages(); });
         })).GeneratePdf(output);

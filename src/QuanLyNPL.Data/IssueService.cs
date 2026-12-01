@@ -487,7 +487,9 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         OrderService.RequireOpen(c, orderId);
         const string scope = IssueScopes.Place;
         var id = stock.CreateDraft("RETURN", docNo, lines, orderId);
-        Db.Exec(c, "UPDATE stock_doc SET scope=$s, issue_place_id=$p, from_place_id=$p WHERE id=$i", null, ("$s", scope), ("$p", placeId), ("$i", id));
+        // Trả từ nơi nhận về kho: nơi nhận của phiếu = kho nhập mặc định (nếu đã khai báo)
+        Db.Exec(c, "UPDATE stock_doc SET scope=$s, issue_place_id=$p, from_place_id=$p, to_place_id=$k WHERE id=$i", null,
+            ("$s", scope), ("$p", placeId), ("$k", new PlaceService(c).DefaultInTo), ("$i", id));
         return id;
     }
 
