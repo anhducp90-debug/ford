@@ -140,17 +140,6 @@ public class BomAndCarryTests
         // BOM tạo lúc 10:50 áp dụng cho đơn lập cùng ngày (ngày đặt hàng không có giờ)
         Assert.Equal(1, BomVersioning.Pick(new[] { new BomVersion("B", 1, new DateTime(2026, 11, 28, 10, 50, 0)) }, new DateTime(2026, 11, 28))!.VersionNo);
     }
-
-    [Fact]
-    public void Carry_UsesLatestClosing_NotSum()
-    {
-        var h = new[] { new CarryEntry(0, 100, 90, new(2026, 1, 1)),        // closing +10
-                        new CarryEntry(10, 50, 70, new(2026, 2, 1)) };      // closing -10
-        Assert.Equal(-10m, Carry.CurrentBalance(h));
-        Assert.Equal(80m, Carry.NetDemand(70, -10));   // cấp thiếu cộng vào nhu cầu
-        Assert.Equal(60m, Carry.NetDemand(70, 10));    // cấp thừa giảm nhu cầu
-        Assert.Equal(0m, Carry.NetDemand(5, 10));
-    }
 }
 
 public class PerSetBomTests

@@ -35,7 +35,6 @@ public static class Ui
 
     // ---------- Định dạng ----------
     public static string N(decimal d) => d.ToString("#,##0.####", Vn);
-    public static string N2(decimal d) => d.ToString("#,##0.00", Vn);
     public static string D(DateTime d) => d.ToString("dd/MM/yyyy");
     public static string DT(DateTime d) => d.ToString("dd/MM/yyyy HH:mm");
     public static string Cell(object? v) => v switch

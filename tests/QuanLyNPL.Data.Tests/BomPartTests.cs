@@ -59,7 +59,7 @@ public class BomPartTests
         var bom = f.Bom.CreateBom(f.VAo, BomType.ToCat);
         using var wb = new XLWorkbook(); var ws = wb.AddWorksheet("BOM");
         for (var i = 0; i < BomExcel.Headers.Length; i++) ws.Cell(1, i + 1).SetValue(BomExcel.Headers[i]);
-        ws.Cell(1, 5).SetValue(BomExcel.PartHeader);
+        ws.Cell(1, 5).SetValue("part");
         ws.Cell(2, 1).SetValue("VAI"); ws.Cell(2, 2).SetValue("C:56"); ws.Cell(2, 3).SetValue(0.8m); ws.Cell(2, 5).SetValue("Thân");
         ws.Cell(3, 1).SetValue("VAI"); ws.Cell(3, 2).SetValue("C:60"); ws.Cell(3, 3).SetValue(0.9m); ws.Cell(3, 5).SetValue("Thân");
         ws.Cell(4, 1).SetValue("VAI"); ws.Cell(4, 2).SetValue("V:110"); ws.Cell(4, 3).SetValue(0.3m); ws.Cell(4, 5).SetValue("Tay");

@@ -13,7 +13,6 @@ public class DeclarationTests
         Assert.Throws<BusinessException>(() => f.Cat.AddProduct(9999, "X", "x", f.Grid));
         var kh2 = f.Cat.AddCustomer("KH2", "K2"); Db.Exec(f.C, "UPDATE customer SET active=0 WHERE id=" + kh2);
         Assert.Throws<BusinessException>(() => f.Cat.AddProduct(kh2, "X", "x", f.Grid));
-        Assert.Equal(f.Cust, f.Cat.VariantCustomerId(f.VAo));
         Db.Exec(f.C, "UPDATE product SET active=0 WHERE id=" + f.Prod);
         Assert.Throws<BusinessException>(() => f.Cat.AddVariant(f.Prod, "V3", "v3", "Áo", 1));
     }

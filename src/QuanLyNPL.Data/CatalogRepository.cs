@@ -166,13 +166,6 @@ public sealed class CatalogRepository(SqliteConnection c)
         if (Convert.ToInt32(active) != 1) throw new BusinessException("Khách hàng đã ngừng sử dụng.");
     }
 
-    /// <summary>Khách hàng của mã hàng (chủng loại, BOM, đơn hàng kế thừa khách hàng này).</summary>
-    public long ProductCustomerId(long productId) =>
-        Convert.ToInt64(Db.Scalar(c, "SELECT customer_id FROM product WHERE id=$p", null, ("$p", productId)) ?? throw new BusinessException("Mã hàng không tồn tại."));
-
-    public long VariantCustomerId(long variantId) =>
-        Convert.ToInt64(Db.Scalar(c, "SELECT p.customer_id FROM variant v JOIN product p ON p.id=v.product_id WHERE v.id=$v", null, ("$v", variantId)) ?? throw new BusinessException("Chủng loại không tồn tại."));
-
     /// <summary>Khai báo chủng loại: chọn mã hàng, khách hàng tự kế thừa theo mã hàng.</summary>
     /// <remarks>
     /// Chủng loại dùng lưới size của mã hàng; hệ thống không quy đổi size.

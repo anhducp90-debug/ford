@@ -253,7 +253,7 @@ public sealed class BomScreen : Screen
     }
 
     /// <summary>Phiên bản đang xem: ma trận NPL × size đã tra theo ưu tiên, kèm cách khai; ô thiếu tô đỏ.</summary>
-    static Control Resolved(long versionId, List<string> sizes, List<Opt<string>> mats)
+    static Control Resolved(long versionId, List<string> sizes)
     {
         var res = App.X.Bom.Resolve(versionId);
         var lines = App.X.Q.BomLines(versionId);
@@ -306,7 +306,7 @@ public sealed class BomScreen : Screen
     /// <summary>Lưới lớn (&gt; 20 size): xem định mức theo từng size + xuất Excel ma trận đầy đủ (bảng 100+ cột làm màn hình rất chậm).</summary>
     Control ResolvedView(long versionId, List<string> sizes, List<Opt<string>> mats)
     {
-        if (sizes.Count <= 20) return Resolved(versionId, sizes, mats);
+        if (sizes.Count <= 20) return Resolved(versionId, sizes);
         if (_viewSize is null || !sizes.Contains(_viewSize)) _viewSize = sizes.FirstOrDefault();
         var res = X.Bom.Resolve(versionId).ToDictionary(r => (r.Material, r.Part, r.Size));
         var lines = X.Q.BomLines(versionId).GroupBy(l => (l.Material, l.Part, l.Size)).ToDictionary(g => g.Key, g => g.First());

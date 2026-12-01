@@ -11,7 +11,6 @@ public static class BomExcel
 {
     public static readonly string[] Headers = { "material_code", "size_code", "usage", "waste_percent" };
     /// <summary>Cột 5 (tùy chọn): hạng mục – cùng NPL nhiều hạng mục thì cộng dồn, mỗi hạng mục khai theo cách riêng.</summary>
-    public const string PartHeader = "part";
     public static readonly string[] Optional = { "part", "qty", "dim", "dim_unit" };
     static readonly Dictionary<string, string> Alias = new(StringComparer.OrdinalIgnoreCase)
     {

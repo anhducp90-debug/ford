@@ -32,7 +32,6 @@ public static class BomScope
 
 public static class DemandCalculator
 {
-    public const string BaseSize = "*";
     public const int Decimals = 2;
 
     public static decimal Round(decimal v) => Math.Round(v, Decimals, MidpointRounding.AwayFromZero);
