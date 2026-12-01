@@ -73,14 +73,14 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
                 items.Add(new("Đơn hàng cần xử lý", "warn", $"{label}: thiếu NPL để cấp",
                     string.Join(", ", shortLines.Take(5).Select(l => $"{l.MaterialCode} thiếu {AuditLog.N(l.Shortage)}")) + (shortLines.Count > 5 ? " …" : ""), "Nhập phần thiếu", o.Id, Target: "receipt-short"));
             var settle = issue.Settlement(o.Id).Where(s => s.PlaceId is not null).ToList();
-            foreach (var g in settle.Where(s => Math.Round(s.Balance, 2) < 0).GroupBy(s => (s.PlaceId, s.Place)))
+            foreach (var g in settle.Where(s => s.Due < 0).GroupBy(s => (s.PlaceId, s.Place)))
                 items.Add(new("Nơi nhận đang thiếu / dư", "bad", $"{g.Key.Place} đang THIẾU NPL – {o.No}",
-                    string.Join(", ", g.Select(s => $"{s.Material} {AuditLog.N(-s.Balance)} {s.Unit}")), "Bù phần thiếu", o.Id, g.Key.PlaceId, Target: "supplement"));
-            foreach (var g in settle.Where(s => Math.Round(s.Balance, 2) > 0).GroupBy(s => (s.PlaceId, s.Place)))
+                    string.Join(", ", g.Select(s => $"{s.Material} {AuditLog.N(-s.Due)} {s.Unit}")), "Bù phần thiếu", o.Id, g.Key.PlaceId, Target: "supplement"));
+            foreach (var g in settle.Where(s => s.Due > 0).GroupBy(s => (s.PlaceId, s.Place)))
                 items.Add(new("Nơi nhận đang thiếu / dư", "warn", $"{g.Key.Place} đang DƯ NPL – {o.No}",
-                    string.Join(", ", g.Select(s => $"{s.Material} {AuditLog.N(s.Balance)} {s.Unit}")), "Trả phần dư", o.Id, g.Key.PlaceId, Target: "return"));
+                    string.Join(", ", g.Select(s => $"{s.Material} {AuditLog.N(s.Due)} {s.Unit}")), "Trả phần dư", o.Id, g.Key.PlaceId, Target: "return"));
             var prog = issue.Progress(o.Id);
-            if (prog.Count > 0 && prog.All(p => p.P.Ordered - p.P.Issued <= 0 && p.P.Draft == 0) && settle.All(s => Math.Round(s.Balance, 2) == 0))
+            if (prog.Count > 0 && prog.All(p => p.P.Ordered - p.P.Issued <= 0 && p.P.Draft == 0) && settle.All(s => s.Due == 0))
                 items.Add(new("Đơn sẵn sàng đóng", "ok", $"{label}: đã cấp đủ, cân đối xong", "Quyết toán rồi đóng đơn.", "Quyết toán", o.Id, Target: "settle"));
         }
         return items;
@@ -115,7 +115,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             : pct >= 100 && draftDocs == 0 ? new("Cấp phát", "done", "Đã cấp 100% số lượng")
             : new("Cấp phát", issued + drafts == 0 ? "todo" : "active", $"Đã cấp {AuditLog.N(pct)}%" + (draftDocs > 0 ? $" · {draftDocs} phiếu nháp" : ""), "issue"));
         var settle = issue.Settlement(orderId);
-        var dư = settle.Where(s => Math.Round(s.Balance, 2) > 0).ToList(); var thiếu = settle.Where(s => Math.Round(s.Balance, 2) < 0).ToList();
+        var dư = settle.Where(s => s.Due > 0).ToList(); var thiếu = settle.Where(s => s.Due < 0).ToList();
         list.Add(settle.Count == 0 ? new("Cân đối", "todo", "")
             : dư.Count + thiếu.Count == 0 ? new("Cân đối", "done", "Mọi nơi nhận cân đối")
             : new("Cân đối", thiếu.Count > 0 ? "bad" : "warn", $"{dư.Select(s => s.Place).Distinct().Count()} nơi dư · {thiếu.Select(s => s.Place).Distinct().Count()} nơi thiếu", "settle"));

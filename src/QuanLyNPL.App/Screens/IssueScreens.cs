@@ -292,16 +292,16 @@ public sealed class ReturnScreen : Screen
     static void LoadBalance(List<LineState> lines, long orderId, long placeId, bool surplus)
     {
         lines.Clear();
-        lines.AddRange(App.X.Issue.Settlement(orderId).Where(s => s.PlaceId == placeId && (surplus ? Math.Round(s.Balance, 2) > 0 : Math.Round(s.Balance, 2) < 0))
-            .Select(s => new LineState { Mat = s.Material, Qty = Ui.N(Math.Abs(s.Balance)) }));
+        lines.AddRange(App.X.Issue.Settlement(orderId).Where(s => s.PlaceId == placeId && (surplus ? s.Due > 0 : s.Due < 0))
+            .Select(s => new LineState { Mat = s.Material, Qty = Ui.N(Math.Abs(s.Due)) }));
     }
 
     Control Balances(long orderId, long? placeId)
     {
         if (placeId is null) return Ui.Hint("Chọn nơi nhận để xem số dư.");
-        var rows = X.Issue.Settlement(orderId).Where(s => s.PlaceId == placeId && Math.Round(s.Balance, 2) != 0).ToList();
+        var rows = X.Issue.Settlement(orderId).Where(s => s.PlaceId == placeId && s.Due != 0).ToList();
         return rows.Count == 0 ? Ui.Text("Nơi nhận này đang cân đối (không dư, không thiếu).", Ui.Ok)
-            : Ui.Text("Số dư hiện tại: " + string.Join(" · ", rows.Select(s => $"{s.Material} {(s.Balance > 0 ? "dư" : "thiếu")} {Ui.N(Math.Abs(s.Balance))} {s.Unit}")), Ui.Warn, true);
+            : Ui.Text("Số dư hiện tại: " + string.Join(" · ", rows.Select(s => $"{s.Material} {(s.Due > 0 ? "dư" : "thiếu")} {Ui.N(Math.Abs(s.Due))} {s.Unit}")), Ui.Warn, true);
     }
 
     protected override Control Build()
@@ -483,16 +483,16 @@ public sealed class SettleScreen : Screen
     /// <summary>Việc xử lý theo từng nơi nhận: trả phần dư / bù phần thiếu, mở phiếu đã điền sẵn từ sổ cân đối.</summary>
     static Control? Actions(long orderId)
     {
-        var s = App.X.Issue.Settlement(orderId).Where(x => x.PlaceId is not null && Math.Round(x.Balance, 2) != 0).ToList();
+        var s = App.X.Issue.Settlement(orderId).Where(x => x.PlaceId is not null && x.Due != 0).ToList();
         if (s.Count == 0) return null;
         var card = Ui.Card("Xử lý dư / thiếu theo nơi nhận");
         var col = (StackPanel)card.Child!;
         foreach (var g in s.GroupBy(x => (x.PlaceId!.Value, x.Place)))
         {
-            var dư = g.Where(x => x.Balance > 0).ToList(); var thiếu = g.Where(x => x.Balance < 0).ToList();
+            var dư = g.Where(x => x.Due > 0).ToList(); var thiếu = g.Where(x => x.Due < 0).ToList();
             col.Children.Add(Ui.Row(Ui.Text(g.Key.Place, null, true),
-                dư.Count == 0 ? null : Ui.Text("dư " + string.Join(", ", dư.Select(x => $"{x.Material} {Ui.N(x.Balance)} {x.Unit}")), Ui.Warn),
-                thiếu.Count == 0 ? null : Ui.Text("thiếu " + string.Join(", ", thiếu.Select(x => $"{x.Material} {Ui.N(-x.Balance)} {x.Unit}")), Ui.Bad),
+                dư.Count == 0 ? null : Ui.Text("dư " + string.Join(", ", dư.Select(x => $"{x.Material} {Ui.N(x.Due)} {x.Unit}")), Ui.Warn),
+                thiếu.Count == 0 ? null : Ui.Text("thiếu " + string.Join(", ", thiếu.Select(x => $"{x.Material} {Ui.N(-x.Due)} {x.Unit}")), Ui.Bad),
                 dư.Count == 0 ? null : Ui.Btn("Trả phần dư về kho", () => App.Main.Open("Trả NPL & xuất bù", new ReturnScreen(orderId, g.Key.Item1, ReturnScreen.Prefill.Surplus))),
                 dư.Count == 0 ? null : Ui.Btn("Điều chuyển phần dư", () => App.Main.Open("Điều chuyển NPL dư", new SurplusScreen(orderId))),
                 thiếu.Count == 0 ? null : Ui.Btn("Bù phần thiếu", () => App.Main.Open("Trả NPL & xuất bù", new ReturnScreen(orderId, g.Key.Item1, ReturnScreen.Prefill.Shortage)))));

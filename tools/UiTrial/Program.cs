@@ -158,7 +158,7 @@ Step("6. Nhập kho theo hóa đơn NCC (nút thiếu 300 cái)");
 Go("Phiếu nhập");
 Pick(ComboWith("NCC-TT"), "NCC-TT");
 Ok(Row("AP-TUI") >= 0 && Row("AP-VC") >= 0, "chọn khách hàng → điền sẵn toàn bộ NPL của khách hàng");
-Qty(("AP-VC", "175"), ("AP-VL", "90"), ("AP-CHI", "12"), ("AP-NUT", "1300"), ("AP-NHAN", "450"), ("AP-TUI", "220"));
+Qty(("AP-VC", "175"), ("AP-VL", "90"), ("AP-CHI", "14"), ("AP-NUT", "1300"), ("AP-NHAN", "450"), ("AP-TUI", "220"));
 // dòng vải chính: nhập 175 kg, lô thực tế 3,2 m/kg
 Pick(All<ComboBox>().Where(cb => cb.Width == 90).ElementAt(Row("AP-VC")), "kg");
 TypeBox(All<TextBox>().Where(t => t.Width == 100).ElementAt(Row("AP-VC")), "3,2");

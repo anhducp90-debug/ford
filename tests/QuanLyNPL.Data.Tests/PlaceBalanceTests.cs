@@ -81,7 +81,7 @@ public class PlaceBalanceTests
         (f, iss, o) = Setup(quanSx: true);
         t1 = One(f, o, "X1", "TO1", SX, new[] { "AO" }, 6);
         var t2 = One(f, o, "X2", "TO2", SX, new[] { "AO", "QUAN" }, 4);                 // sau khi khai báo BOM sản xuất cho quần
-        Assert.Equal(3.2m, Sug(f, t2, "CHI"));                                            // 4 áo × 0,5 + 4 quần × 0,3
+        Assert.Equal(4m, Sug(f, t2, "CHI"));                                              // 4 áo × 0,5 + 4 quần × 0,3 = 3,2 cuộn → cấp nguyên 4 cuộn
         Assert.Contains("Cả bộ", IssueService.Describe(f.C, t2));                          // tích đủ 2/2 chủng loại = cả bộ
         Assert.Equal(new[] { new IssueQtyRow(SX, "AO", Z, 6) }, iss.DocQuantities(t1));
     }

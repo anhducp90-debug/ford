@@ -33,7 +33,9 @@ public sealed record IssuableObject(string Code, string Label, IReadOnlyList<Siz
 public sealed record SettlementLine(string Place, long? PlaceId, string Scope, string Material, string MaterialName, string Unit,
     decimal Demand, decimal Issued, decimal Loss, decimal Returned, decimal Balance)
 {
-    public string Conclusion => Balance > 0 ? "Dư" : Balance < 0 ? "Thiếu" : "Đủ";
+    /// <summary>Số dư cần xử lý (trả / bù): ĐVT đếm được thì bỏ dư lẻ &lt; 1 và làm tròn thiếu lên.</summary>
+    public decimal Due => NplUnits.Due(Balance, Unit);
+    public string Conclusion => Due > 0 ? "Dư" : Due < 0 ? "Thiếu" : Balance != 0 ? "Đủ (dư lẻ do cấp nguyên " + Unit + ")" : "Đủ";
 }
 
 public sealed record SurplusLine(string Material, decimal Qty);
@@ -379,6 +381,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var codes = demand.Keys.Union(owed).OrderBy(x => x, StringComparer.Ordinal).ToList();
         if (rows.Count == 0 && owed.Count == 0) throw new BusinessException("Chưa nhập số bộ cấp.");
         var mats = codes.ToDictionary(k => k, cat.MaterialId);
+        var units = new Queries(c).Materials().Where(m => mats.ContainsKey(m.Code)).ToDictionary(m => m.Code, m => m.Unit);
         var scope = IssueScopes.Join(types);
 
         using var tx = c.BeginTransaction(deferred: false);
@@ -395,7 +398,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         {
             var mid = mats[code];
             var period = demand.GetValueOrDefault(code);
-            var suggested = DemandCalculator.Round(Math.Max(0m, period - stock.CarryClosing(orderId, mid, L, placeId, tx)));
+            var suggested = NplUnits.Suggest(Math.Max(0m, period - stock.CarryClosing(orderId, mid, L, placeId, tx)), units[code]);
             Db.Exec(c, "INSERT INTO stock_doc_line(doc_id,material_id,qty,qty_suggested,demand,entered) VALUES($d,$m,'0',$s,$p,0)", tx,
                 ("$d", id), ("$m", mid), ("$s", Db.D(suggested)), ("$p", Db.D(period)));
         }
@@ -557,7 +560,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
 
     /// <summary>Số dư đang DƯ (dương) của một đơn theo nơi nhận / loại BOM / mã NPL – nguồn cho điều chuyển và trả kho.</summary>
     public List<(long PlaceId, string Place, string Scope, string Material, decimal Surplus)> Surpluses(long orderId) =>
-        Settlement(orderId).Where(s => Math.Round(s.Balance, 4) > 0 && s.PlaceId is not null).Select(s => (s.PlaceId!.Value, s.Place, s.Scope, s.Material, s.Balance)).ToList();
+        Settlement(orderId).Where(s => s.Due > 0 && s.PlaceId is not null).Select(s => (s.PlaceId!.Value, s.Place, s.Scope, s.Material, s.Due)).ToList();
 
     // ---------------- Quyết toán ----------------
 
@@ -595,12 +598,12 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     public void CloseOrder(long orderId, bool allowShortage = false)
     {
         var s = Settlement(orderId);
-        var surplus = s.Where(x => Math.Round(x.Balance, 2) > 0).ToList();
+        var surplus = s.Where(x => x.Due > 0).ToList();
         if (surplus.Count > 0)
             throw new BusinessException("Còn NPL dư, cần trả kho hoặc điều chuyển trước khi đóng đơn:\n" +
-                string.Join("\n", surplus.Select(x => $"  {Where(x)}{x.Material}: dư {AuditLog.N(x.Balance)} {x.Unit}")));
-        var msgs = s.Where(x => Math.Round(x.Balance, 2) < 0)
-            .Select(x => $"  {Where(x)}{x.Material}: thiếu {AuditLog.N(-x.Balance)} {x.Unit}").ToList();
+                string.Join("\n", surplus.Select(x => $"  {Where(x)}{x.Material}: dư {AuditLog.N(x.Due)} {x.Unit}")));
+        var msgs = s.Where(x => x.Due < 0)
+            .Select(x => $"  {Where(x)}{x.Material}: thiếu {AuditLog.N(-x.Due)} {x.Unit}").ToList();
         msgs.AddRange(Progress(orderId).Where(p => p.P.Ordered - p.P.Issued > 0)
             .Select(p => $"  {IssueScopes.Label(p.Type)} / {p.Obj.Label} size {p.P.Size}: chưa cấp {AuditLog.N(p.P.Ordered - p.P.Issued)} / {AuditLog.N(p.P.Ordered)}"));
         if (msgs.Count > 0 && !allowShortage) throw new ShortageOnCloseException("Đơn còn chưa cấp đủ:\n" + string.Join("\n", msgs));
@@ -645,7 +648,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     /// <summary>Trả toàn bộ phần đang dư của nơi nhận về kho (lập + xác nhận).</summary>
     public long ReturnSurplus(long orderId, long placeId, string docNo)
     {
-        var lines = Settlement(orderId).Where(s => s.PlaceId == placeId && Math.Round(s.Balance, 2) > 0).Select(s => (s.Material, Math.Round(s.Balance, 2))).ToList();
+        var lines = Settlement(orderId).Where(s => s.PlaceId == placeId && s.Due > 0).Select(s => (s.Material, s.Due)).ToList();
         if (lines.Count == 0) throw new BusinessException("Nơi nhận này không có NPL dư.");
         var id = CreateReturn(orderId, placeId, docNo, lines);
         stock.Confirm(id);
@@ -655,7 +658,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     /// <summary>Bù toàn bộ phần đang thiếu của nơi nhận (gắn phiếu cấp gần nhất của nơi đó; lập + xác nhận).</summary>
     public long SupplementShortage(long orderId, long placeId, string docNo)
     {
-        var lines = Settlement(orderId).Where(s => s.PlaceId == placeId && Math.Round(s.Balance, 2) < 0).Select(s => (s.Material, Math.Round(-s.Balance, 2))).ToList();
+        var lines = Settlement(orderId).Where(s => s.PlaceId == placeId && s.Due < 0).Select(s => (s.Material, -s.Due)).ToList();
         if (lines.Count == 0) throw new BusinessException("Nơi nhận này không thiếu NPL.");
         var src = Db.Scalar(c, @"SELECT id FROM stock_doc WHERE order_id=$o AND issue_place_id=$p AND type='OUT' AND status='CONFIRMED' AND ref_doc_id IS NULL
                                  AND scope IS NOT NULL AND cancelled_by IS NULL AND reversal_of IS NULL ORDER BY id DESC LIMIT 1", null, ("$o", orderId), ("$p", placeId))

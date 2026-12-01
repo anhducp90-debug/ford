@@ -152,6 +152,13 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - BOM Tổ cắt và BOM Đóng gói KHÔNG bắt buộc: mã hàng không có (hoặc chưa có phiên bản) thì bỏ qua, không cảnh báo,
      kể cả khi tích "Trọn gói A–Z". BOM Sản xuất vẫn bắt buộc.
 
+14c. NPL đếm theo cái / bộ / cuộn (bản 2.7.0):
+   - Đề xuất cấp tự làm tròn LÊN số nguyên (vd. chỉ 100,8 -> 101 cuộn; khóa 51,5 -> 52 cái). NPL theo m / kg giữ số lẻ.
+   - Phần dư lẻ dưới 1 đơn vị ở tổ (do cấp nguyên) được BỎ QUA: không phải trả, không chặn đóng đơn,
+     quyết toán ghi "Đủ (dư lẻ do cấp nguyên ...)"; phần lẻ này được trừ vào đề xuất lần cấp sau.
+   - Dư từ 1 đơn vị trở lên: trả phần nguyên. Thiếu: bù làm tròn lên.
+   - ĐVT được coi là đếm được: cái, chiếc, bộ, đôi, cuộn, cây, tấm, hộp, gói, thùng, con, sợi, quả, viên, túi, tờ, cặp, pcs, set, roll, cone.
+
 15. Gói cấu hình mã hàng (bản 2.0.0) - Quản trị > Gói cấu hình mã hàng:
    - Mỗi gói (tệp .qlnpl) chứa đủ dữ liệu cho một mã hàng: khách hàng, NPL dùng trong BOM, lưới size,
      mã hàng, chủng loại, mọi BOM (kèm ngày hiệu lực). Gói có phiên bản và chữ ký số của nhà cung cấp.

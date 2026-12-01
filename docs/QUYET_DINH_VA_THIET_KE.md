@@ -303,3 +303,9 @@ Mô phỏng đơn áo jacket trẻ em 2.000 SP (khai báo → nhập kho → c�
 - Số trong thông báo không đủ tồn / điều chỉnh đơn và trong báo cáo PDF dùng định dạng Việt Nam (8,2; 1.560) thay vì 8.2 / 1,681.00.
 - Phiếu trả NPL: nơi nhận = kho nhập mặc định; phiếu in không hiện dòng "Loại BOM: Theo nơi nhận".
 - File khai báo mã hàng: báo cùng lúc lỗi định dạng và lỗi dữ liệu (mã NPL không có…), không dừng ở lỗi đầu.
+
+## 29. NPL đếm được: làm tròn đề xuất, bỏ qua dư lẻ (bản 2.7.0)
+
+- Khách hàng xác nhận: kho cấp nguyên chiếc / bộ / cuộn. `NplUnits.IsCount(ĐVT)` nhận các ĐVT đếm được (cái, bộ, cuộn, pcs…).
+- Đề xuất cấp (`NplUnits.Suggest`): ĐVT đếm được → `Ceiling` số nguyên; ĐVT khác → 2 số lẻ như cũ. Nhu cầu (định mức × số lượng × hao hụt) vẫn giữ số chính xác; sổ cân đối ghi số dư thật (vd. +0,5 khóa) nên lần cấp sau tự trừ phần lẻ.
+- `SettlementLine.Due` = số dư cần xử lý: ĐVT đếm được → dư lấy phần nguyên (dư lẻ < 1 bỏ qua), thiếu làm tròn lên; ĐVT khác → làm tròn 2 số lẻ. Trả dư, bù thiếu, đóng đơn, việc cần làm và màn quyết toán đều dùng `Due`. Kết luận "Đủ (dư lẻ do cấp nguyên …)" khi chỉ còn dư lẻ.

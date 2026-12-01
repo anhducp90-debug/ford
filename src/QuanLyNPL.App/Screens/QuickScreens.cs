@@ -21,29 +21,29 @@ public sealed class BalanceScreen : Screen
         var any = false;
         foreach (var o in X.Q.Orders().Where(o => o.Status == "OPEN"))
         {
-            var s = X.Issue.Settlement(o.Id).Where(x => x.PlaceId is not null && Math.Round(x.Balance, 2) != 0).ToList();
+            var s = X.Issue.Settlement(o.Id).Where(x => x.PlaceId is not null && x.Due != 0).ToList();
             if (s.Count == 0) continue;
             any = true;
             var card = Ui.Card($"Đơn {o.No} · {o.ProductCode} · {o.CustomerCode}");
             var body = (StackPanel)card.Child!;
             foreach (var g in s.GroupBy(x => (Id: x.PlaceId!.Value, x.Place)))
             {
-                var dư = g.Where(x => x.Balance > 0).ToList(); var thiếu = g.Where(x => x.Balance < 0).ToList();
+                var dư = g.Where(x => x.Due > 0).ToList(); var thiếu = g.Where(x => x.Due < 0).ToList();
                 var place = g.Key.Id; var order = o;
                 body.Children.Add(Ui.Row(Ui.Text(g.Key.Place, null, true),
-                    dư.Count == 0 ? null : Ui.Text("dư " + string.Join(", ", dư.Select(x => $"{x.Material} {Ui.N(x.Balance)} {x.Unit}")), Ui.Warn),
-                    thiếu.Count == 0 ? null : Ui.Text("thiếu " + string.Join(", ", thiếu.Select(x => $"{x.Material} {Ui.N(-x.Balance)} {x.Unit}")), Ui.Bad)));
+                    dư.Count == 0 ? null : Ui.Text("dư " + string.Join(", ", dư.Select(x => $"{x.Material} {Ui.N(x.Due)} {x.Unit}")), Ui.Warn),
+                    thiếu.Count == 0 ? null : Ui.Text("thiếu " + string.Join(", ", thiếu.Select(x => $"{x.Material} {Ui.N(-x.Due)} {x.Unit}")), Ui.Bad)));
                 body.Children.Add(Ui.Row(
                     dư.Count == 0 ? null : Ui.BtnAsync("Trả hết phần dư", async () =>
                     {
-                        if (!await Dialog.Confirm("Trả phần dư", $"{g.Key.Place} trả về kho:\n" + string.Join("\n", dư.Select(x => $"  {x.Material}: {Ui.N(x.Balance)} {x.Unit}")) + "\nLập và xác nhận phiếu trả luôn?", "Trả về kho")) return;
+                        if (!await Dialog.Confirm("Trả phần dư", $"{g.Key.Place} trả về kho:\n" + string.Join("\n", dư.Select(x => $"  {x.Material}: {Ui.N(x.Due)} {x.Unit}")) + "\nLập và xác nhận phiếu trả luôn?", "Trả về kho")) return;
                         var no = X.Q.NextNo("TR"); X.Issue.ReturnSurplus(order.Id, place, no);
                         App.Main.Status($"Đã trả phần dư của {g.Key.Place} (phiếu {no}).", "ok"); Reload();
                     }, primary: true),
                     dư.Count == 0 ? null : Ui.Btn("Chuyển phần dư sang đơn khác…", () => App.Main.Open("Điều chuyển NPL dư", new SurplusScreen(order.Id))),
                     thiếu.Count == 0 ? null : Ui.BtnAsync("Bù đủ phần thiếu", async () =>
                     {
-                        if (!await Dialog.Confirm("Bù phần thiếu", $"Xuất bù cho {g.Key.Place}:\n" + string.Join("\n", thiếu.Select(x => $"  {x.Material}: {Ui.N(-x.Balance)} {x.Unit}")) + "\nLập và xác nhận phiếu xuất bù luôn?", "Xuất bù")) return;
+                        if (!await Dialog.Confirm("Bù phần thiếu", $"Xuất bù cho {g.Key.Place}:\n" + string.Join("\n", thiếu.Select(x => $"  {x.Material}: {Ui.N(-x.Due)} {x.Unit}")) + "\nLập và xác nhận phiếu xuất bù luôn?", "Xuất bù")) return;
                         var no = X.Q.NextNo("XB"); X.Issue.SupplementShortage(order.Id, place, no);
                         App.Main.Status($"Đã xuất bù cho {g.Key.Place} (phiếu {no}).", "ok"); Reload();
                     }, primary: dư.Count == 0),
