@@ -192,6 +192,14 @@ CREATE INDEX ix_config_install ON config_install(config_id);
 ALTER TABLE bom_line ADD COLUMN qty TEXT;
 ALTER TABLE bom_line ADD COLUMN dim TEXT;
 ALTER TABLE bom_line ADD COLUMN dim_unit TEXT;
+",
+@"
+-- Ngày chứng từ (nghiệp vụ) của phiếu kho / kiểm kê: NULL = ngày lập. Giao dịch kho ghi theo ngày chứng từ.
+-- Dòng cấp NPL thay thế: subst_of = NPL gốc được thay, subst_factor = 1 đơn vị NPL thay thế = ? đơn vị NPL gốc.
+ALTER TABLE stock_doc ADD COLUMN doc_date TEXT;
+ALTER TABLE stock_count ADD COLUMN doc_date TEXT;
+ALTER TABLE stock_doc_line ADD COLUMN subst_of INTEGER REFERENCES material(id);
+ALTER TABLE stock_doc_line ADD COLUMN subst_factor TEXT;
 "
     };
 }

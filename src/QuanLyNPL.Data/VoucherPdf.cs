@@ -10,7 +10,8 @@ public static class VoucherPdf
 {
     public static string Title(DocRow d) => d.Kind == TransferService.Kind ? (d.Type == "OUT" ? "PHIẾU XUẤT KHO (CHUYỂN NPL)" : "PHIẾU NHẬP KHO (NHẬN CHUYỂN NPL)") : d.Type switch
     {
-        "IN" => "PHIẾU NHẬP KHO", "RETURN" => "PHIẾU NHẬP KHO (TRẢ NPL)",
+        "IN" => d.SubKind == StockService.OpeningKind ? "PHIẾU NHẬP TỒN ĐẦU KỲ" : "PHIẾU NHẬP KHO", "RETURN" => "PHIẾU NHẬP KHO (TRẢ NPL)",
+        "OUT" when StockService.OtherOutKinds.Any(k => k.Code == d.SubKind) => "PHIẾU XUẤT KHO (" + StockService.OtherOutLabel(d.SubKind).ToUpperInvariant() + ")",
         "OUT" => d.RefDocId is not null ? (d.SubKind == "BU_HAO_HUT" ? "PHIẾU XUẤT KHO (BÙ HAO HỤT)" : "PHIẾU XUẤT KHO (BÙ THIẾU)") : d.Scope is not null ? "PHIẾU XUẤT KHO (CẤP PHÁT NPL)" : "PHIẾU XUẤT KHO",
         "ADJUST_UP" => "PHIẾU ĐIỀU CHỈNH TĂNG", "ADJUST_DOWN" => "PHIẾU ĐIỀU CHỈNH GIẢM", _ => "CHỨNG TỪ KHO"
     };
@@ -37,7 +38,8 @@ public static class VoucherPdf
             lines = lines.OrderBy(l => order.IndexOf(l.Material) is var i && i >= 0 ? i : int.MaxValue).ThenBy(l => l.Material, StringComparer.Ordinal).ToList();
             cuts = iss.CutList(docId);
         }
-        var date = d.ConfirmedAt ?? d.CreatedAt;
+        var date = d.Date;
+        var substs = q.Substitutes(docId);
         var isIn = d.Type is "IN" or "RETURN" or "ADJUST_UP";
         string Scope(string? s) => "BOM " + IssueScopes.Label(s);
 
@@ -102,6 +104,11 @@ public static class VoucherPdf
                     }
                 });
                 col.Item().PaddingTop(4).Text($"Tổng số dòng: {lines.Count}").Italic().FontSize(9);
+                if (substs.Count > 0)
+                {
+                    col.Item().PaddingTop(8).Text("Cấp NPL thay thế:").SemiBold();
+                    foreach (var s in substs) col.Item().Text("• " + s.Text);
+                }
                 col.Item().PaddingTop(26).Row(r =>
                 {
                     foreach (var who in new[] { "Người lập phiếu", isIn ? "Người giao hàng" : "Thủ kho", isIn ? "Thủ kho" : "Người nhận hàng", "Phụ trách bộ phận" })

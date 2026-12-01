@@ -31,7 +31,7 @@ public sealed class App : Application
                 X.AutoBackup();
                 Main = new MainWindow();
                 desktop.MainWindow = Main;
-                desktop.ShutdownRequested += (_, _) => X.C.Dispose();
+                desktop.ShutdownRequested += (_, _) => { X.TryExternalBackup(); X.C.Dispose(); };
             }
             catch (Exception ex)
             {

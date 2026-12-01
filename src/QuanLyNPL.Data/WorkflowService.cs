@@ -42,12 +42,20 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
         string Age(DateTime t) { var d = (int)(now - t).TotalDays; return d <= 0 ? "hôm nay" : $"{d} ngày trước"; }
         foreach (var d in new Queries(c).Docs(status: "DRAFT").Where(d => d.Kind != TransferService.Kind))
         {
-            var kind = d.Type switch { "IN" => "Phiếu nhập", "RETURN" => "Phiếu trả", "OUT" => d.RefDocId is not null ? "Phiếu xuất bù" : d.Scope is not null ? "Phiếu cấp" : "Phiếu xuất", _ => "Phiếu" };
-            var target = d.Type == "IN" ? "receipt" : d.Type == "RETURN" || d.RefDocId is not null ? "return" : "issue";
+            var kind = d.Type switch { "IN" => d.SubKind == StockService.OpeningKind ? "Phiếu tồn đầu kỳ" : "Phiếu nhập", "RETURN" => "Phiếu trả", "OUT" => d.RefDocId is not null ? "Phiếu xuất bù" : d.Scope is not null ? "Phiếu cấp" : "Phiếu xuất khác", _ => "Phiếu" };
+            var target = d.Type == "IN" ? "receipt" : d.Type == "RETURN" || d.RefDocId is not null ? "return" : d.Type == "OUT" && d.Scope is null && d.OrderId is null ? "otherout" : "issue";
             items.Add(new("Phiếu nháp chờ xác nhận", (now - d.CreatedAt).TotalDays >= 2 ? "warn" : "info", $"{kind} {d.DocNo}",
                 string.Join(" · ", new[] { d.OrderNo, d.IssuePlace, d.CustomerCode, "lập " + Age(d.CreatedAt) }.Where(x => x.Length > 0)) +
                 (d.Scope is not null && d.RefDocId is null && d.Type == "OUT" ? " · đang giữ chỗ số lượng cấp" : ""),
                 "Mở phiếu", d.OrderId, d.IssuePlaceId, d.Id, target));
+        }
+        var co = new CompanyInfo(c);
+        if (Count("SELECT COUNT(*) FROM stock_doc") > 0)
+        {
+            if (co.ExternalBackupDir.Length == 0)
+                items.Add(new("An toàn dữ liệu", "warn", "Chưa chọn nơi sao lưu ra ngoài (USB / ổ mạng / OneDrive)", "Bản sao lưu tự động đang nằm cùng ổ đĩa với dữ liệu.", "Sao lưu", Target: "backup"));
+            else if (co.ExternalBackupAt is not DateTime last || (now - last).TotalDays >= 1)
+                items.Add(new("An toàn dữ liệu", "warn", "Quá 1 ngày chưa sao lưu ra ngoài", co.ExternalBackupAt is DateTime l ? "Lần gần nhất " + Age(l) : "Chưa sao lưu lần nào – cắm USB / kết nối ổ mạng rồi sao lưu.", "Sao lưu", Target: "backup"));
         }
         foreach (var k in new Queries(c).Counts().Where(k => k.Status == "DRAFT"))
             items.Add(new("Phiếu nháp chờ xác nhận", "info", $"Phiếu kiểm kê {k.DocNo}", $"{k.CustomerCode} · lập {Age(k.CreatedAt)}", "Mở phiếu", Target: "count"));

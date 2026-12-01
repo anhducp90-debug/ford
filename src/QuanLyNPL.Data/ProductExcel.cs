@@ -129,6 +129,7 @@ public static class ProductExcel
     {
         var (vars, bom, errs) = ReadAll(input);
         var cat = new CatalogRepository(c); var repo = new BomRepository(c); var q = new Queries(c);
+        bom = bom.Select(r => r with { Material = cat.ResolveCode(customerId, r.Material) }).ToList();   // mã chưa có tiền tố khách hàng
         var notes = new List<string>();
         var prod = q.Products().FirstOrDefault(p => string.Equals(p.Code, productCode.Trim(), StringComparison.OrdinalIgnoreCase));
         if (prod is not null && prod.CustomerId != customerId) throw new BusinessException($"Mã hàng {prod.Code} đã có và thuộc khách hàng khác.");

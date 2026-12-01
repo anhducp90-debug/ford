@@ -21,6 +21,47 @@ public sealed class CatalogRepository(SqliteConnection c)
         return id;
     }
 
+    // ---------------- Mã NPL có tiền tố mã khách hàng ----------------
+
+    string CustomerCode(long customerId) => Db.Scalar(c, "SELECT code FROM customer WHERE id=$k", null, ("$k", customerId)) as string ?? throw new BusinessException("Khách hàng không tồn tại.");
+
+    /// <summary>Quy ước mã NPL = &lt;mã KH&gt;-&lt;mã&gt; (vd. KH307-K2C5-61). Mã đã có tiền tố thì giữ nguyên.</summary>
+    public string CodeWithPrefix(long customerId, string code)
+    {
+        code = code.Trim(); var p = CustomerCode(customerId) + "-";
+        return code.StartsWith(p, StringComparison.OrdinalIgnoreCase) ? code : p + code;
+    }
+
+    /// <summary>Tra mã NPL của khách hàng từ mã trong file: đúng mã nếu có, nếu không thử mã có tiền tố khách hàng.</summary>
+    public string ResolveCode(long customerId, string code)
+    {
+        code = code.Trim();
+        bool Exists(string x) => Db.Scalar(c, "SELECT 1 FROM material WHERE code=$c", null, ("$c", x)) is not null;
+        if (Exists(code)) return code;
+        var p = CodeWithPrefix(customerId, code);
+        return Exists(p) ? p : code;
+    }
+
+    /// <summary>Thêm tiền tố mã khách hàng cho các NPL cũ chưa có (đổi mã, mọi giao dịch / BOM giữ nguyên vì tham chiếu theo id).</summary>
+    public (int renamed, List<string> skipped) PrefixExistingCodes(long customerId)
+    {
+        var p = CustomerCode(customerId) + "-";
+        var olds = Db.Query(c, "SELECT id,code FROM material WHERE customer_id=$k", r => (id: r.GetInt64(0), code: r.GetString(1)), null, ("$k", customerId))
+            .Where(m => !m.code.StartsWith(p, StringComparison.OrdinalIgnoreCase)).ToList();
+        var skipped = new List<string>(); var n = 0;
+        using var tx = c.BeginTransaction();
+        foreach (var m in olds)
+        {
+            var nw = p + m.code;
+            if (Db.Scalar(c, "SELECT 1 FROM material WHERE code=$c COLLATE NOCASE", tx, ("$c", nw)) is not null) { skipped.Add($"{m.code} (mã {nw} đã có)"); continue; }
+            Db.Exec(c, "UPDATE material SET code=$n WHERE id=$i", tx, ("$n", nw), ("$i", m.id));
+            AuditLog.Write(c, "material", "Đổi mã (thêm tiền tố KH)", nw, m.code, nw, entityId: m.id, tx: tx);
+            n++;
+        }
+        tx.Commit();
+        return (n, skipped);
+    }
+
     /// <summary>Không xóa dữ liệu đã phát sinh: chỉ chuyển trạng thái ngừng sử dụng / dùng lại.</summary>
     public void SetCustomerActive(long id, bool active) => SetActive("customer", id, active);
     public void SetProductActive(long id, bool active) => SetActive("product", id, active);
@@ -190,9 +231,11 @@ public sealed class CatalogRepository(SqliteConnection c)
     /// Nhập danh mục NPL cho một khách hàng: mã mới thì thêm, mã đã có (cùng khách hàng) thì cập nhật tên / ĐVT / ghi chú / quy đổi.
     /// Kiểm tra toàn bộ trước; có lỗi thì không ghi dòng nào. Trả về số dòng thêm mới và cập nhật.
     /// </summary>
-    public (int added, int updated) ImportMaterials(long customerId, IReadOnlyList<MaterialExcelLine> rows)
+    /// <param name="prefix">true: mã trong file chưa có tiền tố mã khách hàng thì tự thêm (quy ước mã NPL).</param>
+    public (int added, int updated) ImportMaterials(long customerId, IReadOnlyList<MaterialExcelLine> rows, bool prefix = false)
     {
         RequireActiveCustomer(customerId);
+        if (prefix) rows = rows.Select(r => r with { Code = CodeWithPrefix(customerId, r.Code) }).ToList();
         var existing = Db.Query(c, "SELECT code,customer_id,unit,(SELECT COUNT(*) FROM stock_doc_line l WHERE l.material_id=m.id) FROM material m",
             r => (code: r.GetString(0), cust: r.IsDBNull(1) ? (long?)null : r.GetInt64(1), unit: r.GetString(2), used: r.GetInt64(3) > 0)).ToDictionary(x => x.code, StringComparer.Ordinal);
         var errs = new List<string>();

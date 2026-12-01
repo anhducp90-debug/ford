@@ -12,7 +12,11 @@ public sealed record BomVersionRow(long Id, int No, DateTime CreatedAt);
 public sealed record BomLineRow(string Material, string MaterialName, string Size, decimal Usage, decimal Waste, string Part = "", decimal? Qty = null, decimal? Dim = null, string? DimUnit = null);
 public sealed record OrderRow(long Id, string No, long CustomerId, string CustomerCode, long ProductId, string ProductCode, DateTime OrderDate, DateTime? DueDate, string Status, decimal TotalSets);
 public sealed record DocRow(long Id, string Type, string DocNo, string Status, long? OrderId, string OrderNo, string CustomerCode, string? Scope, string? Kind, long? RefDocId, DateTime CreatedAt, DateTime? ConfirmedAt, string? Note,
-    long? FromPlaceId = null, string FromPlace = "", long? ToPlaceId = null, string ToPlace = "", long? IssuePlaceId = null, string IssuePlace = "", string? SubKind = null, string? InvoiceNo = null, long? CancelledBy = null, long? ReversalOf = null);
+    long? FromPlaceId = null, string FromPlace = "", long? ToPlaceId = null, string ToPlace = "", long? IssuePlaceId = null, string IssuePlace = "", string? SubKind = null, string? InvoiceNo = null, long? CancelledBy = null, long? ReversalOf = null, DateTime? DocDate = null)
+{
+    /// <summary>Ngày chứng từ: ngày ghi trên phiếu nếu có, nếu không là ngày xác nhận / ngày lập.</summary>
+    public DateTime Date => DocDate ?? ConfirmedAt ?? CreatedAt;
+}
 public sealed record PlaceRow(long Id, string Code, string Name, string? Address, string Kind, bool Active);
 public sealed record DocLineRow(string Material, string MaterialName, string Unit, decimal Qty, decimal? Suggested, bool Entered,
     decimal? EntryQty = null, string? EntryUnit = null, decimal? EntryFactor = null)
@@ -23,6 +27,10 @@ public sealed record DocLineRow(string Material, string MaterialName, string Uni
 public sealed record CountRow(long Id, string DocNo, string Status, string CustomerCode, string? Reason, DateTime CreatedAt);
 public sealed record CountLineRow(string Material, string MaterialName, decimal Counted, decimal? Book, decimal? Diff);
 public sealed record TransferRow(long Id, string DocNo, string FromCustomer, string ToCustomer, string Status, string? Reason, DateTime CreatedAt);
+public sealed record SubstRow(long LineId, string Material, string MaterialName, string Unit, decimal Qty, string Original, string OriginalUnit, decimal Factor)
+{
+    public string Text => $"{Material} {AuditLog.N(Qty)} {Unit} thay cho {Original} (quy đổi {AuditLog.N(Qty * Factor)} {OriginalUnit})";
+}
 public sealed record TransferLineRow(string From, string To, decimal Qty);
 public sealed record AuditRow(DateTime At, string Entity, long? EntityId, string? Before, string? After, string? Reason, string? Action = null, string? Ref = null)
 {
@@ -99,12 +107,12 @@ public sealed class Queries(SqliteConnection c)
 
     public List<DocRow> Docs(string? type = null, long? orderId = null, string? status = null) =>
         Db.Query(c, @"SELECT d.id,d.type,d.doc_no,d.status,d.order_id,COALESCE(o.order_no,''),COALESCE(k.code,''),d.scope,d.kind,d.ref_doc_id,d.created_at,d.confirmed_at,d.note,
-                        d.from_place_id,COALESCE(pf.name,''),d.to_place_id,COALESCE(pt.name,''),d.issue_place_id,COALESCE(pi.name,''),d.sub_kind,d.invoice_no,d.cancelled_by,d.reversal_of
+                        d.from_place_id,COALESCE(pf.name,''),d.to_place_id,COALESCE(pt.name,''),d.issue_place_id,COALESCE(pi.name,''),d.sub_kind,d.invoice_no,d.cancelled_by,d.reversal_of,d.doc_date
                       FROM stock_doc d LEFT JOIN ""order"" o ON o.id=d.order_id LEFT JOIN customer k ON k.id=d.customer_id
                       LEFT JOIN place pf ON pf.id=d.from_place_id LEFT JOIN place pt ON pt.id=d.to_place_id LEFT JOIN place pi ON pi.id=d.issue_place_id
                       WHERE ($t IS NULL OR d.type=$t) AND ($o IS NULL OR d.order_id=$o) AND ($s IS NULL OR d.status=$s) ORDER BY d.id DESC",
             r => new DocRow(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), OptLong(r, 4), r.GetString(5), r.GetString(6), OptStr(r, 7), OptStr(r, 8), OptLong(r, 9),
-                Db.Date(r.GetString(10)), OptDate(r, 11), OptStr(r, 12), OptLong(r, 13), r.GetString(14), OptLong(r, 15), r.GetString(16), OptLong(r, 17), r.GetString(18), OptStr(r, 19), OptStr(r, 20), OptLong(r, 21), OptLong(r, 22)), null, ("$t", type), ("$o", orderId), ("$s", status));
+                Db.Date(r.GetString(10)), OptDate(r, 11), OptStr(r, 12), OptLong(r, 13), r.GetString(14), OptLong(r, 15), r.GetString(16), OptLong(r, 17), r.GetString(18), OptStr(r, 19), OptStr(r, 20), OptLong(r, 21), OptLong(r, 22), OptDate(r, 23)), null, ("$t", type), ("$o", orderId), ("$s", status));
 
     /// <summary>Nơi xuất / nơi nhận. forFrom: lấy nơi dùng làm "nơi xuất" (XUAT, CA_HAI); forFrom=false: "nơi nhận" (NHAN, CA_HAI).</summary>
     public List<PlaceRow> Places(bool? forFrom = null, bool activeOnly = false) =>
@@ -114,9 +122,15 @@ public sealed class Queries(SqliteConnection c)
             null, ("$a", activeOnly ? 1 : 0), ("$f", forFrom is null ? null : forFrom.Value ? 1 : 0));
 
     public List<DocLineRow> DocLines(long docId) =>
-        Db.Query(c, "SELECT m.code,m.name,m.unit,l.qty,l.qty_suggested,l.entered,l.entry_qty,l.entry_unit,l.entry_factor FROM stock_doc_line l JOIN material m ON m.id=l.material_id WHERE l.doc_id=$d ORDER BY l.id",
+        Db.Query(c, "SELECT m.code,m.name,m.unit,l.qty,l.qty_suggested,l.entered,l.entry_qty,l.entry_unit,l.entry_factor FROM stock_doc_line l JOIN material m ON m.id=l.material_id WHERE l.doc_id=$d AND l.subst_of IS NULL ORDER BY l.id",
             r => new DocLineRow(r.GetString(0), r.GetString(1), r.GetString(2), Db.D(r.GetString(3)), r.IsDBNull(4) ? null : Db.D(r.GetString(4)), r.GetInt32(5) == 1,
                 r.IsDBNull(6) ? null : Db.D(r.GetString(6)), OptStr(r, 7), r.IsDBNull(8) ? null : Db.D(r.GetString(8))), null, ("$d", docId));
+
+    /// <summary>Dòng cấp NPL thay thế của phiếu: NPL thay thế, số lượng, NPL gốc được thay, hệ số (1 đơn vị thay thế = ? đơn vị gốc).</summary>
+    public List<SubstRow> Substitutes(long docId) =>
+        Db.Query(c, @"SELECT l.id,m.code,m.name,m.unit,l.qty,o.code,o.unit,l.subst_factor FROM stock_doc_line l JOIN material m ON m.id=l.material_id JOIN material o ON o.id=l.subst_of
+                      WHERE l.doc_id=$d ORDER BY l.id",
+            r => new SubstRow(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), Db.D(r.GetString(4)), r.GetString(5), r.GetString(6), Db.D(r.GetString(7))), null, ("$d", docId));
 
     public List<CountRow> Counts() =>
         Db.Query(c, "SELECT s.id,s.doc_no,s.status,COALESCE(k.code,''),s.reason,s.created_at FROM stock_count s LEFT JOIN customer k ON k.id=s.customer_id ORDER BY s.id DESC",

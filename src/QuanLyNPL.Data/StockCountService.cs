@@ -23,6 +23,15 @@ public sealed class StockCountService(SqliteConnection c, StockService stock)
         return id;
     }
 
+    /// <summary>Ngày kiểm kê (chứng từ) cho phiếu nháp; null = ngày chốt. Lùi tối đa StockService.MaxBackDays ngày.</summary>
+    public void SetDate(long countId, DateTime? date)
+    {
+        var st = Db.Scalar(c, "SELECT status FROM stock_count WHERE id=$i", null, ("$i", countId)) as string ?? throw new BusinessException("Phiếu kiểm kê không tồn tại.");
+        if (st != "DRAFT") throw new BusinessException("Phiếu kiểm kê đã xác nhận.");
+        if (date is DateTime d) StockService.ValidateDocDate(d);
+        Db.Exec(c, "UPDATE stock_count SET doc_date=$v WHERE id=$i", null, ("$v", date is DateTime x && x.Date != DateTime.Today ? Db.Date(x.Date) : null), ("$i", countId));
+    }
+
     /// <summary>Hủy phiếu kiểm kê nháp (chưa phát sinh điều chỉnh), có ghi nhật ký.</summary>
     public void DeleteDraft(long countId, string reason)
     {
@@ -44,16 +53,19 @@ public sealed class StockCountService(SqliteConnection c, StockService stock)
         var lines = Db.Query(c, "SELECT l.id,l.material_id,m.code,l.counted FROM stock_count_line l JOIN material m ON m.id=l.material_id WHERE l.count_id=$c",
             r => (lid: r.GetInt64(0), mid: r.GetInt64(1), code: r.GetString(2), counted: Db.D(r.GetString(3))), tx, ("$c", countId));
         if (lines.Count == 0) throw new BusinessException("Phiếu kiểm kê rỗng.");
-        var now = Db.Date(DateTime.Now);
+        // Kiểm kê lùi ngày: tồn sổ tính đến hết ngày chứng từ, điều chỉnh ghi vào ngày đó.
+        var docDate = Db.Scalar(c, "SELECT doc_date FROM stock_count WHERE id=$i", tx, ("$i", countId)) is string ds ? Db.Date(ds) : (DateTime?)null;
+        var at = StockService.BusinessTime(docDate, DateTime.Now);
+        var now = Db.Date(at);
         long? up = null, down = null;
         foreach (var l in lines)
         {
-            var book = stock.OnHand(l.code, tx);
+            var book = docDate is null ? stock.OnHand(l.code, tx) : stock.OnHandBefore(l.code, docDate.Value.Date.AddDays(1), tx);
             var diff = l.counted - book;
             Db.Exec(c, "UPDATE stock_count_line SET book_qty=$b, diff=$d WHERE id=$i", tx, ("$b", Db.D(book)), ("$d", Db.D(diff)), ("$i", l.lid));
             if (diff == 0) continue;
             ref long? target = ref (diff > 0 ? ref up : ref down);
-            target ??= Db.Insert(c, "INSERT INTO stock_doc(type,doc_no,status,note,created_at,confirmed_at,customer_id) VALUES($t,$n,'CONFIRMED',$note,$d,$d,(SELECT customer_id FROM stock_count WHERE id=$cid))", tx, ("$cid", countId),
+            target ??= Db.Insert(c, "INSERT INTO stock_doc(type,doc_no,status,note,created_at,confirmed_at,customer_id,doc_date) VALUES($t,$n,'CONFIRMED',$note,$d,$d,(SELECT customer_id FROM stock_count WHERE id=$cid),$dd)", tx, ("$cid", countId), ("$dd", docDate is null ? null : Db.Date(docDate.Value.Date)),
                 ("$t", diff > 0 ? "ADJUST_UP" : "ADJUST_DOWN"), ("$n", st.Item2 + (diff > 0 ? "-TANG" : "-GIAM")), ("$note", "Điều chỉnh từ kiểm kê"), ("$d", now));
             Db.Exec(c, "INSERT INTO stock_doc_line(doc_id,material_id,qty) VALUES($d,$m,$q)", tx, ("$d", target), ("$m", l.mid), ("$q", Db.D(Math.Abs(diff))));
             Db.Exec(c, "INSERT INTO stock_txn(doc_id,material_id,qty_signed,created_at) VALUES($d,$m,$q,$t)", tx, ("$d", target), ("$m", l.mid), ("$q", Db.D(diff)), ("$t", now));

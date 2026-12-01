@@ -136,7 +136,9 @@ public sealed class BomRepository(SqliteConnection c)
         var errors = new List<string>();
         if (lines.Count == 0) errors.Add("BOM chưa có dòng định mức nào.");
         var seen = new HashSet<(string, string, string)>();
-        var work = lines.Select(l => l with { Part = (l.Part ?? "").Trim(), DimUnit = string.IsNullOrWhiteSpace(l.DimUnit) ? null : l.DimUnit.Trim() }).ToList();
+        var cat = new CatalogRepository(c);   // mã trong file chưa có tiền tố khách hàng → tự tra mã có tiền tố
+        var work = lines.Select(l => l with { MaterialCode = mats.ContainsKey(l.MaterialCode) ? l.MaterialCode : cat.ResolveCode(info.CustomerId, l.MaterialCode),
+            Part = (l.Part ?? "").Trim(), DimUnit = string.IsNullOrWhiteSpace(l.DimUnit) ? null : l.DimUnit.Trim() }).ToList();
         lines = work;
         // Số lượng × kích thước → định mức theo ĐVT tồn
         for (var i = 0; i < lines.Count; i++)

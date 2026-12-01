@@ -290,6 +290,12 @@ public static class Ui
         return f?.TryGetLocalPath();
     }
 
+    public static async Task<string?> FolderPath(string title)
+    {
+        var fs = await App.Main.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        return fs.Count > 0 ? fs[0].TryGetLocalPath() : null;
+    }
+
     public static async Task<string?> OpenPath(string title, string ext, string typeName)
     {
         var fs = await App.Main.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions

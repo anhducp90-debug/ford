@@ -84,12 +84,20 @@ public sealed class CompanyInfo(SqliteConnection c)
     public string Address { get => Get("company_address") ?? ""; set => Set("company_address", value); }
     /// <summary>Tỉ lệ hiển thị giao diện: "auto" (theo kích thước màn hình) hoặc phần trăm, vd. "110".</summary>
     public string UiScale { get => Get("ui_scale") ?? "auto"; set => Set("ui_scale", value); }
+    /// <summary>Thư mục sao lưu ra ngoài (USB / ổ mạng / OneDrive…) – khác ổ chứa dữ liệu.</summary>
+    public string ExternalBackupDir { get => Get("backup_external_dir") ?? ""; set => Set("backup_external_dir", value); }
+    /// <summary>Lần sao lưu ra ngoài gần nhất (null = chưa có).</summary>
+    public DateTime? ExternalBackupAt
+    {
+        get => Get("backup_external_at") is { Length: > 0 } s ? Db.Date(s) : null;
+        set => Db.Exec(c, "INSERT INTO app_setting(key,value) VALUES('backup_external_at',$v) ON CONFLICT(key) DO UPDATE SET value=$v", null, ("$v", value is DateTime d ? Db.Date(d) : ""));
+    }
     string? Get(string k) => Db.Scalar(c, "SELECT value FROM app_setting WHERE key=$k", null, ("$k", k)) as string;
     void Set(string k, string v)
     {
         var old = Get(k) ?? "";
         if (old == (v ?? "")) return;
         Db.Exec(c, "INSERT INTO app_setting(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v", null, ("$k", k), ("$v", v ?? ""));
-        AuditLog.Write(c, "setting", "Sửa", k switch { "company_name" => "Tên đơn vị", "company_address" => "Địa chỉ đơn vị", _ => "Tỉ lệ hiển thị" }, old, v);
+        AuditLog.Write(c, "setting", "Sửa", k switch { "company_name" => "Tên đơn vị", "company_address" => "Địa chỉ đơn vị", "backup_external_dir" => "Thư mục sao lưu ra ngoài", _ => "Tỉ lệ hiển thị" }, old, v);
     }
 }

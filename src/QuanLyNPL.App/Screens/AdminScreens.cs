@@ -26,6 +26,21 @@ public sealed class BackupScreen : Screen
                     X.Backup.Backup(p);
                     App.Main.Status("Đã sao lưu: " + p, "ok");
                 }, primary: true))),
+            Ui.Card("Sao lưu ra ngoài (USB / ổ mạng / OneDrive) – chống mất dữ liệu khi hỏng máy",
+                X.Company.ExternalBackupDir.Length == 0 ? Ui.Banner("Chưa chọn thư mục sao lưu ra ngoài. Bản sao lưu tự động hiện nằm CÙNG ổ đĩa với dữ liệu – hỏng ổ là mất cả hai.", "warn")
+                    : Ui.Text($"Thư mục: {X.Company.ExternalBackupDir}" + (Directory.Exists(X.Company.ExternalBackupDir) ? "" : "  (KHÔNG truy cập được – cắm USB / kết nối ổ mạng)") +
+                              $" · Lần gần nhất: {(X.Company.ExternalBackupAt is DateTime t ? Ui.DT(t) : "chưa có")}"),
+                Ui.Row(
+                    Ui.BtnAsync("Chọn thư mục…", async () =>
+                    {
+                        var p = await Ui.FolderPath("Chọn thư mục sao lưu ra ngoài");
+                        if (p is null) return;
+                        if (Path.GetPathRoot(Path.GetFullPath(p)) == Path.GetPathRoot(Path.GetFullPath(X.DbPath)))
+                            if (!await Dialog.Confirm("Cùng ổ đĩa", "Thư mục này cùng ổ đĩa với dữ liệu – hỏng ổ vẫn mất cả hai. Nên chọn USB / ổ mạng / OneDrive. Vẫn dùng thư mục này?", "Vẫn dùng")) return;
+                        X.Company.ExternalBackupDir = p; Reload();
+                    }),
+                    X.Company.ExternalBackupDir.Length == 0 ? null : Ui.Btn("Sao lưu ra ngoài ngay", () => Ui.Try(() => { var f = X.ExternalBackup(); App.Main.Status("Đã sao lưu: " + f, "ok"); Reload(); }), primary: true)),
+                Ui.Hint("Tự sao lưu ra thư mục này mỗi khi mở và đóng phần mềm (giữ 30 bản). Trang chủ nhắc khi quá 1 ngày chưa sao lưu ra ngoài.")),
             Ui.Card("Phục hồi",
                 Ui.Banner("Phục hồi sẽ ghi đè toàn bộ dữ liệu hiện tại. Phần mềm tự sao lưu dữ liệu hiện tại vào thư mục sao lưu trước khi ghi đè.", "warn"),
                 Ui.Row(Ui.BtnAsync("Phục hồi từ tệp…", async () =>

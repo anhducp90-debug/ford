@@ -48,21 +48,24 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
     public ReportTable InOutStock(ReportFilter f)
     {
         var from = f.From ?? DateTime.MinValue; var toEx = EndOfDay(f.To) ?? DateTime.MaxValue;
-        var txns = Db.Query(c, "SELECT m.code,d.type,t.qty_signed,t.created_at FROM stock_txn t JOIN material m ON m.id=t.material_id JOIN stock_doc d ON d.id=t.doc_id",
-            r => (code: r.GetString(0), type: r.GetString(1), q: Db.D(r.GetString(2)), at: Db.Date(r.GetString(3))));
+        var txns = Db.Query(c, "SELECT m.code,d.type,t.qty_signed,t.created_at,COALESCE(d.sub_kind,'') FROM stock_txn t JOIN material m ON m.id=t.material_id JOIN stock_doc d ON d.id=t.doc_id",
+            r => (code: r.GetString(0), type: r.GetString(1), q: Db.D(r.GetString(2)), at: Db.Date(r.GetString(3)), sub: r.GetString(4)));
+        var other = StockService.OtherOutKinds.Select(k => k.Code).ToHashSet();
         var rows = new List<object?[]>();
         foreach (var m in Materials(f.MaterialCode, f.CustomerId))
         {
             var mine = txns.Where(t => t.code == m.code).ToList();
-            var open = mine.Where(t => t.at < from).Sum(t => t.q);
             var inP = mine.Where(t => t.at >= from && t.at < toEx).ToList();
-            var nhap = inP.Where(t => t.type == "IN").Sum(t => t.q);
-            var xuat = -inP.Where(t => t.type == "OUT").Sum(t => t.q);
+            // Phiếu tồn đầu kỳ (khởi tạo) trong kỳ tính vào cột Tồn đầu kỳ, không tính là Nhập
+            var open = mine.Where(t => t.at < from).Sum(t => t.q) + inP.Where(t => t.sub == StockService.OpeningKind).Sum(t => t.q);
+            var nhap = inP.Where(t => t.type == "IN" && t.sub != StockService.OpeningKind).Sum(t => t.q);
+            var xuat = -inP.Where(t => t.type == "OUT" && !other.Contains(t.sub)).Sum(t => t.q);
+            var xuatKhac = -inP.Where(t => t.type == "OUT" && other.Contains(t.sub)).Sum(t => t.q);
             var tra = inP.Where(t => t.type == "RETURN").Sum(t => t.q);
             var dc = inP.Where(t => t.type is "ADJUST_UP" or "ADJUST_DOWN").Sum(t => t.q);
-            rows.Add(new object?[] { m.code, m.name, m.cust, m.unit, open, nhap, xuat, tra, dc, open + nhap - xuat + tra + dc });
+            rows.Add(new object?[] { m.code, m.name, m.cust, m.unit, open, nhap, xuat, xuatKhac, tra, dc, open + nhap - xuat - xuatKhac + tra + dc });
         }
-        return new("Nhập – xuất – tồn", Describe(f), new[] { "Mã NPL", "Tên", "Khách hàng", "ĐVT", "Tồn đầu kỳ", "Nhập", "Xuất", "Trả", "Điều chỉnh", "Tồn cuối kỳ" }, rows);
+        return new("Nhập – xuất – tồn", Describe(f), new[] { "Mã NPL", "Tên", "Khách hàng", "ĐVT", "Tồn đầu kỳ", "Nhập", "Xuất cấp phát", "Xuất khác", "Trả về kho", "Điều chỉnh", "Tồn cuối kỳ" }, rows);
     }
 
     /// <summary>Nhu cầu theo đơn: tổng hợp theo mã NPL.</summary>
@@ -342,6 +345,6 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
     static string TypeText(string t, bool bu, string kind = "", string? scope = null, string sub = "") => kind == StockService.ReversalKind ? "Hủy phiếu (" + TypeText(t, bu, "", scope, sub).ToLowerInvariant() + ")"
         : kind == TransferService.Kind ? (t == "OUT" ? "Chuyển sang khách hàng khác" : "Nhận từ khách hàng khác") : t switch
     {
-        "IN" => "Nhập", "OUT" => bu ? (sub == "BU_HAO_HUT" ? "Xuất bù hao hụt" : "Xuất bù thiếu") : scope is not null ? "Xuất cấp phát" : "Xuất", "RETURN" => "Trả", "ADJUST_UP" => "Điều chỉnh tăng", "ADJUST_DOWN" => "Điều chỉnh giảm", _ => t
+        "IN" => sub == StockService.OpeningKind ? "Tồn đầu kỳ" : "Nhập", "OUT" when StockService.OtherOutKinds.Any(k => k.Code == sub) => "Xuất khác – " + StockService.OtherOutLabel(sub), "OUT" => bu ? (sub == "BU_HAO_HUT" ? "Xuất bù hao hụt" : "Xuất bù thiếu") : scope is not null ? "Xuất cấp phát" : "Xuất", "RETURN" => "Trả", "ADJUST_UP" => "Điều chỉnh tăng", "ADJUST_DOWN" => "Điều chỉnh giảm", _ => t
     };
 }

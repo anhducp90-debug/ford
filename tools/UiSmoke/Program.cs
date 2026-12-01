@@ -60,7 +60,7 @@ Go("Khách hàng"); Type("Mã", "KH03"); Type("Tên khách hàng", "Thời trang
 Expect(x.Q.Customers().Any(c => c.Code == "KH03"), "thêm khách hàng");
 
 Go("Nguyên phụ liệu"); Pick(All<ComboBox>().First(), "KH03"); Type("Mã NPL", "AP_VAI"); Type("Tên", "Vải An Phú"); Type("ĐVT", "m"); Click("Lưu NPL mới");
-Expect(x.Q.Materials().Any(m => m.Code == "AP_VAI" && m.CustomerCode == "KH03"), "thêm NPL gắn khách hàng");
+Expect(x.Q.Materials().Any(m => m.Code == "KH03-AP_VAI" && m.CustomerCode == "KH03"), "thêm NPL gắn khách hàng: mã tự thêm tiền tố mã KH (AP_VAI → KH03-AP_VAI)");
 Type("Mã NPL", "AP_CHI"); Type("Tên", "Chỉ"); Type("ĐVT", "cuộn");
 Pick(All<ComboBox>().First(), "KH03"); Click("Lưu NPL mới");
 
@@ -127,7 +127,7 @@ Shot(w, "900a4_bom_hang_muc_da_tra");
 
 
 Go("Phiếu nhập"); Click("Phiếu mới");
-Pick(All<ComboBox>().First(), "KH01");
+Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("KH01"))), "KH01");
 // Chọn khách hàng → điền sẵn mọi NPL; chỉ gõ số lượng dòng CHI, các dòng khác để trống
 var matRows = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList();
 Expect(matRows.Count == x.Q.Materials(x.Q.Customers().First(c => c.Code == "KH01").Id).Count(m => m.Active), $"phiếu nhập điền sẵn {matRows.Count} NPL của KH01");

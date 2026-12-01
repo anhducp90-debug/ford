@@ -66,6 +66,7 @@ Step("0. Mở ứng dụng lần đầu – tạo PIN");
 Shot("lan_dau_tao_pin");
 Ok(w.IsLocked && Shows("Lần đầu sử dụng"), "lần đầu bắt tạo PIN");
 x.Pin.SetPin("2468"); w.TryUnlock("2468"); Pump(); actions += 3;
+var extDir = Path.Combine(outDir, "saoluu_ngoai"); Directory.CreateDirectory(extDir); x.Company.ExternalBackupDir = extDir;   // nơi sao lưu ngoài (USB giả lập)
 Shot("man_hinh_dau_tien");
 Note($"Màn hình mở ra đầu tiên: {All<TextBlock>().First(t => t.FontSize >= 20).Text}");
 Ok(Shows("Thiết lập ban đầu"), "trang chủ hiện các bước thiết lập ban đầu");
@@ -305,6 +306,8 @@ actions++; All<DataGrid>().First().SelectedIndex = 0; Pump();
 Shot("don_hang_7_chang");
 Ok(x.Flow.Stages(oid).All(st => st.State == "done"), "7 chặng của đơn đều hoàn tất");
 Go("Việc cần làm"); Shot("viec_can_lam_cuoi");
+Go("Sao lưu / Phục hồi"); Click("Sao lưu ra ngoài ngay");
+Ok(Directory.GetFiles(extDir, "QuanLyNPL_*.db").Length == 1 && x.Company.ExternalBackupAt is not null, "sao lưu ra ngoài (USB) một nút bấm");
 Ok(x.Flow.Todos().Count == 0, "không còn việc tồn đọng");
 
 // ---------------- 14. Báo cáo ----------------
@@ -332,6 +335,21 @@ Ok(x.Q.Orders(status: null).First(o => o.Id == o2.Id).Status == "CLOSED", "đón
 Step("16. Tra cứu");
 Go("Tra cứu nhanh"); TypeBox(All<TextBox>().First(t => t.Watermark?.StartsWith("Số đơn") == true), "PX-0001");
 Ok(Shows("PX-0001"), "tra cứu nhanh số phiếu PX-0001"); Shot("tra_cuu_nhanh");
+// ---------------- 16b. Xuất khác ----------------
+Step("16b. Cuối mùa: trả NPL thừa cho khách hàng (Xuất khác)");
+var apId = x.Q.Customers().First(k => k.Code == "AP").Id;
+var leftBefore = x.Q.Materials(apId).Where(m => m.CustomerId == apId).Sum(m => x.Stock.OnHand(m.Code));
+Go("Xuất khác");
+Pick(ComboWith("AP –"), "AP –");
+Ok(ComboWith("Trả khách hàng").SelectedItem?.ToString() == "Trả khách hàng", "mặc định loại xuất: Trả khách hàng");
+Click("Nạp toàn bộ tồn khả dụng của khách hàng");
+Shot("xuat_khac_tra_khach");
+Click("Xác nhận xuất");
+var xk = x.Q.Docs("OUT").FirstOrDefault(d => d.SubKind == "TRA_KH" && d.Status == "CONFIRMED");
+Ok(leftBefore > 0 && xk is not null && x.Q.Materials(apId).Where(m => m.CustomerId == apId).All(m => x.Stock.OnHand(m.Code) == 0),
+    $"trả khách toàn bộ tồn còn lại ({Ui.N(leftBefore)}) bằng một phiếu xuất khác");
+var nxt = x.Reports.InOutStock(new ReportFilter(DateTime.Today, DateTime.Today, CustomerId: apId));
+Ok(nxt.Headers[7] == "Xuất khác" && nxt.Rows.Sum(r => (decimal)r[7]!) == leftBefore, "báo cáo Nhập – xuất – tồn: cột Xuất khác tách khỏi xuất cấp phát");
 // ---------------- 17. Dọn dữ liệu chạy thử ----------------
 Step("17. Xóa đơn hàng và dọn toàn bộ dữ liệu chạy thử");
 var o2del = x.Q.Orders(status: null).First(o => o.Id != oid);

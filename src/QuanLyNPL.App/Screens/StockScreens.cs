@@ -9,7 +9,7 @@ internal static class DocText
 {
     public static string Type(DocRow d) => d.ReversalOf is not null ? "Hủy phiếu" : d.Kind == TransferService.Kind ? (d.Type == "OUT" ? "Chuyển sang KH khác" : "Nhận từ KH khác") : d.Type switch
     {
-        "IN" => "Nhập", "OUT" => d.RefDocId is not null ? (d.SubKind == "BU_HAO_HUT" ? "Bù hao hụt" : "Bù thiếu") : d.Scope is not null ? "Cấp phát" : "Xuất", "RETURN" => "Trả",
+        "IN" => d.SubKind == StockService.OpeningKind ? "Tồn đầu kỳ" : "Nhập", "OUT" when StockService.OtherOutKinds.Any(k => k.Code == d.SubKind) => "Xuất khác – " + StockService.OtherOutLabel(d.SubKind), "OUT" => d.RefDocId is not null ? (d.SubKind == "BU_HAO_HUT" ? "Bù hao hụt" : "Bù thiếu") : d.Scope is not null ? "Cấp phát" : "Xuất", "RETURN" => "Trả",
         "ADJUST_UP" => "Điều chỉnh tăng", "ADJUST_DOWN" => "Điều chỉnh giảm", _ => d.Type
     };
     public static string Status(string s) => s == "DRAFT" ? "Nháp" : "Đã xác nhận";
@@ -74,7 +74,9 @@ internal static class DocText
             ("Đề xuất", l => l.Suggested is decimal s ? Ui.N(s) : "", true), ("Số lượng", l => l.Entered ? Ui.N(l.Qty) : "(chưa nhập)", true)
         };
         if (lines.Any(l => l.EntryUnit is not null)) cols.Add(("Nhập theo / quy đổi", l => l.EntryText, false));
-        return Ui.List(lines, cols.ToArray(), maxHeight: 300);
+        var subs = App.X.Q.Substitutes(docId);
+        var list = Ui.List(lines, cols.ToArray(), maxHeight: 300);
+        return subs.Count == 0 ? list : Ui.Col(list, Ui.Text("Cấp NPL thay thế: " + string.Join(" · ", subs.Select(x => x.Text)), Ui.Muted));
     }
 
     /// <summary>Cột danh sách phiếu trong một đơn (bỏ cột khách hàng / đơn trùng lặp).</summary>
@@ -87,7 +89,7 @@ internal static class DocText
     /// <summary>Cột danh sách phiếu nhập (không có cột cấp phát).</summary>
     public static (string, Func<DocRow, string>, bool)[] InCols => new (string, Func<DocRow, string>, bool)[]
     {
-        ("Số phiếu", d => d.DocNo, false), ("Loại", Type, false), ("Khách hàng", d => d.CustomerCode, false), ("Số hóa đơn", d => d.InvoiceNo ?? "", false),
+        ("Số phiếu", d => d.DocNo, false), ("Ngày CT", d => Ui.D(d.Date), false), ("Loại", Type, false), ("Khách hàng", d => d.CustomerCode, false), ("Số hóa đơn", d => d.InvoiceNo ?? "", false),
         ("Nơi xuất (bên giao)", d => d.FromPlace, false), ("Nơi nhận", d => d.ToPlace, false), ("Trạng thái", d => Status(d), false),
         ("Tạo lúc", d => Ui.DT(d.CreatedAt), false), ("Xác nhận lúc", d => d.ConfirmedAt is DateTime t ? Ui.DT(t) : "", false), ("Ghi chú", d => d.Note ?? "", false)
     };
@@ -97,7 +99,7 @@ public sealed class ReceiptScreen : Screen
 {
     public override string Title => "Phiếu nhập kho";
     public override string Subtitle => "Mỗi phiếu thuộc một khách hàng. Phiếu nháp không đổi tồn; chỉ khi xác nhận mới ghi sổ. Ghi số hóa đơn để đối chiếu. Có thể nạp phần đang thiếu của đơn, nhập dòng từ Excel, nhập vải theo kg (quy ra m theo hệ số của lô).";
-    DocRow? _sel; long? _cust; string _no = "", _note = "", _invoice = ""; long? _shortOrder;
+    DocRow? _sel; long? _cust; string _no = "", _note = "", _invoice = ""; long? _shortOrder; DateTime? _date; bool _opening;
     long? _fromPlace, _toPlace = App.X.Places.DefaultInTo;
     readonly List<LineState> _lines = new();
 
@@ -116,6 +118,7 @@ public sealed class ReceiptScreen : Screen
             ? new LineState { Mat = l.Material, Qty = Ui.N(l.EntryQty ?? 0), Unit = l.EntryUnit, Factor = Ui.N(l.EntryFactor ?? 0) }
             : new LineState { Mat = l.Material, Qty = Ui.N(l.Qty) }));
         _no = d.DocNo; _note = d.Note ?? ""; _invoice = d.InvoiceNo ?? ""; _cust = X.Q.Customers().FirstOrDefault(c => c.Code == d.CustomerCode)?.Id ?? _cust;
+        _date = d.DocDate; _opening = d.SubKind == StockService.OpeningKind;
         _fromPlace = d.FromPlaceId; _toPlace = d.ToPlaceId;
         FillCustomer(keep: true);
     }
@@ -177,7 +180,13 @@ public sealed class ReceiptScreen : Screen
         editor.Changed = Count; Count();
         var orders = X.Q.Orders(_cust, "OPEN").Select(o => new Opt<long?>($"{o.No} – {o.ProductCode}", o.Id)).ToList();
 
-        var form = Ui.Card(editingDraft ? $"Phiếu nháp {_sel!.DocNo}" : "Phiếu nhập mới",
+        var date = Ui.DateBox(_date ?? DateTime.Today); date.SelectedDateChanged += (_, _) => _date = date.SelectedDate;
+        var kind = Ui.Combo(new[] { new Opt<bool>("Nhập kho", false), new Opt<bool>("Tồn đầu kỳ (khởi tạo số liệu)", true) }, _opening, 240, v => { _opening = v; Reload(); });
+        kind.IsEnabled = !editingDraft;
+        var form = Ui.Card(editingDraft ? $"Phiếu nháp {_sel!.DocNo}" + (_opening ? " (tồn đầu kỳ)" : "") : "Phiếu nhập mới",
+            Ui.Row(Ui.Label("Loại phiếu", true), kind, Ui.Label("Ngày chứng từ", true), date,
+                Ui.Hint($"Lùi ngày tối đa {StockService.MaxBackDays} ngày (chứng từ về muộn); lùi ngày được ghi nhật ký.")),
+            _opening ? Ui.Banner("Tồn đầu kỳ: dùng MỘT LẦN khi bắt đầu dùng phần mềm, cho NPL chưa có giao dịch. Báo cáo Nhập – xuất – tồn tính vào cột Tồn đầu kỳ, không tính là Nhập. NPL đã có giao dịch thì điều chỉnh bằng kiểm kê.", "info") : null,
             Ui.Row(Ui.Label("Khách hàng", true), custCb, Ui.Label("Số phiếu", true), no, Ui.Label("Số hóa đơn"), invoice, Ui.Label("Ghi chú"), note),
             Ui.Row(Ui.Label("Nơi xuất (bên giao)"), Ui.Combo(DocText.PlaceOpts(true), _fromPlace, 260, v => _fromPlace = v),
                 Ui.Label("Nơi nhận"), Ui.Combo(DocText.PlaceOpts(false), _toPlace, 260, v => _toPlace = v),
@@ -232,6 +241,7 @@ public sealed class ReceiptScreen : Screen
 
     void ImportRows(List<ReceiptExcelLine> rows, Dictionary<string, MaterialRow> mats)
     {
+        if (_cust is long ck) rows = rows.Select(r => r with { Material = X.Cat.ResolveCode(ck, r.Material) }).ToList();   // mã chưa có tiền tố KH
         var errs = rows.Where(r => !mats.ContainsKey(r.Material)).Select(r => $"{r.Material}: không phải NPL của khách hàng đang chọn.").ToList();
         errs.AddRange(rows.Where(r => mats.TryGetValue(r.Material, out var m) && r.Unit is not null && !string.Equals(r.Unit, m.Unit, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(r.Unit, m.AltUnit, StringComparison.OrdinalIgnoreCase)).Select(r => $"{r.Material}: đơn vị {r.Unit} chưa khai báo quy đổi."));
@@ -258,23 +268,25 @@ public sealed class ReceiptScreen : Screen
         if (_sel is { Status: "DRAFT", Kind: null } d) { X.Stock.ReplaceDraftLines(d.Id, lines); X.Places.SetDocPlaces(d.Id, _fromPlace, _toPlace); id = d.Id; }
         else
         {
-            id = X.Stock.CreateDraft("IN", _no.Trim(), lines, null, _note, _cust ?? throw new BusinessException("Chọn khách hàng."));
+            var k = _cust ?? throw new BusinessException("Chọn khách hàng.");
+            id = _opening ? X.Stock.CreateOpening(_no.Trim(), lines, k) : X.Stock.CreateDraft("IN", _no.Trim(), lines, null, _note, k);
             X.Places.SetDocPlaces(id, _fromPlace, _toPlace);
         }
+        X.Stock.SetDocDate(id, _date);
         X.Stock.ApplyEntries(id, entries);
         X.Stock.SetInvoice(id, _invoice);
         _sel = X.Q.Docs("IN").First(x => x.Id == id);
         return id;
     }
 
-    void New() { _sel = null; _lines.Clear(); _no = ""; _note = ""; _invoice = ""; _fromPlace = null; _toPlace = X.Places.DefaultInTo; FillCustomer(); }
+    void New() { _sel = null; _lines.Clear(); _no = ""; _note = ""; _invoice = ""; _fromPlace = null; _toPlace = X.Places.DefaultInTo; _date = null; _opening = false; FillCustomer(); }
 }
 
 public sealed class CountScreen : Screen
 {
     public override string Title => "Kiểm kê & điều chỉnh tồn";
     public override string Subtitle => "Mỗi phiếu kiểm kê thuộc một khách hàng. Chênh lệch = thực đếm − tồn sổ tại lúc chốt; dương tạo điều chỉnh tăng, âm tạo điều chỉnh giảm, có lưu số trước/sau và lý do.";
-    long? _cust; CountRow? _sel; string _reason = "";
+    long? _cust; CountRow? _sel; string _reason = ""; DateTime? _date;
     readonly List<LineState> _lines = new();
 
     protected override Control Build()
@@ -297,11 +309,14 @@ public sealed class CountScreen : Screen
                         Reload();
                     })),
                 editor.View,
+                Ui.Row(Ui.Label("Ngày kiểm kê"), DateBox(),
+                    Ui.Hint($"Kiểm kê lùi ngày (tối đa {StockService.MaxBackDays} ngày): tồn sổ tính đến hết ngày đó, điều chỉnh ghi vào ngày đó.")),
                 Ui.Row(Ui.Label("Lý do"), reason,
                     Ui.Btn("Lưu phiếu kiểm kê (nháp)", () => Ui.Try(() =>
                     {
                         var id = X.Count.Create(X.Q.NextNo("KK"), LinesEditor.Read(_lines, "thực đếm"), _reason, _cust);
-                        _lines.Clear(); _reason = ""; _sel = X.Q.Counts().First(c => c.Id == id); Reload();
+                        X.Count.SetDate(id, _date);
+                        _lines.Clear(); _reason = ""; _date = null; _sel = X.Q.Counts().First(c => c.Id == id); Reload();
                     }, "Đã lưu phiếu kiểm kê nháp. Kiểm tra rồi bấm Chốt kiểm kê."), primary: true))),
             Ui.Card("Danh sách phiếu kiểm kê",
                 Ui.List(counts, new (string, Func<CountRow, string>, bool)[]
@@ -311,6 +326,8 @@ public sealed class CountScreen : Screen
                 }, c => { if (c is not null && c.Id != _sel?.Id) { _sel = c; Reload(); } }, 260, c => c.Id == _sel?.Id)),
             _sel is null ? null : Detail(_sel));
     }
+
+    CalendarDatePicker DateBox() { var d = Ui.DateBox(_date ?? DateTime.Today); d.SelectedDateChanged += (_, _) => _date = d.SelectedDate; return d; }
 
     Control Detail(CountRow s)
     {

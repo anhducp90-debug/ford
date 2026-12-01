@@ -74,9 +74,10 @@ public sealed class MaterialScreen : Screen
                     Ui.Btn("Lưu NPL mới", () => Ui.Try(() =>
                     {
                         var k = Ui.Sel<long?>(cust) ?? throw new BusinessException("Phải chọn khách hàng cho NPL.");
-                        X.Cat.AddMaterial(Ui.Req(code, "mã NPL"), Ui.Req(name, "tên"), Ui.Req(unit, "đơn vị tính"), k, note.Text);
-                        _filter = k; _sel = null; Reload();
-                    }, "Đã lưu NPL."), primary: true),
+                        var full = X.Cat.CodeWithPrefix(k, Ui.Req(code, "mã NPL"));
+                        X.Cat.AddMaterial(full, Ui.Req(name, "tên"), Ui.Req(unit, "đơn vị tính"), k, note.Text);
+                        _filter = k; _sel = null; Reload(); App.Main.Status($"Đã lưu NPL {full}.", "ok");
+                    }), primary: true),
                     _sel is null ? null : Ui.Btn("Khai báo mới", () => { _sel = null; Reload(); }),
                     Ui.Btn("Cập nhật tên/ĐVT/ghi chú của NPL đang chọn", () => Ui.Try(() =>
                     {
@@ -94,7 +95,14 @@ public sealed class MaterialScreen : Screen
                         X.Cat.SetMaterialActive(_sel.Code, !_sel.Active); Reload();
                     }, "Đã cập nhật trạng thái.")),
                     Dialog.DeleteBtn("Xóa NPL đang chọn", () => _sel is null ? null : $"NPL {_sel.Code} – {_sel.Name}", () => X.Delete.DeleteMaterial(_sel!.Code), () => { _sel = null; Reload(); })),
-                Ui.Hint("Chọn một dòng để nạp vào ô nhập khi cần sửa. NPL đã có giao dịch thì không đổi đơn vị tính; đã dùng thì không đổi khách hàng.")),
+                Ui.Hint("Quy ước mã NPL = <mã KH>-<mã>: gõ \"VAI-CHINH\" cho khách KH307 sẽ lưu thành \"KH307-VAI-CHINH\" (file Excel cũng vậy). Chọn một dòng để nạp vào ô nhập khi cần sửa. NPL đã có giao dịch thì không đổi đơn vị tính; đã dùng thì không đổi khách hàng."),
+                Ui.Sel<long?>(cust) is long pk && X.Q.Materials(pk).Any(m => m.CustomerId == pk && !m.Code.StartsWith(X.Q.Customers().First(c => c.Id == pk).Code + "-", StringComparison.OrdinalIgnoreCase))
+                    ? Ui.BtnAsync("Thêm tiền tố mã KH cho NPL cũ của khách hàng này…", async () =>
+                    {
+                        if (!await Dialog.Confirm("Đổi mã NPL", "Thêm tiền tố mã khách hàng cho mọi NPL chưa có? BOM, phiếu, tồn kho giữ nguyên (gắn theo NPL, không theo chữ mã). File Excel cũ vẫn nhập được (tự tra mã mới).", "Đổi mã")) return;
+                        var (n, skip) = X.Cat.PrefixExistingCodes(pk); Reload();
+                        await Dialog.Info("Đổi mã NPL", $"Đã đổi {n} mã." + (skip.Count > 0 ? "\nBỏ qua: " + string.Join(", ", skip) : ""));
+                    }) : null),
             Ui.Card("Nhập danh mục NPL từ Excel",
                 Ui.Row(
                     Ui.BtnAsync("Tải file mẫu (kèm NPL hiện có của khách hàng)", async () =>
@@ -115,7 +123,7 @@ public sealed class MaterialScreen : Screen
                         await using (var fs = File.OpenRead(path)) rows = MaterialExcel.Read(fs);
                         var kc = X.Q.Customers().First(c => c.Id == k).Code;
                         if (!await Dialog.Confirm("Nhập NPL từ Excel", $"Nhập {rows.Count} dòng NPL cho khách hàng {kc}? Mã mới được thêm; mã đã có được cập nhật tên / ĐVT / ghi chú / quy đổi.", "Nhập")) return;
-                        var (added, updated) = X.Cat.ImportMaterials(k, rows);
+                        var (added, updated) = X.Cat.ImportMaterials(k, rows, prefix: true);
                         _filter = k; Reload();
                         await Dialog.Info("Đã nhập NPL", $"Thêm mới {added} mã, cập nhật {updated} mã cho khách hàng {kc}.");
                     }, primary: false)),

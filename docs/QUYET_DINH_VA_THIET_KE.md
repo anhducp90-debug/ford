@@ -309,3 +309,14 @@ Mô phỏng đơn áo jacket trẻ em 2.000 SP (khai báo → nhập kho → c�
 - Khách hàng xác nhận: kho cấp nguyên chiếc / bộ / cuộn. `NplUnits.IsCount(ĐVT)` nhận các ĐVT đếm được (cái, bộ, cuộn, pcs…).
 - Đề xuất cấp (`NplUnits.Suggest`): ĐVT đếm được → `Ceiling` số nguyên; ĐVT khác → 2 số lẻ như cũ. Nhu cầu (định mức × số lượng × hao hụt) vẫn giữ số chính xác; sổ cân đối ghi số dư thật (vd. +0,5 khóa) nên lần cấp sau tự trừ phần lẻ.
 - `SettlementLine.Due` = số dư cần xử lý: ĐVT đếm được → dư lấy phần nguyên (dư lẻ < 1 bỏ qua), thiếu làm tròn lên; ĐVT khác → làm tròn 2 số lẻ. Trả dư, bù thiếu, đóng đơn, việc cần làm và màn quyết toán đều dùng `Due`. Kết luận "Đủ (dư lẻ do cấp nguyên …)" khi chỉ còn dư lẻ.
+
+## 30. Chuẩn bị vận hành (bản 2.8.0)
+
+Theo báo cáo kiểm duyệt cuối (mục 4.1, 4.2 trừ ký số bộ cài, mục 5):
+- **Xuất khác** (`StockService.CreateOtherOut`, màn Kho > Xuất khác): phiếu OUT không theo đơn, `sub_kind` = TRA_KH / TRA_NCC / THANH_LY / XUAT_MAU / KHAC (thanh lý, khác bắt buộc lý do). NXT có cột "Xuất khác" tách khỏi "Xuất cấp phát". Hủy bằng phiếu đảo như mọi phiếu.
+- **Ngày chứng từ** (migration 17: `stock_doc.doc_date`, `stock_count.doc_date`): phiếu nhập, xuất khác, kiểm kê chọn được ngày; lùi tối đa 31 ngày, không tương lai, lùi ngày ghi nhật ký. Khi xác nhận, `stock_txn.created_at` = ngày chứng từ + giờ hiện tại (`StockService.BusinessTime`) nên NXT / thẻ kho theo đúng ngày chứng từ. Kiểm kê lùi ngày: tồn sổ = tồn đến hết ngày đó (`OnHandBefore`), điều chỉnh ghi vào ngày đó.
+- **Tồn đầu kỳ** (`CreateOpening`, `sub_kind` = TON_DAU): chỉ cho NPL chưa có giao dịch; NXT tính vào cột Tồn đầu kỳ.
+- **Cấp NPL thay thế** (`IssueService.AddSubstitute`; migration 17: `stock_doc_line.subst_of`, `subst_factor`): dòng thay thế trên phiếu cấp nháp; tồn kho trừ NPL thay thế, sổ cân đối ghi vào NPL gốc × hệ số. Trả NPL thay thế: phần vượt lượng đã nhận theo mã của nó được trừ vào NPL gốc, không quá số đã cấp thay thế trừ số đã trả. `Queries.DocLines` không gồm dòng thay thế (xem `Queries.Substitutes`).
+- **Sao lưu ra ngoài** (`Ctx.ExternalBackup`, `CompanyInfo.ExternalBackupDir`): thư mục USB / ổ mạng / OneDrive; tự sao lưu khi mở và khi đóng phần mềm, giữ 30 bản; Việc cần làm nhắc khi chưa chọn thư mục hoặc quá 1 ngày.
+- **Mã NPL có tiền tố mã khách hàng** (`CatalogRepository.CodeWithPrefix`, `ResolveCode`, `PrefixExistingCodes`): thêm NPL / nhập Excel trên giao diện tự thêm `<mã KH>-`; file BOM, mã hàng, phiếu nhập ghi mã ngắn vẫn tra được mã có tiền tố; NPL cũ đổi mã một nút (dữ liệu gắn theo id nên giữ nguyên).
+- Kiểm thử Windows trên GitHub Actions chưa từng chạy: tài khoản GitHub bị khóa do thanh toán ("account is locked due to a billing issue").

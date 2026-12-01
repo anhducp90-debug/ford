@@ -424,7 +424,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var doc = Db.Query(c, "SELECT status,order_id FROM stock_doc WHERE id=$i", r => (st: r.GetString(0), o: r.IsDBNull(1) ? (long?)null : r.GetInt64(1)), null, ("$i", docId)).SingleOrDefault();
         if (doc == default || doc.st != "DRAFT") throw new BusinessException("Chỉ nhập thực cấp cho phiếu nháp.");
         var mid = new CatalogRepository(c).MaterialId(materialCode);
-        var line = Db.Query(c, "SELECT id,qty_suggested FROM stock_doc_line WHERE doc_id=$d AND material_id=$m",
+        var line = Db.Query(c, "SELECT id,qty_suggested FROM stock_doc_line WHERE doc_id=$d AND material_id=$m AND subst_of IS NULL",
             r => (id: r.GetInt64(0), sug: r.IsDBNull(1) ? (decimal?)null : Db.D(r.GetString(1))), null, ("$d", docId), ("$m", mid)).SingleOrDefault();
         if (line == default) throw new BusinessException($"NPL {materialCode} không có trong phiếu.");
         Db.Exec(c, "UPDATE stock_doc_line SET qty=$q, entered=1 WHERE id=$i", null, ("$q", Db.D(actual)), ("$i", line.id));
@@ -433,6 +433,39 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var avail = stock.OnHand(materialCode) - stock.ReservedForOthers(materialCode, doc.o);
         if (actual > avail) warns.Add($"{materialCode}: thực cấp {AuditLog.N(actual)} vượt tồn khả dụng {AuditLog.N(avail)}.");
         return warns;
+    }
+
+    // ---------------- Cấp NPL thay thế ----------------
+
+    /// <summary>
+    /// Cấp NPL thay thế trên phiếu cấp nháp (vd. thiếu khóa 61 cm → cấp khóa 64 cm): thêm dòng xuất NPL thay thế,
+    /// sổ cân đối ghi vào NPL GỐC theo hệ số (1 đơn vị thay thế = <paramref name="factor"/> đơn vị gốc). Thực cấp NPL gốc nhập riêng (thường giảm tương ứng).
+    /// </summary>
+    public long AddSubstitute(long docId, string originalCode, string substituteCode, decimal qty, decimal factor = 1m, string? reason = null)
+    {
+        if (qty <= 0) throw new BusinessException("Số lượng thay thế phải lớn hơn 0.");
+        if (factor <= 0) throw new BusinessException("Hệ số quy đổi phải lớn hơn 0.");
+        if (originalCode == substituteCode) throw new BusinessException("NPL thay thế phải khác NPL gốc.");
+        var d = Db.Query(c, "SELECT status,type,scope,ref_doc_id,customer_id,doc_no FROM stock_doc WHERE id=$i",
+            r => (st: r.GetString(0), t: r.GetString(1), scope: r.IsDBNull(2) ? null : r.GetString(2), refd: !r.IsDBNull(3), cust: r.IsDBNull(4) ? (long?)null : r.GetInt64(4), no: r.GetString(5)), null, ("$i", docId)).SingleOrDefault();
+        if (d == default || d.t != "OUT" || d.scope is null || d.refd) throw new BusinessException("Chỉ cấp NPL thay thế trên phiếu cấp phát theo đơn.");
+        if (d.st != "DRAFT") throw new BusinessException("Phiếu đã xác nhận.");
+        var cat = new CatalogRepository(c);
+        var orig = cat.MaterialId(originalCode); var sub = cat.MaterialId(substituteCode);
+        if (Convert.ToInt32(Db.Scalar(c, "SELECT COUNT(*) FROM stock_doc_line WHERE doc_id=$d AND material_id=$m AND subst_of IS NULL", null, ("$d", docId), ("$m", orig))) == 0)
+            throw new BusinessException($"{originalCode} không có trong phiếu cấp này.");
+        if (d.cust is long k) cat.RequireMaterialOfCustomer(substituteCode, k);
+        var id = Db.Insert(c, "INSERT INTO stock_doc_line(doc_id,material_id,qty,entered,subst_of,subst_factor) VALUES($d,$m,$q,1,$o,$f)", null,
+            ("$d", docId), ("$m", sub), ("$q", Db.D(qty)), ("$o", orig), ("$f", Db.D(factor)));
+        AuditLog.Write(c, "stock_doc", "Cấp NPL thay thế", d.no, null, $"{substituteCode} {AuditLog.N(qty)} thay cho {originalCode} (hệ số {AuditLog.N(factor)})", reason, docId);
+        return id;
+    }
+
+    public void RemoveSubstitute(long docId, long lineId)
+    {
+        if (Db.Scalar(c, "SELECT status FROM stock_doc WHERE id=$i", null, ("$i", docId)) as string != "DRAFT") throw new BusinessException("Phiếu đã xác nhận.");
+        if (Db.Exec(c, "DELETE FROM stock_doc_line WHERE id=$l AND doc_id=$d AND subst_of IS NOT NULL", null, ("$l", lineId), ("$d", docId)) == 0)
+            throw new BusinessException("Không thấy dòng thay thế.");
     }
 
     // ---------------- Xuất bù ----------------

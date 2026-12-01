@@ -77,6 +77,30 @@ public sealed class IssueScreen : Screen
     }
 
     bool _over, _cleared; string? _lastKey; long? _profileFor;
+    string? _subFrom, _subTo; string _subQty = "", _subFactor = "1";
+
+    /// <summary>Cấp NPL thay thế khi thiếu NPL gốc (vd. thiếu khóa 61 cm → cấp khóa 64 cm): sổ cân đối ghi vào NPL gốc theo hệ số.</summary>
+    Control SubstBox(DocRow d, List<DocLineRow> lines)
+    {
+        var subs = X.Q.Substitutes(d.Id);
+        var custId = X.Q.Customers().FirstOrDefault(c => c.Code == d.CustomerCode)?.Id;
+        var from = Ui.Combo(lines.Select(l => new Opt<string>($"{l.Material} – {l.MaterialName}", l.Material)).ToList(), _subFrom, 260, v => _subFrom = v);
+        var to = Ui.Combo(Opts.Materials(custId), _subTo, 260, v => _subTo = v);
+        var qty = Ui.Input(90, "SL thay thế", _subQty); qty.TextChanged += (_, _) => _subQty = qty.Text ?? "";
+        var factor = Ui.Input(70, "1", _subFactor); factor.TextChanged += (_, _) => _subFactor = factor.Text ?? "";
+        var col = Ui.Col(
+            Ui.Row(Ui.Label("NPL thiếu (gốc)"), from, Ui.Label("Cấp thay bằng"), to, Ui.Label("Số lượng"), qty, Ui.Label("1 đv thay thế = ? đv gốc"), factor,
+                Ui.Btn("Thêm NPL thay thế", () => Ui.Try(() =>
+                {
+                    X.Issue.AddSubstitute(d.Id, _subFrom ?? throw new BusinessException("Chọn NPL gốc."), _subTo ?? throw new BusinessException("Chọn NPL thay thế."),
+                        Ui.Dec(_subQty, "số lượng thay thế"), Ui.Dec(string.IsNullOrWhiteSpace(_subFactor) ? "1" : _subFactor, "hệ số"));
+                    _subQty = ""; _subFactor = "1"; Reload();
+                }, "Đã thêm NPL thay thế – nhớ giảm thực cấp của NPL gốc tương ứng."))),
+            Ui.Hint("Thực cấp NPL gốc nhập riêng ở bảng trên (thường giảm đúng phần đã thay). Sổ cân đối của tổ ghi phần thay thế vào NPL gốc theo hệ số; tồn kho trừ NPL thay thế. Phiếu in ghi rõ dòng thay thế."));
+        foreach (var s in subs)
+            col.Children.Add(Ui.Row(Ui.Text("• " + s.Text), Ui.Btn("Bỏ", () => Ui.Try(() => { X.Issue.RemoveSubstitute(d.Id, s.LineId); Reload(); }))));
+        return new Expander { Header = subs.Count == 0 ? "Cấp NPL thay thế (khi thiếu NPL gốc)…" : $"Cấp NPL thay thế ({subs.Count} dòng)", IsExpanded = subs.Count > 0, HorizontalAlignment = HorizontalAlignment.Stretch, Content = col };
+    }
 
     /// <summary>Hồ sơ nơi nhận: tự tích loại BOM và chủng loại nơi đó đã cấp lần gần nhất.</summary>
     void ApplyProfile(long o)
@@ -235,7 +259,7 @@ public sealed class IssueScreen : Screen
                 warns.AddRange(X.Issue.SetActual(d.Id, m, Ui.Dec(v, "thực cấp " + m)));
             return warns;
         }
-        var card = Ui.Card($"Phiếu nháp {d.DocNo} – nơi nhận {d.IssuePlace} · {DocText.Scope(d.Scope)} – nhập thực cấp rồi Xác nhận xuất", QtyLine(d.Id), DocText.PlacesAndPrint(d, Reload), grid, CutBox(d.Id),
+        var card = Ui.Card($"Phiếu nháp {d.DocNo} – nơi nhận {d.IssuePlace} · {DocText.Scope(d.Scope)} – nhập thực cấp rồi Xác nhận xuất", QtyLine(d.Id), DocText.PlacesAndPrint(d, Reload), grid, SubstBox(d, lines), CutBox(d.Id),
             Ui.Row(
                 Ui.Btn("Thực cấp = đề xuất", () =>
                 {

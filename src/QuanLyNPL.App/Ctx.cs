@@ -61,5 +61,29 @@ public sealed class Ctx
             foreach (var old in Directory.GetFiles(BackupDir, "TuDong_*.db").OrderByDescending(f => f).Skip(14)) File.Delete(old);
         }
         catch (Exception ex) { Log.Error("AutoBackup", ex); }
+        TryExternalBackup();
+    }
+
+    /// <summary>
+    /// Sao lưu ra thư mục ngoài (USB / ổ mạng / OneDrive) – bảo vệ khi hỏng ổ đĩa máy kho. Giữ 30 bản gần nhất.
+    /// Trả về đường dẫn tệp đã ghi; lỗi (chưa chọn thư mục, rút USB…) ném BusinessException.
+    /// </summary>
+    public string ExternalBackup()
+    {
+        var dir = Company.ExternalBackupDir;
+        if (dir.Length == 0) throw new BusinessException("Chưa chọn thư mục sao lưu ra ngoài (Quản trị > Sao lưu / Phục hồi).");
+        if (!Directory.Exists(dir)) throw new BusinessException($"Không thấy thư mục sao lưu ngoài {dir} (USB chưa cắm / ổ mạng chưa kết nối?).");
+        var path = Path.Combine(dir, $"QuanLyNPL_{DateTime.Now:yyyy-MM-dd_HHmm}.db");
+        Backup.Backup(path);
+        Company.ExternalBackupAt = DateTime.Now;
+        foreach (var old in Directory.GetFiles(dir, "QuanLyNPL_*.db").OrderByDescending(f => f).Skip(30)) File.Delete(old);
+        return path;
+    }
+
+    /// <summary>Sao lưu ra ngoài khi mở / đóng phần mềm (bỏ qua lặng lẽ nếu chưa chọn thư mục hoặc USB không cắm).</summary>
+    public void TryExternalBackup()
+    {
+        try { if (Company.ExternalBackupDir.Length > 0 && Directory.Exists(Company.ExternalBackupDir)) ExternalBackup(); }
+        catch (Exception ex) { Log.Error("ExternalBackup", ex); }
     }
 }

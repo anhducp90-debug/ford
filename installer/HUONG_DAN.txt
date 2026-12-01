@@ -159,6 +159,23 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Dư từ 1 đơn vị trở lên: trả phần nguyên. Thiếu: bù làm tròn lên.
    - ĐVT được coi là đếm được: cái, chiếc, bộ, đôi, cuộn, cây, tấm, hộp, gói, thùng, con, sợi, quả, viên, túi, tờ, cặp, pcs, set, roll, cone.
 
+14d. Chuẩn bị vận hành (bản 2.8.0):
+   - MÃ NPL CÓ TIỀN TỐ MÃ KHÁCH HÀNG: gõ "VAI-CHINH" cho khách KH307 -> lưu "KH307-VAI-CHINH" (nhập Excel cũng vậy).
+     File BOM / phiếu nhập cũ ghi mã ngắn vẫn nhập được (tự tra mã có tiền tố). NPL cũ: Danh mục > Nguyên phụ liệu >
+     "Thêm tiền tố mã KH cho NPL cũ..." (đổi mã, BOM / phiếu / tồn giữ nguyên).
+   - TỒN ĐẦU KỲ: Kho > Phiếu nhập > Loại phiếu = "Tồn đầu kỳ (khởi tạo số liệu)". Dùng một lần khi bắt đầu dùng phần mềm,
+     cho NPL chưa có giao dịch. Báo cáo Nhập - xuất - tồn tính vào cột Tồn đầu kỳ.
+   - NGÀY CHỨNG TỪ: phiếu nhập, xuất khác, kiểm kê chọn được ngày (lùi tối đa 31 ngày, không chọn ngày tương lai);
+     giao dịch ghi vào đúng ngày đó trên Nhập - xuất - tồn và thẻ kho; lùi ngày được ghi nhật ký.
+   - XUẤT KHÁC (Kho > Xuất khác): trả khách hàng, trả nhà cung cấp (hàng lỗi), thanh lý / hủy, xuất mẫu, khác.
+     Thanh lý và Khác bắt buộc ghi lý do. Nút "Nạp toàn bộ tồn khả dụng" để trả hết NPL thừa cuối mùa.
+     Báo cáo Nhập - xuất - tồn có cột "Xuất khác" riêng. KHÔNG dùng kiểm kê để trừ tồn cho các trường hợp này.
+   - CẤP NPL THAY THẾ: trên phiếu cấp nháp, mở "Cấp NPL thay thế": chọn NPL thiếu (gốc), NPL cấp thay, số lượng, hệ số
+     (1 đơn vị thay thế = ? đơn vị gốc). Giảm thực cấp NPL gốc tương ứng. Sổ cân đối tổ ghi vào NPL gốc; tồn kho trừ NPL thay thế;
+     phiếu in ghi rõ dòng thay thế. Tổ trả lại NPL thay thế chưa dùng thì trả theo mã NPL thay thế.
+   - SAO LƯU RA NGOÀI: Quản trị > Sao lưu / Phục hồi > "Chọn thư mục..." (USB / ổ mạng / OneDrive). Tự sao lưu ra đó khi mở
+     và khi đóng phần mềm (giữ 30 bản); Trang chủ nhắc khi quá 1 ngày chưa sao lưu ra ngoài.
+
 15. Gói cấu hình mã hàng (bản 2.0.0) - Quản trị > Gói cấu hình mã hàng:
    - Mỗi gói (tệp .qlnpl) chứa đủ dữ liệu cho một mã hàng: khách hàng, NPL dùng trong BOM, lưới size,
      mã hàng, chủng loại, mọi BOM (kèm ngày hiệu lực). Gói có phiên bản và chữ ký số của nhà cung cấp.

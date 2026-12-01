@@ -73,6 +73,8 @@ public sealed class HomeScreen : Screen
             case "supplement": App.Main.Go("Cân đối tổ"); break;
             case "return": App.Main.Open("Trả NPL & xuất bù", new ReturnScreen(t.OrderId, docId: t.DocId)); break;
             case "count": App.Main.Go("Kiểm kê & điều chỉnh tồn"); break;
+            case "backup": App.Main.Go("Sao lưu / Phục hồi"); break;
+            case "otherout": App.Main.Open("Xuất khác", new OtherOutScreen(t.DocId)); break;
             case "transfer": App.Main.Go("Chuyển NPL giữa khách hàng"); break;
             case "order": App.Main.Open("Đơn hàng", new OrderScreen(t.OrderId)); break;
             case "settle": App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(t.OrderId)); break;

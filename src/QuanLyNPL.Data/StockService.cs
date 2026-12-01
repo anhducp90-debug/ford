@@ -54,17 +54,18 @@ public sealed class StockService(SqliteConnection c)
     public void Confirm(long docId)
     {
         using var tx = c.BeginTransaction(deferred: false);   // BEGIN IMMEDIATE: khóa ghi, tránh 2 phiếu cùng dùng 1 lượng tồn
-        var doc = Db.Query(c, "SELECT type,status,order_id,scope,ref_doc_id,kind,doc_no,issue_place_id,COALESCE(sub_kind,'') FROM stock_doc WHERE id=$i",
+        var doc = Db.Query(c, "SELECT type,status,order_id,scope,ref_doc_id,kind,doc_no,issue_place_id,COALESCE(sub_kind,''),doc_date FROM stock_doc WHERE id=$i",
             r => (type: r.GetString(0), status: r.GetString(1), order: r.IsDBNull(2) ? (long?)null : r.GetInt64(2),
                   scope: r.IsDBNull(3) ? null : r.GetString(3), refDoc: r.IsDBNull(4) ? (long?)null : r.GetInt64(4),
                   kind: r.IsDBNull(5) ? null : r.GetString(5), no: r.GetString(6), place: r.IsDBNull(7) ? (long?)null : r.GetInt64(7),
-                  sub: r.GetString(8)), tx, ("$i", docId)).SingleOrDefault();
+                  sub: r.GetString(8), date: r.IsDBNull(9) ? (DateTime?)null : Db.Date(r.GetString(9))), tx, ("$i", docId)).SingleOrDefault();
         if (doc == default) throw new BusinessException("Phiếu không tồn tại.");
         if (doc.kind == TransferService.Kind) throw new BusinessException("Phiếu chuyển NPL giữa khách hàng phải xác nhận ở chức năng Chuyển NPL.");
         if (doc.status != "DRAFT") throw new BusinessException("Phiếu đã được xác nhận.");
-        var lines = Db.Query(c, "SELECT l.material_id,m.code,l.qty,l.entered,l.demand FROM stock_doc_line l JOIN material m ON m.id=l.material_id WHERE l.doc_id=$d",
+        var lines = Db.Query(c, "SELECT l.material_id,m.code,l.qty,l.entered,l.demand,l.subst_of,l.subst_factor FROM stock_doc_line l JOIN material m ON m.id=l.material_id WHERE l.doc_id=$d",
             r => (id: r.GetInt64(0), code: r.GetString(1), qty: Db.D(r.GetString(2)), entered: r.GetInt32(3) == 1,
-                  demand: r.IsDBNull(4) ? 0m : Db.D(r.GetString(4))), tx, ("$d", docId));
+                  demand: r.IsDBNull(4) ? 0m : Db.D(r.GetString(4)), substOf: r.IsDBNull(5) ? (long?)null : r.GetInt64(5),
+                  factor: r.IsDBNull(6) ? 1m : Db.D(r.GetString(6))), tx, ("$d", docId));
         var isIssue = doc.type == "OUT" && doc.scope is not null && doc.refDoc is null;   // phiếu cấp theo nhu cầu
         var isSupplement = doc.type == "OUT" && doc.scope is not null && doc.refDoc is not null;
         var isReturn = doc.type == "RETURN" && doc.order is not null && doc.scope is not null;
@@ -84,41 +85,134 @@ public sealed class StockService(SqliteConnection c)
                 var need = g.Sum(x => x.qty);
                 if (need > avail) throw new BusinessException($"Không đủ tồn khả dụng cho {g.Key}: cần {AuditLog.N(need)}, khả dụng {AuditLog.N(avail)}.");
             }
+        if (doc.type == "IN" && doc.sub == OpeningKind)
+            foreach (var l in lines)
+                if (Convert.ToInt32(Db.Scalar(c, "SELECT COUNT(*) FROM stock_txn WHERE material_id=$m", tx, ("$m", l.id))) > 0)
+                    throw new BusinessException($"{l.code} đã có giao dịch kho – tồn đầu kỳ chỉ khai một lần cho NPL chưa có giao dịch. Dùng kiểm kê để điều chỉnh.");
+
+        // Sổ cân đối: dòng cấp NPL thay thế ghi vào NPL GỐC (quy đổi theo hệ số); trả NPL thay thế vượt phần đã nhận theo mã của nó thì trừ vào NPL gốc.
+        var ledgerLines = new List<(long mid, decimal issued, decimal demand)>();
+        if (isIssue || isSupplement)
+            foreach (var l in lines)
+                ledgerLines.Add(l.substOf is long orig ? (orig, l.qty * l.factor, 0m) : (l.id, l.qty, isIssue ? l.demand : 0m));
         if (isReturn)
             foreach (var l in lines)
             {
-                var net = CarryIssued(doc.order!.Value, l.id, IssueScopes.Ledger(doc.scope!), doc.place, tx);
-                if (l.qty > net) throw new BusinessException($"Trả {l.code} vượt lượng nơi nhận này đã nhận (đã nhận {AuditLog.N(net)}, trả {AuditLog.N(l.qty)}).");
+                var scope = IssueScopes.Ledger(doc.scope!);
+                var net = Math.Max(0m, CarryIssued(doc.order!.Value, l.id, scope, doc.place, tx));
+                if (l.qty <= net) { ledgerLines.Add((l.id, -l.qty, 0m)); continue; }
+                var sub = Db.Query(c, @"SELECT l.subst_of,l.subst_factor FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id
+                                        WHERE d.order_id=$o AND d.issue_place_id IS $p AND d.status='CONFIRMED' AND d.cancelled_by IS NULL AND l.material_id=$m AND l.subst_of IS NOT NULL
+                                        ORDER BY l.id DESC LIMIT 1", r => (orig: r.GetInt64(0), f: Db.D(r.GetString(1))), tx, ("$o", doc.order), ("$p", doc.place), ("$m", l.id)).FirstOrDefault();
+                var rest = l.qty - net;
+                // Không trả quá số NPL thay thế nơi nhận đã nhận (trừ phần đã trả trước đó)
+                decimal Sum(string sql) => Db.Query(c, sql, r => Db.D(r.GetString(0)), tx, ("$o", doc.order), ("$p", doc.place), ("$m", l.id), ("$d", docId)).Sum();
+                var substIssued = Sum(@"SELECT l.qty FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id WHERE d.order_id=$o AND d.issue_place_id IS $p
+                                        AND d.status='CONFIRMED' AND d.cancelled_by IS NULL AND d.reversal_of IS NULL AND l.material_id=$m AND l.subst_of IS NOT NULL AND d.id<>$d");
+                var substReturned = Sum(@"SELECT l.qty FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id WHERE d.order_id=$o AND d.issue_place_id IS $p AND d.type='RETURN'
+                                          AND d.status='CONFIRMED' AND d.cancelled_by IS NULL AND d.reversal_of IS NULL AND l.material_id=$m AND d.id<>$d");
+                if (sub == default || rest > substIssued - substReturned || rest * sub.f > CarryIssued(doc.order!.Value, sub.orig, scope, doc.place, tx))
+                    throw new BusinessException($"Trả {l.code} vượt lượng nơi nhận này đã nhận (đã nhận {AuditLog.N(net)}, trả {AuditLog.N(l.qty)}).");
+                if (net > 0) ledgerLines.Add((l.id, -net, 0m));
+                ledgerLines.Add((sub.orig, -rest * sub.f, 0m));
             }
 
-        var now = Db.Date(DateTime.Now);
+        var realNow = DateTime.Now;
+        var now = Db.Date(BusinessTime(doc.date, realNow));
         foreach (var l in lines.Where(l => l.qty > 0))
             Db.Exec(c, "INSERT INTO stock_txn(doc_id,material_id,qty_signed,created_at) VALUES($d,$m,$q,$t)", tx,
                 ("$d", docId), ("$m", l.id), ("$q", Db.D(sign * l.qty)), ("$t", now));
 
-        if (isIssue || isSupplement || isReturn)
-            foreach (var l in lines)
-            {
-                // Khóa sổ = đơn + nơi nhận + phạm vi + mã NPL: số dư nơi nhận này không dùng cho nơi nhận khác.
-                var ledgerScope = IssueScopes.Ledger(doc.scope!);
-                var opening = CarryClosing(doc.order!.Value, l.id, ledgerScope, doc.place, tx);
-                var issued = isReturn ? -l.qty : l.qty;
-                var demand = isIssue ? l.demand : 0m;                                   // bù/trả không tạo nhu cầu mới
-                var loss = isSupplement && doc.sub == "BU_HAO_HUT" ? l.qty : 0m;        // bù hao hụt = tiêu hao, không làm số dư dương
-                Db.Exec(c, "INSERT INTO carry_ledger(order_id,material_id,scope,place_id,opening,issued,demand,loss,closing,doc_id,created_at) VALUES($o,$m,$s,$p,$op,$i,$d,$l,$cl,$doc,$t)", tx,
-                    ("$o", doc.order), ("$m", l.id), ("$s", ledgerScope), ("$p", doc.place), ("$op", Db.D(opening)), ("$i", Db.D(issued)), ("$d", Db.D(demand)), ("$l", Db.D(loss)),
-                    ("$cl", Db.D(opening + issued - demand - loss)), ("$doc", docId), ("$t", now));
-            }
+        foreach (var (mid, issued, demand) in ledgerLines)
+        {
+            // Khóa sổ = đơn + nơi nhận + phạm vi + mã NPL: số dư nơi nhận này không dùng cho nơi nhận khác.
+            // bù/trả không tạo nhu cầu mới; bù hao hụt = tiêu hao, không làm số dư dương
+            var ledgerScope = IssueScopes.Ledger(doc.scope!);
+            var opening = CarryClosing(doc.order!.Value, mid, ledgerScope, doc.place, tx);
+            var loss = isSupplement && doc.sub == "BU_HAO_HUT" ? issued : 0m;
+            Db.Exec(c, "INSERT INTO carry_ledger(order_id,material_id,scope,place_id,opening,issued,demand,loss,closing,doc_id,created_at) VALUES($o,$m,$s,$p,$op,$i,$d,$l,$cl,$doc,$t)", tx,
+                ("$o", doc.order), ("$m", mid), ("$s", ledgerScope), ("$p", doc.place), ("$op", Db.D(opening)), ("$i", Db.D(issued)), ("$d", Db.D(demand)), ("$l", Db.D(loss)),
+                ("$cl", Db.D(opening + issued - demand - loss)), ("$doc", docId), ("$t", now));
+        }
         if (sign < 0 && doc.order is not null)   // lượng đã cấp thực tế tiêu thụ phần giữ kho của chính đơn
             foreach (var l in lines.Where(l => l.qty > 0)) ConsumeReservation(doc.order.Value, l.id, l.qty, tx);
 
-        Db.Exec(c, "UPDATE stock_doc SET status='CONFIRMED', confirmed_at=$t WHERE id=$i", tx, ("$t", now), ("$i", docId));
+        Db.Exec(c, "UPDATE stock_doc SET status='CONFIRMED', confirmed_at=$t WHERE id=$i", tx, ("$t", Db.Date(realNow)), ("$i", docId));
         AuditLog.Write(c, "stock_doc", "Xác nhận", doc.no, null,
             string.Join("; ", lines.Select(l => $"{l.code} {AuditLog.Signed(sign * l.qty)}")),
-            doc.type switch { "IN" => "Nhập kho", "RETURN" => "Trả NPL", "OUT" => isIssue ? "Xuất cấp phát" : isSupplement ? (doc.sub == "BU_HAO_HUT" ? "Xuất bù hao hụt" : "Xuất bù thiếu") : "Xuất kho", "ADJUST_UP" => "Điều chỉnh tăng", _ => "Điều chỉnh giảm" },
+            doc.type switch { "IN" => doc.sub == OpeningKind ? "Tồn đầu kỳ" : "Nhập kho", "OUT" when OtherOutKinds.Any(k => k.Code == doc.sub) => "Xuất khác – " + OtherOutLabel(doc.sub), "RETURN" => "Trả NPL", "OUT" => isIssue ? "Xuất cấp phát" : isSupplement ? (doc.sub == "BU_HAO_HUT" ? "Xuất bù hao hụt" : "Xuất bù thiếu") : "Xuất kho", "ADJUST_UP" => "Điều chỉnh tăng", _ => "Điều chỉnh giảm" },
             docId, tx);
         tx.Commit();
     }
+
+    // ---------------- Ngày chứng từ, tồn đầu kỳ, xuất khác ----------------
+
+    /// <summary>Lùi ngày chứng từ tối đa (ngày). Không cho ngày tương lai.</summary>
+    public const int MaxBackDays = 31;
+    public const string OpeningKind = "TON_DAU";
+
+    /// <summary>Loại phiếu xuất khác (không theo đơn): trả khách hàng, trả nhà cung cấp, thanh lý / hủy, xuất mẫu, khác.</summary>
+    public static readonly (string Code, string Label)[] OtherOutKinds =
+        { ("TRA_KH", "Trả khách hàng"), ("TRA_NCC", "Trả nhà cung cấp (hàng lỗi)"), ("THANH_LY", "Thanh lý / hủy"), ("XUAT_MAU", "Xuất mẫu"), ("KHAC", "Khác") };
+    public static string OtherOutLabel(string? code) => OtherOutKinds.FirstOrDefault(k => k.Code == code).Label ?? "";
+
+    /// <summary>Thời điểm ghi giao dịch: ngày chứng từ + giờ hiện tại (ngày chứng từ hôm nay hoặc không có → hiện tại).</summary>
+    public static DateTime BusinessTime(DateTime? docDate, DateTime now) =>
+        docDate is DateTime d && d.Date != now.Date ? d.Date.Add(now.TimeOfDay) : now;
+
+    public static void ValidateDocDate(DateTime date, DateTime? today = null)
+    {
+        var t = (today ?? DateTime.Today).Date;
+        if (date.Date > t) throw new BusinessException("Ngày chứng từ không được sau hôm nay.");
+        if (date.Date < t.AddDays(-MaxBackDays)) throw new BusinessException($"Ngày chứng từ lùi tối đa {MaxBackDays} ngày (từ {t.AddDays(-MaxBackDays):dd/MM/yyyy}).");
+    }
+
+    /// <summary>Đặt ngày chứng từ cho phiếu nháp (null = ngày lập). Lùi ngày được ghi nhật ký.</summary>
+    public void SetDocDate(long docId, DateTime? date)
+    {
+        var d = Db.Query(c, "SELECT status,doc_no,doc_date FROM stock_doc WHERE id=$i", r => (st: r.GetString(0), no: r.GetString(1), old: r.IsDBNull(2) ? null : r.GetString(2)), null, ("$i", docId)).SingleOrDefault();
+        if (d == default) throw new BusinessException("Phiếu không tồn tại.");
+        if (d.st != "DRAFT") throw new BusinessException("Phiếu đã xác nhận, không sửa ngày chứng từ.");
+        if (date is DateTime dt) ValidateDocDate(dt);
+        var v = date is DateTime x && x.Date != DateTime.Today ? Db.Date(x.Date) : null;
+        if (v == d.old) return;
+        Db.Exec(c, "UPDATE stock_doc SET doc_date=$v WHERE id=$i", null, ("$v", v), ("$i", docId));
+        if (v is not null) AuditLog.Write(c, "stock_doc", "Lùi ngày chứng từ", d.no, null, $"Ngày chứng từ {date:dd/MM/yyyy}", null, docId);
+    }
+
+    /// <summary>Phiếu tồn đầu kỳ (khởi tạo số liệu khi bắt đầu dùng phần mềm): chỉ cho NPL chưa có giao dịch kho.</summary>
+    public long CreateOpening(string docNo, IReadOnlyList<(string material, decimal qty)> lines, long customerId, DateTime? date = null)
+    {
+        var id = CreateDraft("IN", docNo, lines, null, "Tồn đầu kỳ (khởi tạo)", customerId);
+        Db.Exec(c, "UPDATE stock_doc SET sub_kind=$k WHERE id=$i", null, ("$k", OpeningKind), ("$i", id));
+        if (date is not null) SetDocDate(id, date);
+        return id;
+    }
+
+    /// <summary>Phiếu xuất khác – không theo đơn: trả khách hàng, trả NCC hàng lỗi, thanh lý / hủy, xuất mẫu, khác (bắt buộc ghi lý do).</summary>
+    public long CreateOtherOut(string docNo, string kind, IReadOnlyList<(string material, decimal qty)> lines, string? note, long customerId, DateTime? date = null)
+    {
+        if (OtherOutKinds.All(k => k.Code != kind)) throw new BusinessException("Chọn loại xuất khác.");
+        if (kind is "KHAC" or "THANH_LY" && string.IsNullOrWhiteSpace(note)) throw new BusinessException("Xuất " + OtherOutLabel(kind).ToLowerInvariant() + " phải ghi lý do.");
+        if (lines.Count == 0 || lines.All(l => l.qty <= 0)) throw new BusinessException("Chưa nhập số lượng xuất.");
+        var id = CreateDraft("OUT", docNo, lines.Where(l => l.qty > 0).ToList(), null, note, customerId);
+        Db.Exec(c, "UPDATE stock_doc SET sub_kind=$k WHERE id=$i", null, ("$k", kind), ("$i", id));
+        if (date is not null) SetDocDate(id, date);
+        return id;
+    }
+
+    /// <summary>Đổi loại / lý do của phiếu xuất khác còn nháp.</summary>
+    public void SetOtherOutKind(long docId, string kind, string? note)
+    {
+        if (OtherOutKinds.All(k => k.Code != kind)) throw new BusinessException("Chọn loại xuất khác.");
+        if (Db.Exec(c, "UPDATE stock_doc SET sub_kind=$k, note=$n WHERE id=$i AND status='DRAFT' AND type='OUT' AND order_id IS NULL", null, ("$k", kind), ("$n", note), ("$i", docId)) == 0)
+            throw new BusinessException("Chỉ sửa phiếu xuất khác còn nháp.");
+    }
+
+    /// <summary>Tồn tại một thời điểm (giao dịch trước <paramref name="before"/>).</summary>
+    public decimal OnHandBefore(string materialCode, DateTime before, SqliteTransaction? tx = null) =>
+        Db.Query(c, "SELECT t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id WHERE m.code=$c AND t.created_at<$t",
+            r => Db.D(r.GetString(0)), tx, ("$c", materialCode), ("$t", Db.Date(before))).Sum();
 
     void ConsumeReservation(long orderId, long materialId, decimal qty, SqliteTransaction tx)
     {

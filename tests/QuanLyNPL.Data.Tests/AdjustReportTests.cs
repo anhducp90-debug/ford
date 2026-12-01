@@ -150,10 +150,10 @@ public class ReportTests
         cs.Confirm(cs.Create("K1", new[] { ("VAI", 70m) }));            // sổ 75 → đếm 70 → −5
         var today = DateTime.Today;
         var r = Rep(f).InOutStock(new ReportFilter(today, today, MaterialCode: "VAI")).Rows.Single();
-        Assert.Equal(new object?[] { "VAI", "Vải chính", "KH1", "m", 0m, 100m, 30m, 5m, -5m, 70m }, r);
+        Assert.Equal(new object?[] { "VAI", "Vải chính", "KH1", "m", 0m, 100m, 30m, 0m, 5m, -5m, 70m }, r);
         var later = Rep(f).InOutStock(new ReportFilter(today.AddDays(1), today.AddDays(2), MaterialCode: "VAI")).Rows.Single();
         Assert.Equal(70m, later[4]);   // đầu kỳ = tồn trước kỳ
-        Assert.Equal(70m, later[9]);
+        Assert.Equal(70m, later[10]);
     }
 
     [Fact]
