@@ -361,11 +361,15 @@ public sealed class OrderScreen : Screen
         var date = Ui.DateBox(DateTime.Today); var due = Ui.DateBox();
         var items = X.Cat.ProductSizeItems(p.Id);
         var sizes = items.Select(i => i.Code).ToList();
-        var sizesPanel = SizeMatrix.Build(items, _sets);
+        // Size đặt mà BOM thiếu dữ liệu → cảnh báo ngay khi gõ số bộ (size không đặt thì không cảnh báo)
+        var snapNow = X.Orders.BuildSnapshot(p.Id, DateTime.Today);
+        var (warnView, warnUpdate) = SizeMatrix.BomWarning(_sets, OrderService.MissingBySize(snapNow, sizes), OrderService.GlobalBomIssues(snapNow),
+            "Khai báo BOM cho size đó trước khi cấp phát (lưu đơn vẫn được, nhưng size này chưa cấp phát được).");
+        var sizesPanel = SizeMatrix.Build(items, _sets, changed: () => warnUpdate());
         return Ui.Card("Lập đơn hàng",
             Ui.Row(Ui.Label("Mã hàng", true), prodCb, Ui.Chip("Khách hàng: " + p.CustomerCode, "muted")),
             Ui.Row(Ui.Label("Số đơn", true), no, Ui.Label("Ngày đặt", true), date, Ui.Label("Ngày giao dự kiến"), due),
-            Ui.Text(items.All(i => i.IsMatrix) ? "Số bộ theo size (hàng = vóc, cột = chiều cao; ô — là size không có trong lưới):" : "Số bộ theo size:", Ui.Muted), sizesPanel,
+            Ui.Text(items.All(i => i.IsMatrix) ? "Số bộ theo size (hàng = vóc, cột = chiều cao; ô — là size không có trong lưới):" : "Số bộ theo size:", Ui.Muted), warnView, sizesPanel,
             Ui.Row(Ui.BtnAsync("Lưu đơn", async () =>
             {
                 var lines = sizes.Where(s => !string.IsNullOrWhiteSpace(_sets.GetValueOrDefault(s)))
@@ -488,7 +492,10 @@ public sealed class AdjustScreen : Screen
         var cur = X.Orders.LoadLines(o.Id).ToDictionary(l => l.DefaultSize, l => l.Sets);
         var sizes = X.Q.ProductSizes(o.ProductId);
         foreach (var s in sizes) if (!_sets.ContainsKey(s)) _sets[s] = cur.TryGetValue(s, out var q) ? Ui.N(q) : "";
-        var grid = SizeMatrix.Build(X.Cat.ProductSizeItems(o.ProductId), _sets, hint: s => $"hiện {Ui.N(cur.GetValueOrDefault(s))}");
+        var snapA = X.Orders.LoadSnapshot(o.Id);
+        var (warnView, warnUpdate) = SizeMatrix.BomWarning(_sets, OrderService.MissingBySize(snapA, sizes), null,
+            "Khai báo BOM cho size đó rồi tích \"Áp dụng phiên bản BOM mới nhất\", hoặc bỏ số bộ size này.");
+        var grid = SizeMatrix.Build(X.Cat.ProductSizeItems(o.ProductId), _sets, hint: s => $"hiện {Ui.N(cur.GetValueOrDefault(s))}", changed: () => warnUpdate());
         var rebind = new CheckBox { Content = "Áp dụng phiên bản BOM mới nhất cho phần chưa cấp", IsChecked = _rebind };
         rebind.IsCheckedChanged += (_, _) => { _rebind = rebind.IsChecked == true; _preview = null; };
         var reason = Ui.Input(420, "Lý do điều chỉnh (bắt buộc)", _reason); reason.TextChanged += (_, _) => _reason = reason.Text ?? "";
@@ -497,7 +504,7 @@ public sealed class AdjustScreen : Screen
 
         return Ui.Col(
             Ui.Row(Ui.Label("Đơn hàng", true), orderCb),
-            Ui.Card("Số bộ mới", grid, rebind, Ui.Row(Ui.Label("Lý do", true), reason),
+            Ui.Card("Số bộ mới", warnView, grid, rebind, Ui.Row(Ui.Label("Lý do", true), reason),
                 Ui.Row(Ui.Btn("Xem chênh lệch", () => Ui.Try(() => { _preview = X.Adjust.Preview(o.Id, NewLines(), _rebind); Reload(); })),
                     Ui.Btn("Lưu điều chỉnh", () => Ui.Try(() =>
                     {

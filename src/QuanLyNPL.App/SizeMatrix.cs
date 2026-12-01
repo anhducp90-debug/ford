@@ -74,5 +74,32 @@ public static class SizeMatrix
         return new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = g };
     }
 
+    /// <summary>
+    /// Cảnh báo ngay khi gõ số lượng vào size thiếu dữ liệu BOM. Size không nhập số lượng thì không cảnh báo.
+    /// Trả về control hiển thị và hàm cập nhật (gắn vào tham số changed của Build).
+    /// </summary>
+    public static (ContentControl view, Action update) BomWarning(Dictionary<string, string> values, IReadOnlyDictionary<string, List<string>> missing,
+        IReadOnlyList<string>? global = null, string action = "Bỏ số lượng size này, hoặc khai báo BOM cho size đó.")
+    {
+        var host = new ContentControl();
+        void Update()
+        {
+            bool Has(string s) { var t = values.GetValueOrDefault(s, ""); try { return !string.IsNullOrWhiteSpace(t) && Ui.Dec(t, "số lượng") != 0; } catch (BusinessException) { return true; } }
+            var hit = missing.Where(kv => Has(kv.Key)).ToList();
+            var any = values.Keys.Any(Has);
+            var msgs = new List<string>();
+            if (any && global is { Count: > 0 }) msgs.AddRange(global);
+            if (hit.Count > 0)
+            {
+                msgs.Add($"Size {string.Join(", ", hit.Select(h => h.Key))} thiếu dữ liệu BOM. {action}");
+                msgs.AddRange(hit.SelectMany(h => h.Value).Distinct().Take(8).Select(m => "  • " + m));
+                if (hit.SelectMany(h => h.Value).Distinct().Count() > 8) msgs.Add("  …");
+            }
+            host.Content = msgs.Count == 0 ? null : Ui.Banner(string.Join("\n", msgs), "bad");
+        }
+        Update();
+        return (host, Update);
+    }
+
     static decimal Num(string s) => decimal.TryParse(s, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : decimal.MaxValue;
 }

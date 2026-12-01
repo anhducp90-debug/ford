@@ -285,3 +285,12 @@ Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nh
 - File một BOM (7 cột) và sheet BOM của file cả mã hàng (2 cột đầu Loại BOM, Áp dụng) dùng đúng các cột trên. Nhận diện file cũ (material_code / cột "Định mức") và vẫn nhập được.
 - File mẫu xuất kèm định mức hiện có, xuất rồi nhập lại cho kết quả giống hệt (có kiểm thử).
 - Màn hình: bỏ bộ soạn ma trận, thay bằng bảng các dòng giống file, phân trang 20 dòng, ô lọc. Bảng tra theo size chỉ dựng khi mở. Đo với dữ liệu 307 (185 dòng BOM áo): chuyển loại BOM / phạm vi 40–450 ms (trước đây vài giây), lưu lại giữ nguyên 4.982 ô định mức đã tra.
+
+## 27. Cảnh báo thiếu BOM theo size; BOM Tổ cắt / Đóng gói không bắt buộc (bản 2.6.0)
+
+- Quy tắc: thiếu dữ liệu BOM chỉ được cảnh báo / chặn ở size thực sự đặt hoặc cấp. Size thiếu BOM mà không đặt / không cấp thì không cảnh báo, không chặn.
+- `OrderService.MissingBySize(snapshot, sizes)` và `IssueService.MissingBySize(order, types, variants)` tính riêng từng size (1 bộ) → danh sách size thiếu kèm thông báo. Giao diện (`SizeMatrix.BomWarning`) chỉ hiện cảnh báo cho size có số lượng khác 0, cập nhật ngay khi gõ, đặt phía trên lưới size (lập đơn, điều chỉnh đơn, cấp phát).
+- Cấp phát: size thiếu BOM không tự điền số bộ còn lại, ô ghi "chưa có BOM". Lập phiếu có số bộ ở size đó vẫn bị chặn (không tính được NPL).
+- `DemandCalculator`: dòng phân rã số lượng 0 không tính, không cảnh báo.
+- `IssueScopes.Optional`: Tổ cắt, Đóng gói. BOM loại này chưa có phiên bản hiệu lực = không có; thiếu BOM loại này cho chủng loại/đơn thì bỏ qua (không lỗi "chưa có BOM", không "BOM chưa có phiên bản hiệu lực"). Chỉ tích loại không bắt buộc mà đơn không có BOM nào → báo rõ "tích thêm BOM Sản xuất".
+- Dữ liệu 307 (theo xác nhận của khách): mác size áo / quần là 2 mã riêng (khổ 25 mm, cắt 80 mm/chiếc, tồn theo mét → 0,08 m); long đen áo và long đen 5 mm quần chung một mã (áo 10, quần 4 chiếc); thêm chỉ 80, chỉ 100 vào danh mục, chưa có định mức.

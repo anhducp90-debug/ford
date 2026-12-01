@@ -118,14 +118,39 @@ public sealed class OrderService(SqliteConnection c)
 
     public static DemandResult Calculate(OrderSnapshot snap, IReadOnlyList<OrderLine> lines)
     {
+        // BOM Tổ cắt / Đóng gói không bắt buộc: chưa có phiên bản hiệu lực = không dùng
+        snap = snap with { Boms = snap.Boms.Where(b => b.VersionId is not null || !IssueScopes.Optional(b.Type)).ToList() };
         var map = new SizeMap();
         foreach (var m in snap.Maps) map.Add(m.Variant, m.DefaultSize, m.VariantSize);
         var result = DemandCalculator.Calculate(lines,
             snap.Variants.Select(v => new VariantConfig(v.Code, v.QtyPerSet)), map,
             snap.Boms.Select(b => new Bom(b.Id, b.ScopeVariant, b.PerSet, b.Name)),
             snap.Boms.SelectMany(b => b.Lines.Select(l => new BomLine(b.Id, l.Material, l.Size, l.Usage, l.Waste, l.Variant, l.Part ?? ""))));
-        var extra = snap.Boms.Where(b => b.VersionId is null)
-            .Select(b => new Issue(IssueKind.MissingBom, $"BOM '{b.Name}' chưa có phiên bản hiệu lực tại ngày lập đơn")).ToList();
+        var extra = GlobalBomIssues(snap).Select(m => new Issue(IssueKind.MissingBom, m)).ToList();
         return extra.Count == 0 ? result : result with { Issues = result.Issues.Concat(extra).ToList() };
     }
+
+    /// <summary>
+    /// Size nào thiếu dữ liệu BOM (tính riêng từng size, 1 bộ): size → các thông báo. Size không thiếu không có trong kết quả.
+    /// Dùng để cảnh báo ngay khi nhập số lượng ở size đó (đơn hàng), không cảnh báo size không đặt.
+    /// </summary>
+    public static Dictionary<string, List<string>> MissingBySize(OrderSnapshot snap, IEnumerable<string> sizes)
+    {
+        var res = new Dictionary<string, List<string>>();
+        foreach (var s in sizes.Distinct())
+        {
+            var iss = Calculate(snap, new[] { new OrderLine(s, 1m) }).Issues.Where(i => i.Kind != IssueKind.InvalidData)
+                .Select(i => i.Message).Where(m => !m.StartsWith("BOM '")).Distinct().ToList();
+            if (iss.Count > 0) res[s] = Trim(iss);
+        }
+        return res;
+    }
+
+    /// <summary>Bỏ thông báo chung "Chưa có định mức cho chủng loại …" khi đã có thông báo cụ thể theo BOM.</summary>
+    public static List<string> Trim(List<string> msgs) =>
+        msgs.Count > 1 && msgs.Any(m => !m.StartsWith("Chưa có định mức cho chủng loại")) ? msgs.Where(m => !m.StartsWith("Chưa có định mức cho chủng loại")).ToList() : msgs;
+
+    /// <summary>Thông báo BOM không theo size (vd. BOM Sản xuất chưa có phiên bản hiệu lực).</summary>
+    public static List<string> GlobalBomIssues(OrderSnapshot snap) =>
+        snap.Boms.Where(b => b.VersionId is null && !IssueScopes.Optional(b.Type)).Select(b => $"BOM '{b.Name}' chưa có phiên bản hiệu lực tại ngày lập đơn").ToList();
 }

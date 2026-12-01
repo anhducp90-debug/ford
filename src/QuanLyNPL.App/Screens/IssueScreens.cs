@@ -132,15 +132,19 @@ public sealed class IssueScreen : Screen
         var (cap, errs) = types.Count == 0 || chosen.Count == 0 || noBom ? (new List<SizeCapacity>(), new List<string>()) : X.Issue.Capacity(o, types, chosen);
 
         var capBy = cap.ToDictionary(c => c.Size);
+        // Size thiếu dữ liệu BOM cho lựa chọn này: không tự điền; gõ số vào size đó thì cảnh báo ngay. Size không cấp thì không cảnh báo.
+        var bomMissing = cap.Count == 0 ? new Dictionary<string, List<string>>() : X.Issue.MissingBySize(o, types, chosen);
+        var (warnView, warnUpdate) = SizeMatrix.BomWarning(_qty, bomMissing, action: "Phiếu không lập được khi còn số bộ ở size này – bỏ số bộ size đó, hoặc khai báo BOM rồi cập nhật cấu hình đơn (Điều chỉnh đơn → áp dụng BOM mới nhất).");
+        string CapHint(string sz) => bomMissing.ContainsKey(sz) ? "chưa có BOM" : $"còn {Ui.N(capBy[sz].MaxSets)}/{Ui.N(capBy[sz].OrderedSets)}";
         var orderItems = X.Cat.ProductSizeItems(X.Q.Orders().First(x => x.Id == o).ProductId).Where(i => capBy.ContainsKey(i.Code)).ToList();
-        var grid = SizeMatrix.Build(orderItems, _qty, hint: sz => $"còn {Ui.N(capBy[sz].MaxSets)}/{Ui.N(capBy[sz].OrderedSets)}", bad: sz => capBy[sz].MaxSets <= 0);
+        var grid = SizeMatrix.Build(orderItems, _qty, hint: CapHint, bad: sz => capBy[sz].MaxSets <= 0, changed: () => warnUpdate());
         List<OrderLine> Read() => _qty.Where(kv => !string.IsNullOrWhiteSpace(kv.Value) && cap.Any(c => c.Size == kv.Key))
             .Select(kv => new OrderLine(kv.Key, Ui.Dec(kv.Value, "số bộ size " + kv.Key))).Where(x => x.Sets != 0).ToList();
         // Đổi lựa chọn (nơi nhận / loại BOM / chủng loại) → tự điền số bộ = phần còn lại
         var key = $"{o}|{_place}|{string.Join(",", types)}|{string.Join(",", chosen)}";
         if (key != _lastKey) { _lastKey = key; _qty.Clear(); _cleared = false; }
-        if (_qty.Count == 0 && !_cleared && cap.Count > 0) { foreach (var c0 in cap) _qty[c0.Size] = c0.MaxSets > 0 ? Ui.N(c0.MaxSets) : ""; grid = Grid2(); }
-        Control Grid2() => SizeMatrix.Build(orderItems, _qty, hint: sz => $"còn {Ui.N(capBy[sz].MaxSets)}/{Ui.N(capBy[sz].OrderedSets)}", bad: sz => capBy[sz].MaxSets <= 0);
+        if (_qty.Count == 0 && !_cleared && cap.Count > 0) { foreach (var c0 in cap) _qty[c0.Size] = c0.MaxSets > 0 && !bomMissing.ContainsKey(c0.Size) ? Ui.N(c0.MaxSets) : ""; grid = Grid2(); warnUpdate(); }
+        Control Grid2() => SizeMatrix.Build(orderItems, _qty, hint: CapHint, bad: sz => capBy[sz].MaxSets <= 0, changed: () => warnUpdate());
         var overCb = new CheckBox { Content = new TextBlock { Text = "Cấp vượt số lượng đơn (cần lý do + PIN quản lý)" }, IsChecked = _over };
         overCb.IsCheckedChanged += (_, _) => _over = overCb.IsChecked == true;
         async Task<string?> OverReason() => !_over ? null : await Dialog.ReasonAndPin("Cấp vượt số lượng đơn", "Phiếu này được phép cấp vượt số lượng còn lại của đơn. Nhập lý do và PIN quản lý.") is string r ? r : throw new OperationCanceledException();
@@ -151,9 +155,12 @@ public sealed class IssueScreen : Screen
             Ui.Row(Ui.Label("Loại BOM", true), typeRow),
             Ui.Row(Ui.Label("Chủng loại", true), varRow),
             setOnly ? Ui.Hint("Có loại BOM khai báo theo bộ (ví dụ Đóng gói) nên phiếu này cấp cả bộ.") : null,
+            types.Where(IssueScopes.Optional).Where(t => X.Issue.Objects(o, t).Count == 0).ToList() is { Count: > 0 } skip
+                ? Ui.Hint($"Đơn không có BOM {string.Join(", ", skip.Select(IssueScopes.Label))} – bỏ qua (BOM Tổ cắt / Đóng gói không bắt buộc).") : null,
             Ui.Banner(mode, errs.Count > 0 || types.Count == 0 || chosen.Count == 0 || noBom ? "warn" : "ok"),
             errs.Count > 0 ? Ui.Banner("Không lập được phiếu:\n" + string.Join("\n", errs), "bad") : null,
             cap.Count == 0 ? null : Ui.Text(all ? "Số bộ cấp theo size:" : "Số lượng cấp theo size (tính theo bộ – mỗi chủng loại đã tích = số này × SL chủng loại/bộ):", Ui.Muted),
+            cap.Count == 0 ? null : warnView,
             cap.Count == 0 ? null : grid,
             cap.Count == 0 ? null : overCb,
             cap.Count == 0 ? null : Ui.Row(
@@ -188,7 +195,7 @@ public sealed class IssueScreen : Screen
                     App.Main.Status("Đã lập phiếu nháp, thực cấp đã điền = đề xuất – sửa dòng cấp khác rồi Xác nhận xuất.", "ok");
                 }),
                 Ui.Btn("Xóa số lượng", () => { _qty.Clear(); _cleared = true; Reload(); })),
-            Ui.Hint("Số bộ đã điền sẵn = phần còn lại; sửa ô nào cấp ít hơn. \"Cấp ngay\" lập + xác nhận trong một bước; \"Lập phiếu nháp\" khi cần sửa thực cấp. Chủng loại ⚠ chưa có BOM của loại đã tích. Tích cả ba loại BOM = trọn gói A–Z."));
+            Ui.Hint("Số bộ đã điền sẵn = phần còn lại; sửa ô nào cấp ít hơn. \"Cấp ngay\" lập + xác nhận trong một bước; \"Lập phiếu nháp\" khi cần sửa thực cấp. Chủng loại ⚠ chưa có BOM Sản xuất. BOM Tổ cắt / Đóng gói không bắt buộc: đơn không có thì bỏ qua. Size \"chưa có BOM\" không tự điền. Tích cả ba loại BOM = trọn gói A–Z."));
     }
 
     Control DraftCard(DocRow d)

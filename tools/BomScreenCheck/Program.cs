@@ -66,7 +66,36 @@ if (inDir is not null)
     var oid = x.Orders.CreateOrder(x.Q.Products().Single().Id, "DH-307", DateTime.Today, sizes);
     Timed("Đơn hàng", () => w.Open("Đơn hàng", new OrderScreen(oid))); Errors(); Shot("don_hang");
     Timed("Kiểm tra đáp ứng", () => w.Open("Kiểm tra đáp ứng", new CheckScreen(oid))); Errors();
-    Timed("Cấp phát cho tổ", () => w.Open("Cấp phát cho tổ", new IssueScreen(oid))); Errors(); Shot("cap_phat");
+    x.Places.Add("TO1", "Tổ sản xuất 1", PlaceKind.CaHai);
+    Timed("Cấp phát cho tổ", () => w.Open("Cấp phát cho tổ", new IssueScreen(oid))); Errors();
+    // Thiếu BOM theo size: tích cả 3 loại BOM (Tổ cắt / Đóng gói không có → bỏ qua), size thiếu BOM không tự điền, gõ số → cảnh báo ngay
+    var pc = All<ComboBox>().FirstOrDefault(c => c.Items.Cast<object>().Any(o => o.ToString()!.Contains("TO1")));
+    if (pc is not null) { pc.SelectedItem = pc.Items.Cast<object>().First(o => o.ToString()!.Contains("TO1")); Pump(); }
+    foreach (var t in new[] { "BOM Tổ cắt", "BOM Sản xuất", "BOM Đóng gói" })
+    { var cb = All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == t); if (cb.IsChecked != true) Timed("Tích " + t, () => cb.IsChecked = true); }
+    string Banners() => string.Join(" ‖ ", All<TextBlock>().Select(t => t.Text ?? "").Where(t => t.Contains("thiếu dữ liệu BOM") || t.Contains("Không lập được") || t.Contains("chưa có BOM Tổ") || t.Contains("chưa có BOM Đóng")).Distinct());
+    var missSizes = x.Issue.MissingBySize(oid, IssueScopes.Types, x.Issue.Variants(oid).Select(v => v.Code).ToList());
+    Console.WriteLine($"Size thiếu BOM khi cấp cả bộ: {missSizes.Count} – {string.Join(", ", missSizes.Keys.Take(12))}");
+    TextBox Cell(string size) => All<TextBox>().First(t => ToolTip.GetTip(t) as string == "Size " + size);
+    var filled = All<TextBox>().Count(t => (ToolTip.GetTip(t) as string)?.StartsWith("Size ") == true && !string.IsNullOrWhiteSpace(t.Text));
+    Console.WriteLine($"Ô tự điền: {filled}; ô size thiếu BOM có số: {missSizes.Keys.Count(sz => !string.IsNullOrWhiteSpace(Cell(sz).Text))}");
+    Console.WriteLine("Cảnh báo khi chưa gõ size thiếu: [" + Banners() + "]");
+    Shot("cap_phat_ca_3_loai");
+    var ms = missSizes.Keys.First();
+    Timed($"Gõ 5 bộ vào size thiếu BOM {ms}", () => Cell(ms).Text = "5"); 
+    Console.WriteLine("Cảnh báo sau khi gõ: [" + Banners() + "]"); Shot("cap_phat_go_size_thieu");
+    Cell(ms).Text = ""; Pump();
+    Console.WriteLine("Cảnh báo sau khi xóa số: [" + Banners() + "]");
+    // Lập đơn: gõ size thiếu BOM → cảnh báo ngay
+    Timed("Đơn hàng (lập đơn mới)", () => w.Open("Đơn hàng", new OrderScreen())); Errors();
+    Console.WriteLine("Lập đơn – cảnh báo khi chưa gõ: [" + Banners() + "]");
+    var snap = x.Orders.BuildSnapshot(x.Q.Products().Single().Id, DateTime.Today);
+    var om = OrderService.MissingBySize(snap, items.Select(i => i.Code));
+    Console.WriteLine($"Lập đơn – size thiếu BOM: {om.Count} – {string.Join(", ", om.Keys.Take(12))}");
+    Cell("54/188").Text = "100"; Pump();
+    Console.WriteLine("Lập đơn – gõ size đủ BOM 54/188: [" + Banners() + "]");
+    Cell(om.Keys.First()).Text = "20"; Pump();
+    Console.WriteLine($"Lập đơn – gõ size thiếu {om.Keys.First()}: [" + Banners() + "]"); Shot("lap_don_size_thieu");
     Timed("Định mức một bộ", () => Go("Định mức một bộ")); Errors(); Shot("dinh_muc_mot_bo");
     Timed("Tiến độ cấp phát", () => Go("Tiến độ cấp phát theo size")); Errors();
     Timed("Nhu cầu theo đơn", () => Go("Nhu cầu theo đơn")); Errors();

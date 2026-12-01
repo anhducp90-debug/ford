@@ -29,6 +29,9 @@ public static class IssueScopes
         _ => "Chủng loại " + s + " (cũ)"
     };
 
+    /// <summary>BOM Tổ cắt và Đóng gói không bắt buộc: mã hàng có thể không có hoặc không dùng đến. Thiếu thì bỏ qua, không chặn, không cảnh báo.</summary>
+    public static bool Optional(string? type) => type is ToCat or DongGoi;
+
     public static void Require(string scope)
     {
         if (!Types.Contains(scope)) throw new BusinessException("Loại BOM cấp phát không hợp lệ: " + scope);

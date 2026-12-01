@@ -131,7 +131,7 @@ public static class DemandCalculator
                 if (map.Resolve(v.Code, ol.DefaultSize) is string t) coveredBySet.Add((v.Code, t));
 
         // 2) BOM theo chủng loại (và BOM cũ áp dụng mọi chủng loại): số sản phẩm × định mức theo size quy đổi.
-        foreach (var r in rows)
+        foreach (var r in rows.Where(r => r.Qty != 0))   // size không đặt (0) thì không tính, không cảnh báo
         {
             var any = false;
             foreach (var bom in bomList.Where(b => !b.PerSet && (b.ScopeVariant is null || b.ScopeVariant == r.Variant)))

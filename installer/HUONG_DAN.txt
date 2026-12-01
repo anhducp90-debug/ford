@@ -143,6 +143,15 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Nhập cả mã hàng: Danh mục > Mã hàng > "Khai báo cả mã hàng từ một file Excel" (sheet BOM thêm 2 cột
      đầu Loại BOM, Áp dụng). File mẫu kiểu cũ (Định mức / Phạm vi size) vẫn nhập được.
 
+14b. Cảnh báo thiếu BOM theo size (bản 2.6.0):
+   - Lập đơn / Điều chỉnh đơn: gõ số bộ vào size mà BOM chưa có định mức -> báo đỏ NGAY phía trên lưới size.
+     Size không đặt (để trống / 0) thì không báo.
+   - Cấp phát cho tổ: size thiếu BOM ghi "chưa có BOM" dưới ô và KHÔNG tự điền. Gõ số vào size đó -> báo đỏ ngay,
+     và phiếu không lập được khi còn số bộ ở size đó. Size thiếu BOM nhưng không cấp -> không báo, không chặn.
+   - Kiểm tra đáp ứng: chỉ xét các size có trong đơn (size số bộ 0 không tính).
+   - BOM Tổ cắt và BOM Đóng gói KHÔNG bắt buộc: mã hàng không có (hoặc chưa có phiên bản) thì bỏ qua, không cảnh báo,
+     kể cả khi tích "Trọn gói A–Z". BOM Sản xuất vẫn bắt buộc.
+
 15. Gói cấu hình mã hàng (bản 2.0.0) - Quản trị > Gói cấu hình mã hàng:
    - Mỗi gói (tệp .qlnpl) chứa đủ dữ liệu cho một mã hàng: khách hàng, NPL dùng trong BOM, lưới size,
      mã hàng, chủng loại, mọi BOM (kèm ngày hiệu lực). Gói có phiên bản và chữ ký số của nhà cung cấp.

@@ -56,6 +56,10 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     Dictionary<string, string?> BomTypes(OrderSnapshot snap) => snap.Boms.ToDictionary(b => b.Id, b => b.Type ??
         Db.Scalar(c, "SELECT type FROM bom WHERE id=$i", null, ("$i", long.TryParse(b.Id, out var id) ? id : 0)) as string);
 
+    /// <summary>BOM của một loại trong cấu hình đơn. Loại không bắt buộc (Tổ cắt / Đóng gói): chỉ BOM có phiên bản hiệu lực.</summary>
+    static List<SnapshotBom> TypeBoms(OrderSnapshot snap, Dictionary<string, string?> bt, string type) =>
+        snap.Boms.Where(b => bt.GetValueOrDefault(b.Id) == type && (b.VersionId is not null || !IssueScopes.Optional(type))).ToList();
+
     /// <summary>
     /// Các đối tượng cấp được cho một loại BOM, kèm tiến độ theo size: chủng loại có BOM loại đó (số lượng = số bộ × SL/bộ),
     /// và "(Bộ)" nếu loại đó khai báo theo bộ (số lượng = số bộ).
@@ -65,7 +69,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         IssueScopes.Require(type);
         var snap = orders.LoadSnapshot(orderId);
         var types = BomTypes(snap);
-        var boms = snap.Boms.Where(b => types.GetValueOrDefault(b.Id) == type).ToList();
+        var boms = TypeBoms(snap, types, type);
         var lines = orders.LoadLines(orderId);
         var issued = IssuedQuantities(orderId, type);
         var result = new List<IssuableObject>();
@@ -130,12 +134,12 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     {
         var snap = orders.LoadSnapshot(orderId);
         var bt = BomTypes(snap);
-        var res = Variants(orderId).Select(v => (v, IssueScopes.Types.Where(types.Contains).Where(t =>
+        var res = Variants(orderId).Select(v => (v, IssueScopes.Types.Where(types.Contains).Where(t => !IssueScopes.Optional(t)).Where(t =>
         {
-            var boms = snap.Boms.Where(b => bt.GetValueOrDefault(b.Id) == t).ToList();
+            var boms = TypeBoms(snap, bt, t);
             return !boms.Any(b => b.PerSet) && !boms.Any(b => !b.PerSet && (b.ScopeVariant == v.Code || b.ScopeVariant is null));
         }).ToList())).ToList();
-        return (res, snap.Boms.Any(b => b.PerSet && bt.GetValueOrDefault(b.Id) is string t && types.Contains(t)));
+        return (res, types.Any(t => TypeBoms(snap, bt, t).Any(b => b.PerSet)));
     }
 
     /// <summary>
@@ -144,17 +148,23 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     /// </summary>
     public (List<IssueQtyRow> rows, List<string> errors) Expand(long orderId, IReadOnlyList<string> types, IReadOnlyList<string> variants, IReadOnlyList<OrderLine> sets)
     {
+        var snap = orders.LoadSnapshot(orderId);
+        return Expand(snap, BomTypes(snap), types, variants, sets);
+    }
+
+    static (List<IssueQtyRow> rows, List<string> errors) Expand(OrderSnapshot snap, Dictionary<string, string?> bt, IReadOnlyList<string> types, IReadOnlyList<string> variants, IReadOnlyList<OrderLine> sets)
+    {
         var errs = new List<string>(); var rows = new List<IssueQtyRow>();
         if (types.Count == 0) errs.Add("Chọn ít nhất một loại BOM (Tổ cắt / Sản xuất / Đóng gói).");
         if (variants.Count == 0) errs.Add("Chọn ít nhất một chủng loại.");
         foreach (var t in types) IssueScopes.Require(t);
-        var snap = orders.LoadSnapshot(orderId);
-        var bt = BomTypes(snap);
         foreach (var v in variants.Where(v => snap.Variants.All(x => x.Code != v))) errs.Add($"Chủng loại {v} không thuộc đơn.");
         var all = snap.Variants.All(v => variants.Contains(v.Code));
+        var anyAdded = false;
         foreach (var t in IssueScopes.Types.Where(types.Contains))
         {
-            var boms = snap.Boms.Where(b => bt.GetValueOrDefault(b.Id) == t).ToList();
+            var boms = TypeBoms(snap, bt, t);
+            var opt = IssueScopes.Optional(t);
             var added = false;
             if (boms.Any(b => b.PerSet))
             {
@@ -164,11 +174,33 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             foreach (var v in snap.Variants.Where(v => variants.Contains(v.Code)))
                 if (boms.Any(b => !b.PerSet && (b.ScopeVariant == v.Code || b.ScopeVariant is null)))
                 { rows.AddRange(sets.Select(s => new IssueQtyRow(t, v.Code, s.DefaultSize, s.Sets * v.QtyPerSet))); added = true; }
-                else if (!boms.Any(b => b.PerSet))   // không bỏ qua âm thầm: thiếu BOM thì NPL của chủng loại này không được tính → chặn
+                else if (!boms.Any(b => b.PerSet) && !opt)   // Sản xuất: không bỏ qua âm thầm – thiếu BOM thì NPL của chủng loại này không được tính → chặn
                     errs.Add($"Chủng loại {v.Code} chưa có BOM {IssueScopes.Label(t)} hiệu lực cho đơn: khai báo BOM (rồi cập nhật cấu hình đơn) hoặc bỏ tích chủng loại / loại BOM này.");
-            if (!added && !boms.Any(b => b.PerSet) && variants.Count > 0 && errs.Count == 0) errs.Add($"Đơn không có BOM {IssueScopes.Label(t)} hiệu lực.");
+            anyAdded |= added;
+            if (!added && !opt && !boms.Any(b => b.PerSet) && variants.Count > 0 && errs.Count == 0) errs.Add($"Đơn không có BOM {IssueScopes.Label(t)} hiệu lực.");
         }
+        // Chỉ tích loại không bắt buộc mà đơn không có BOM loại đó
+        if (!anyAdded && errs.Count == 0 && types.Count > 0 && variants.Count > 0)
+            errs.Add($"Đơn không có BOM {string.Join(" / ", IssueScopes.Types.Where(types.Contains).Select(IssueScopes.Label))} cho các chủng loại đã chọn – tích thêm BOM Sản xuất.");
         return (rows, errs);
+    }
+
+    /// <summary>
+    /// Size nào thiếu dữ liệu BOM cho lựa chọn loại BOM + chủng loại (tính riêng từng size của đơn): size → thông báo.
+    /// Dùng để cảnh báo ngay khi nhập số bộ ở size đó; size không cấp thì không cảnh báo, không chặn.
+    /// </summary>
+    public Dictionary<string, List<string>> MissingBySize(long orderId, IReadOnlyList<string> types, IReadOnlyList<string> variants)
+    {
+        var res = new Dictionary<string, List<string>>();
+        var snap = orders.LoadSnapshot(orderId); var bt = BomTypes(snap);
+        foreach (var l in orders.LoadLines(orderId))
+        {
+            var (rows, errs) = Expand(snap, bt, types, variants, new[] { new OrderLine(l.DefaultSize, 1m) });
+            if (errs.Count > 0) return new();
+            var iss = rows.GroupBy(r => r.Type).SelectMany(g => DemandFor(snap, bt, g.Key, g.Select(r => new IssueQty(r.Object, r.Size, r.Qty)).ToList()).issues).Distinct().ToList();
+            if (iss.Count > 0) res[l.DefaultSize] = OrderService.Trim(iss);
+        }
+        return res;
     }
 
     /// <summary>Số bộ tối đa còn cấp được theo size cho lựa chọn loại BOM + chủng loại (không vượt phần còn lại của đơn ở bất kỳ đối tượng nào).</summary>
@@ -186,8 +218,12 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     public (Dictionary<string, decimal> demand, List<string> issues) DemandFor(long orderId, string type, IReadOnlyList<IssueQty> qty)
     {
         var snap = orders.LoadSnapshot(orderId);
-        var types = BomTypes(snap);
-        var boms = snap.Boms.Where(b => types.GetValueOrDefault(b.Id) == type).ToList();
+        return DemandFor(snap, BomTypes(snap), type, qty);
+    }
+
+    static (Dictionary<string, decimal> demand, List<string> issues) DemandFor(OrderSnapshot snap, Dictionary<string, string?> types, string type, IReadOnlyList<IssueQty> qty)
+    {
+        var boms = TypeBoms(snap, types, type);
         var demand = new Dictionary<string, decimal>(); var issues = new List<string>();
         foreach (var g in qty.Where(q => q.Qty > 0).GroupBy(q => q.Object))
         {
@@ -200,7 +236,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
                 bs.Select(b => new Bom(b.Id, b.ScopeVariant, b.PerSet, b.Name)),
                 bs.SelectMany(b => b.Lines.Select(l => new BomLine(b.Id, l.Material, l.Size, l.Usage, l.Waste, l.Variant, l.Part ?? ""))));
             issues.AddRange(r.Issues.Select(i => i.Message));
-            if (bs.Count == 0) issues.Add($"Chưa có BOM {IssueScopes.Label(type)} cho {(isSet ? "cả bộ" : "chủng loại " + g.Key)}.");
+            if (bs.Count == 0 && !IssueScopes.Optional(type)) issues.Add($"Chưa có BOM {IssueScopes.Label(type)} cho {(isSet ? "cả bộ" : "chủng loại " + g.Key)}.");
             foreach (var s in r.Sources) demand[s.MaterialCode] = demand.GetValueOrDefault(s.MaterialCode) + s.Qty;
         }
         return (demand, issues.Distinct().ToList());
