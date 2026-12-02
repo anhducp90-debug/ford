@@ -126,66 +126,81 @@ public static class VoucherPdf
     }
 
     /// <summary>Trang chi tiết cắt / cấp theo vị trí: tổ biết NPL nào cắt bao nhiêu đoạn, dài bao nhiêu, cho vị trí nào, size nào.</summary>
+    /// <summary>
+    /// Trang "Phiếu cắt / cấp theo vị trí" (khổ ngang) giao cho tổ: mỗi NPL một khối; mỗi dòng = vị trí · cắt dài · SL / SP ·
+    /// SL cần cắt / cấp · size dùng. Size trùng toàn bộ size của phiếu thì ghi "Mọi size của phiếu" cho gọn.
+    /// </summary>
     static void CutPage(PageDescriptor p, DocRow d, CompanyInfo company, string qtyText, List<CutRow> cuts, List<DocLineRow> lines)
     {
         var multiVariant = cuts.Select(x => x.Variant).Distinct().Count() > 1;
-        p.Size(PageSizes.A4); p.Margin(28); p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(9));
-        p.Header().Row(r =>
+        static HashSet<string> SizeSet(string s) => s.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')[0].Trim()).ToHashSet();
+        var allSizes = cuts.SelectMany(c => SizeSet(c.Sizes)).ToHashSet();
+        string Sizes(CutRow r) => !SizeSet(r.Sizes).SetEquals(allSizes) ? r.Sizes : allSizes.Count == 1 ? allSizes.First() : "Mọi size của phiếu";
+        string Need(CutRow r) => r.Dim is not null ? $"{N(r.Pieces)} {(NplUnits.IsCount(r.Unit) ? r.Unit : "đoạn")}"
+            : r.PerQty is not null && NplUnits.IsCount(r.Unit) ? $"{N(r.Pieces)} {r.Unit}" : $"{N(r.Usage)} {r.Unit}";
+        string PerSp(CutRow r) => r.Dim is not null || (r.PerQty is not null && NplUnits.IsCount(r.Unit)) ? N(r.PerQty ?? 0) : $"{N(r.PerUsage)} {r.Unit}";
+
+        p.Size(PageSizes.A4.Landscape()); p.MarginHorizontal(22); p.MarginVertical(18); p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(9));
+        p.Header().PaddingBottom(4).Row(r =>
         {
             r.RelativeItem().Text(company.Name).Bold();
-            r.ConstantItem(220).AlignRight().Text($"Kèm phiếu {d.DocNo} · {d.ToPlace}").Bold();
+            r.RelativeItem().AlignRight().Text($"Kèm phiếu {d.DocNo} · Nơi nhận: {d.ToPlace}").Bold();
         });
-        p.Content().PaddingTop(10).Column(col =>
+        p.Content().Column(col =>
         {
-            col.Item().AlignCenter().Text("CHI TIẾT CẮT / CẤP THEO VỊ TRÍ").FontSize(14).Bold();
+            col.Item().AlignCenter().Text("PHIẾU CẮT / CẤP THEO VỊ TRÍ").FontSize(14).Bold();
             col.Item().AlignCenter().Text($"Đơn {d.OrderNo} · BOM {IssueScopes.Label(d.Scope)} · {qtyText}").FontSize(9);
-            col.Item().PaddingTop(4).Text("Tính theo định mức × số sản phẩm của phiếu (chưa gồm hao hụt). \"Số đoạn / chiếc\" = số lượng mỗi sản phẩm × số sản phẩm. Số lượng thực cấp xem trang phiếu cấp.").Italic().FontSize(8.5f);
-            col.Item().PaddingTop(8).Table(t =>
+            col.Item().PaddingTop(6).Table(t =>
             {
                 t.ColumnsDefinition(cd =>
                 {
-                    cd.ConstantColumn(22); cd.RelativeColumn(2.1f); cd.RelativeColumn(1.8f); cd.ConstantColumn(64); cd.ConstantColumn(34); cd.ConstantColumn(84); cd.ConstantColumn(60); cd.RelativeColumn(1.9f);
+                    cd.ConstantColumn(24); cd.RelativeColumn(2.3f); cd.RelativeColumn(2.2f); cd.ConstantColumn(62); cd.ConstantColumn(56); cd.ConstantColumn(96); cd.RelativeColumn(2.6f);
                 });
                 t.Header(h =>
                 {
-                    void H(string x) => h.Cell().Background(Colors.Grey.Lighten3).Border(0.5f).Padding(3).AlignCenter().Text(x).Bold();
-                    H("STT"); H("Nguyên phụ liệu"); H(multiVariant ? "Chủng loại · Vị trí" : "Vị trí sử dụng"); H("Quy cách / SP"); H("Số SP"); H("Số đoạn / chiếc"); H("Tổng (ĐVT tồn)"); H("Theo size (số SP)");
+                    void H(string x, bool right = false)
+                    {
+                        var c = h.Cell().Background(Colors.Grey.Lighten2).BorderBottom(1).BorderColor(Colors.Grey.Darken1).PaddingVertical(4).PaddingHorizontal(5);
+                        (right ? c.AlignRight() : c.AlignLeft()).Text(x).Bold().FontSize(9);
+                    }
+                    H("#"); H("Nguyên phụ liệu"); H(multiVariant ? "Chủng loại · vị trí" : "Vị trí"); H("Cắt dài", true); H("SL / SP", true); H("SL cần cắt / cấp", true); H("Dùng cho size (số SP)");
                 });
                 var i = 0;
                 foreach (var g in cuts.GroupBy(x => x.Material))
                 {
-                    var first = true; i++;
-                    foreach (var r in g)
+                    i++;
+                    var rows = g.ToList();
+                    var shade = i % 2 == 0 ? Colors.Grey.Lighten4 : Colors.White;
+                    var issued = lines.FirstOrDefault(l => l.Material == g.Key);
+                    IContainer Cell(uint span = 1) => t.Cell().RowSpan(span).Background(shade).BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten1).PaddingVertical(1.5f).PaddingHorizontal(5);
+                    var first = rows[0];
+                    Cell((uint)rows.Count).Text(i.ToString()).FontColor(Colors.Grey.Darken2);
+                    Cell((uint)rows.Count).Column(cc =>
                     {
-                        t.Cell().Border(0.5f).Padding(3).AlignCenter().Text(first ? i.ToString() : "");
-                        t.Cell().Border(0.5f).Padding(3).Text(first ? $"{r.Material}\n{r.MaterialName}" : "").SemiBold();
-                        t.Cell().Border(0.5f).Padding(3).Text((multiVariant ? r.Variant + " · " : "") + (r.Part.Length > 0 ? r.Part : "(chung)"));
-                        t.Cell().Border(0.5f).Padding(3).AlignCenter().Text(r.Spec);
-                        t.Cell().Border(0.5f).Padding(3).AlignRight().Text(N(r.Products));
-                        t.Cell().Border(0.5f).Padding(3).AlignRight().Text(r.PerQty is null ? "" : N(r.Pieces) + (r.Dim is decimal dm ? $" × {N(dm)} {r.DimUnit}" : "")).Bold();
-                        t.Cell().Border(0.5f).Padding(3).AlignRight().Text($"{N(r.Usage)} {r.Unit}");
-                        t.Cell().Border(0.5f).Padding(3).Text(r.Sizes).FontSize(8);
-                        first = false;
-                    }
-                    if (g.Count() > 1)
+                        cc.Item().Text(first.MaterialName).SemiBold();
+                        cc.Item().Text(g.Key + (issued is { Entered: true } ? $" · thực cấp {N(issued.Qty)} {issued.Unit}" : "")).FontSize(7.5f).FontColor(Colors.Grey.Darken2);
+                    });
+                    foreach (var r in rows)
                     {
-                        var issued = lines.FirstOrDefault(l => l.Material == g.Key);
-                        t.Cell().ColumnSpan(6).Border(0.5f).Background(Colors.Grey.Lighten4).Padding(3).AlignRight().Text($"Cộng {g.Key}").Italic();
-                        t.Cell().Border(0.5f).Background(Colors.Grey.Lighten4).Padding(3).AlignRight().Text($"{N(g.Sum(x => x.Usage))} {g.First().Unit}").Bold();
-                        t.Cell().Border(0.5f).Background(Colors.Grey.Lighten4).Padding(3).Text(issued is { Entered: true } ? $"thực cấp {N(issued.Qty)} {issued.Unit}" : "").FontSize(8);
+                        Cell().Text((multiVariant ? r.Variant + " · " : "") + (r.Part.Length > 0 ? r.Part : "(chung)"));
+                        Cell().AlignRight().Text(r.Dim is decimal dm ? $"{N(dm)} {r.DimUnit}" : "—");
+                        Cell().AlignRight().Text(PerSp(r));
+                        Cell().AlignRight().Text(Need(r)).Bold().FontSize(10);
+                        Cell().Text(Sizes(r)).FontSize(8.5f);
                     }
                 }
             });
-            col.Item().PaddingTop(24).Row(r =>
+            col.Item().PaddingTop(4).Text("SL cần cắt / cấp = SL / SP × số sản phẩm của phiếu, theo định mức (chưa gồm hao hụt). Thực cấp (đã gồm hao hụt) ghi dưới tên NPL.").Italic().FontSize(8).FontColor(Colors.Grey.Darken2);
+            col.Item().PaddingTop(16).Row(r =>
             {
-                foreach (var who in new[] { "Thủ kho", "Tổ trưởng nhận" })
+                foreach (var who in new[] { "Thủ kho", "Tổ trưởng nhận", "Người cắt / cấp" })
                     r.RelativeItem().Column(cc =>
                     {
                         cc.Item().AlignCenter().Text(who).Bold();
-                        cc.Item().AlignCenter().Text("(Ký, ghi rõ họ tên)").Italic().FontSize(8.5f);
+                        cc.Item().AlignCenter().Text("(Ký, ghi rõ họ tên)").Italic().FontSize(8);
                     });
             });
         });
-        p.Footer().AlignRight().Text(x => { x.Span("Trang ").FontSize(8); x.CurrentPageNumber().FontSize(8); x.Span(" / ").FontSize(8); x.TotalPages().FontSize(8); });
+        p.Footer().AlignRight().Text(x => { x.Span($"{d.DocNo} · trang ").FontSize(8); x.CurrentPageNumber().FontSize(8); x.Span(" / ").FontSize(8); x.TotalPages().FontSize(8); });
     }
 }

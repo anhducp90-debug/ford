@@ -320,3 +320,7 @@ Theo báo cáo kiểm duyệt cuối (mục 4.1, 4.2 trừ ký số bộ cài, m
 - **Sao lưu ra ngoài** (`Ctx.ExternalBackup`, `CompanyInfo.ExternalBackupDir`): thư mục USB / ổ mạng / OneDrive; tự sao lưu khi mở và khi đóng phần mềm, giữ 30 bản; Việc cần làm nhắc khi chưa chọn thư mục hoặc quá 1 ngày.
 - **Mã NPL có tiền tố mã khách hàng** (`CatalogRepository.CodeWithPrefix`, `ResolveCode`, `PrefixExistingCodes`): thêm NPL / nhập Excel trên giao diện tự thêm `<mã KH>-`; file BOM, mã hàng, phiếu nhập ghi mã ngắn vẫn tra được mã có tiền tố; NPL cũ đổi mã một nút (dữ liệu gắn theo id nên giữ nguyên).
 - Kiểm thử Windows trên GitHub Actions chưa từng chạy: tài khoản GitHub bị khóa do thanh toán ("account is locked due to a billing issue").
+
+## 31. Phiếu cắt / cấp theo vị trí khổ ngang (bản 2.8.1)
+
+Theo góp ý từ bản in thật: trang chi tiết cắt chuyển sang A4 ngang, mỗi NPL một khối (tên + mã + thực cấp gộp dòng), mỗi dòng chỉ còn Vị trí · Cắt dài · SL / SP · SL cần cắt / cấp (đoạn / cái / m) · Dùng cho size. Size trùng toàn bộ size của phiếu ghi "Mọi size của phiếu" (phiếu một size ghi đúng size đó). Bỏ cột số SP, tổng ĐVT tồn và dòng cộng; thêm chữ ký "Người cắt / cấp".
