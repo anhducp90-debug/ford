@@ -85,24 +85,39 @@ public static class VoucherPdf
                 {
                     t.ColumnsDefinition(cd =>
                     {
-                        cd.ConstantColumn(32); cd.ConstantColumn(95); cd.RelativeColumn(); cd.ConstantColumn(45);
-                        if (isIssue) cd.ConstantColumn(75);
-                        cd.ConstantColumn(85);
+                        cd.ConstantColumn(26); cd.RelativeColumn(); cd.ConstantColumn(36);
+                        if (isIssue) { cd.ConstantColumn(64); cd.ConstantColumn(64); cd.ConstantColumn(62); }
+                        cd.ConstantColumn(66);
                     });
-                    void H(string x) => t.Cell().Background(Colors.Grey.Lighten3).Border(0.5f).Padding(4).AlignCenter().Text(x).Bold();
-                    H("STT"); H("Mã NPL"); H("Tên nguyên phụ liệu"); H("ĐVT"); if (isIssue) H("Đề xuất"); H(isIssue ? "Thực cấp" : "Số lượng");
+                    void H(string x) => t.Cell().Background(Colors.Grey.Lighten3).Border(0.5f).BorderColor(Colors.Grey.Darken1).Padding(3).AlignCenter().AlignMiddle().Text(x).Bold().FontSize(9);
+                    H("STT"); H("Nguyên phụ liệu"); H("ĐVT");
+                    if (isIssue) { H("Nhu cầu phiếu"); H("Dư (+) / thiếu (−) phiếu cũ"); H("Đề xuất"); }
+                    H(isIssue ? "Thực cấp" : "Số lượng");
+                    var carry = isIssue ? new IssueService(c, new OrderService(c), new StockService(c)).CarryInfo(docId) : new();
                     var i = 0;
                     foreach (var l in lines)
                     {
                         i++;
-                        t.Cell().Border(0.5f).Padding(4).AlignCenter().Text(i.ToString());
-                        t.Cell().Border(0.5f).Padding(4).Text(l.Material);
-                        t.Cell().Border(0.5f).Padding(4).Text(l.EntryUnit is null ? l.MaterialName : $"{l.MaterialName}\n(nhập {l.EntryText})");
-                        t.Cell().Border(0.5f).Padding(4).AlignCenter().Text(l.Unit);
-                        if (isIssue) t.Cell().Border(0.5f).Padding(4).AlignRight().Text(l.Suggested is decimal s ? N(s) : "");
-                        t.Cell().Border(0.5f).Padding(4).AlignRight().Text(l.Entered ? N(l.Qty) : "");
+                        IContainer C() => t.Cell().Border(0.5f).BorderColor(Colors.Grey.Darken1).PaddingVertical(2.5f).PaddingHorizontal(4).AlignMiddle();
+                        C().AlignCenter().Text(i.ToString());
+                        C().Column(cc =>
+                        {
+                            cc.Item().Text(l.MaterialName).SemiBold();
+                            cc.Item().Text(l.Material + (l.EntryUnit is null ? "" : $" · nhập {l.EntryText}")).FontSize(7.5f).FontColor(Colors.Grey.Darken2);
+                        });
+                        C().AlignCenter().Text(l.Unit);
+                        if (isIssue)
+                        {
+                            var ci = carry.GetValueOrDefault(l.Material);
+                            C().AlignRight().Text(N(Math.Round(ci.demand, 2)));
+                            C().AlignRight().Text(ci.previous == 0 ? "–" : (ci.previous > 0 ? "+" : "−") + N(Math.Abs(Math.Round(ci.previous, 2))));
+                            C().AlignRight().Text(l.Suggested is decimal s ? N(s) : "");
+                        }
+                        C().AlignRight().Text(l.Entered ? N(l.Qty) : "").Bold();
                     }
                 });
+                if (isIssue)
+                    col.Item().PaddingTop(3).Text("Đề xuất = Nhu cầu phiếu − Dư phiếu cũ của nơi nhận (thiếu phiếu cũ thì cộng thêm); NPL đếm theo cái / bộ / cuộn làm tròn lên.").Italic().FontSize(8).FontColor(Colors.Grey.Darken2);
                 col.Item().PaddingTop(4).Text($"Tổng số dòng: {lines.Count}").Italic().FontSize(9);
                 if (substs.Count > 0)
                 {
@@ -135,7 +150,9 @@ public static class VoucherPdf
         var multiVariant = cuts.Select(x => x.Variant).Distinct().Count() > 1;
         static HashSet<string> SizeSet(string s) => s.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')[0].Trim()).ToHashSet();
         var allSizes = cuts.SelectMany(c => SizeSet(c.Sizes)).ToHashSet();
-        string Sizes(CutRow r) => !SizeSet(r.Sizes).SetEquals(allSizes) ? r.Sizes : allSizes.Count == 1 ? allSizes.First() : "Mọi size của phiếu";
+        // NPL theo size (mác size…) luôn ghi rõ từng size kèm số lượng – tổ phải cấp đúng mác cho từng size
+        static bool SizeSpecific(CutRow r) => (r.Material + " " + r.MaterialName).Contains("SIZE", StringComparison.OrdinalIgnoreCase);
+        string Sizes(CutRow r) => SizeSpecific(r) || !SizeSet(r.Sizes).SetEquals(allSizes) ? r.Sizes : allSizes.Count == 1 ? allSizes.First() : "Mọi size của phiếu";
         string Need(CutRow r) => r.Dim is not null ? $"{N(r.Pieces)} {(NplUnits.IsCount(r.Unit) ? r.Unit : "đoạn")}"
             : r.PerQty is not null && NplUnits.IsCount(r.Unit) ? $"{N(r.Pieces)} {r.Unit}" : $"{N(r.Usage)} {r.Unit}";
         string PerSp(CutRow r) => r.Dim is not null || (r.PerQty is not null && NplUnits.IsCount(r.Unit)) ? N(r.PerQty ?? 0) : $"{N(r.PerUsage)} {r.Unit}";
@@ -160,7 +177,7 @@ public static class VoucherPdf
                 {
                     void H(string x, bool right = false)
                     {
-                        var c = h.Cell().Background(Colors.Grey.Lighten2).BorderBottom(1).BorderColor(Colors.Grey.Darken1).PaddingVertical(4).PaddingHorizontal(5);
+                        var c = h.Cell().Background(Colors.Grey.Lighten2).Border(0.6f).BorderColor(Colors.Grey.Darken2).PaddingVertical(4).PaddingHorizontal(5);
                         (right ? c.AlignRight() : c.AlignLeft()).Text(x).Bold().FontSize(9);
                     }
                     H("#"); H("Nguyên phụ liệu"); H(multiVariant ? "Chủng loại · vị trí" : "Vị trí"); H("Cắt dài", true); H("SL / SP", true); H("SL cần cắt / cấp", true); H("Dùng cho size (số SP)");
@@ -172,7 +189,7 @@ public static class VoucherPdf
                     var rows = g.ToList();
                     var shade = i % 2 == 0 ? Colors.Grey.Lighten4 : Colors.White;
                     var issued = lines.FirstOrDefault(l => l.Material == g.Key);
-                    IContainer Cell(uint span = 1) => t.Cell().RowSpan(span).Background(shade).BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten1).PaddingVertical(1.5f).PaddingHorizontal(5);
+                    IContainer Cell(uint span = 1) => t.Cell().RowSpan(span).Background(shade).Border(0.6f).BorderColor(Colors.Grey.Darken2).PaddingVertical(2).PaddingHorizontal(5).AlignMiddle();
                     var first = rows[0];
                     Cell((uint)rows.Count).Text(i.ToString()).FontColor(Colors.Grey.Darken2);
                     Cell((uint)rows.Count).Column(cc =>

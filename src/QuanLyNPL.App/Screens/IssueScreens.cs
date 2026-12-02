@@ -226,10 +226,11 @@ public sealed class IssueScreen : Screen
     {
         var order = X.Issue.MaterialOrder(d.Id);
         var lines = X.Q.DocLines(d.Id).OrderBy(l => order.IndexOf(l.Material) is var i && i >= 0 ? i : int.MaxValue).ThenBy(l => l.Material, StringComparer.Ordinal).ToList();   // theo thứ tự BOM
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("140,240,110,130,130,*"), RowDefinitions = new RowDefinitions() };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("150,220,100,110,100,110,130,*"), RowDefinitions = new RowDefinitions() };
+        var carry = X.Issue.CarryInfo(d.Id);
         void Cell(Control c, int row, int col) { c.Margin = new Avalonia.Thickness(0, 2, 10, 2); Grid.SetRow(c, row); Grid.SetColumn(c, col); grid.Children.Add(c); }
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        var hdr = new[] { "Mã NPL", "Tên", "Đề xuất", "Tồn khả dụng", "Thực cấp", "" };
+        var hdr = new[] { "Mã NPL", "Tên", "Nhu cầu phiếu", "Dư / thiếu phiếu cũ", "Đề xuất", "Tồn khả dụng", "Thực cấp", "" };
         for (var i = 0; i < hdr.Length; i++) Cell(Ui.Text(hdr[i], Ui.Muted, true), 0, i);
         var r = 1;
         foreach (var l in lines)
@@ -239,8 +240,11 @@ public sealed class IssueScreen : Screen
             var avail = X.Stock.OnHand(l.Material) - X.Stock.ReservedForOthers(l.Material, d.OrderId);
             var tb = Ui.Input(110, "chưa nhập", _actual[l.Material]); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
             var mat = l.Material; tb.TextChanged += (_, _) => _actual[mat] = tb.Text ?? "";
-            Cell(Ui.Text(l.Material), r, 0); Cell(Ui.Text(l.MaterialName), r, 1); Cell(Ui.Text(Ui.N(l.Suggested ?? 0)), r, 2);
-            Cell(Ui.Text(Ui.N(avail), avail < (l.Suggested ?? 0) ? Ui.Bad : null), r, 3); Cell(tb, r, 4);
+            var ci = carry.GetValueOrDefault(l.Material);
+            Cell(Ui.Text(l.Material), r, 0); Cell(Ui.Text(l.MaterialName), r, 1); Cell(Ui.Text(Ui.N(Math.Round(ci.demand, 2))), r, 2);
+            Cell(Ui.Text(ci.previous == 0 ? "–" : (ci.previous > 0 ? "dư " : "thiếu ") + Ui.N(Math.Abs(Math.Round(ci.previous, 2))), ci.previous < 0 ? Ui.Warn : Ui.Muted), r, 3);
+            Cell(Ui.Text(Ui.N(l.Suggested ?? 0)), r, 4);
+            Cell(Ui.Text(Ui.N(avail), avail < (l.Suggested ?? 0) ? Ui.Bad : null), r, 5); Cell(tb, r, 6);
             var note = Ui.Text("", Ui.Warn);
             void Note()
             {
@@ -249,7 +253,7 @@ public sealed class IssueScreen : Screen
                 note.Text = string.IsNullOrWhiteSpace(t) ? "chưa nhập" : v is null ? "không phải số" : v != (l.Suggested ?? 0) ? $"khác đề xuất {(v > l.Suggested ? "+" : "")}{Ui.N(v.Value - (l.Suggested ?? 0))}" : "";
             }
             tb.TextChanged += (_, _) => Note(); Note();
-            Cell(note, r, 5);
+            Cell(note, r, 7);
             r++;
         }
         List<string> SaveActual()

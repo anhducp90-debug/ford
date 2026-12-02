@@ -324,3 +324,8 @@ Theo báo cáo kiểm duyệt cuối (mục 4.1, 4.2 trừ ký số bộ cài, m
 ## 31. Phiếu cắt / cấp theo vị trí khổ ngang (bản 2.8.1)
 
 Theo góp ý từ bản in thật: trang chi tiết cắt chuyển sang A4 ngang, mỗi NPL một khối (tên + mã + thực cấp gộp dòng), mỗi dòng chỉ còn Vị trí · Cắt dài · SL / SP · SL cần cắt / cấp (đoạn / cái / m) · Dùng cho size. Size trùng toàn bộ size của phiếu ghi "Mọi size của phiếu" (phiếu một size ghi đúng size đó). Bỏ cột số SP, tổng ĐVT tồn và dòng cộng; thêm chữ ký "Người cắt / cấp".
+
+## 32. Phiếu cấp có cột dư phiếu cũ; phiếu cắt kẻ ô, mác size theo size (bản 2.8.2)
+
+- Phiếu xuất kho (cấp phát) và màn phiếu nháp thêm cột **Nhu cầu phiếu** và **Dư (+) / thiếu (−) phiếu cũ**: số dư của nơi nhận trước phiếu này (`IssueService.CarryInfo`: phiếu đã xác nhận lấy `opening` trong sổ cân đối, phiếu nháp lấy số dư hiện tại). Đề xuất = nhu cầu − dư cũ (thiếu thì cộng). Cột NPL gộp tên + mã.
+- Phiếu cắt: kẻ ô đầy đủ; NPL theo size (mã / tên có chữ "size", vd. mác size) luôn ghi rõ từng size kèm số lượng.

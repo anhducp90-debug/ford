@@ -435,6 +435,24 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         return warns;
     }
 
+    /// <summary>
+    /// Với mỗi NPL của phiếu cấp: nhu cầu của phiếu (định mức × số SP, gồm hao hụt) và số dư của nơi nhận TRƯỚC phiếu này
+    /// (dương = dư phiếu cũ, được trừ; âm = thiếu phiếu cũ, được cộng). Phiếu đã xác nhận lấy từ sổ cân đối; phiếu nháp lấy số dư hiện tại.
+    /// </summary>
+    public Dictionary<string, (decimal demand, decimal previous)> CarryInfo(long docId)
+    {
+        var d = Db.Query(c, "SELECT order_id,issue_place_id,status FROM stock_doc WHERE id=$i AND type='OUT' AND scope IS NOT NULL AND ref_doc_id IS NULL",
+            r => (o: r.IsDBNull(0) ? 0L : r.GetInt64(0), p: r.IsDBNull(1) ? (long?)null : r.GetInt64(1), st: r.GetString(2)), null, ("$i", docId)).FirstOrDefault();
+        if (d == default) return new();
+        var lines = Db.Query(c, "SELECT m.code,l.material_id,COALESCE(l.demand,'0') FROM stock_doc_line l JOIN material m ON m.id=l.material_id WHERE l.doc_id=$d AND l.subst_of IS NULL",
+            r => (code: r.GetString(0), mid: r.GetInt64(1), demand: Db.D(r.GetString(2))), null, ("$d", docId));
+        var opening = d.st == "CONFIRMED"
+            ? Db.Query(c, "SELECT material_id,opening FROM carry_ledger WHERE doc_id=$d ORDER BY id", r => (mid: r.GetInt64(0), op: Db.D(r.GetString(1))), null, ("$d", docId))
+                .GroupBy(x => x.mid).ToDictionary(g => g.Key, g => g.First().op)
+            : lines.ToDictionary(l => l.mid, l => stock.CarryClosing(d.o, l.mid, IssueScopes.Place, d.p));
+        return lines.ToDictionary(l => l.code, l => (l.demand, opening.GetValueOrDefault(l.mid)));
+    }
+
     // ---------------- Cấp NPL thay thế ----------------
 
     /// <summary>

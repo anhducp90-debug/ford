@@ -109,3 +109,24 @@ public class GoLiveTests
         Assert.Equal("KH1-VAI", f.Cat.ResolveCode(f.Cust, "VAI"));
     }
 }
+
+public class CarryInfoTests
+{
+    [Fact]
+    public void CarryInfo_ShowsDemandAndPreviousBalance_DraftAndConfirmed()
+    {
+        using var f = new Fixture();
+        f.BomAll(new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 10), new OrderLine("110/60", 10) });
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 100m) }));
+        var d1 = f.Issue(o, "X1", "TO1", new[] { IssueScopes.ToCat }, null, ("110/56", 10m));
+        f.Iss.SetActual(d1, "VAI", 23m); f.Stock.Confirm(d1);                       // nhu cầu 20, cấp 23 → dư 3
+        var d2 = f.Issue(o, "X2", "TO1", new[] { IssueScopes.ToCat }, null, ("110/60", 10m));
+        var ci = f.Iss.CarryInfo(d2)["VAI"];
+        Assert.Equal(20m, ci.demand); Assert.Equal(3m, ci.previous);
+        Assert.Equal(17m, new Queries(f.C).DocLines(d2).Single().Suggested);       // 20 − 3
+        f.Iss.FillActualFromSuggested(d2); f.Stock.Confirm(d2);
+        Assert.Equal(3m, f.Iss.CarryInfo(d2)["VAI"].previous);                      // phiếu đã xác nhận: lấy từ sổ
+        Assert.Equal(0m, f.Iss.CarryInfo(d1)["VAI"].previous);
+    }
+}
