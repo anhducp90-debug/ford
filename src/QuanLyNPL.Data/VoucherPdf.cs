@@ -47,7 +47,8 @@ public static class VoucherPdf
         QuestPDF.Settings.CheckIfAllTextGlyphsAreAvailable = false;
         Document.Create(doc => { doc.Page(p =>
         {
-            p.Size(PageSizes.A4); p.Margin(28); p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(10));
+            // Phiếu cấp có trang chi tiết cắt (khổ ngang): cả phiếu dùng khổ ngang để in một lượt đúng chiều
+            if (cuts.Count > 0) { p.Size(PageSizes.A4.Landscape()); p.MarginHorizontal(30); p.MarginVertical(22); } else { p.Size(PageSizes.A4); p.Margin(28); } p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(10));
             p.Header().Row(r =>
             {
                 r.RelativeItem().Column(col =>
@@ -88,11 +89,15 @@ public static class VoucherPdf
                         cd.ConstantColumn(26); cd.RelativeColumn(); cd.ConstantColumn(36);
                         if (isIssue) { cd.ConstantColumn(64); cd.ConstantColumn(64); cd.ConstantColumn(62); }
                         cd.ConstantColumn(66);
+                        if (cuts.Count > 0) cd.RelativeColumn(0.55f);   // khổ ngang: cột ghi chú để tổ ghi tay
                     });
-                    void H(string x) => t.Cell().Background(Colors.Grey.Lighten3).Border(0.5f).BorderColor(Colors.Grey.Darken1).Padding(3).AlignCenter().AlignMiddle().Text(x).Bold().FontSize(9);
+                    t.Header(h => {
+                    void H(string x) => h.Cell().Background(Colors.Grey.Lighten3).Border(0.5f).BorderColor(Colors.Grey.Darken1).Padding(3).AlignCenter().AlignMiddle().Text(x).Bold().FontSize(9);
                     H("STT"); H("Nguyên phụ liệu"); H("ĐVT");
                     if (isIssue) { H("Nhu cầu phiếu"); H("Dư (+) / thiếu (−) phiếu cũ"); H("Đề xuất"); }
                     H(isIssue ? "Thực cấp" : "Số lượng");
+                    if (cuts.Count > 0) H("Ghi chú");
+                    });
                     var carry = isIssue ? new IssueService(c, new OrderService(c), new StockService(c)).CarryInfo(docId) : new();
                     var i = 0;
                     foreach (var l in lines)
@@ -114,6 +119,7 @@ public static class VoucherPdf
                             C().AlignRight().Text(l.Suggested is decimal s ? N(s) : "");
                         }
                         C().AlignRight().Text(l.Entered ? N(l.Qty) : "").Bold();
+                        if (cuts.Count > 0) C().Text("");
                     }
                 });
                 if (isIssue)

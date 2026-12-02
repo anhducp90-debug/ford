@@ -329,3 +329,7 @@ Theo góp ý từ bản in thật: trang chi tiết cắt chuyển sang A4 ngang
 
 - Phiếu xuất kho (cấp phát) và màn phiếu nháp thêm cột **Nhu cầu phiếu** và **Dư (+) / thiếu (−) phiếu cũ**: số dư của nơi nhận trước phiếu này (`IssueService.CarryInfo`: phiếu đã xác nhận lấy `opening` trong sổ cân đối, phiếu nháp lấy số dư hiện tại). Đề xuất = nhu cầu − dư cũ (thiếu thì cộng). Cột NPL gộp tên + mã.
 - Phiếu cắt: kẻ ô đầy đủ; NPL theo size (mã / tên có chữ "size", vd. mác size) luôn ghi rõ từng size kèm số lượng.
+
+## 33. Phiếu cấp phát in một lượt (bản 2.8.3)
+
+PDF trộn trang dọc và trang ngang thì máy in áp chiều trang đầu cho cả tệp → phải in 2 lượt. Phiếu cấp phát có trang chi tiết cắt nay dùng **khổ ngang cho mọi trang** (phiếu xuất + chi tiết cắt); thêm cột "Ghi chú" trống; tiêu đề bảng lặp lại ở mỗi trang. Các phiếu khác (nhập, trả, điều chỉnh…) vẫn khổ dọc.
