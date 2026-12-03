@@ -28,7 +28,7 @@ public sealed class StockCountService(SqliteConnection c, StockService stock)
     {
         var st = Db.Scalar(c, "SELECT status FROM stock_count WHERE id=$i", null, ("$i", countId)) as string ?? throw new BusinessException("Phiếu kiểm kê không tồn tại.");
         if (st != "DRAFT") throw new BusinessException("Phiếu kiểm kê đã xác nhận.");
-        if (date is DateTime d) StockService.ValidateDocDate(d);
+        if (date is DateTime d) { StockService.ValidateDocDate(d); PeriodLockService.EnsureOpen(c, d, "kiểm kê"); }
         Db.Exec(c, "UPDATE stock_count SET doc_date=$v WHERE id=$i", null, ("$v", date is DateTime x && x.Date != DateTime.Today ? Db.Date(x.Date) : null), ("$i", countId));
     }
 
@@ -56,6 +56,7 @@ public sealed class StockCountService(SqliteConnection c, StockService stock)
         // Kiểm kê lùi ngày: tồn sổ tính đến hết ngày chứng từ, điều chỉnh ghi vào ngày đó.
         var docDate = Db.Scalar(c, "SELECT doc_date FROM stock_count WHERE id=$i", tx, ("$i", countId)) is string ds ? Db.Date(ds) : (DateTime?)null;
         var at = StockService.BusinessTime(docDate, DateTime.Now);
+        PeriodLockService.EnsureOpen(c, at, "chốt kiểm kê", tx);
         var now = Db.Date(at);
         long? up = null, down = null;
         foreach (var l in lines)

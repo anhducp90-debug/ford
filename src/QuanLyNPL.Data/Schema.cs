@@ -200,6 +200,12 @@ ALTER TABLE stock_doc ADD COLUMN doc_date TEXT;
 ALTER TABLE stock_count ADD COLUMN doc_date TEXT;
 ALTER TABLE stock_doc_line ADD COLUMN subst_of INTEGER REFERENCES material(id);
 ALTER TABLE stock_doc_line ADD COLUMN subst_factor TEXT;
+",
+@"
+-- Khóa sổ theo kỳ: lịch sử khóa / mở khóa; mỗi lần khóa lưu tồn từng NPL tại ngày khóa để tự kiểm tra số liệu kỳ đã khóa không đổi.
+CREATE TABLE period_lock(id INTEGER PRIMARY KEY, action TEXT NOT NULL CHECK(action IN ('LOCK','UNLOCK')), locked_until TEXT, reason TEXT, created_at TEXT NOT NULL);
+CREATE TABLE period_lock_balance(lock_id INTEGER NOT NULL REFERENCES period_lock(id), material_id INTEGER NOT NULL REFERENCES material(id), qty TEXT NOT NULL,
+  PRIMARY KEY(lock_id, material_id));
 "
     };
 }

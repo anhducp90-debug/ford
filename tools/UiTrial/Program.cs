@@ -350,6 +350,15 @@ Ok(leftBefore > 0 && xk is not null && x.Q.Materials(apId).Where(m => m.Customer
     $"trả khách toàn bộ tồn còn lại ({Ui.N(leftBefore)}) bằng một phiếu xuất khác");
 var nxt = x.Reports.InOutStock(new ReportFilter(DateTime.Today, DateTime.Today, CustomerId: apId));
 Ok(nxt.Headers[7] == "Xuất khác" && nxt.Rows.Sum(r => (decimal)r[7]!) == leftBefore, "báo cáo Nhập – xuất – tồn: cột Xuất khác tách khỏi xuất cấp phát");
+// ---------------- 16c. Khóa sổ & kiểm tra dữ liệu ----------------
+Step("16c. Kiểm tra toàn vẹn dữ liệu và khóa sổ kỳ trước");
+Go("Khóa sổ & kiểm tra dữ liệu");
+Click("Chạy kiểm tra ngay");
+Ok(IntegrityService.LastResult is { } ir0 && ir0.All(i => i.Level != "Lỗi"), "kiểm tra toàn vẹn sau cả quy trình: không có lỗi số liệu" + (IntegrityService.LastResult is { Count: > 0 } ir1 ? " (" + string.Join("; ", ir1.Select(i => i.Message).Take(3)) + ")" : ""));
+Type("Lý do (vd. chốt số liệu tháng 11/2026)", "Chốt số liệu kỳ trước");
+Click("Khóa sổ…");
+Ok(new PeriodLockService(x.C).LockedUntil() is DateTime lkd && lkd < DateTime.Today, "khóa sổ đến cuối kỳ trước (PIN quản lý)");
+Shot("khoa_so_kiem_tra");
 // ---------------- 17. Dọn dữ liệu chạy thử ----------------
 Step("17. Xóa đơn hàng và dọn toàn bộ dữ liệu chạy thử");
 var o2del = x.Q.Orders(status: null).First(o => o.Id != oid);

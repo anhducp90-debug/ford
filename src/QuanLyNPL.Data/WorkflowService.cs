@@ -49,6 +49,9 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
                 (d.Scope is not null && d.RefDocId is null && d.Type == "OUT" ? " · đang giữ chỗ số lượng cấp" : ""),
                 "Mở phiếu", d.OrderId, d.IssuePlaceId, d.Id, target));
         }
+        if (IntegrityService.LastResult is { } ir && ir.Any(i => i.Level == "Lỗi"))
+            items.Add(new("An toàn dữ liệu", "bad", $"Kiểm tra dữ liệu phát hiện {ir.Count(i => i.Level == "Lỗi")} lỗi số liệu",
+                string.Join("; ", ir.Where(i => i.Level == "Lỗi").Select(i => i.Message).Take(2)) + (ir.Count(i => i.Level == "Lỗi") > 2 ? " …" : ""), "Xem", Target: "control"));
         var co = new CompanyInfo(c);
         if (Count("SELECT COUNT(*) FROM stock_doc") > 0)
         {

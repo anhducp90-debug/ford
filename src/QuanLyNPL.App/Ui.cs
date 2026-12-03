@@ -453,6 +453,14 @@ public sealed class LinesEditor
             if (_mats2 is not null) { var m2 = Ui.Combo(_mats2, l.Mat2, double.NaN, v => l.Mat2 = v); m2.HorizontalAlignment = HorizontalAlignment.Stretch; m2.Classes.Add("line-mat2"); Add(m2); }
             if (_sizes is not null) Add(Ui.Combo(_sizes, l.Size, 110, v => l.Size = v));
             var q = Ui.Input(110, "0", l.Qty); q.HorizontalContentAlignment = HorizontalAlignment.Right; Add(q);
+            q.Classes.Add("line-qty");
+            Paste.Hook(q, text =>
+            {
+                var (n, unknown) = ApplyPaste(_lines, l, text, _mats);
+                Render(); Changed?.Invoke();
+                App.Main?.Status($"Đã dán {n} dòng từ Excel." + (unknown.Count > 0 ? $" Không thấy NPL: {string.Join(", ", unknown.Take(8))}" : ""), unknown.Count > 0 ? "warn" : "ok");
+                return true;
+            });
             q.KeyDown += (_, e) =>
             {   // Enter ở dòng cuối: thêm dòng mới
                 if (e.Key != Avalonia.Input.Key.Enter || _lines.LastOrDefault() != l) return;
@@ -490,6 +498,39 @@ public sealed class LinesEditor
             Add(Ui.Btn("✕", () => { _lines.Remove(l); Render(); }, danger: true));
             _rows.Children.Add(g);
         }
+    }
+
+    /// <summary>
+    /// Dán từ Excel vào bảng dòng: (1) 2 cột "mã NPL | số lượng" → điền số lượng đúng dòng NPL (thêm dòng nếu chưa có;
+    /// mã ngắn tự khớp mã có tiền tố khách hàng); (2) một cột số → điền lần lượt từ dòng đang đứng xuống dưới.
+    /// Trả về số dòng đã điền và các mã không tìm thấy.
+    /// </summary>
+    public static (int filled, List<string> unknown) ApplyPaste(List<LineState> lines, LineState at, string text, IList<Opt<string>> mats)
+    {
+        var rows = Paste.Parse(text); var unknown = new List<string>(); var n = 0;
+        if (rows.Count == 0) return (0, unknown);
+        bool IsNum(string s) => s.Trim().Length == 0 || QuanLyNPL.Data.Num.TryDec(s, out _);
+        if (rows.All(r => r.Length >= 2) && rows.Any(r => !IsNum(r[0])))
+        {
+            foreach (var r in rows)
+            {
+                var code = r[0].Trim(); if (code.Length == 0) continue;
+                var m = mats.FirstOrDefault(o => string.Equals(o.Value, code, StringComparison.OrdinalIgnoreCase))
+                        ?? mats.FirstOrDefault(o => o.Value.EndsWith("-" + code, StringComparison.OrdinalIgnoreCase));
+                if (m is null) { if (!code.StartsWith("Mã", StringComparison.OrdinalIgnoreCase)) unknown.Add(code); continue; }   // bỏ dòng tiêu đề
+                var line = lines.FirstOrDefault(x => x.Mat == m.Value);
+                if (line is null) { line = lines.FirstOrDefault(x => string.IsNullOrEmpty(x.Mat)) ?? new LineState(); if (!lines.Contains(line)) lines.Add(line); line.Mat = m.Value; }
+                line.Qty = r[1].Trim(); line.Unit = null; line.Factor = ""; n++;
+            }
+            return (n, unknown);
+        }
+        var idx = Math.Max(0, lines.IndexOf(at));
+        foreach (var r in rows)
+        {
+            if (idx >= lines.Count) break;
+            lines[idx].Qty = r[0].Trim(); idx++; n++;
+        }
+        return (n, unknown);
     }
 
     /// <summary>Đọc dòng kèm đơn vị nhập: số lượng theo đơn vị đã chọn; unit/factor null khi nhập theo đơn vị tồn.</summary>

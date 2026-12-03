@@ -98,7 +98,7 @@ public sealed class BomScreen : Screen
     }
 
     /// <summary>Một dòng định mức trên màn khai báo – đúng các cột của file mẫu.</summary>
-    sealed class LineEdit
+    public sealed class LineEdit
     {
         public string? Mat; public string Sizes = "*"; public string Qty = ""; public string Dim = ""; public string Unit = ""; public string Part = ""; public string Waste = "";
         public bool Empty => string.IsNullOrEmpty(Mat) && Qty.Trim().Length == 0 && Dim.Trim().Length == 0 && Part.Trim().Length == 0;
@@ -107,6 +107,29 @@ public sealed class BomScreen : Screen
     string _flt = ""; int _page; bool _showResolved;
     string? _viewSize;      // lưới lớn: xem định mức theo một size
     const int PageSize = 20;
+    /// <summary>
+    /// Dán nhiều dòng từ Excel vào bảng BOM (cột như file mẫu: Mã NPL | Size code | Số lượng | Kích thước | Đơn vị KT | Vị trí | Hao hụt %),
+    /// ghi đè từ dòng đang đứng, thiếu dòng thì thêm. Bỏ dòng tiêu đề; mã ngắn tự khớp mã có tiền tố khách hàng. Trả về số dòng và mã không tìm thấy.
+    /// </summary>
+    public static (int filled, List<string> unknown) ApplyPaste(List<LineEdit> lines, int start, string text, IList<Opt<string>> mats)
+    {
+        var rows = Paste.Parse(text); var unknown = new List<string>(); var n = 0; var at = Math.Max(0, start);
+        foreach (var r in rows)
+        {
+            string C(int i) => i < r.Length ? r[i].Trim() : "";
+            if (C(0).StartsWith("Mã", StringComparison.OrdinalIgnoreCase) || C(0).Length == 0) continue;   // tiêu đề / dòng trống
+            var m = mats.FirstOrDefault(o => string.Equals(o.Value, C(0), StringComparison.OrdinalIgnoreCase))
+                    ?? mats.FirstOrDefault(o => o.Value.EndsWith("-" + C(0), StringComparison.OrdinalIgnoreCase));
+            if (m is null) unknown.Add(C(0));
+            while (at >= lines.Count) lines.Add(new LineEdit());
+            var l = lines[at++];
+            l.Mat = m?.Value; l.Sizes = C(1).Length > 0 ? C(1) : "*"; l.Qty = C(2); l.Dim = C(3);
+            var u = C(4).ToLowerInvariant(); l.Unit = BomFlat.DimUnits.Contains(u) ? u : "";
+            l.Part = C(5); l.Waste = C(6); n++;
+        }
+        return (n, unknown);
+    }
+
     static readonly List<Opt<string>> UnitOpts = new[] { "" }.Concat(BomFlat.DimUnits).Select(u => new Opt<string>(u.Length == 0 ? "(không)" : u, u)).ToList();
 
     void LoadLines(long? versionId)
@@ -211,6 +234,14 @@ public sealed class BomScreen : Screen
                 var t = Ui.Input(w, wm, val); t.Classes.Add(cls);
                 if (right) t.HorizontalContentAlignment = HorizontalAlignment.Right;
                 t.TextChanged += (_, _) => set(t.Text ?? "");
+                Paste.Hook(t, text =>
+                {   // dán nhiều dòng BOM từ Excel (đủ cột như file mẫu) từ dòng này trở xuống
+                    if (Paste.Parse(text).All(r => r.Length < 2)) return false;
+                    var (n, unk) = ApplyPaste(_lines, idx, text, mats);
+                    Reload();
+                    App.Main.Status($"Đã dán {n} dòng định mức từ Excel – kiểm tra rồi Lưu phiên bản mới." + (unk.Count > 0 ? $" Không thấy NPL: {string.Join(", ", unk.Take(8))}" : ""), unk.Count > 0 ? "warn" : "ok");
+                    return true;
+                });
                 return t;
             }
             var mat = Ui.Combo(mats, line.Mat, 230, v => line.Mat = v); mat.Classes.Add("bom-mat");
@@ -339,7 +370,7 @@ public sealed class OrderScreen : Screen
 {
     public override string Title => "Đơn hàng";
     public override string Subtitle => "Chọn mã hàng (khách hàng tự lấy theo mã hàng), nhập số bộ theo size. Hệ thống tự phân rã theo chủng loại và chụp cấu hình + phiên bản BOM tại ngày lập đơn.";
-    long? _prod; OrderRow? _sel; bool _openOnly = true;
+    long? _prod; OrderRow? _sel; bool _openOnly = true; ReportTable? _cmp; long? _cmpOrder;
     readonly Dictionary<string, string> _sets = new();
 
     public OrderScreen(long? orderId = null) { if (orderId is long id) _sel = X.Q.Orders().FirstOrDefault(o => o.Id == id); }
@@ -464,6 +495,27 @@ public sealed class OrderScreen : Screen
                     _sel = null; Reload(); App.Main.Status($"Đã xóa đơn {o.No}.", "ok");
                 }, danger: true)),
             Stages(o),
+            Ui.Row(
+                Ui.BtnAsync("Đối chiếu với bảng tổng vật tư của khách (Excel)…", async () =>
+                {
+                    var path = await Ui.OpenPath("Chọn file tổng vật tư của khách hàng", "xlsx", "Bảng tính Excel");
+                    if (path is null) return;
+                    List<CustomerTotalRow> rows;
+                    await using (var fs = File.OpenRead(path)) rows = CustomerTotalsCompare.Read(fs);
+                    _cmp = CustomerTotalsCompare.Compare(X.C, o.Id, rows); _cmpOrder = o.Id; Reload();
+                }),
+                Ui.BtnAsync("Tải mẫu file tổng vật tư", async () =>
+                {
+                    var path = await Ui.SavePath("Lưu mẫu tổng vật tư", "Mau tong vat tu", "xlsx", "Bảng tính Excel");
+                    if (path is null) return;
+                    await using (var fs = File.Create(path)) CustomerTotalsCompare.WriteTemplate(fs);
+                    App.Main.Status("Đã lưu mẫu: " + path, "ok");
+                }),
+                Ui.Hint("Dùng thẳng file của khách (STT · Tên NPL · Định mức · Đơn vị · SL hàng · Tổng vật tư): phần mềm tự tìm cột, khớp theo mã hoặc tên NPL.")),
+            _cmp is not null && _cmpOrder == o.Id ? Ui.Col(
+                Ui.Banner(_cmp.Filters.Last(), _cmp.Rows.All(r => (string)r[8]! == "KHỚP") ? "ok" : "warn"),
+                Ui.Table(_cmp, maxHeight: 360),
+                Ui.Row(Ui.BtnAsync("Xuất Excel kết quả đối chiếu", () => Ui.Export(_cmp, false)), Ui.Btn("Đóng kết quả", () => { _cmp = null; Reload(); }))) : null,
             d.IsComplete ? null : Ui.Banner("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()), "warn"),
             Ui.Text("Phân rã theo chủng loại và size:", Ui.Muted),
             Ui.List(d.Breakdown, new (string, Func<BreakdownRow, string>, bool)[]

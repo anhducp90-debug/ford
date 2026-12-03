@@ -118,7 +118,9 @@ public sealed class StockService(SqliteConnection c)
             }
 
         var realNow = DateTime.Now;
-        var now = Db.Date(BusinessTime(doc.date, realNow));
+        var at = BusinessTime(doc.date, realNow);
+        PeriodLockService.EnsureOpen(c, at, "xác nhận phiếu " + doc.no, tx);
+        var now = Db.Date(at);
         foreach (var l in lines.Where(l => l.qty > 0))
             Db.Exec(c, "INSERT INTO stock_txn(doc_id,material_id,qty_signed,created_at) VALUES($d,$m,$q,$t)", tx,
                 ("$d", docId), ("$m", l.id), ("$q", Db.D(sign * l.qty)), ("$t", now));
@@ -173,7 +175,7 @@ public sealed class StockService(SqliteConnection c)
         var d = Db.Query(c, "SELECT status,doc_no,doc_date FROM stock_doc WHERE id=$i", r => (st: r.GetString(0), no: r.GetString(1), old: r.IsDBNull(2) ? null : r.GetString(2)), null, ("$i", docId)).SingleOrDefault();
         if (d == default) throw new BusinessException("Phiếu không tồn tại.");
         if (d.st != "DRAFT") throw new BusinessException("Phiếu đã xác nhận, không sửa ngày chứng từ.");
-        if (date is DateTime dt) ValidateDocDate(dt);
+        if (date is DateTime dt) { ValidateDocDate(dt); PeriodLockService.EnsureOpen(c, dt, "lập phiếu"); }
         var v = date is DateTime x && x.Date != DateTime.Today ? Db.Date(x.Date) : null;
         if (v == d.old) return;
         Db.Exec(c, "UPDATE stock_doc SET doc_date=$v WHERE id=$i", null, ("$v", v), ("$i", docId));
@@ -380,6 +382,7 @@ public sealed class StockService(SqliteConnection c)
             var avail = OnHand(g.Key) - ReservedForOthers(g.Key, d.order);
             if (g.Sum(x => x.q) > avail) throw new BusinessException($"Không hủy được: {g.Key} đã dùng một phần (cần đảo {AuditLog.N(g.Sum(x => x.q))}, tồn khả dụng {AuditLog.N(avail)}).");
         }
+        PeriodLockService.EnsureOpen(c, DateTime.Now, "hủy phiếu");
         var now = Db.Date(DateTime.Now);
         using var tx = c.BeginTransaction(deferred: false);
         var id = Db.Insert(c, @"INSERT INTO stock_doc(type,doc_no,status,order_id,scope,issue_place_id,from_place_id,to_place_id,customer_id,note,created_at,confirmed_at,kind,reversal_of,sub_kind)

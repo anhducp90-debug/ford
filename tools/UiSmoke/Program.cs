@@ -66,6 +66,17 @@ Pick(All<ComboBox>().First(), "KH03"); Click("Lưu NPL mới");
 
 Go("Đơn hàng");
 var sizeBoxes = All<TextBox>().Where(t => t.Watermark == "0").ToList();
+// Dán thật qua clipboard (Ctrl+V): khối 2 × 2 ô vào lưới vóc (110, 120) × chiều cao (56, 60) từ ô 110/56
+var clip = TopLevel.GetTopLevel(w)?.Clipboard;
+if (clip is not null)
+{
+    var setT = clip.SetTextAsync("10\t\r\n\t5\r\n");
+    for (var k = 0; k < 200 && !setT.IsCompleted; k++) Pump();
+    sizeBoxes[0].Focus(); sizeBoxes[0].Paste();
+    for (var k = 0; k < 50; k++) Pump();
+    Expect(sizeBoxes[0].Text == "10" && sizeBoxes[2].Text == "5", $"dán Excel qua clipboard vào lưới size của đơn (ô 1 = {sizeBoxes[0].Text}, ô 3 = {sizeBoxes[2].Text})");
+}
+else Console.WriteLine("(bỏ qua: môi trường không có clipboard)");
 sizeBoxes[0].Text = "10"; sizeBoxes[2].Text = "5"; Pump();
 Click("Lưu đơn");
 Expect(x.Q.Orders().Count == 2 && x.Q.Orders().First().TotalSets == 15, "lập đơn từ giao diện (15 bộ)");
@@ -156,6 +167,30 @@ Shot(w, "900a4_bom_hang_muc_da_tra");
     try { again.OpenFilterForTest(0); again.OpenFilterForTest(2); again.OpenFilterForTest(3); Pump(); Expect(true, "bộ lọc: mở được hộp lọc cột chữ, cột số, cột ngày"); }
     catch (Exception ex) { Expect(false, "bộ lọc: mở hộp lọc lỗi " + ex.Message); }
     host.Close(); FilterGrid.ResetAll();
+}
+// ---- Dán từ Excel ----
+{
+    var items = new List<SizeItem> { new("110/56", "110", "56"), new("110/60", "110", "60"), new("120/60", "120", "60") };
+    var vals = new Dictionary<string, string>();
+    var pn = SizeMatrix.ApplyPaste(items, vals, "110/56", "10\t20\r\n5\t6\r\n");
+    Expect(pn == 3 && vals["110/56"] == "10" && vals["110/60"] == "20" && vals["120/60"] == "6" && !vals.ContainsKey("120/56"), "dán Excel: vùng ô vào lưới vóc × chiều cao (bỏ ô không có size)");
+    vals.Clear();
+    pn = SizeMatrix.ApplyPaste(items, vals, "110/56", "Size\tSố bộ\n110/60\t7\n120/60\t1.200\n");
+    Expect(pn == 2 && vals["110/60"] == "7" && vals["120/60"] == "1.200", "dán Excel: 2 cột mã size | số bộ (bỏ dòng tiêu đề)");
+    var sml = new List<SizeItem> { new("S", null, null), new("M", null, null), new("L", null, null) };
+    vals.Clear(); pn = SizeMatrix.ApplyPaste(sml, vals, "S", "5\n6\n7");
+    Expect(pn == 3 && vals["L"] == "7", "dán Excel: một cột số vào lưới size chữ (điền sang phải)");
+    var pmats = new List<Opt<string>> { new("KH01-VAI – Vải", "KH01-VAI"), new("KH01-CHI – Chỉ", "KH01-CHI") };
+    var plines = new List<LineState> { new() };
+    var (f1, unk) = LinesEditor.ApplyPaste(plines, plines[0], "Mã NPL\tSL\nVAI\t12\nKH01-CHI\t3,5\nXYZ\t1\n", pmats);
+    Expect(f1 == 2 && unk.SequenceEqual(new[] { "XYZ" }) && plines.Single(l => l.Mat == "KH01-VAI").Qty == "12" && plines.Single(l => l.Mat == "KH01-CHI").Qty == "3,5",
+        "dán Excel: bảng dòng 'mã | số lượng' (mã ngắn tự khớp tiền tố KH, báo mã không có)");
+    var (f2, _) = LinesEditor.ApplyPaste(plines, plines[0], "100\n200\n", pmats);
+    Expect(f2 == 2 && plines[0].Qty == "100" && plines[1].Qty == "200", "dán Excel: một cột số điền từ dòng đang đứng xuống");
+    var bl = new List<QuanLyNPL.App.Screens.BomScreen.LineEdit> { new() };
+    var (f3, u3) = QuanLyNPL.App.Screens.BomScreen.ApplyPaste(bl, 0, "Mã NPL\tSize code\tSố lượng\tKích thước\tĐơn vị\tVị trí\tHao hụt\nVAI\t*\t2\t29\tCM\tTúi sườn\t5\nCHI\tV:110\t0,08\t\t\tMay\t\n", pmats);
+    Expect(f3 == 2 && u3.Count == 0 && bl[0].Mat == "KH01-VAI" && bl[0].Dim == "29" && bl[0].Unit == "cm" && bl[0].Part == "Túi sườn" && bl[1].Sizes == "V:110",
+        "dán Excel: nhiều dòng BOM đủ cột như file mẫu (bỏ tiêu đề, thêm dòng)");
 }
 
 Go("Phiếu nhập"); Click("Phiếu mới");

@@ -29,6 +29,7 @@ public sealed class App : Application
             {
                 X = new Ctx(Ctx.DefaultDataDir());
                 X.AutoBackup();
+                try { QuanLyNPL.Data.IntegrityService.Refresh(X.C); } catch (Exception ex) { Log.Error("Integrity", ex); }
                 Main = new MainWindow();
                 desktop.MainWindow = Main;
                 desktop.ShutdownRequested += (_, _) => { X.TryExternalBackup(); X.C.Dispose(); };

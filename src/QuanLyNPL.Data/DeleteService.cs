@@ -232,6 +232,13 @@ public sealed class DeleteService(SqliteConnection c)
     {
         if (docIds.Count == 0) return;
         var ids = string.Join(",", docIds);
+        // Không xóa giao dịch thuộc kỳ đã khóa sổ (số liệu kỳ đó phải cố định)
+        if (PeriodLockService.LockedUntil(c, tx) is DateTime lk)
+        {
+            var locked = Db.Query(c, $"SELECT DISTINCT d.doc_no FROM stock_txn t JOIN stock_doc d ON d.id=t.doc_id WHERE t.doc_id IN ({ids}) AND t.created_at<$c",
+                r => r.GetString(0), tx, ("$c", Db.Date(lk.Date.AddDays(1))));
+            if (locked.Count > 0) throw new BusinessException($"Không xóa được: phiếu {string.Join(", ", locked.Take(10))} thuộc kỳ đã khóa sổ (đến {lk:dd/MM/yyyy}). Dùng hủy phiếu (phiếu đảo) hoặc nhờ quản lý mở khóa sổ.");
+        }
         Db.Exec(c, $"UPDATE stock_doc SET ref_doc_id=NULL WHERE ref_doc_id IN ({ids})", tx);
         foreach (var t in new[] { "issue_qty", "issue_set", "stock_txn", "stock_doc_line" }) Db.Exec(c, $"DELETE FROM {t} WHERE doc_id IN ({ids})", tx);
         Db.Exec(c, $"DELETE FROM carry_ledger WHERE doc_id IN ({ids})", tx);

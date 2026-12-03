@@ -342,3 +342,10 @@ PDF trộn trang dọc và trang ngang thì máy in áp chiều trang đầu cho
 - Trạng thái lọc giữ theo khóa bảng qua các lần vẽ lại; lưu giá trị BỊ BỎ CHỌN (dòng có giá trị mới vẫn hiện).
 - Thanh công cụ (tìm nhanh, đếm dòng, xóa lọc, xuất Excel dòng đang lọc) hiện khi bảng > 8 dòng hoặc đang lọc; danh sách có ô tìm thì luôn hiện.
 - Báo cáo: dòng tổng cột số theo dòng đang lọc; không cộng khi lẫn nhiều ĐVT, bỏ dòng tổng hợp sẵn ("Tồn đầu kỳ", "Cộng…") và cột "Tồn" lũy kế của thẻ kho. Xuất Excel giữ kiểu số và ghi "Đang lọc n/N dòng".
+
+## 35. Kiểm soát số liệu và nhập nhanh (bản 2.10.0)
+
+- **Khóa sổ theo kỳ** (`PeriodLockService`, migration 18: `period_lock`, `period_lock_balance`): khóa đến hết một ngày (không tương lai, chỉ tiến về sau); `EnsureOpen` chặn xác nhận phiếu, lùi ngày chứng từ, chốt kiểm kê, xác nhận phiếu chuyển, xóa phiếu có giao dịch trong kỳ đã khóa. Phiếu đảo ghi ngày hiện tại nên hủy phiếu cũ vẫn được và không đổi số kỳ đã khóa. Mỗi lần khóa lưu tồn từng NPL tại ngày khóa. Mở khóa cần lý do + PIN, có lịch sử.
+- **Tự kiểm tra dữ liệu** (`IntegrityService`): giao dịch chỉ ở phiếu đã xác nhận và khớp dòng phiếu (phiếu đảo ngược dấu); tồn không âm (hiện tại = lỗi, tạm thời theo ngày = cảnh báo); sổ cân đối liên tục; phiếu hủy ↔ phiếu đảo triệt tiêu; tồn kỳ đã khóa = lúc khóa; cấp vượt đơn phải có lý do; đơn đã đóng còn dư / còn giữ kho = cảnh báo. Tự chạy khi mở phần mềm; lỗi hiện ở Việc cần làm.
+- **Đối chiếu bảng tổng vật tư của khách** (`CustomerTotalsCompare`): đọc file mẫu hoặc bảng của khách (tự tìm dòng tiêu đề có "Tổng vật tư" + "Mã NPL"/"Tên NPL"), khớp theo mã (có / không tiền tố KH) → tên (không dấu, không hoa thường) → tên gần đúng duy nhất; so với nhu cầu của đơn: KHỚP (≤ 0,01), LỆCH NHỎ (≤ 1%), LỆCH, không tìm thấy, phần mềm có mà bảng khách không có.
+- **Dán từ Excel** (`Paste`, `SizeMatrix.ApplyPaste`, `LinesEditor.ApplyPaste`, `BomScreen.ApplyPaste`): bắt sự kiện dán của ô nhập; dán nhiều ô thì phân bổ vào lưới size (vùng ô hoặc 2 cột mã size | số), bảng dòng (mã | số lượng, hoặc một cột số), bảng BOM (nhiều dòng đủ cột như file mẫu); dán một giá trị như bình thường.

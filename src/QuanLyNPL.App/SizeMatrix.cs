@@ -35,6 +35,7 @@ public static class SizeMatrix
         if (totals) Put(Head("Cộng", true), 0, cols.Count + 1);
 
         var rowTotals = new List<TextBlock>(); var colTotals = new List<TextBlock>();
+        var boxes = new Dictionary<string, TextBox>();
         var grand = new TextBlock { FontWeight = FontWeight.Bold, Foreground = Ui.Ink, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         decimal V(string? code) { if (code is null) return 0; try { var t = values.GetValueOrDefault(code, ""); return string.IsNullOrWhiteSpace(t) ? 0 : Ui.Dec(t, "số lượng"); } catch (BusinessException) { return 0; } }
         void Totals()
@@ -53,6 +54,15 @@ public static class SizeMatrix
                 var tb = Ui.Input(80, watermark, values.GetValueOrDefault(code, "")); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
                 ToolTip.SetTip(tb, "Size " + code);
                 tb.TextChanged += (_, _) => { values[code] = tb.Text ?? ""; if (totals) Totals(); changed?.Invoke(); };
+                boxes[code] = tb;
+                var start = code;
+                Paste.Hook(tb, text =>
+                {   // dán vùng ô từ Excel: phân bổ theo lưới từ ô này (hoặc theo cột mã size nếu dán 2 cột "size | số")
+                    var n = ApplyPaste(items, values, start, text);
+                    foreach (var (k, b) in boxes) if (b.Text != values.GetValueOrDefault(k, "")) b.Text = values.GetValueOrDefault(k, "");
+                    App.Main?.Status($"Đã dán {n} ô từ Excel.", "ok");
+                    return true;
+                });
                 var cell = new StackPanel { Children = { tb } };
                 if (hint?.Invoke(code) is string h) cell.Children.Add(new TextBlock { Text = h, FontSize = 11.5, Foreground = bad?.Invoke(code) == true ? Ui.Bad : Ui.Muted });
                 Put(cell, r + 1, c + 1);
@@ -99,6 +109,43 @@ public static class SizeMatrix
         }
         Update();
         return (host, Update);
+    }
+
+    /// <summary>
+    /// Dán từ Excel vào lưới size. Hai kiểu: (1) bảng 2 cột "mã size | số lượng" (cột đầu là mã size của lưới) → điền theo mã size;
+    /// (2) vùng ô → điền từ ô bắt đầu sang phải (chiều cao / size) và xuống dưới (vóc) như trên lưới; ô "—" (không có size) bỏ qua.
+    /// Trả về số ô đã điền.
+    /// </summary>
+    public static int ApplyPaste(IReadOnlyList<SizeItem> items, Dictionary<string, string> values, string startCode, string text)
+    {
+        var rows = Paste.Parse(text);
+        if (rows.Count == 0) return 0;
+        var codes = items.Select(i => i.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var n = 0;
+        string Clean(string v) => v.Trim();
+        if (rows.All(r => r.Length >= 2) && rows.Count(r => codes.Contains(r[0].Trim())) >= Math.Max(1, rows.Count / 2))
+        {
+            foreach (var r in rows)
+            {
+                var code = items.FirstOrDefault(i => string.Equals(i.Code, r[0].Trim(), StringComparison.OrdinalIgnoreCase))?.Code;
+                if (code is null) continue;
+                values[code] = Clean(r[1]); n++;
+            }
+            return n;
+        }
+        var matrix = items.Count > 0 && items.All(i => i.IsMatrix);
+        var rws = matrix ? items.Select(i => i.Voc!).Distinct().OrderBy(Num).ThenBy(x => x).ToList() : new List<string> { "" };
+        var cols = matrix ? items.Select(i => i.Cao!).Distinct().OrderBy(Num).ThenBy(x => x).ToList() : items.Select(i => i.Code).ToList();
+        string? CodeAt(int r, int c) => r < 0 || c < 0 || r >= rws.Count || c >= cols.Count ? null : matrix ? items.FirstOrDefault(i => i.Voc == rws[r] && i.Cao == cols[c])?.Code : cols[c];
+        var st = items.FirstOrDefault(i => i.Code == startCode);
+        var r0 = matrix && st is not null ? rws.IndexOf(st.Voc!) : 0;
+        var c0 = matrix && st is not null ? cols.IndexOf(st.Cao!) : Math.Max(0, cols.IndexOf(startCode));
+        // Size chữ (một hàng) mà dán một CỘT số: điền lần lượt sang phải
+        if (!matrix && rows.All(r => r.Length == 1) && rows.Count > 1) rows = new List<string[]> { rows.Select(r => r[0]).ToArray() };
+        for (var i = 0; i < rows.Count; i++)
+            for (var j = 0; j < rows[i].Length; j++)
+                if (CodeAt(r0 + i, c0 + j) is string code) { values[code] = Clean(rows[i][j]); n++; }
+        return n;
     }
 
     static decimal Num(string s) => decimal.TryParse(s, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : decimal.MaxValue;

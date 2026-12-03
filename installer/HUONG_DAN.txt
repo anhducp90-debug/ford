@@ -184,6 +184,22 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Báo cáo có dòng TỔNG các cột số theo dòng đang lọc (chỉ cộng khi cùng một ĐVT; bỏ dòng tổng sẵn có và cột tồn lũy kế).
    - Bộ lọc được giữ khi chuyển màn hình / lưu phiếu; dòng mới phát sinh vẫn hiện (chỉ ẩn giá trị đã bỏ chọn).
 
+14f. KIỂM SOÁT SỐ LIỆU & NHẬP NHANH (bản 2.10.0):
+   - KHÓA SỔ: Quản trị > Khóa sổ & kiểm tra dữ liệu > chọn ngày (mặc định cuối tháng trước) + lý do > "Khóa sổ..." (PIN).
+     Kỳ đã khóa: không lập / xác nhận / lùi ngày / kiểm kê / xóa phiếu vào ngày trong kỳ; Nhập - xuất - tồn kỳ đó cố định.
+     Hủy phiếu cũ vẫn được (phiếu đảo ghi vào ngày hiện tại). Mở khóa cần PIN + lý do, có ghi nhật ký.
+   - TỰ KIỂM TRA DỮ LIỆU: tự chạy mỗi khi mở phần mềm (và nút "Chạy kiểm tra ngay"): tồn = tổng giao dịch, không tồn âm,
+     sổ cân đối từng tổ liên tục, phiếu hủy khớp phiếu đảo, kỳ đã khóa không đổi, cấp vượt đơn có lý do, đơn đã đóng không còn dư.
+     Có lỗi thì Trang chủ báo đỏ "Kiểm tra dữ liệu phát hiện n lỗi".
+   - ĐỐI CHIẾU VỚI BẢNG TỔNG VẬT TƯ CỦA KHÁCH: Đơn hàng > chọn đơn > "Đối chiếu với bảng tổng vật tư của khách (Excel)...".
+     Dùng thẳng file của khách (STT, Tên NPL, Định mức, Đơn vị, SL hàng, Tổng vật tư): tự tìm cột, khớp theo mã hoặc tên NPL;
+     kết quả KHỚP / LỆCH NHỎ (<= 1%) / LỆCH / KHÔNG TÌM THẤY NPL / KHÔNG CÓ TRONG BẢNG KHÁCH; xuất Excel được.
+   - DÁN TỪ EXCEL (Ctrl+V):
+     * Lưới size (đơn hàng, điều chỉnh đơn, cấp phát): chép vùng ô trong Excel, đứng ở ô bắt đầu rồi dán; hoặc dán 2 cột "mã size | số bộ".
+     * Bảng dòng (phiếu nhập, xuất khác, kiểm kê...): dán 2 cột "mã NPL | số lượng" (mã ngắn tự khớp mã có tiền tố KH),
+       hoặc một cột số để điền từ dòng đang đứng xuống.
+     * Bảng BOM: dán nhiều dòng đủ cột như file mẫu (Mã NPL | Size code | Số lượng | Kích thước | Đơn vị | Vị trí | Hao hụt %).
+
 15. Gói cấu hình mã hàng (bản 2.0.0) - Quản trị > Gói cấu hình mã hàng:
    - Mỗi gói (tệp .qlnpl) chứa đủ dữ liệu cho một mã hàng: khách hàng, NPL dùng trong BOM, lưới size,
      mã hàng, chủng loại, mọi BOM (kèm ngày hiệu lực). Gói có phiên bản và chữ ký số của nhà cung cấp.
