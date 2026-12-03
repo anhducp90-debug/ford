@@ -176,6 +176,14 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - SAO LƯU RA NGOÀI: Quản trị > Sao lưu / Phục hồi > "Chọn thư mục..." (USB / ổ mạng / OneDrive). Tự sao lưu ra đó khi mở
      và khi đóng phần mềm (giữ 30 bản); Trang chủ nhắc khi quá 1 ngày chưa sao lưu ra ngoài.
 
+14e. LỌC KIỂU EXCEL (bản 2.9.0) - có ở MỌI bảng / danh sách / báo cáo:
+   - Nút ▾ cạnh tên cột: sắp xếp tăng / giảm; tick chọn / bỏ chọn giá trị (kèm số dòng mỗi giá trị, có ô tìm giá trị);
+     cột số lọc khoảng Từ - Đến; cột ngày lọc từ ngày - đến ngày; cột chữ lọc "có chứa". Cột đang lọc hiện ▼ màu xanh.
+   - Bấm tên cột để sắp xếp nhanh (bấm lại để đảo chiều). Số và ngày sắp theo giá trị (1.234,5 > 80; 02/12 sau 30/11).
+   - Ô "Tìm" tìm trong mọi cột; "Xóa mọi bộ lọc"; đếm "n / tổng dòng"; "Xuất Excel (dòng đang lọc)" xuất đúng các dòng đang hiện.
+   - Báo cáo có dòng TỔNG các cột số theo dòng đang lọc (chỉ cộng khi cùng một ĐVT; bỏ dòng tổng sẵn có và cột tồn lũy kế).
+   - Bộ lọc được giữ khi chuyển màn hình / lưu phiếu; dòng mới phát sinh vẫn hiện (chỉ ẩn giá trị đã bỏ chọn).
+
 15. Gói cấu hình mã hàng (bản 2.0.0) - Quản trị > Gói cấu hình mã hàng:
    - Mỗi gói (tệp .qlnpl) chứa đủ dữ liệu cho một mã hàng: khách hàng, NPL dùng trong BOM, lưới size,
      mã hàng, chủng loại, mọi BOM (kèm ngày hiệu lực). Gói có phiên bản và chữ ký số của nhà cung cấp.

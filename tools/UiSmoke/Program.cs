@@ -126,6 +126,38 @@ Expect(All<ComboBox>().Count(cb => cb.Classes.Contains("bom-mat")) == 5 && Cell(
 Shot(w, "900a4_bom_hang_muc_da_tra");
 
 
+// ---- Bộ lọc kiểu Excel (FilterGrid) ----
+{
+    var rows = new[]
+    {
+        new GridRow(new[] { "KH01-VAI", "Vải chính", "1.234,5", "02/12/2026" }), new GridRow(new[] { "KH01-CHI", "Chỉ may", "80", "30/11/2026" }),
+        new GridRow(new[] { "KH01-KHOA", "Khóa", "1.000", "01/12/2026" }), new GridRow(new[] { "KH02-NUT", "Nút", "", "15/10/2026" }),
+        new GridRow(new[] { "KH01-CUC", "Cúc", "9,5", "02/12/2026" })
+    };
+    var fg = new FilterGrid("test|loc", new[] { "Mã", "Tên", "Tồn", "Ngày" }, rows, new HashSet<int> { 2 }, totals: true);
+    Expect(fg.VisibleRows.Count == 5, "bộ lọc: ban đầu hiện đủ 5 dòng");
+    fg.State.SortCol = 2; fg.State.SortDesc = true; fg.Refresh();
+    Expect(string.Join(",", fg.VisibleRows.Select(r => r.C[2])) == "1.234,5,1.000,80,9,5,", "bộ lọc: sắp xếp cột số theo giá trị (1.234,5 > 1.000 > 80 > 9,5), ô trống cuối");
+    fg.State.SortCol = 3; fg.State.SortDesc = false; fg.Refresh();
+    Expect(fg.VisibleRows.First().C[3] == "15/10/2026" && fg.VisibleRows.Last().C[3] == "02/12/2026", "bộ lọc: sắp xếp ngày dd/MM/yyyy theo thời gian");
+    fg.State.Range[2] = (50m, 2000m); fg.Refresh();
+    Expect(fg.VisibleRows.Count == 3, "bộ lọc: khoảng số 50 – 2.000 (bỏ ô trống)");
+    fg.State.Range.Clear(); fg.State.Excluded[0] = new HashSet<string> { "KH02-NUT", "KH01-CHI" }; fg.Refresh();
+    Expect(fg.VisibleRows.Count == 3 && fg.VisibleRows.All(r => r.C[0] != "KH02-NUT"), "bộ lọc: bỏ chọn giá trị");
+    fg.State.Contains[1] = "c"; fg.Refresh();
+    Expect(fg.VisibleRows.Count == 2, "bộ lọc: có chứa chữ (không phân biệt hoa thường)");
+    fg.State.Clear(); fg.State.DateRange[3] = (new DateTime(2026, 12, 1), new DateTime(2026, 12, 2)); fg.Refresh();
+    Expect(fg.VisibleRows.Count == 3, "bộ lọc: khoảng ngày 01/12 – 02/12/2026");
+    fg.State.Clear(); fg.State.Search = "khóa"; fg.Refresh();
+    Expect(fg.VisibleRows.Count == 1, "bộ lọc: tìm nhanh mọi cột");
+    var again = new FilterGrid("test|loc", new[] { "Mã", "Tên", "Tồn", "Ngày" }, rows, new HashSet<int> { 2 });
+    Expect(again.VisibleRows.Count == 1, "bộ lọc: giữ trạng thái khi màn hình vẽ lại");
+    var host = new Window { Content = again.View, Width = 800, Height = 600 }; host.Show(); Pump();
+    try { again.OpenFilterForTest(0); again.OpenFilterForTest(2); again.OpenFilterForTest(3); Pump(); Expect(true, "bộ lọc: mở được hộp lọc cột chữ, cột số, cột ngày"); }
+    catch (Exception ex) { Expect(false, "bộ lọc: mở hộp lọc lỗi " + ex.Message); }
+    host.Close(); FilterGrid.ResetAll();
+}
+
 Go("Phiếu nhập"); Click("Phiếu mới");
 Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("KH01"))), "KH01");
 // Chọn khách hàng → điền sẵn mọi NPL; chỉ gõ số lượng dòng CHI, các dòng khác để trống

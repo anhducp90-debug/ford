@@ -183,74 +183,36 @@ public static class Ui
     public static CalendarDatePicker DateBox(DateTime? value = null) =>
         new() { SelectedDate = value, Width = 150, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center };
 
-    // ---------- Bảng ----------
-    public static DataGrid Table(IReadOnlyList<string> headers, IEnumerable<GridRow> rows, ISet<int>? numeric = null, double maxHeight = 460, Action<object?>? onSelect = null, int selectedIndex = -1)
-    {
-        var dg = new DataGrid
-        {
-            ItemsSource = rows.ToList(), IsReadOnly = true, AutoGenerateColumns = false, CanUserSortColumns = false, CanUserReorderColumns = false,
-            GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, HeadersVisibility = DataGridHeadersVisibility.Column,
-            MaxHeight = maxHeight, MinHeight = 60, SelectionMode = DataGridSelectionMode.Single, BorderBrush = Line, BorderThickness = new Thickness(1),
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
-        };
-        for (var i = 0; i < headers.Count; i++)
-        {
-            var idx = i; var right = numeric?.Contains(i) == true;
-            dg.Columns.Add(new DataGridTemplateColumn
-            {
-                Header = headers[i],
-                CellTemplate = new FuncDataTemplate<GridRow>((_, _) => new TextBlock
-                {
-                    [!TextBlock.TextProperty] = new Binding($"C[{idx}]"),
-                    HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 3), TextWrapping = TextWrapping.NoWrap
-                })
-            });
-        }
-        if (selectedIndex >= 0) dg.SelectedIndex = selectedIndex;
-        if (onSelect is not null) dg.SelectionChanged += (_, _) => onSelect((dg.SelectedItem as GridRow)?.Tag);
-        return dg;
-    }
+    // ---------- Bảng (lọc kiểu Excel: xem FilterGrid) ----------
+    public static Control Table(IReadOnlyList<string> headers, IEnumerable<GridRow> rows, ISet<int>? numeric = null, double maxHeight = 460, Action<object?>? onSelect = null,
+        Func<object?, bool>? isSelected = null, string? key = null, Func<List<GridRow>, ReportTable>? export = null, bool totals = false, bool alwaysToolbar = false) =>
+        new FilterGrid(key ?? "t|" + string.Join("|", headers), headers, rows, numeric, maxHeight, onSelect, isSelected,
+            export ?? (vis => new ReportTable("Danh sách", Array.Empty<string>(), headers, vis.Select(r => r.C.Cast<object?>().ToArray()).ToList())), totals, alwaysToolbar).View;
 
-    public static DataGrid Table(ReportTable t, Action<object?[]?>? onSelect = null, double maxHeight = 460)
+    /// <summary>Bảng báo cáo: lọc kiểu Excel, dòng tổng các cột số theo dòng đang lọc, xuất Excel đúng các dòng đang lọc (giữ kiểu số).</summary>
+    public static Control Table(ReportTable t, Action<object?[]?>? onSelect = null, double maxHeight = 460)
     {
         var numeric = new HashSet<int>();
         for (var i = 0; i < t.Headers.Count; i++) if (t.Rows.Count > 0 && t.Rows.All(r => r[i] is decimal or null) && t.Rows.Any(r => r[i] is decimal)) numeric.Add(i);
         return Table(t.Headers, t.Rows.Select(r => new GridRow(r.Select(Cell).ToArray(), r)), numeric, maxHeight,
-            onSelect is null ? null : o => onSelect(o as object?[]));
+            onSelect is null ? null : o => onSelect(o as object?[]), key: "r|" + t.Title + "|" + string.Join("|", t.Headers),
+            export: vis => new ReportTable(t.Title, t.Filters.Concat(vis.Count == t.Rows.Count ? Array.Empty<string>() : new[] { $"Đang lọc: {vis.Count}/{t.Rows.Count} dòng" }).ToList(),
+                t.Headers, vis.Select(r => (object?[])r.Tag!).ToList()),
+            totals: true);
     }
 
     /// <param name="isSelected">Dòng được chọn sẵn (giữ lựa chọn khi màn hình vẽ lại).</param>
-    public static DataGrid List<T>(IEnumerable<T> items, (string header, Func<T, string> get, bool num)[] cols, Action<T?>? onSelect = null, double maxHeight = 420, Func<T, bool>? isSelected = null)
+    public static Control List<T>(IEnumerable<T> items, (string header, Func<T, string> get, bool num)[] cols, Action<T?>? onSelect = null, double maxHeight = 420, Func<T, bool>? isSelected = null, string? key = null, bool alwaysToolbar = false)
     {
         var list = items.ToList();
         return Table(cols.Select(c => c.header).ToList(), list.Select(i => new GridRow(cols.Select(c => c.get(i)).ToArray(), i)),
             cols.Select((c, i) => (c, i)).Where(x => x.c.num).Select(x => x.i).ToHashSet(), maxHeight,
-            onSelect is null ? null : o => onSelect(o is T t ? t : default), isSelected is null ? -1 : list.FindIndex(i => isSelected(i)));
+            onSelect is null ? null : o => onSelect(o is T t ? t : default), isSelected is null ? null : o => o is T t && isSelected(t), key, alwaysToolbar: alwaysToolbar);
     }
 
-    static readonly Dictionary<string, string> SearchText = new();
-
-    /// <summary>Danh sách có ô tìm kiếm (lọc theo mọi cột, giữ chữ đã gõ khi màn hình vẽ lại).</summary>
-    public static Control SearchList<T>(string key, IEnumerable<T> items, (string header, Func<T, string> get, bool num)[] cols, Action<T?>? onSelect = null, double maxHeight = 420, Func<T, bool>? isSelected = null)
-    {
-        var all = items.ToList();
-        var text = SearchText.GetValueOrDefault(key, "");
-        bool Match(T i, string q) => q.Length == 0 || cols.Any(c => c.get(i).Contains(q, StringComparison.CurrentCultureIgnoreCase));
-        var dg = List(all.Where(i => Match(i, text.Trim())), cols, onSelect, maxHeight, isSelected);
-        var count = Text("", Muted);
-        void Count(int n) => count.Text = n == all.Count ? $"{all.Count} dòng" : $"{n} / {all.Count} dòng";
-        Count(all.Count(i => Match(i, text.Trim())));
-        var box = Input(280, "Tìm (mã, tên, số phiếu…)", text);
-        box.TextChanged += (_, _) =>
-        {
-            var q = (box.Text ?? "").Trim(); SearchText[key] = box.Text ?? "";
-            var rows = all.Where(i => Match(i, q)).ToList();
-            dg.ItemsSource = rows.Select(i => new GridRow(cols.Select(c => c.get(i)).ToArray(), i)).ToList();
-            Count(rows.Count);
-        };
-        return Col(Row(box, count), dg);
-    }
+    /// <summary>Danh sách có ô tìm nhanh luôn hiện + lọc kiểu Excel từng cột (giữ trạng thái khi màn hình vẽ lại).</summary>
+    public static Control SearchList<T>(string key, IEnumerable<T> items, (string header, Func<T, string> get, bool num)[] cols, Action<T?>? onSelect = null, double maxHeight = 420, Func<T, bool>? isSelected = null) =>
+        List(items, cols, onSelect, maxHeight, isSelected, "s|" + key, alwaysToolbar: true);
 
     // ---------- Thông báo / xử lý lỗi ----------
     public static void Try(Action a, string? success = null)

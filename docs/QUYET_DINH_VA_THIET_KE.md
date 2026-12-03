@@ -333,3 +333,12 @@ Theo góp ý từ bản in thật: trang chi tiết cắt chuyển sang A4 ngang
 ## 33. Phiếu cấp phát in một lượt (bản 2.8.3)
 
 PDF trộn trang dọc và trang ngang thì máy in áp chiều trang đầu cho cả tệp → phải in 2 lượt. Phiếu cấp phát có trang chi tiết cắt nay dùng **khổ ngang cho mọi trang** (phiếu xuất + chi tiết cắt); thêm cột "Ghi chú" trống; tiêu đề bảng lặp lại ở mỗi trang. Các phiếu khác (nhập, trả, điều chỉnh…) vẫn khổ dọc.
+
+## 34. Lọc kiểu Excel cho mọi bảng (bản 2.9.0)
+
+`FilterGrid` thay cho DataGrid trần trong `Ui.Table` / `Ui.List` / `Ui.SearchList`, nên mọi màn hình và báo cáo có cùng bộ lọc:
+- Nút ▾ mỗi cột: sắp xếp, danh sách giá trị có đếm (tính trên các dòng đã qua bộ lọc của cột khác, như Excel), tìm giá trị, chọn tất cả; cột số: khoảng Từ – Đến; cột ngày (dd/MM/yyyy): từ ngày – đến ngày; cột chữ: có chứa. Bấm tên cột để sắp xếp.
+- So sánh theo kiểu dữ liệu: số định dạng Việt Nam (1.234,5), ngày dd/MM/yyyy [HH:mm], chữ theo văn hóa vi-VN.
+- Trạng thái lọc giữ theo khóa bảng qua các lần vẽ lại; lưu giá trị BỊ BỎ CHỌN (dòng có giá trị mới vẫn hiện).
+- Thanh công cụ (tìm nhanh, đếm dòng, xóa lọc, xuất Excel dòng đang lọc) hiện khi bảng > 8 dòng hoặc đang lọc; danh sách có ô tìm thì luôn hiện.
+- Báo cáo: dòng tổng cột số theo dòng đang lọc; không cộng khi lẫn nhiều ĐVT, bỏ dòng tổng hợp sẵn ("Tồn đầu kỳ", "Cộng…") và cột "Tồn" lũy kế của thẻ kho. Xuất Excel giữ kiểu số và ghi "Đang lọc n/N dòng".
