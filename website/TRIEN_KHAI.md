@@ -1,5 +1,9 @@
 # Đưa website lên garmentstock.net
 
+> **VPS:** nhánh `website` của kho này chỉ chứa website (thư mục `public/`) + cấu hình Nginx + script cập nhật.
+> Clone: `git clone --single-branch --branch website <kho ford> /var/www/garmentstock` – xem README.md của nhánh đó.
+> Sửa website ở thư mục này thì chép sang `public/` của nhánh `website` rồi đẩy lên; trên VPS chạy `deploy/update.sh`.
+
 Website là trang tĩnh: chỉ cần tải nguyên thư mục này lên. Không cần máy chủ, cơ sở dữ liệu hay lập trình.
 
 Nội dung thư mục:
