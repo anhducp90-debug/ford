@@ -13,6 +13,7 @@ Directory.CreateDirectory(outDir);
 var dataDir = Path.Combine(Path.GetTempPath(), "qlnpl_smoke_" + Guid.NewGuid().ToString("N"));
 Environment.SetEnvironmentVariable("QLNPL_DATA_DIR", dataDir);
 
+Edition.IsAdmin = true; Edition.Apply();   // kịch bản khai báo dữ liệu: chạy như bản Quản trị
 AppBuilder.Configure<App>().UseSkia().WithInterFont()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
@@ -368,6 +369,34 @@ Expect(!w.IsLocked, "đang mở khóa");
 var logDir = Path.Combine(dataDir, "logs");
 if (Directory.Exists(logDir)) foreach (var f in Directory.GetFiles(logDir)) errors.Add(File.ReadAllText(f));
 File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
+// ---- Bản Khách hàng: dữ liệu khai báo chỉ xem, chỉ cập nhật bằng gói cấu hình ----
+{
+    Edition.IsAdmin = false; Edition.Apply();
+    bool HasBtn(string t) => All<Button>().Any(b => b.Content as string == t);
+    bool HasText(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t));
+    Go("Khách hàng"); Expect(!HasBtn("Lưu khách hàng") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: màn Khách hàng chỉ xem");
+    Go("Nguyên phụ liệu"); Expect(!HasBtn("Lưu NPL mới") && !HasBtn("Nhập từ Excel") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: danh mục NPL chỉ xem (vẫn khai quy đổi kg → m)");
+    Go("Lưới size"); Expect(!HasBtn("Lưu lưới mới"), "bản Khách hàng: lưới size chỉ xem");
+    Go("Mã hàng"); Expect(!HasBtn("Lưu mã hàng") && HasBtn("Cài gói cấu hình mã hàng (.qlnpl)…"), "bản Khách hàng: mã hàng chỉ xem, có nút cài gói");
+    Go("Chủng loại"); Expect(!HasBtn("Lưu chủng loại"), "bản Khách hàng: chủng loại chỉ xem");
+    Go("BOM & định mức"); RShot(Num() + "_ban_khach_hang_bom");
+    Expect(!HasBtn("Lưu phiên bản mới") && !HasBtn("Nhập từ Excel → phiên bản mới") && !HasBtn("Tạo BOM"), "bản Khách hàng: BOM chỉ xem (bảng định mức + xuất Excel)");
+    Go("Gói cấu hình mã hàng"); Expect(!HasBtn("Xuất gói…") && HasBtn("Chọn gói cấu hình (.qlnpl)…"), "bản Khách hàng: chỉ cài gói, không có xuất gói");
+    Go("Việc cần làm"); Expect(HasText("Cài gói cấu hình mã hàng") || x.Flow.Setup().Any(st => st.Title.StartsWith("Cài gói cấu hình")), "bản Khách hàng: hướng dẫn bắt đầu = cài gói cấu hình");
+    var kid = x.Q.Customers().First().Id;
+    try { x.Cat.AddMaterial("KH_CHAN", "Thử", "m", kid); Expect(false, "bản Khách hàng: tầng dữ liệu chặn thêm NPL"); }
+    catch (BusinessException ex) { Expect(ex.Message.Contains("Bản Khách hàng"), "bản Khách hàng: tầng dữ liệu chặn thêm NPL (" + ex.Message[..40] + "…)"); }
+    var pid = x.Q.Products().First(pp => x.Q.Boms(pp.Id).Any(b => x.Q.BomVersions(b.Id).Count > 0)).Id;
+    var (priv, pub) = ConfigService.NewKeyPair();
+    var cd = x.Config.Build(pid, 99, "Thử bản khách hàng", null);
+    var cd2 = cd with { Materials = cd.Materials.Select((m, i) => i == 0 ? m with { Name = m.Name + " (gói mới)" } : m).ToList() };
+    var pvk = x.Config.Preview(ConfigService.Sign(cd2, priv), new[] { pub });
+    x.Config.Apply(pvk);
+    Expect(x.Q.Materials().Any(m => m.Name.EndsWith("(gói mới)")), "bản Khách hàng: cài gói cấu hình đã ký vẫn cập nhật được dữ liệu khai báo");
+    Edition.IsAdmin = true; Edition.Apply();
+    Go("Gói cấu hình mã hàng"); Expect(HasBtn("Xuất gói…"), "bản Quản trị: có xuất gói cấu hình");
+}
+
 Console.WriteLine(layout.Count == 0 ? "BỐ CỤC: không có điều khiển tràn khung" : $"BỐ CỤC: {layout.Count} điều khiển tràn khung (xem bo_cuc.txt)");
 if (Environment.GetEnvironmentVariable("QLNPL_SMOKE_STRICT_LAYOUT") == "1") errors.AddRange(layout.Select(l => "TRÀN: " + l));
 Console.WriteLine(errors.Count == 0 ? "KHÔNG CÓ LỖI" : "LỖI:\n" + string.Join("\n", errors));

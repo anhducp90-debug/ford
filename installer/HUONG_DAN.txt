@@ -200,6 +200,17 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
        hoặc một cột số để điền từ dòng đang đứng xuống.
      * Bảng BOM: dán nhiều dòng đủ cột như file mẫu (Mã NPL | Size code | Số lượng | Kích thước | Đơn vị | Vị trí | Hao hụt %).
 
+14g. HAI BẢN PHẦN MỀM (bản 2.11.0):
+   - BẢN KHÁCH HÀNG (QuanLyNPL.exe, bộ cài QuanLyNPL_Setup): giao cho khách hàng / xưởng. Dữ liệu khai báo (khách hàng, NPL,
+     lưới size, mã hàng, chủng loại, BOM) CHỈ nhận qua gói cấu hình (.qlnpl) của nhà cung cấp: các màn đó chỉ xem, xuất Excel;
+     không thêm / sửa / xóa / nhập Excel. Vẫn dùng đầy đủ: nơi nhận, đơn hàng, nhập kho, cấp phát, cân đối, quyết toán,
+     kiểm kê, xuất khác, báo cáo, khóa sổ, sao lưu; vẫn khai được quy đổi kg -> m cho NPL.
+   - BẢN QUẢN TRỊ (QuanLyNPL_Admin.exe, bộ cài QuanLyNPL_Admin_Setup): của nhà cung cấp. Khai báo đầy đủ, nhập Excel, thử nghiệm
+     đơn hàng / cấp phát, và XUẤT GÓI CẤU HÌNH (Quản trị > Gói cấu hình mã hàng > Xuất gói; chọn tệp khóa ký một lần, lần sau tự nhớ).
+   - Hai bản dùng thư mục dữ liệu riêng (%LOCALAPPDATA%\QuanLyNPL và %LOCALAPPDATA%\QuanLyNPL_Admin): cài cả hai trên một máy
+     không lẫn dữ liệu. Thanh tiêu đề ghi rõ "BẢN QUẢN TRỊ" / "BẢN KHÁCH HÀNG".
+   - KHÔNG gửi tệp khóa ký (khóa riêng .pem) và bộ cài bản Quản trị cho khách hàng.
+
 15. Gói cấu hình mã hàng (bản 2.0.0) - Quản trị > Gói cấu hình mã hàng:
    - Mỗi gói (tệp .qlnpl) chứa đủ dữ liệu cho một mã hàng: khách hàng, NPL dùng trong BOM, lưới size,
      mã hàng, chủng loại, mọi BOM (kèm ngày hiệu lực). Gói có phiên bản và chữ ký số của nhà cung cấp.

@@ -12,6 +12,7 @@ var outDir = args[0]; var inDir = args.Length > 1 ? args[1] : null;
 Directory.CreateDirectory(outDir);
 var dataDir = Path.Combine(Path.GetTempPath(), "qlnpl_bom_" + Guid.NewGuid().ToString("N"));
 Environment.SetEnvironmentVariable("QLNPL_DATA_DIR", dataDir);
+Edition.IsAdmin = true; Edition.Apply();   // kịch bản khai báo dữ liệu: chạy như bản Quản trị
 AppBuilder.Configure<App>().UseSkia().WithInterFont().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
 var x = new Ctx(dataDir); App.X = x;
 var w = new MainWindow { Width = 1366, Height = 900 }; App.Main = w;

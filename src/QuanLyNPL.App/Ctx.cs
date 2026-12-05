@@ -29,7 +29,7 @@ public sealed class Ctx
 
     public static string DefaultDataDir() =>
         Environment.GetEnvironmentVariable("QLNPL_DATA_DIR") is { Length: > 0 } d ? d
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuanLyNPL");
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Edition.DataFolder);
 
     public Ctx(string dataDir)
     {

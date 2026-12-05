@@ -27,6 +27,7 @@ public sealed class App : Application
         {
             try
             {
+                Edition.Apply();
                 X = new Ctx(Ctx.DefaultDataDir());
                 X.AutoBackup();
                 try { QuanLyNPL.Data.IntegrityService.Refresh(X.C); } catch (Exception ex) { Log.Error("Integrity", ex); }

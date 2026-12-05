@@ -41,7 +41,7 @@ public sealed class MainWindow : Window
 
     public MainWindow()
     {
-        Title = "Quản lý Nguyên phụ liệu";
+        Title = Edition.Name;
         try { Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://QuanLyNPL/app.ico"))); } catch (Exception ex) { Log.Error("Icon", ex); }
         Width = 1280; Height = 820; MinWidth = 900; MinHeight = 600;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -58,7 +58,9 @@ public sealed class MainWindow : Window
                     Dock(Ui.Btn("Khóa ngay", Lock), Avalonia.Controls.Dock.Right),
                     Dock(_search, Avalonia.Controls.Dock.Right),
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = {
-                        new TextBlock { Text = "Quản lý Nguyên phụ liệu", FontWeight = FontWeight.Bold, FontSize = 15, Foreground = Ui.Ink, VerticalAlignment = VerticalAlignment.Center },
+                        new TextBlock { Text = Edition.Name, FontWeight = FontWeight.Bold, FontSize = 15, Foreground = Ui.Ink, VerticalAlignment = VerticalAlignment.Center },
+                        new Border { Background = Edition.IsAdmin ? Ui.WarnSoft : Ui.AccentSoft, CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                            Child = new TextBlock { Text = Edition.ShortLabel, FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Edition.IsAdmin ? Ui.Warn : Ui.Accent } },
                         new TextBlock { Text = "Dữ liệu: " + App.X.DbPath, Foreground = Ui.Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center } } }
                 }
             }
@@ -240,7 +242,7 @@ public sealed class MainWindow : Window
                 Spacing = 10,
                 Children =
                 {
-                    new TextBlock { Text = "Quản lý Nguyên phụ liệu", FontSize = 18, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Ui.Ink },
+                    new TextBlock { Text = Edition.Name, FontSize = 18, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Ui.Ink },
                     new TextBlock { Text = hasPin ? "Nhập mã PIN để mở khóa" : "Lần đầu sử dụng: tạo mã PIN (ít nhất 4 chữ số)", Foreground = Ui.Muted, HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center },
                     pin, pin2, msg, keys,
                     new TextBlock { Text = $"Tự khóa sau {App.X.Pin.IdleMinutes} phút không thao tác.", Foreground = Ui.Muted, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center }

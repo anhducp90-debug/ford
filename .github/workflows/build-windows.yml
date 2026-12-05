@@ -34,7 +34,10 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish src/QuanLyNPL.App -c Release -r win-x64 --self-contained true -p:DebugType=none -o publish
+          dotnet publish src/QuanLyNPL.App -c Release -r win-x64 --self-contained true -p:DebugType=none -p:Edition=Admin -o publish_admin
           Copy-Item src/QuanLyNPL.App/app.ico publish/
+          Copy-Item src/QuanLyNPL.App/app.ico publish_admin/
+          (Get-Content installer/HUONG_DAN.txt) | Set-Content -Encoding utf8 publish_admin/HUONG_DAN.txt
           (Get-Content installer/HUONG_DAN.txt) | Set-Content -Encoding utf8 publish/HUONG_DAN.txt
 
       - name: Build installer (NSIS)
@@ -42,10 +45,11 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           New-Item -ItemType Directory -Force dist | Out-Null
-          & "C:\Program Files (x86)\NSIS\makensis.exe" -V2 -DVERSION=2.10.0 "-DSRC=$PWD\publish" "-DOUT=$PWD\dist\QuanLyNPL_Setup_2.10.0.exe" installer\QuanLyNPL.nsi
+          & "C:\Program Files (x86)\NSIS\makensis.exe" -V2 -DVERSION=2.11.0 "-DSRC=$PWD\publish" "-DOUT=$PWD\dist\QuanLyNPL_Setup_2.11.0.exe" installer\QuanLyNPL.nsi
+          & "C:\Program Files (x86)\NSIS\makensis.exe" -V2 -DADMIN -DVERSION=2.11.0 "-DSRC=$PWD\publish_admin" "-DOUT=$PWD\dist\QuanLyNPL_Admin_Setup_2.11.0.exe" installer\QuanLyNPL.nsi
 
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
           name: QuanLyNPL_Setup
-          path: dist/QuanLyNPL_Setup_2.10.0.exe
+          path: dist/*.exe

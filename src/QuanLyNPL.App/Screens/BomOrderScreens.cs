@@ -57,7 +57,7 @@ public sealed class BomScreen : Screen
         var head = Ui.Card(null,
             Ui.Row(Ui.Label("Mã hàng", true), prodCb, Ui.Chip("Khách hàng: " + p.CustomerCode, "muted"), Ui.Chip(sizes.Count <= 12 ? "Size: " + string.Join(", ", sizes) : $"{sizes.Count} size: {sizes.First()} … {sizes.Last()}", "muted"),
                 Ui.Btn("Xem định mức một bộ", () => App.Main.Open("Định mức một bộ", new ReportScreen("norm") { ProductId = p.Id }))),
-            sameCust.Count == 0 ? null : Ui.Row(Ui.Label("Chép toàn bộ BOM từ mã hàng"), Ui.Combo(sameCust, _copyFrom, 300, v => _copyFrom = v),
+            sameCust.Count == 0 || !Edition.IsAdmin ? null : Ui.Row(Ui.Label("Chép toàn bộ BOM từ mã hàng"), Ui.Combo(sameCust, _copyFrom, 300, v => _copyFrom = v),
                 Ui.BtnAsync("Chép BOM", async () =>
                 {
                     var from = _copyFrom ?? throw new BusinessException("Chọn mã hàng nguồn.");
@@ -79,6 +79,8 @@ public sealed class BomScreen : Screen
         Control body;
         if (conflict is not null) body = Ui.Banner(conflict + " Một loại BOM chỉ khai báo theo bộ hoặc theo chủng loại để không tính trùng.", "warn");
         else if (!_perSet && _variant is null) body = Ui.Banner("Mã hàng chưa có chủng loại. Khai báo chủng loại trước.", "warn");
+        else if (bomId is null && !Edition.IsAdmin)
+            body = Ui.Banner($"Mã hàng chưa có BOM {BomTypes.Label(_type)} {(_perSet ? "theo bộ" : "cho chủng loại này")} – BOM nhận từ gói cấu hình của nhà cung cấp.", "info");
         else if (bomId is null)
             body = Ui.Card(null, Ui.Banner($"Chưa có BOM {BomTypes.Label(_type)} {(_perSet ? "theo bộ" : "cho chủng loại " + variants.First(v => v.Id == _variant).Code)}.", "warn"),
                 Ui.Row(Ui.Btn("Tạo BOM", () => Ui.Try(() =>
@@ -167,11 +169,11 @@ public sealed class BomScreen : Screen
             Ui.Card($"{info.Name}",
                 versions.Count == 0 ? Ui.Banner("BOM chưa có phiên bản nào: khai báo định mức ở dưới (hoặc nhập Excel) rồi lưu phiên bản.", "warn")
                 : Ui.Row(Ui.Label("Phiên bản"), Ui.Combo(versions.Select(v => new Opt<long?>($"v{v.No} – {Ui.DT(v.CreatedAt)}", v.Id)), _version, 240, v => { _version = v; LoadLines(v); Reload(); }),
-                    Dialog.DeleteBtn("Xóa phiên bản đang xem", () => _version is long vx ? $"phiên bản v{versions.First(v => v.Id == vx).No} của {info.Name}" : null,
-                        () => X.Delete.DeleteBomVersion(_version!.Value), () => { _version = null; _editFor = null; Reload(); }),
-                    Dialog.DeleteBtn("Xóa cả BOM này", () => $"BOM {info.Name} (mọi phiên bản)", () => X.Delete.DeleteBom(bomId), () => { _version = null; _editFor = null; Reload(); })),
+                    AdminOnly(Dialog.DeleteBtn("Xóa phiên bản đang xem", () => _version is long vx ? $"phiên bản v{versions.First(v => v.Id == vx).No} của {info.Name}" : null,
+                        () => X.Delete.DeleteBomVersion(_version!.Value), () => { _version = null; _editFor = null; Reload(); })),
+                    AdminOnly(Dialog.DeleteBtn("Xóa cả BOM này", () => $"BOM {info.Name} (mọi phiên bản)", () => X.Delete.DeleteBom(bomId), () => { _version = null; _editFor = null; Reload(); }))),
                 resolved),
-            Ui.Card("Khai báo định mức → lưu thành phiên bản mới",
+            !Edition.IsAdmin ? ReadOnlyLines(bomId, info.Name) : Ui.Card("Khai báo định mức → lưu thành phiên bản mới",
                 Ui.Hint($"Mỗi dòng một định mức, đúng như file mẫu: Mã NPL | Size code | Số lượng | Kích thước | Đơn vị kích thước | Vị trí sử dụng | Hao hụt %. Định mức tính cho 1 {per}. " +
                         "Size code: một size (52/182), nhiều size cách nhau bằng ; (50/182;52/182), * = mọi size, V:52 = theo vóc, C:182 = theo chiều cao. " +
                         "Có kích thước: định mức = số lượng × kích thước quy về ĐVT tồn (2 × 29 cm = 0,58 m); không có kích thước: số lượng là định mức theo ĐVT tồn (ke viền 12,97 m; mắt mèo 2 cái). " +
@@ -201,6 +203,22 @@ public sealed class BomScreen : Screen
                         _editFor = null; Reload();
                         App.Main.Status("Đã nhập BOM từ Excel thành phiên bản mới.", "ok");
                     }))));
+    }
+
+    /// <summary>Bản Khách hàng: định mức của phiên bản đang xem dạng bảng (lọc kiểu Excel), xuất Excel – không sửa.</summary>
+    Control ReadOnlyLines(long bomId, string name)
+    {
+        var rows = _lines.Where(l => !l.Empty).Select(l => new object?[] { l.Mat, l.Sizes, l.Qty, l.Dim, l.Unit, l.Part, l.Waste }).ToList();
+        var t = new ReportTable($"Định mức {name}", Array.Empty<string>(), BomFlat.Headers, rows);
+        return Ui.Card("Định mức (chỉ xem – nhận từ gói cấu hình)", ReadOnlyNote("BOM"),
+            Ui.Table(t, maxHeight: 460),
+            Ui.Row(Ui.BtnAsync("Xuất Excel định mức (kèm danh sách size, NPL)", async () =>
+            {
+                var path = await Ui.SavePath("Lưu định mức", $"Dinh muc {name}", "xlsx", "Bảng tính Excel");
+                if (path is null) return;
+                await using (var fs = File.Create(path)) BomExcel.WriteTemplate(X.C, bomId, fs);
+                App.Main.Status("Đã lưu: " + path, "ok");
+            })));
     }
 
     /// <summary>Bảng dòng định mức (lọc + phân trang để màn nhẹ với BOM lớn).</summary>

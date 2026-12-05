@@ -24,7 +24,7 @@ public sealed class ConfigScreen : Screen
                     ("Gói (khách hàng/mã hàng)", i => i.ConfigId, false), ("Phiên bản", i => i.Version.ToString(), true), ("Tên gói", i => i.Title, false),
                     ("Cài lúc", i => Ui.DT(i.InstalledAt), false), ("Kết quả", i => i.Summary, false), ("Khóa ký", i => i.KeyId, false)
                 }, maxHeight: 300)),
-            ExportCard());
+            Edition.IsAdmin ? ExportCard() : null);
     }
 
     Control InstallCard()
@@ -84,17 +84,26 @@ public sealed class ConfigScreen : Screen
         var ver = Ui.Input(70, null, _prod is long pid ? X.Config.NextVersion(pid).ToString() : "");
         var title = Ui.Input(320, "Tên gói (để trống = mã + tên mã hàng)", _title); title.TextChanged += (_, _) => _title = title.Text ?? "";
         var note = Ui.Input(420, "Ghi chú phát hành (vd. đổi định mức khóa)", _note); note.TextChanged += (_, _) => _note = note.Text ?? "";
+        var keyPath = KeyPath;
+        async Task<string?> PickKey()
+        {
+            var k = await Ui.OpenPath("Chọn tệp khóa ký (khóa riêng)", "pem", "Khóa ký PEM");
+            if (k is not null) KeyPath = k;
+            return k;
+        }
         return new Expander
         {
-            Header = "Xuất gói cấu hình (dành cho nhà cung cấp – cần tệp khóa ký)", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+            Header = "Xuất gói cấu hình (bản Quản trị – cần tệp khóa ký)", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, IsExpanded = true,
             Content = Ui.Col(
+                Ui.Row(Ui.Label("Tệp khóa ký"), Ui.Text(keyPath is not null && File.Exists(keyPath) ? keyPath : "(chưa chọn – hoặc không thấy tệp, vd. USB chưa cắm)", keyPath is not null && File.Exists(keyPath) ? null : Ui.Warn),
+                    Ui.BtnAsync("Chọn / đổi tệp khóa…", async () => { if (await PickKey() is not null) Reload(); })),
                 Ui.Row(Ui.Label("Mã hàng", true), Ui.Combo(prods, _prod, 380, v => { _prod = v; Reload(); }), Ui.Label("Phiên bản"), ver),
                 Ui.Row(Ui.Label("Tên gói"), title, Ui.Label("Ghi chú"), note),
-                Ui.Row(Ui.BtnAsync("Chọn tệp khóa ký và xuất gói…", async () =>
+                Ui.Row(Ui.BtnAsync("Xuất gói…", async () =>
                 {
                     var p = _prod ?? throw new BusinessException("Chọn mã hàng.");
                     if (!int.TryParse(ver.Text, out var v) || v < 1) throw new BusinessException("Phiên bản phải là số nguyên ≥ 1.");
-                    var key = await Ui.OpenPath("Chọn tệp khóa ký (khóa riêng)", "pem", "Khóa ký PEM");
+                    var key = KeyPath is string kp && File.Exists(kp) ? kp : await PickKey();
                     if (key is null) return;
                     var code = X.Q.Products().First(x => x.Id == p);
                     var outPath = await Ui.SavePath("Lưu gói cấu hình", $"{code.CustomerCode}_{code.Code}_v{v}", ConfigService.FileExt, "Gói cấu hình");
@@ -104,6 +113,13 @@ public sealed class ConfigScreen : Screen
                 Ui.Hint("Gói gồm khách hàng, NPL dùng trong BOM, lưới size, mã hàng, chủng loại và phiên bản mới nhất của mọi BOM (kèm ngày hiệu lực). " +
                         "Tệp khóa ký là khóa riêng của nhà cung cấp – không gửi cho khách hàng; người khác không tạo được gói cài vào ứng dụng."))
         };
+    }
+
+    /// <summary>Đường dẫn tệp khóa ký đã chọn (chỉ nhớ đường dẫn, không lưu nội dung khóa vào dữ liệu).</summary>
+    static string? KeyPath
+    {
+        get => Db.Scalar(X.C, "SELECT value FROM app_setting WHERE key='cfg_key_path'") as string;
+        set => Db.Exec(X.C, "INSERT INTO app_setting(key,value) VALUES('cfg_key_path',$v) ON CONFLICT(key) DO UPDATE SET value=$v", null, ("$v", value));
     }
 
     public void ExportTo(long productId, int version, string keyPath, string outPath)

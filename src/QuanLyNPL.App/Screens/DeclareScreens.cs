@@ -33,6 +33,7 @@ public sealed class CustomerScreen : Screen
     {
         var code = Ui.Input(140, "Mã"); var name = Ui.Input(300, "Tên khách hàng");
         return Ui.Col(
+            ReadOnlyNote("Khách hàng"), AdminOnly(Ui.Col(
             Ui.Card("Khai báo khách hàng", Ui.Row(Ui.Label("Mã", true), code, Ui.Label("Tên", true), name,
                 Ui.Btn("Lưu khách hàng", () => Ui.Try(() => { X.Cat.AddCustomer(Ui.Req(code, "mã"), Ui.Req(name, "tên")); Reload(); }, "Đã lưu khách hàng."), primary: true),
                 Ui.Btn("Sửa tên khách hàng đang chọn", () => Ui.Try(() =>
@@ -45,7 +46,7 @@ public sealed class CustomerScreen : Screen
                 if (_sel is null) throw new BusinessException("Chọn một khách hàng trong danh sách.");
                 X.Cat.SetCustomerActive(_sel.Id, !_sel.Active); Reload();
             }, "Đã cập nhật trạng thái.")),
-                Dialog.DeleteBtn("Xóa khách hàng đang chọn", () => _sel is null ? null : $"khách hàng {_sel.Code}", () => X.Delete.DeleteCustomer(_sel!.Id), () => { _sel = null; Reload(); })),
+                Dialog.DeleteBtn("Xóa khách hàng đang chọn", () => _sel is null ? null : $"khách hàng {_sel.Code}", () => X.Delete.DeleteCustomer(_sel!.Id), () => { _sel = null; Reload(); })))),
             Ui.SearchList("customers", X.Q.Customers(), new (string, Func<CustomerRow, string>, bool)[]
             {
                 ("Mã", c => c.Code, false), ("Tên", c => c.Name, false),
@@ -68,6 +69,7 @@ public sealed class MaterialScreen : Screen
         var unassigned = X.Cat.UnassignedMaterials();
         return Ui.Col(
             unassigned.Count > 0 ? Ui.Banner($"Có {unassigned.Count} NPL chưa gán khách hàng: {string.Join(", ", unassigned.Take(10))}. Chọn NPL, chọn khách hàng rồi bấm \"Gán khách hàng\".", "warn") : null,
+            ReadOnlyNote("Danh mục NPL"), AdminOnly(Ui.Col(
             Ui.Card("Khai báo / sửa NPL",
                 Ui.Row(Ui.Label("Khách hàng", true), cust, Ui.Label("Mã", true), code, Ui.Label("Tên", true), name, Ui.Label("ĐVT", true), unit, Ui.Label("Ghi chú"), note),
                 Ui.Row(
@@ -127,10 +129,10 @@ public sealed class MaterialScreen : Screen
                         _filter = k; Reload();
                         await Dialog.Info("Đã nhập NPL", $"Thêm mới {added} mã, cập nhật {updated} mã cho khách hàng {kc}.");
                     }, primary: false)),
-                Ui.Hint("Cột: Mã NPL, Tên, ĐVT tồn, Ghi chú, Đơn vị nhập phụ (vd. kg), Hệ số quy đổi. Kiểm tra toàn bộ file trước khi ghi: có lỗi ở dòng nào thì báo theo số dòng và không ghi dòng nào.")),
+                Ui.Hint("Cột: Mã NPL, Tên, ĐVT tồn, Ghi chú, Đơn vị nhập phụ (vd. kg), Hệ số quy đổi. Kiểm tra toàn bộ file trước khi ghi: có lỗi ở dòng nào thì báo theo số dòng và không ghi dòng nào.")))),
             ConversionCard(),
             Ui.Row(Ui.Label("Lọc theo khách hàng"), Ui.Combo(Opts.Customers(false, "Tất cả khách hàng"), _filter, 260, v => { _filter = v; Reload(); }),
-                _filter is not long fk ? null : Ui.BtnAsync("Xóa mọi NPL chưa dùng của khách hàng này", async () =>
+                _filter is not long fk || !Edition.IsAdmin ? null : Ui.BtnAsync("Xóa mọi NPL chưa dùng của khách hàng này", async () =>
                 {
                     var kc = X.Q.Customers().First(k => k.Id == fk).Code;
                     if (!await Dialog.Confirm("Xóa NPL chưa dùng", $"Xóa hẳn mọi NPL của khách hàng {kc} CHƯA dùng ở BOM, phiếu kho, kiểm kê…?\nNPL đã dùng được giữ lại. Dùng khi nhập nhầm danh mục.", "Xóa", danger: true)) return;
@@ -224,6 +226,7 @@ public sealed class GridScreen : Screen
         }
         string Preview() { try { var it = Items(); SizeRules.Validate(it); return $"{it.Count} size: {string.Join(", ", it.Select(i => i.Code))}"; } catch (BusinessException ex) { return ex.Message.Split('\n')[0]; } }
         return Ui.Col(
+            ReadOnlyNote("Lưới size"), AdminOnly(Ui.Col(
             Ui.Card("Khai báo lưới size",
                 Ui.Row(Ui.Label("Mã", true), code, Ui.Label("Tên", true), name),
                 Ui.Row(Ui.Label("Kiểu size", true), modeRow),
@@ -245,7 +248,7 @@ public sealed class GridScreen : Screen
                         if (_sel is null) throw new BusinessException("Chọn một lưới trong danh sách.");
                         X.Cat.SetGridActive(_sel.Id, !_sel.Active); Reload();
                     }, "Đã cập nhật trạng thái.")),
-                    Dialog.DeleteBtn("Xóa lưới đang chọn", () => _sel is null ? null : $"lưới size {_sel.Code}", () => X.Delete.DeleteGrid(_sel!.Id), () => { _sel = null; Reload(); }))),
+                    Dialog.DeleteBtn("Xóa lưới đang chọn", () => _sel is null ? null : $"lưới size {_sel.Code}", () => X.Delete.DeleteGrid(_sel!.Id), () => { _sel = null; Reload(); }))))),
             Ui.SearchList("grids", X.Q.Grids(), new (string, Func<SizeGridRow, string>, bool)[]
             {
                 ("Mã", g => g.Code, false), ("Tên", g => g.Name, false), ("Các size", g => g.Sizes, false),
@@ -306,6 +309,7 @@ public sealed class ProductScreen : Screen
         return Ui.Col(
             Ui.Row(Ui.Btn("Cài gói cấu hình mã hàng (.qlnpl)…", () => App.Main.Go("Gói cấu hình mã hàng")),
                 Ui.Hint("Đã mua gói cấu hình: cài là có ngay khách hàng, NPL, lưới size, mã hàng, chủng loại và BOM.")),
+            ReadOnlyNote("Mã hàng"), AdminOnly(Ui.Col(
             Ui.Card("Khai báo mã hàng",
                 Ui.Row(Ui.Label("Khách hàng", true), cust, Ui.Label("Mã", true), code, Ui.Label("Tên", true), name),
                 Ui.Row(Ui.Label("Lưới size", true), grid,
@@ -350,7 +354,7 @@ public sealed class ProductScreen : Screen
                 if (_sel is null) throw new BusinessException("Chọn một mã hàng trong danh sách.");
                 X.Cat.SetProductActive(_sel.Id, !_sel.Active); Reload();
             }, "Đã cập nhật trạng thái.")),
-                Dialog.DeleteBtn("Xóa mã hàng đang chọn", () => _sel is null ? null : $"mã hàng {_sel.Code} (kèm chủng loại và mọi BOM)", () => X.Delete.DeleteProduct(_sel!.Id), () => { _sel = null; Reload(); })),
+                Dialog.DeleteBtn("Xóa mã hàng đang chọn", () => _sel is null ? null : $"mã hàng {_sel.Code} (kèm chủng loại và mọi BOM)", () => X.Delete.DeleteProduct(_sel!.Id), () => { _sel = null; Reload(); })))),
             Ui.SearchList("products", X.Q.Products(), new (string, Func<ProductRow, string>, bool)[]
             {
                 ("Mã hàng", p => p.Code, false), ("Tên", p => p.Name, false), ("Khách hàng", p => p.CustomerCode, false), ("Lưới size", p => p.GridCode, false),
@@ -377,6 +381,7 @@ public sealed class VariantScreen : Screen
         var qty = Ui.Input(70, null, _selV is null ? "1" : Ui.N(_selV.QtyPerSet));
         return Ui.Col(
             Ui.Row(Ui.Label("Mã hàng", true), prodCb, Ui.Chip($"Khách hàng: {p.CustomerCode}", "muted"), Ui.Chip($"Lưới size: {p.GridCode} ({string.Join(", ", X.Q.ProductSizes(p.Id))})", "muted")),
+            ReadOnlyNote("Chủng loại"), AdminOnly(Ui.Col(
             Ui.Card("Khai báo chủng loại",
                 Ui.Row(Ui.Label("Mã", true), code, Ui.Label("Tên", true), name, Ui.Label("Nhóm"), group, Ui.Label("SL/bộ", true), qty,
                     Ui.Btn("Lưu chủng loại", () => Ui.Try(() =>
@@ -389,7 +394,7 @@ public sealed class VariantScreen : Screen
                     }, "Đã sửa chủng loại."), primary: true),
                     _selV is null ? null : Ui.Btn("Khai báo mới", () => { _selV = null; Reload(); }),
                     _selV is null ? null : Dialog.DeleteBtn("Xóa chủng loại đang chọn", () => $"chủng loại {_selV.Code} (kèm các BOM của chủng loại)", () => X.Delete.DeleteVariant(_selV!.Id), () => { _selV = null; Reload(); })),
-                Ui.Hint("Định mức theo quy ước size khác (ví dụ áo S, M, L) phải được quy đổi sang size của mã hàng ngoài hệ thống trước khi khai báo BOM.")),
+                Ui.Hint("Định mức theo quy ước size khác (ví dụ áo S, M, L) phải được quy đổi sang size của mã hàng ngoài hệ thống trước khi khai báo BOM.")))),
             Ui.Card($"Cấu thành một bộ – {p.Code}",
                 Ui.List(X.Q.Variants(p.Id), new (string, Func<VariantRow, string>, bool)[]
                 {

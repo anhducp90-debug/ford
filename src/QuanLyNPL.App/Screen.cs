@@ -15,6 +15,12 @@ public abstract class Screen : UserControl
     public virtual string Subtitle => "";
     protected abstract Control Build();
 
+    /// <summary>Chỉ hiện ở bản Quản trị (khai báo / sửa dữ liệu khai báo).</summary>
+    protected static Control? AdminOnly(Control? c) => Edition.IsAdmin ? c : null;
+    /// <summary>Bản Khách hàng: dữ liệu khai báo nhận từ gói cấu hình – chỉ xem.</summary>
+    protected static Control? ReadOnlyNote(string what) => Edition.IsAdmin ? null :
+        Ui.Banner($"{what}: nhận từ gói cấu hình của nhà cung cấp (Quản trị › Gói cấu hình mã hàng) – bản Khách hàng chỉ xem, không thêm / sửa / xóa.", "info");
+
     /// <summary>Vùng làm việc giãn theo bề rộng cửa sổ (mọi khung cùng bề rộng), tối đa 1500, căn trái.</summary>
     static Grid Wide(Control c)
     {

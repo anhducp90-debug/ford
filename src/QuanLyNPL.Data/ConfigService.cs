@@ -250,6 +250,7 @@ public sealed class ConfigService(SqliteConnection c)
     /// <summary>Cài gói: ghi đè mục khác thông số, ghi thêm mục mới. Gọi Preview trước; còn lỗi thì không cài.</summary>
     public ConfigPreview Apply(ConfigPreview pv)
     {
+        using var _unlock = MasterData.Unlock();          // gói đã xác thực chữ ký: được ghi dữ liệu khai báo (cả bản Khách hàng)
         var fresh = Preview(pv.Data, pv.KeyId, pv.Hash);   // dữ liệu có thể đã đổi từ lúc xem trước
         if (!fresh.CanApply) throw new BusinessException("Không cài được gói cấu hình:\n" + string.Join("\n", fresh.Errors));
         var d = fresh.Data;

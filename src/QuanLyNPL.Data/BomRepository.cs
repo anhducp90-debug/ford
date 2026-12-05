@@ -59,6 +59,7 @@ public sealed class BomRepository(SqliteConnection c)
     /// </summary>
     public long CreateBom(long variantId, BomType type)
     {
+        MasterData.Require("tạo BOM");
         if (!BomTypes.AllowsPerVariant(type)) throw new BusinessException("BOM Đóng gói phải khai báo theo bộ.");
         var v = Db.Query(c, "SELECT v.product_id, v.code, p.active FROM variant v JOIN product p ON p.id=v.product_id WHERE v.id=$v",
             r => (prod: r.GetInt64(0), code: r.GetString(1), active: r.GetInt32(2) == 1), null, ("$v", variantId)).SingleOrDefault();
@@ -80,6 +81,7 @@ public sealed class BomRepository(SqliteConnection c)
     /// </summary>
     public long CreateSetBom(long productId, BomType type)
     {
+        MasterData.Require("tạo BOM");
         var p = Db.Query(c, "SELECT code, active FROM product WHERE id=$p", r => (code: r.GetString(0), active: r.GetInt32(1) == 1), null, ("$p", productId)).SingleOrDefault();
         if (p == default) throw new BusinessException("Mã hàng không tồn tại.");
         if (!p.active) throw new BusinessException("Mã hàng đã ngừng sử dụng.");
@@ -125,6 +127,7 @@ public sealed class BomRepository(SqliteConnection c)
     /// </summary>
     public long AddVersion(long bomId, DateTime createdAt, IReadOnlyList<BomLineInput> lines, IReadOnlyList<int>? rowLabels = null)
     {
+        MasterData.Require("lưu phiên bản BOM");
         var info = Info(bomId);
         var sizes = Sizes(bomId);
         var axes = new CatalogRepository(c).ProductSizeItems(info.ProductId);

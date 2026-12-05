@@ -6,6 +6,7 @@ public sealed class CatalogRepository(SqliteConnection c)
 {
     public long AddCustomer(string code, string name)
     {
+        MasterData.Require("thêm khách hàng");
         var id = Db.Insert(c, "INSERT INTO customer(code,name) VALUES($c,$n)", null, ("$c", code), ("$n", name));
         AuditLog.Write(c, "customer", "Thêm", code, null, name, entityId: id);
         return id;
@@ -14,6 +15,7 @@ public sealed class CatalogRepository(SqliteConnection c)
     /// <summary>NPL phải thuộc một khách hàng đang sử dụng. Mã NPL duy nhất toàn hệ thống.</summary>
     public long AddMaterial(string code, string name, string unit, long customerId, string? note = null)
     {
+        MasterData.Require("thêm NPL");
         RequireActiveCustomer(customerId);
         var id = Db.Insert(c, "INSERT INTO material(code,name,unit,customer_id,note) VALUES($c,$n,$u,$k,$t)", null,
             ("$c", code), ("$n", name), ("$u", unit), ("$k", customerId), ("$t", note));
@@ -45,6 +47,7 @@ public sealed class CatalogRepository(SqliteConnection c)
     /// <summary>Thêm tiền tố mã khách hàng cho các NPL cũ chưa có (đổi mã, mọi giao dịch / BOM giữ nguyên vì tham chiếu theo id).</summary>
     public (int renamed, List<string> skipped) PrefixExistingCodes(long customerId)
     {
+        MasterData.Require("đổi mã NPL");
         var p = CustomerCode(customerId) + "-";
         var olds = Db.Query(c, "SELECT id,code FROM material WHERE customer_id=$k", r => (id: r.GetInt64(0), code: r.GetString(1)), null, ("$k", customerId))
             .Where(m => !m.code.StartsWith(p, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -77,6 +80,7 @@ public sealed class CatalogRepository(SqliteConnection c)
 
     public void UpdateMaterial(string code, string name, string unit, string? note)
     {
+        MasterData.Require("sửa NPL");
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(unit)) throw new BusinessException("Nhập đủ tên và đơn vị tính.");
         var used = Convert.ToInt32(Db.Scalar(c, "SELECT (SELECT COUNT(*) FROM stock_doc_line l JOIN material m ON m.id=l.material_id WHERE m.code=$c)", null, ("$c", code)));
         var oldUnit = (string?)Db.Scalar(c, "SELECT unit FROM material WHERE code=$c", null, ("$c", code)) ?? throw new BusinessException($"Mã NPL không tồn tại: {code}");
@@ -95,6 +99,7 @@ public sealed class CatalogRepository(SqliteConnection c)
     /// <summary>Gán/đổi khách hàng cho NPL. Đã phát sinh BOM hoặc giao dịch kho thì không đổi (chỉ gán được khi chưa có khách hàng).</summary>
     public void AssignMaterialCustomer(string code, long customerId)
     {
+        MasterData.Require("gán khách hàng cho NPL");
         var current = MaterialCustomerId(code);
         if (current == customerId) return;
         if (current is not null)
@@ -145,6 +150,7 @@ public sealed class CatalogRepository(SqliteConnection c)
     /// <summary>Tạo lưới size cùng các size (không trùng mã size trong lưới).</summary>
     public long AddGrid(string code, string name, IEnumerable<(string size, string? voc, string? cao)> items)
     {
+        MasterData.Require("thêm lưới size");
         var list = items.Select(i => (size: i.size?.Trim() ?? "", voc: i.voc?.Trim(), cao: i.cao?.Trim())).ToList();
         if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name)) throw new BusinessException("Nhập mã và tên lưới size.");
         SizeRules.Validate(list.Select(i => new SizeItem(i.size, i.voc, i.cao)).ToList());
@@ -164,6 +170,7 @@ public sealed class CatalogRepository(SqliteConnection c)
     /// <summary>Lưới đã dùng thì không sửa cấu trúc; phải sao chép thành lưới mới.</summary>
     public void AddGridItem(long gridId, string size)
     {
+        MasterData.Require("sửa lưới size");
         if (IsGridUsed(gridId)) throw new BusinessException("Lưới size đã được sử dụng, không sửa cấu trúc. Hãy tạo lưới mới.");
         var item = SizeRules.ParseList(size).SingleOrDefault() ?? throw new BusinessException("Mã size không hợp lệ.");
         SizeRules.Validate(GridItems(gridId).Append(item).ToList());
@@ -192,6 +199,7 @@ public sealed class CatalogRepository(SqliteConnection c)
     /// <summary>Khai báo mã hàng: chọn khách hàng sở hữu và lưới size (dùng cho đơn hàng, mọi chủng loại và BOM).</summary>
     public long AddProduct(long customerId, string code, string name, long defaultGridId)
     {
+        MasterData.Require("thêm mã hàng");
         RequireActiveCustomer(customerId);
         var id = Db.Insert(c, "INSERT INTO product(customer_id,code,name,default_grid_id) VALUES($c,$k,$n,$g)", null,
             ("$c", customerId), ("$k", code), ("$n", name), ("$g", defaultGridId));
@@ -214,6 +222,7 @@ public sealed class CatalogRepository(SqliteConnection c)
     /// </remarks>
     public long AddVariant(long productId, string code, string name, string group, decimal qtyPerSet)
     {
+        MasterData.Require("thêm chủng loại");
         if (qtyPerSet <= 0) throw new BusinessException("Số lượng trong bộ phải lớn hơn 0.");
         var pActive = Db.Scalar(c, "SELECT active FROM product WHERE id=$p", null, ("$p", productId)) ?? throw new BusinessException("Mã hàng không tồn tại.");
         if (Convert.ToInt32(pActive) != 1) throw new BusinessException("Mã hàng đã ngừng sử dụng.");
@@ -234,6 +243,7 @@ public sealed class CatalogRepository(SqliteConnection c)
     /// <param name="prefix">true: mã trong file chưa có tiền tố mã khách hàng thì tự thêm (quy ước mã NPL).</param>
     public (int added, int updated) ImportMaterials(long customerId, IReadOnlyList<MaterialExcelLine> rows, bool prefix = false)
     {
+        MasterData.Require("nhập danh mục NPL");
         RequireActiveCustomer(customerId);
         if (prefix) rows = rows.Select(r => r with { Code = CodeWithPrefix(customerId, r.Code) }).ToList();
         var existing = Db.Query(c, "SELECT code,customer_id,unit,(SELECT COUNT(*) FROM stock_doc_line l WHERE l.material_id=m.id) FROM material m",
@@ -276,6 +286,7 @@ public sealed class CatalogRepository(SqliteConnection c)
 
     public void UpdateCustomer(long id, string name)
     {
+        MasterData.Require("sửa khách hàng");
         if (string.IsNullOrWhiteSpace(name)) throw new BusinessException("Chưa nhập tên khách hàng.");
         var old = Db.Scalar(c, "SELECT name FROM customer WHERE id=$i", null, ("$i", id)) as string ?? throw new BusinessException("Khách hàng không tồn tại.");
         Db.Exec(c, "UPDATE customer SET name=$n WHERE id=$i", null, ("$n", name.Trim()), ("$i", id));
@@ -284,6 +295,7 @@ public sealed class CatalogRepository(SqliteConnection c)
 
     public void UpdateProduct(long id, string name)
     {
+        MasterData.Require("sửa mã hàng");
         if (string.IsNullOrWhiteSpace(name)) throw new BusinessException("Chưa nhập tên mã hàng.");
         var old = Db.Scalar(c, "SELECT name FROM product WHERE id=$i", null, ("$i", id)) as string ?? throw new BusinessException("Mã hàng không tồn tại.");
         Db.Exec(c, "UPDATE product SET name=$n WHERE id=$i", null, ("$n", name.Trim()), ("$i", id));
@@ -293,6 +305,7 @@ public sealed class CatalogRepository(SqliteConnection c)
     /// <summary>Sửa chủng loại. SL/bộ chỉ đổi được khi mã hàng chưa có đơn (đơn đã lập giữ cấu hình đã chụp).</summary>
     public void UpdateVariant(long id, string name, string group, decimal qtyPerSet)
     {
+        MasterData.Require("sửa chủng loại");
         if (string.IsNullOrWhiteSpace(name)) throw new BusinessException("Chưa nhập tên chủng loại.");
         if (qtyPerSet <= 0) throw new BusinessException("Số lượng trong bộ phải lớn hơn 0.");
         var old = Db.Query(c, "SELECT v.code,v.name,COALESCE(v.group_name,''),v.qty_per_set,v.product_id,p.code FROM variant v JOIN product p ON p.id=v.product_id WHERE v.id=$i",

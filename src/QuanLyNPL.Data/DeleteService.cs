@@ -69,6 +69,7 @@ public sealed class DeleteService(SqliteConnection c)
 
     public void DeleteMaterial(string code)
     {
+        MasterData.Require("xóa NPL");
         var uses = MaterialUses(code);
         if (uses.Count > 0) throw InUse($"NPL {code}", uses);
         Run(tx =>
@@ -82,6 +83,7 @@ public sealed class DeleteService(SqliteConnection c)
     /// <summary>Xóa mọi NPL CHƯA DÙNG của một khách hàng (vd. nhập nhầm file). NPL đã dùng được giữ lại.</summary>
     public (int deleted, List<string> kept) DeleteUnusedMaterials(long customerId)
     {
+        MasterData.Require("xóa NPL");
         var codes = Db.Query(c, "SELECT code FROM material WHERE customer_id=$k ORDER BY code", r => r.GetString(0), null, ("$k", customerId));
         var kept = codes.Where(x => MaterialUses(x).Count > 0).ToList();
         var del = codes.Except(kept).ToList();
@@ -96,6 +98,7 @@ public sealed class DeleteService(SqliteConnection c)
     // ---------------- Lưới size ----------------
     public void DeleteGrid(long gridId)
     {
+        MasterData.Require("xóa lưới size");
         var code = Db.Scalar(c, "SELECT code FROM size_grid WHERE id=$g", null, ("$g", gridId)) as string ?? throw new BusinessException("Lưới size không tồn tại.");
         var prods = Db.Query(c, "SELECT code FROM product WHERE default_grid_id=$g UNION SELECT p.code FROM variant v JOIN product p ON p.id=v.product_id WHERE v.grid_id=$g", r => r.GetString(0), null, ("$g", gridId));
         if (prods.Count > 0) throw InUse($"lưới size {code}", new[] { $"mã hàng {string.Join(", ", prods.Distinct())}" });
@@ -114,6 +117,7 @@ public sealed class DeleteService(SqliteConnection c)
     /// <summary>Xóa mã hàng chưa có đơn: xóa kèm chủng loại, quy đổi size, mọi BOM / phiên bản / dòng định mức.</summary>
     public void DeleteProduct(long productId)
     {
+        MasterData.Require("xóa mã hàng");
         var code = Db.Scalar(c, "SELECT code FROM product WHERE id=$p", null, ("$p", productId)) as string ?? throw new BusinessException("Mã hàng không tồn tại.");
         var orders = ProductOrders(productId);
         if (orders.Count > 0) throw InUse($"mã hàng {code}", new[] { $"đơn hàng {string.Join(", ", orders.Take(8))}{(orders.Count > 8 ? " …" : "")}" });
@@ -132,6 +136,7 @@ public sealed class DeleteService(SqliteConnection c)
     /// <summary>Xóa chủng loại khi mã hàng chưa có đơn: xóa kèm BOM của chủng loại và dòng định mức gắn chủng loại.</summary>
     public void DeleteVariant(long variantId)
     {
+        MasterData.Require("xóa chủng loại");
         var v = Db.Query(c, "SELECT v.code, v.product_id, p.code FROM variant v JOIN product p ON p.id=v.product_id WHERE v.id=$v",
             r => (code: r.GetString(0), prod: r.GetInt64(1), pcode: r.GetString(2)), null, ("$v", variantId)).SingleOrDefault();
         if (v == default) throw new BusinessException("Chủng loại không tồn tại.");
@@ -151,6 +156,7 @@ public sealed class DeleteService(SqliteConnection c)
     // ---------------- BOM ----------------
     public void DeleteBom(long bomId)
     {
+        MasterData.Require("xóa BOM");
         var name = Db.Scalar(c, "SELECT name FROM bom WHERE id=$b", null, ("$b", bomId)) as string ?? throw new BusinessException("BOM không tồn tại.");
         var orders = OrdersUsingVersions(VersionsOfBoms(new[] { bomId }));
         if (orders.Count > 0) throw InUse($"BOM {name}", new[] { $"đơn hàng {string.Join(", ", orders.Take(8))} dùng phiên bản của BOM này" });
@@ -159,6 +165,7 @@ public sealed class DeleteService(SqliteConnection c)
 
     public void DeleteBomVersion(long versionId)
     {
+        MasterData.Require("xóa phiên bản BOM");
         var v = Db.Query(c, "SELECT b.name, v.version_no, b.id FROM bom_version v JOIN bom b ON b.id=v.bom_id WHERE v.id=$v",
             r => (name: r.GetString(0), no: r.GetInt32(1), bom: r.GetInt64(2)), null, ("$v", versionId)).SingleOrDefault();
         if (v == default) throw new BusinessException("Phiên bản BOM không tồn tại.");
@@ -175,6 +182,7 @@ public sealed class DeleteService(SqliteConnection c)
     // ---------------- Khách hàng ----------------
     public void DeleteCustomer(long customerId)
     {
+        MasterData.Require("xóa khách hàng");
         var code = Db.Scalar(c, "SELECT code FROM customer WHERE id=$k", null, ("$k", customerId)) as string ?? throw new BusinessException("Khách hàng không tồn tại.");
         var p = ("$k", customerId);
         var uses = new List<string>();
@@ -360,6 +368,7 @@ public sealed class DeleteService(SqliteConnection c)
     /// <summary>Xóa TOÀN BỘ dữ liệu của một khách hàng: đơn (kèm phiếu), phiếu nhập / điều chỉnh, kiểm kê, mã hàng (kèm BOM), NPL, khách hàng.</summary>
     public void PurgeCustomer(long customerId, string reason)
     {
+        using var _unlock = MasterData.Unlock();   // dọn dữ liệu: được xóa cả dữ liệu khai báo
         var info = CustomerPurgeInfo(customerId);
         if (info.Blocks.Count > 0) throw InUse(info.Title, info.Blocks);
         var orders = Db.Query(c, "SELECT id FROM \"order\" WHERE customer_id=$k", r => r.GetInt64(0), null, ("$k", customerId));
@@ -399,6 +408,7 @@ public sealed class DeleteService(SqliteConnection c)
     /// <summary>Xóa mã hàng kèm mọi đơn hàng (và phiếu cấp / bù / trả của các đơn), chủng loại, BOM.</summary>
     public void PurgeProduct(long productId, string reason)
     {
+        using var _unlock = MasterData.Unlock();   // dọn dữ liệu: được xóa cả dữ liệu khai báo
         var info = ProductPurgeInfo(productId);
         if (info.Blocks.Count > 0) throw InUse(info.Title, info.Blocks);
         var orders = Db.Query(c, "SELECT id FROM \"order\" WHERE product_id=$p", r => r.GetInt64(0), null, ("$p", productId));

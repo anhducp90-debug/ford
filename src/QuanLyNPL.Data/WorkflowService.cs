@@ -21,7 +21,13 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
 {
     int Count(string sql) => Convert.ToInt32(Db.Scalar(c, sql));
 
-    public List<SetupStep> Setup() => new()
+    public List<SetupStep> Setup() => MasterData.Locked ? new()
+    {   // bản Khách hàng: dữ liệu khai báo đến từ gói cấu hình
+        new("Khai báo nơi nhận (nhà cắt, tổ may, tổ hoàn thiện…) và kho", Count("SELECT COUNT(*) FROM place WHERE kind<>'XUAT'") > 0, "Nơi xuất / Nơi nhận", "Danh mục > Nơi xuất / Nơi nhận"),
+        new("Cài gói cấu hình mã hàng (khách hàng, NPL, lưới size, mã hàng, BOM) nhận từ nhà cung cấp", Count("SELECT COUNT(*) FROM config_install") > 0 || Count("SELECT COUNT(*) FROM bom_version") > 0, "Gói cấu hình mã hàng", "Quản trị > Gói cấu hình mã hàng"),
+        new("Nhập tồn đầu kỳ / nhập kho NPL", Count("SELECT COUNT(*) FROM stock_doc WHERE type='IN' AND status='CONFIRMED'") > 0, "Phiếu nhập", "Kho > Phiếu nhập"),
+        new("Lập đơn hàng", Count("SELECT COUNT(*) FROM \"order\"") > 0, "Đơn hàng", "Đơn hàng > Đơn hàng"),
+    } : new()
     {
         new("Khai báo nơi nhận (nhà cắt, tổ may, tổ hoàn thiện…) và kho", Count("SELECT COUNT(*) FROM place WHERE kind<>'XUAT'") > 0, "Nơi xuất / Nơi nhận", "Danh mục > Nơi xuất / Nơi nhận"),
         new("Khai báo khách hàng", Count("SELECT COUNT(*) FROM customer") > 0, "Khách hàng", "Danh mục > Khách hàng"),
