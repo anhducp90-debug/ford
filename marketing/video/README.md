@@ -32,7 +32,9 @@ Muốn có nhạc nền: đặt tệp `audio/nhac.mp3`. Nhạc tự giảm nhỏ
 
 **Cách 1 – tự đọc (tự nhiên, khách tin hơn):** dùng điện thoại ghi âm từng cảnh theo kịch bản bên dưới. Câu mở đầu đọc nhanh, dứt khoát, như đang hỏi thẳng chủ xưởng; các cảnh sau đọc rõ, vừa phải. Đặt tên tệp `scene_00.m4a`, `scene_01.m4a`… rồi chép vào thư mục `audio/`.
 
-**Cách 2 – giọng đọc máy (Microsoft Edge, miễn phí, cần Internet):**
+**Cách 2 – giọng máy chạy ngay trên máy (đang dùng cho bản hiện tại):** `pip install piper-tts && python3 make_voice_offline.py && python3 build.py`. Giọng nữ Piper vi_VN-vais1000, mã nguồn mở, không gửi lời đọc đi đâu; chất giọng còn hơi máy.
+
+**Cách 3 – giọng đọc máy (Microsoft Edge, tự nhiên hơn, miễn phí, cần Internet):** `pip install edge-tts && python3 make_voice.py`, rồi `python3 build.py`. Hoặc tự viết:
 ```
 pip install edge-tts
 python3 - <<'PY'
