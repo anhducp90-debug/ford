@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://garmentstock.net/">
 <meta property="og:title" content="GarmentStock - Quản Lý Nguyên Phụ Liệu">
-<meta property="og:description" content="Kiểm soát đơn hàng đến từng size, nguyên phụ liệu cấp đúng và không vượt đơn. Dùng thử miễn phí với 1 mã hàng thật.">
+<meta property="og:description" content="Kiểm soát đơn hàng đến từng size, nguyên phụ liệu cấp đúng và không vượt đơn. Dùng thử miễn phí 1 gói cấu hình cho 1 mã hàng.">
 <meta property="og:image" content="https://garmentstock.net/video/poster.jpg">
 <meta property="og:locale" content="vi_VN">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -87,7 +87,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .stage{position:relative;padding:8px 0 48px}
 .laptop{position:relative}
 .screen{background:#0b1f38;border-radius:14px 14px 4px 4px;padding:10px;box-shadow:0 30px 60px rgba(9,43,80,.25)}
-.screen img{border-radius:6px;aspect-ratio:1280/733;object-fit:cover;object-position:top}
+.screen img{border-radius:6px;aspect-ratio:1440/900;object-fit:cover;object-position:top}
 .base{height:16px;margin:0 -6%;background:linear-gradient(#cfd8e4,#9fb0c4);border-radius:0 0 16px 16px;position:relative}
 .base::after{content:"";position:absolute;left:42%;right:42%;top:0;height:6px;background:#8a9bb0;border-radius:0 0 6px 6px}
 .float{position:absolute;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);will-change:transform}
@@ -301,17 +301,17 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
       <p class="lead">GarmentStock lấy số lượng đơn hàng làm giới hạn trần cho mọi lần cấp, theo dõi tiến độ theo từng mã hàng, chủng loại, size, rồi từ đó tính chính xác nguyên phụ liệu cho từng tổ.</p>
       <div class="ctas"><a class="btn pri" href="#dang-ky">Dùng thử ngay</a><a class="btn sec" href="#phuong-phap">Xem phương pháp</a></div>
       <div class="facts">
-        <span><svg width="16" height="16"><use href="#i-ok"/></svg>Dùng thử với 1 mã hàng thật</span>
+        <span><svg width="16" height="16"><use href="#i-ok"/></svg>Dùng thử 1 gói cấu hình cho 1 mã hàng</span>
         <span><svg width="16" height="16"><use href="#i-ok"/></svg>Cải tiến theo yêu cầu của xưởng</span>
         <span><svg width="16" height="16"><use href="#i-ok"/></svg>Chạy offline, dữ liệu của xưởng</span>
       </div>
     </div>
     <div class="stage" id="stage">
       <div class="laptop">
-        <div class="screen"><img src="img/tien-do-cap.jpg" width="1280" height="731" alt="Báo cáo Tiến độ cấp phát theo size của GarmentStock" fetchpriority="high"></div>
+        <div class="screen"><img src="img/viec-can-lam.jpg" width="1440" height="900" alt="Màn hình Việc cần làm của GarmentStock" fetchpriority="high"></div>
         <div class="base"></div>
       </div>
-      <div class="float paper" data-par="-10"><img src="img/phieu-xuat.jpg" width="1100" height="560" alt="Phiếu xuất kho in từ phần mềm"><small>Phiếu xuất kho</small></div>
+      <div class="float paper" data-par="-10"><img src="img/phieu-xuat.jpg" width="1100" height="362" alt="Phiếu xuất kho in từ phần mềm"><small>Phiếu xuất kho</small></div>
       <div class="float prog pre" id="prog" data-par="14">
         <b>Đơn DH-0412 · Áo đỏ · Tổ cắt</b><small>Đã cấp / trần đơn hàng theo size</small>
         <div class="bar"><span>110/56</span><i style="--w:100%"></i><span data-n="40" data-of="40">0/40</span></div>
@@ -387,6 +387,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
       <div class="sctl"><button class="sbtn" id="prev" aria-label="Ảnh trước"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><button class="sbtn" id="next" aria-label="Ảnh sau"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
     </div>
     <div class="slider" id="gal" tabindex="0" aria-label="Ảnh giao diện"></div>
+    <p class="mut" style="font-size:13px;margin-top:8px">Ảnh chụp giao diện thật của bản dành cho xưởng.</p>
     <div class="vid rv">
       <video controls preload="metadata" poster="video/poster.jpg" playsinline><source src="video/gioi-thieu.mp4" type="video/mp4"></video>
       <div><h3 style="font-size:24px;font-weight:800">Xem phần mềm làm việc trong 90 giây</h3><p class="mut" style="margin-top:10px">Định mức ma trận theo size, phiếu cắt nhám, chun theo vị trí, cấp phát theo size, trừ dư phiếu cũ, cân đối tổ và kiểm tra đáp ứng.</p><a class="btn pri" style="margin-top:20px" href="#dang-ky">Đăng ký dùng thử</a></div>
@@ -457,7 +458,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
           <div><label for="q-products">Mặt hàng chính</label><input id="q-products" name="products" maxlength="150" placeholder="Ví dụ: jacket, đồng phục"></div>
           <div><label for="q-city">Tỉnh / thành</label><input id="q-city" name="city" maxlength="80"></div>
           <div class="full"><label for="q-note">Khó khăn hiện tại, yêu cầu cải tiến riêng (nếu có)</label><textarea id="q-note" name="note" maxlength="1500"></textarea></div>
-          <div class="full"><label class="chk"><input type="checkbox" id="q-trial" name="trial" checked>Tôi muốn dùng thử miễn phí với 1 mã hàng thật của xưởng</label></div>
+          <div class="full"><label class="chk"><input type="checkbox" id="q-trial" name="trial" checked>Tôi muốn dùng thử miễn phí 1 gói cấu hình cho 1 mã hàng đơn giản của xưởng</label></div>
           <div class="hp" aria-hidden="true"><label for="q-website">Website</label><input id="q-website" name="website" tabindex="-1" autocomplete="off"></div>
         </div>
         <div class="send"><button class="btn pri" id="q-send" type="submit">Gửi đăng ký</button><span class="qmsg" id="q-msg" role="status"></span></div>
@@ -470,7 +471,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
           <dt>Địa chỉ</dt><dd>Chekhov</dd>
           <dt>Website</dt><dd>garmentstock.net</dd>
         </dl>
-        <p class="tip">Gửi kèm BOM của một mã hàng đang may để được dựng gói dùng thử nhanh nhất.</p>
+        <p class="tip">Mỗi xưởng được dùng thử 1 gói cấu hình cho 1 mã hàng đơn giản. Gửi kèm BOM của mã hàng đó để được dựng gói nhanh nhất.</p>
       </aside>
     </div>
   </div>
@@ -480,6 +481,8 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
   <div class="wrap">
     <div class="head rv"><h2>Câu hỏi thường gặp</h2></div>
     <div class="faq">
+      <details><summary>Xưởng có phải tự khai báo định mức không?</summary><p>Không. Khách hàng, nguyên phụ liệu, lưới size, mã hàng, chủng loại và định mức được dựng sẵn thành gói cấu hình, cấp riêng cho máy của xưởng. Phần mềm của xưởng chỉ cần cài gói và tập trung vận hành kho: đơn hàng, nhập kho, cấp phát, cân đối, báo cáo.</p></details>
+      <details><summary>Dùng thử như thế nào?</summary><p>Mỗi xưởng được dùng thử miễn phí 1 gói cấu hình cho 1 mã hàng đơn giản. Gửi BOM của mã hàng đó và mã máy hiển thị trong phần mềm, người phát triển sẽ dựng gói và hướng dẫn cài.</p></details>
       <details><summary>"Giới hạn trần" của đơn hàng là gì?</summary><p>Là số lượng đơn của từng mã hàng, chủng loại, size. Tổng số đã cấp và đang nháp không được vượt con số này. Khi thật sự cần cấp vượt, người lập phiếu nhập lý do và mã PIN quản lý; phần mềm ghi lại vào nhật ký thay đổi.</p></details>
       <details><summary>Đơn hàng thay đổi số lượng thì sao?</summary><p>Dùng màn Điều chỉnh đơn: nhập số bộ mới và lý do, phần mềm cho xem chênh lệch nhu cầu NPL trước khi lưu và giữ lịch sử điều chỉnh.</p></details>
       <details><summary>Có cải tiến theo yêu cầu riêng của xưởng không?</summary><p>Có. Báo cáo, mẫu phiếu hoặc nghiệp vụ riêng được bổ sung qua gói Mở rộng, phạm vi và chi phí thương lượng theo từng yêu cầu.</p></details>
@@ -495,7 +498,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
 <section class="band">
   <div class="wrap">
     <div class="cta rv">
-      <div><h2>Kiểm soát sản lượng đến từng size, nguyên phụ liệu sẽ đúng</h2><p>Dùng thử miễn phí với một mã hàng thật của xưởng trước khi quyết định.</p></div>
+      <div><h2>Kiểm soát sản lượng đến từng size, nguyên phụ liệu sẽ đúng</h2><p>Dùng thử miễn phí 1 gói cấu hình cho 1 mã hàng của xưởng trước khi quyết định.</p></div>
       <div class="ctas"><a class="btn pri" href="#dang-ky">Đăng ký dùng thử</a><a class="btn sec" href="#lien-he">Liên hệ tư vấn</a></div>
     </div>
   </div>
@@ -546,8 +549,8 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
 
   // slider giao diện
   const S = [
-    ['viec-can-lam', 'Việc cần làm', 'nhắc đơn thiếu NPL, phiếu nháp, tổ dư thiếu'], ['don-hang', 'Đơn hàng', 'nhập số bộ theo ma trận size'],
-    ['bom-theo-voc', 'BOM & định mức', 'định mức theo size, vóc, chiều cao'], ['cap-phat', 'Cấp phát cho tổ', 'đề xuất số cấp theo size'],
+    ['don-hang', 'Đơn hàng', 'nhập số bộ theo ma trận size'], ['tien-do-cap', 'Tiến độ cấp phát', 'đơn, đã cấp, còn lại theo từng size'],
+    ['goi-cau-hinh', 'Gói cấu hình', 'định mức cài sẵn, cấp riêng cho máy của xưởng'], ['cap-phat', 'Cấp phát cho tổ', 'đề xuất số cấp theo size'],
     ['phieu-xuat', 'Phiếu xuất kho', 'cột dư / thiếu phiếu cũ, đề xuất, thực cấp'], ['phieu-cat', 'Phiếu cắt theo vị trí', 'dài bao nhiêu, mấy đoạn, size nào'],
     ['can-doi', 'Cân đối tổ', 'nhận, dùng, dư, thiếu từng tổ'], ['ton-kho', 'Tồn hiện tại', 'tồn thực tế và khả dụng'],
     ['so-bo-toi-da', 'Số bộ tối đa', 'may được bao nhiêu bộ từ tồn hiện có'], ['quyet-toan', 'Quyết toán & đóng đơn', 'đối chiếu cấp, dùng, hao hụt, trả']
