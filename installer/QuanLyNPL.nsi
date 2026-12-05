@@ -1,4 +1,4 @@
-; Bộ cài Quản lý Nguyên phụ liệu – cài cho người dùng hiện tại, không cần quyền quản trị.
+; Bộ cài Quản lý kho Nguyên Phụ Liệu Xưởng May – cài cho người dùng hiện tại, không cần quyền quản trị.
 ; Build:  makensis -DVERSION=1.0.0 -DSRC=<thư mục publish> -DOUT=<file setup.exe> installer/QuanLyNPL.nsi
 ;         Bản Quản trị (nhà cung cấp): thêm -DADMIN (publish với -p:Edition=Admin → QuanLyNPL_Admin.exe)
 Unicode true
@@ -9,12 +9,12 @@ RequestExecutionLevel user
   !define VERSION "1.0.0"
 !endif
 !ifdef ADMIN
-  !define APPNAME "Quản lý NPL – Quản trị cấu hình"
+  !define APPNAME "Quản lý kho NPL Xưởng May – Quản trị"
   !define APPKEY "QuanLyNPL_Admin"
   !define EXE "QuanLyNPL_Admin.exe"
   !define DATADIR "QuanLyNPL_Admin"
 !else
-  !define APPNAME "Quản lý Nguyên phụ liệu"
+  !define APPNAME "Quản lý kho Nguyên Phụ Liệu Xưởng May"
   !define APPKEY "QuanLyNPL"
   !define EXE "QuanLyNPL.exe"
   !define DATADIR "QuanLyNPL"

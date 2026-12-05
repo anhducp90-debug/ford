@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Quản lý kho NPL Xưởng May</title>
+<meta name="description" content="Phần mềm quản lý kho nguyên phụ liệu cho xưởng may 30–100 công nhân: BOM theo size, cấp phát theo tổ, phiếu xuất, phiếu cắt, cân đối và quyết toán đơn hàng.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion (product landing), businesslike
+   IDEA denim and a hang tag: deep indigo fields, red stitch lines, kraft-paper tag
+   PICTURE the real app window with a kraft hang tag tied to it
+   COLOUR denim #1b2f5c, white ground, thread red #e0393e, kraft #e8d3a8
+   TYPE Be Vietnam Pro 800 for headings + Be Vietnam Pro body
+   LAYOUT hero: text left, app window right (stacked on phone); bands below alternate white and denim */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1626);--ink:light-dark(#14203d,#e8ecf5);--mut:light-dark(#4a5878,#a9b4cc);--line:light-dark(#d9deea,#25324d);--soft:light-dark(#f2f4f9,#152038);--denim:#1b2f5c;--denim2:#22396e;--red:#e0393e;--kraft:#e8d3a8}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Be Vietnam Pro",Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+img{max-width:100%;height:auto;display:block}
+.band{padding-block:clamp(40px,6vw,88px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1200px;margin:0 auto}
+h1,h2,h3{letter-spacing:-.02em;line-height:1.1;margin:0}
+h2{font-size:clamp(28px,3.6vw,42px);font-weight:800}
+h3{font-size:20px;font-weight:700}
+.lead{font-size:18px;color:var(--mut);max-width:62ch}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 20px;border-radius:8px;font-weight:700;text-decoration:none;border:2px solid transparent;white-space:nowrap}
+.btn.red{background:var(--red);color:#fff}
+.btn.red:hover{background:#c92e33}
+.btn.ghost{border-color:currentColor}
+.btn:focus-visible{outline:3px solid var(--kraft);outline-offset:2px}
+/* header */
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:10;background:var(--denim);color:#fff;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--denim);z-index:11}
+.nav{max-width:1200px;margin:0 auto;display:flex;align-items:center;gap:18px;min-height:62px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;text-decoration:none;font-size:16px;line-height:1.15}
+.logo svg{flex:none}
+.nav nav{display:flex;gap:18px;margin-left:auto;flex-wrap:wrap}
+.nav nav a{text-decoration:none;color:#d9e1f2;font-weight:500;font-size:15px}
+.nav nav a:hover{color:#fff}
+.nav .btn{min-height:40px;padding:0 14px;font-size:14px}
+/* hero */
+.hero{background:var(--denim);color:#fff;position:relative;padding-bottom:clamp(56px,7vw,100px)}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:22px;border-top:3px dashed var(--red)}
+.hgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,4vw,56px);align-items:center}
+.hero h1{font-size:clamp(36px,4.6vw,56px);font-weight:800}
+.hero p{font-size:19px;color:#d9e1f2;margin:18px 0 26px;max-width:46ch}
+.hero .facts{display:flex;gap:22px;flex-wrap:wrap;margin-top:28px;color:#d9e1f2;font-size:14px}
+.hero .facts b{display:block;color:#fff;font-size:22px}
+.win{background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 20px 44px rgba(0,0,0,.35);outline:2px dashed rgba(232,211,168,.6);outline-offset:8px}
+.bar{height:30px;background:#eef1f6;display:flex;align-items:center;gap:7px;padding:0 12px;font-size:12px;color:#4a5878}
+.bar i{width:10px;height:10px;border-radius:50%;background:#c9d0dd}
+.bar b{margin-left:8px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pic{position:relative}
+.tag{position:absolute;right:-6px;top:-34px;width:150px;transform:rotate(7deg);filter:drop-shadow(0 8px 10px rgba(0,0,0,.3))}
+/* pains */
+.pains{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:30px}
+.pain{border-top:3px dashed var(--red);padding-top:14px}
+.pain b{display:block;font-size:17px;margin-bottom:6px}
+.pain span{color:var(--mut);font-size:15px}
+/* video */
+.vid{background:var(--soft)}
+.vgrid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:40px;align-items:center}
+video{width:100%;border-radius:10px;background:#000;box-shadow:0 14px 34px rgba(20,32,61,.25);aspect-ratio:16/9}
+/* route */
+.route{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;margin-top:36px;position:relative}
+.route::before{content:"";position:absolute;left:8%;right:8%;top:27px;border-top:3px dashed var(--red)}
+.st{text-align:center;padding:0 8px;position:relative}
+.st .dot{width:56px;height:56px;margin:0 auto 12px;border-radius:50%;background:var(--denim);color:var(--kraft);display:grid;place-items:center;font-weight:800;font-size:20px;border:4px solid var(--bg)}
+.st b{display:block;font-size:16px}
+.st span{font-size:14px;color:var(--mut)}
+/* features */
+.feat{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center;padding-block:34px;border-top:1px solid var(--line)}
+.feat:nth-child(even) .txt{order:2}
+.feat ul{padding-left:18px;margin:12px 0 0;color:var(--mut)}
+.feat li{margin:4px 0}
+.feat p{color:var(--mut);margin:10px 0 0}
+/* gallery */
+.gal{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px;margin-top:24px}
+.gal figure{flex:0 0 min(80%,560px);scroll-snap-align:start;margin:0}
+.gal figcaption{font-size:14px;color:#d9e1f2;margin-top:8px}
+.galnav{display:flex;gap:10px;margin-top:10px}
+.galnav button{width:44px;height:44px;border-radius:50%;border:2px solid #fff;background:transparent;color:#fff;font-size:18px;cursor:pointer}
+.dk{background:var(--denim);color:#fff}
+.dk .lead{color:#d9e1f2}
+/* safety */
+.safe{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:28px}
+.safe div{background:var(--soft);border-radius:10px;padding:18px}
+.safe b{display:block;margin-bottom:6px}
+.safe span{color:var(--mut);font-size:15px}
+/* pricing */
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:30px}
+.plan{border:1px solid var(--line);border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:10px;position:relative}
+.plan.hot{border:2px solid var(--denim);box-shadow:0 10px 26px rgba(27,47,92,.15)}
+.plan .badge{position:absolute;top:-13px;left:20px;background:var(--kraft);color:var(--denim);font-weight:800;font-size:13px;padding:3px 12px;border-radius:4px 14px 14px 4px}
+.price{font-size:30px;font-weight:800;white-space:nowrap}
+.price small{font-size:15px;font-weight:500;color:var(--mut)}
+.plan ul{padding-left:18px;margin:0;color:var(--mut);font-size:15px}
+.scroll{overflow-x:auto;margin-top:26px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:700;background:var(--soft)}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.small{font-size:14px;color:var(--mut)}
+/* faq */
+details{border-bottom:1px solid var(--line);padding:14px 0}
+summary{font-weight:700;cursor:pointer;font-size:17px}
+details p{color:var(--mut);margin:8px 0 0}
+/* contact */
+.cgrid{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,6fr);gap:40px;align-items:center}
+.card{background:#fff;color:#14203d;border-radius:12px;padding:26px;position:relative}
+.card .ph{font-size:clamp(24px,3vw,32px);font-weight:800;white-space:nowrap}
+.card dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:16px 0 20px}
+.card dt{color:#4a5878}
+.card dd{margin:0;font-weight:600}
+footer{background:#111d3a;color:#a9b4cc;font-size:14px}
+footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media(max-width:900px){
+.hgrid,.vgrid,.feat,.cgrid{grid-template-columns:minmax(0,1fr)}
+.feat:nth-child(even) .txt{order:0}
+.pains{grid-template-columns:repeat(2,minmax(0,1fr))}
+.plans,.safe{grid-template-columns:minmax(0,1fr)}
+.route{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:26px}
+.route::before{display:none}
+.nav nav{display:none}
+.tag{width:110px;top:-26px}
+}
+@media(max-width:600px){
+.pains{grid-template-columns:minmax(0,1fr)}
+.route{grid-template-columns:repeat(2,minmax(0,1fr))}
+.hero h1{font-size:34px}
+.logo span{font-size:14px}
+table{font-size:13px}th,td{padding:8px 6px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+  <div class="nav">
+    <a class="logo" href="#top">
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="7" y="3" width="20" height="5" rx="2" fill="#e8d3a8"/><rect x="7" y="26" width="20" height="5" rx="2" fill="#e8d3a8"/><rect x="10" y="8" width="14" height="18" fill="#e0393e"/><path d="M10 12h14M10 16h14M10 20h14" stroke="#b72a2f" stroke-width="1.5"/></svg>
+      <span>Quản lý kho Nguyên Phụ Liệu<br>Xưởng May</span>
+    </a>
+    <nav><a href="#tinh-nang">Tính năng</a><a href="#video">Video</a><a href="#quy-trinh">Quy trình</a><a href="#bang-gia">Bảng giá</a><a href="#lien-he">Liên hệ</a></nav>
+    <a class="btn red" href="#lien-he">Dùng thử miễn phí</a>
+  </div>
+</header>
+
+<section class="band hero" id="top">
+  <div class="in hgrid">
+    <div>
+      <h1>Cấp đúng, cấp đủ NPL cho từng tổ – không thất thoát</h1>
+      <p>Phần mềm quản lý kho nguyên phụ liệu cho xưởng may gia công 30–100 công nhân: từ BOM theo size đến phiếu cấp, cân đối từng tổ và quyết toán đơn hàng với khách.</p>
+      <a class="btn red" href="#video">▶ Xem video 1 phút</a>
+      <a class="btn ghost" href="bao-gia.pdf" style="margin-left:8px">Tải báo giá (PDF)</a>
+      <div class="facts"><div><b>Offline</b>chạy trên máy của xưởng</div><div><b>Windows</b>10 / 11, 64-bit</div><div><b>1 mã hàng</b>dùng thử miễn phí</div></div>
+    </div>
+    <div class="pic">
+      <div class="win"><div class="bar"><i></i><i></i><i></i><b>Quản lý kho Nguyên Phụ Liệu Xưởng May</b></div><img src="img/cap-phat.jpg" alt="Màn hình cấp phát NPL cho tổ theo số bộ từng size" width="1280" height="733"></div>
+      <svg class="tag" viewBox="0 0 150 210" aria-hidden="true">
+        <path d="M75 0 C70 12 60 18 58 30" stroke="#e8d3a8" stroke-width="2" fill="none"/>
+        <path d="M18 34 L58 22 Q75 17 92 22 L132 34 Q140 36 140 46 L140 196 Q140 206 130 206 L20 206 Q10 206 10 196 L10 46 Q10 36 18 34Z" fill="#e8d3a8"/>
+        <circle cx="75" cy="38" r="7" fill="#1b2f5c"/>
+        <path d="M22 62 H128" stroke="#1b2f5c" stroke-width="1" stroke-dasharray="4 4"/>
+        <text x="75" y="92" text-anchor="middle" font-family="Be Vietnam Pro,Inter,sans-serif" font-weight="800" font-size="20" fill="#1b2f5c">KHO NPL</text>
+        <text x="75" y="116" text-anchor="middle" font-family="Be Vietnam Pro,Inter,sans-serif" font-size="13" fill="#1b2f5c">xưởng may</text>
+        <path d="M22 132 H128" stroke="#1b2f5c" stroke-width="1" stroke-dasharray="4 4"/>
+        <text x="75" y="160" text-anchor="middle" font-family="Be Vietnam Pro,Inter,sans-serif" font-weight="700" font-size="13" fill="#e0393e">Dùng thử</text>
+        <text x="75" y="180" text-anchor="middle" font-family="Be Vietnam Pro,Inter,sans-serif" font-weight="700" font-size="13" fill="#e0393e">miễn phí</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in">
+    <h2>Những chuyện quen thuộc ở kho NPL</h2>
+    <div class="pains">
+      <div class="pain"><b>Chuyền dừng chờ NPL</b><span>Thiếu chỉ, thiếu mác giữa ca vì cấp theo ước lượng.</span></div>
+      <div class="pain"><b>Dư không ai theo dõi</b><span>Tổ lĩnh dư, đơn sau lại cấp mới, cuối đơn mất trắng.</span></div>
+      <div class="pain"><b>Định mức rối theo size</b><span>Mỗi size, vóc, chiều cao một định mức – tính tay dễ sai.</span></div>
+      <div class="pain"><b>Quyết toán bị trừ tiền</b><span>Thiếu số liệu cấp – dùng – trả khi đối chiếu với khách.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band vid" id="video">
+  <div class="in vgrid">
+    <div>
+      <h2>Xem phần mềm làm việc trong 1 phút</h2>
+      <p class="lead">Đi từ BOM, đơn hàng, cấp phát cho tổ, in phiếu xuất và phiếu cắt, đến cân đối và quyết toán – toàn bộ là màn hình thật của phần mềm.</p>
+    </div>
+    <video controls preload="metadata" poster="video/poster.jpg" playsinline>
+      <source src="video/gioi-thieu.mp4" type="video/mp4">
+    </video>
+  </div>
+</section>
+
+<section class="band" id="quy-trinh">
+  <div class="in">
+    <h2>Một quy trình, từ BOM đến đóng đơn</h2>
+    <p class="lead">Mỗi bước dùng lại dữ liệu của bước trước, không phải gõ lại.</p>
+    <div class="route">
+      <div class="st"><div class="dot">1</div><b>BOM</b><span>định mức theo size, vóc, chiều cao</span></div>
+      <div class="st"><div class="dot">2</div><b>Đơn hàng</b><span>số bộ theo ma trận size</span></div>
+      <div class="st"><div class="dot">3</div><b>Nhập kho</b><span>tồn đầu kỳ, nhập theo khách</span></div>
+      <div class="st"><div class="dot">4</div><b>Cấp phát</b><span>cho tổ cắt, chuyền, đóng gói</span></div>
+      <div class="st"><div class="dot">5</div><b>Cân đối</b><span>dư, thiếu từng nơi nhận</span></div>
+      <div class="st"><div class="dot">6</div><b>Quyết toán</b><span>đối chiếu với khách, đóng đơn</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="tinh-nang" style="padding-top:0">
+  <div class="in">
+    <div class="feat">
+      <div class="txt"><h3>BOM đúng đặc thù ngành may</h3>
+        <ul><li>Định mức theo size, vóc, chiều cao, có hao hụt %</li><li>BOM Tổ cắt, Sản xuất, Đóng gói; theo chủng loại hoặc cả bộ</li><li>Một NPL nhiều vị trí: số lượng × kích thước cắt</li><li>Size thiếu dữ liệu được cảnh báo ngay khi lập đơn, khi cấp</li></ul></div>
+      <div class="win"><div class="bar"><i></i><i></i><i></i><b>BOM & định mức</b></div><img src="img/bom-theo-voc.jpg" alt="Màn hình khai báo BOM theo vóc" loading="lazy" width="1280" height="733"></div>
+    </div>
+    <div class="feat">
+      <div class="txt"><h3>Phiếu xuất và phiếu cắt in sẵn</h3>
+        <p>Phiếu xuất có cột nhu cầu, dư / thiếu phiếu cũ, đề xuất, thực cấp. Trang chi tiết cắt khổ ngang cho tổ: NPL nào, cắt dài bao nhiêu, bao nhiêu đoạn, cho size nào. In một lượt.</p></div>
+      <div class="win"><div class="bar"><i></i><i></i><i></i><b>Phiếu xuất kho – PDF</b></div><img src="img/phieu-xuat.jpg" alt="Mẫu phiếu xuất kho cấp phát NPL" loading="lazy" width="1100" height="560"></div>
+    </div>
+    <div class="feat">
+      <div class="txt"><h3>Cân đối từng tổ, quyết toán từng đơn</h3>
+        <p>Biết mỗi nơi nhận đã nhận bao nhiêu, dùng theo định mức bao nhiêu, đang dư hay thiếu. Trả NPL, xuất bù, điều chuyển phần dư sang đơn khác. Quyết toán trước khi đóng đơn, đối chiếu với bảng tổng vật tư của khách.</p></div>
+      <div class="win"><div class="bar"><i></i><i></i><i></i><b>Quyết toán & đóng đơn</b></div><img src="img/quyet-toan.jpg" alt="Màn hình quyết toán và đóng đơn" loading="lazy" width="1280" height="733"></div>
+    </div>
+    <div class="feat">
+      <div class="txt"><h3>Báo cáo và lọc như Excel</h3>
+        <p>Tồn hiện tại, nhập – xuất – tồn, thẻ kho, nhu cầu theo đơn, cảnh báo thiếu, số bộ tối đa sản xuất được. Mọi bảng lọc, sắp xếp, xuất Excel hoặc PDF. Dán thẳng dữ liệu từ Excel vào đơn hàng và phiếu.</p></div>
+      <div class="win"><div class="bar"><i></i><i></i><i></i><b>Tồn hiện tại</b></div><img src="img/ton-kho.jpg" alt="Báo cáo tồn kho hiện tại" loading="lazy" width="1280" height="733"></div>
+    </div>
+  </div>
+</section>
+
+<section class="band dk">
+  <div class="in">
+    <h2>Thêm màn hình thật của phần mềm</h2>
+    <div class="gal" id="gal">
+      <figure><img src="img/viec-can-lam.jpg" alt=""><figcaption>Việc cần làm mỗi sáng</figcaption></figure>
+      <figure><img src="img/don-hang.jpg" alt=""><figcaption>Đơn hàng theo ma trận size</figcaption></figure>
+      <figure><img src="img/can-doi.jpg" alt=""><figcaption>Cân đối theo nơi nhận</figcaption></figure>
+      <figure><img src="img/so-bo-toi-da.jpg" alt=""><figcaption>Số bộ tối đa sản xuất được</figcaption></figure>
+      <figure><img src="img/bom-ma-tran.jpg" alt=""><figcaption>Định mức đã tra theo size</figcaption></figure>
+      <figure><img src="img/phieu-cat.jpg" alt=""><figcaption>Phiếu cắt theo vị trí</figcaption></figure>
+      <figure><img src="img/goi-cau-hinh.jpg" alt=""><figcaption>Gói cấu hình mã hàng</figcaption></figure>
+    </div>
+    <div class="galnav"><button type="button" id="prev" aria-label="Ảnh trước">‹</button><button type="button" id="next" aria-label="Ảnh sau">›</button></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in">
+    <h2>Dữ liệu an toàn, nằm ở máy của bạn</h2>
+    <div class="safe">
+      <div><b>Chạy offline</b><span>Không cần Internet, không thuê máy chủ. Dữ liệu là của xưởng.</span></div>
+      <div><b>Tự sao lưu</b><span>Sao lưu hằng ngày, nhắc chép ra USB / ổ mạng, phục hồi một nút.</span></div>
+      <div><b>Khóa sổ theo kỳ</b><span>Kỳ đã khóa không sửa được; tự kiểm tra số liệu khi mở phần mềm.</span></div>
+      <div><b>Mã PIN</b><span>Khóa khi rời máy; nhật ký ghi lại mọi thay đổi.</span></div>
+      <div><b>Định mức được bảo vệ</b><span>BOM cài bằng gói cấu hình có chữ ký số, cấp riêng cho máy của xưởng.</span></div>
+      <div><b>Hỗ trợ trực tiếp</b><span>Qua Zalo / WhatsApp với người phát triển.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band vid" id="bang-gia">
+  <div class="in">
+    <h2>Bảng giá</h2>
+    <p class="lead">Gói năm gồm bản quyền và gói cấu hình mã hàng (BOM dựng sẵn cho từng mã). Đơn hàng lặp lại cùng mã không mất phí.</p>
+    <div class="plans">
+      <div class="plan"><h3>Đến 30 công nhân</h3><div class="price">13.500.000 đ <small>/ năm</small></div><ul><li>Bản quyền 1 máy</li><li>20 gói cấu hình mã hàng</li><li>Hỗ trợ qua Zalo / WhatsApp</li></ul></div>
+      <div class="plan hot"><span class="badge">Nhiều xưởng chọn</span><h3>31 – 50 công nhân</h3><div class="price">22.000.000 đ <small>/ năm</small></div><ul><li>Bản quyền 1 máy</li><li>35 gói cấu hình mã hàng</li><li>Hướng dẫn sử dụng 1 buổi</li></ul></div>
+      <div class="plan"><h3>51 – 100 công nhân</h3><div class="price">39.000.000 đ <small>/ năm</small></div><ul><li>Bản quyền 2 máy</li><li>70 gói cấu hình mã hàng</li><li>Hỗ trợ nhập tồn đầu kỳ</li></ul></div>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Gói cấu hình lẻ</th><th>Ví dụ</th><th>Đặc điểm</th><th style="text-align:right">Giá / mã hàng</th></tr></thead>
+        <tbody>
+          <tr><td>A – Đơn giản</td><td>Áo thun, quần short</td><td>1 chủng loại, đến 8 size, đến 15 NPL</td><td class="n">400.000 đ</td></tr>
+          <tr><td>B – Trung bình</td><td>Sơ mi, quần âu</td><td>1–2 chủng loại, đến 15 size, 15–35 NPL</td><td class="n">900.000 đ</td></tr>
+          <tr><td>C – Phức tạp</td><td>Jacket, đồng phục</td><td>Size theo vóc × chiều cao, 35–70 NPL, cắt theo vị trí</td><td class="n">2.000.000 đ</td></tr>
+          <tr><td>D – Rất phức tạp</td><td>Bộ nhiều chủng loại</td><td>Trên 70 NPL, nhiều nghìn ô định mức</td><td class="n">từ 3.500.000 đ</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small">Mua đứt bản quyền: 7 / 11 / 18 triệu đồng mỗi máy theo quy mô; thuê năm: 3,5 / 5,5 / 9 triệu đồng. Giá chưa gồm thuế và phí chuyển tiền. Chi tiết trong <a href="bao-gia.pdf">báo giá PDF</a>.</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in">
+    <h2>Câu hỏi thường gặp</h2>
+    <details><summary>Gói cấu hình mã hàng là gì?</summary><p>Là bộ dữ liệu dựng sẵn cho một mã hàng: khách hàng, NPL, lưới size, chủng loại và mọi BOM. Bạn gửi BOM của khách, người phát triển dựng và gửi lại một tệp; xưởng bấm cài là dùng được ngay.</p></details>
+    <details><summary>Có dùng được nhiều máy không?</summary><p>Mỗi bản quyền và mỗi gói cấu hình cấp cho một máy theo Mã máy hiển thị trong phần mềm. Cần thêm máy thì mua thêm bản quyền (gói 51–100 công nhân đã gồm 2 máy).</p></details>
+    <details><summary>Cài lại Windows thì sao?</summary><p>Mã máy đổi; phần mềm vẫn mở được ở chế độ chỉ xem. Gửi mã máy mới để được cấp lại gói – miễn phí 1 lần mỗi năm. Dữ liệu cũ giữ nguyên.</p></details>
+    <details><summary>Dữ liệu có bị gửi đi đâu không?</summary><p>Không. Phần mềm chạy offline, dữ liệu nằm trên máy của xưởng và trong các bản sao lưu bạn chọn.</p></details>
+    <details><summary>Máy tính cần cấu hình thế nào?</summary><p>Windows 10 hoặc 11 bản 64-bit, RAM từ 4 GB, ổ cứng trống từ 1 GB, máy in A4.</p></details>
+  </div>
+</section>
+
+<section class="band dk" id="lien-he">
+  <div class="in cgrid">
+    <div>
+      <h2>Dùng thử miễn phí với 1 mã hàng thật của xưởng</h2>
+      <p class="lead">Gửi BOM và đơn hàng của một mã. Bạn nhận lại phần mềm đã cài sẵn mã đó, in thử phiếu cấp và quyết toán ngay trên số liệu của mình.</p>
+    </div>
+    <div class="card">
+      <h3>Người phát triển</h3>
+      <dl><dt>Họ tên</dt><dd>Phan Anh Đức</dd><dt>Địa chỉ</dt><dd>Chekhov</dd><dt>Zalo / WhatsApp</dt><dd>+7 977 615-67-89</dd></dl>
+      <div class="ph">+7 977 615-67-89</div>
+      <p class="small" style="color:#4a5878">Nhắn qua Zalo (tìm theo số điện thoại) hoặc WhatsApp.</p>
+      <a class="btn red" href="https://wa.me/79776156789">Nhắn WhatsApp</a>
+      <a class="btn ghost" href="bao-gia.pdf" style="margin-left:8px;color:#1b2f5c">Báo giá PDF</a>
+    </div>
+  </div>
+</section>
+
+<footer class="band" style="padding-block:24px">
+  <div class="in"><span>© 2026 Quản lý kho Nguyên Phụ Liệu Xưởng May · Phan Anh Đức</span><span>Ảnh màn hình dùng dữ liệu mẫu.</span></div>
+</footer>
+
+<script>
+{
+  const g = document.getElementById('gal');
+  const step = d => { const f = g.querySelector('figure'); g.scrollBy({ left: d * (f ? f.offsetWidth + 16 : 300), behavior: 'smooth' }); };
+  document.getElementById('prev').addEventListener('click', () => step(-1));
+  document.getElementById('next').addEventListener('click', () => step(1));
+  g.tabIndex = 0;
+  g.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
+}
+</script>
+</body>
+</html>

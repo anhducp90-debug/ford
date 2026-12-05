@@ -12,7 +12,7 @@ public static class Edition
 #else
     public static bool IsAdmin { get; set; } = false;
 #endif
-    public static string Name => IsAdmin ? "Quản lý NPL – Quản trị cấu hình" : "Quản lý Nguyên phụ liệu";
+    public static string Name => IsAdmin ? "Quản lý kho NPL Xưởng May – Quản trị" : "Quản lý kho Nguyên Phụ Liệu Xưởng May";
     public static string ShortLabel => IsAdmin ? "BẢN QUẢN TRỊ" : "BẢN KHÁCH HÀNG";
     /// <summary>Thư mục dữ liệu riêng cho từng bản (cài cả hai trên một máy không lẫn dữ liệu).</summary>
     public static string DataFolder => IsAdmin ? "QuanLyNPL_Admin" : "QuanLyNPL";
