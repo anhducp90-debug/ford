@@ -71,9 +71,9 @@ public sealed class MainWindow : Window
         PropertyChanged += (_, e) => { if (e.Property == ClientSizeProperty) ApplyScale(); };
         var statusBar = new Border { Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = _status };
         var main = new DockPanel { Background = Ui.Surface };
-        DockPanel.SetDock(header, Avalonia.Controls.Dock.Top); DockPanel.SetDock(mods, Avalonia.Controls.Dock.Top);
+        DockPanel.SetDock(header, Avalonia.Controls.Dock.Top); DockPanel.SetDock(mods, Avalonia.Controls.Dock.Top); DockPanel.SetDock(_lockBar, Avalonia.Controls.Dock.Top);
         DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom); DockPanel.SetDock(left, Avalonia.Controls.Dock.Left);
-        main.Children.Add(header); main.Children.Add(mods); main.Children.Add(statusBar); main.Children.Add(left); main.Children.Add(_content);
+        main.Children.Add(header); main.Children.Add(_lockBar); main.Children.Add(mods); main.Children.Add(statusBar); main.Children.Add(left); main.Children.Add(_content);
 
         _scaleHost.Child = new Panel { Children = { main, _lockLayer } };
         Content = _scaleHost;
@@ -98,8 +98,22 @@ public sealed class MainWindow : Window
         _timer.Start();
 
         Status("Sẵn sàng.", "muted");
+        RefreshMachineLock();
         Navigate(_mod, _item);
         ShowLock();
+    }
+
+    readonly Border _lockBar = new() { Background = Ui.BadSoft, BorderBrush = Ui.Bad, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 6), IsVisible = false };
+
+    /// <summary>Thanh báo CHỈ XEM (dữ liệu có gói cấu hình không cấp cho máy này). Gọi lại sau khi cài gói / phục hồi dữ liệu.</summary>
+    public void RefreshMachineLock()
+    {
+        _lockBar.IsVisible = QuanLyNPL.Data.MachineLock.ViewOnly;
+        if (!_lockBar.IsVisible) { _lockBar.Child = null; return; }
+        var go = Ui.Btn("Mở Gói cấu hình mã hàng", () => Go("Gói cấu hình mã hàng"));
+        DockPanel.SetDock(go, Avalonia.Controls.Dock.Right);
+        _lockBar.Child = new DockPanel { Children = { go, new TextBlock { Text = "CHỈ XEM – " + QuanLyNPL.Data.MachineLock.Reason + " Gửi Mã máy cho nhà cung cấp để nhận gói cấp cho máy này.",
+            Foreground = Ui.Bad, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) } } };
     }
 
     readonly TextBox _search = new() { Width = 300, Watermark = "Tra cứu (Ctrl+K): đơn, NPL, phiếu, hóa đơn…", Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };

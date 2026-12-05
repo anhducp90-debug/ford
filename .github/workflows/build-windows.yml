@@ -45,8 +45,8 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           New-Item -ItemType Directory -Force dist | Out-Null
-          & "C:\Program Files (x86)\NSIS\makensis.exe" -V2 -DVERSION=2.11.0 "-DSRC=$PWD\publish" "-DOUT=$PWD\dist\QuanLyNPL_Setup_2.11.0.exe" installer\QuanLyNPL.nsi
-          & "C:\Program Files (x86)\NSIS\makensis.exe" -V2 -DADMIN -DVERSION=2.11.0 "-DSRC=$PWD\publish_admin" "-DOUT=$PWD\dist\QuanLyNPL_Admin_Setup_2.11.0.exe" installer\QuanLyNPL.nsi
+          & "C:\Program Files (x86)\NSIS\makensis.exe" -V2 -DVERSION=2.12.0 "-DSRC=$PWD\publish" "-DOUT=$PWD\dist\QuanLyNPL_Setup_2.12.0.exe" installer\QuanLyNPL.nsi
+          & "C:\Program Files (x86)\NSIS\makensis.exe" -V2 -DADMIN -DVERSION=2.12.0 "-DSRC=$PWD\publish_admin" "-DOUT=$PWD\dist\QuanLyNPL_Admin_Setup_2.12.0.exe" installer\QuanLyNPL.nsi
 
       - name: Upload installer
         uses: actions/upload-artifact@v4

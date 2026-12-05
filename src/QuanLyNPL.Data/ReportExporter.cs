@@ -56,7 +56,7 @@ public static class ReportExporter
                         tb.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(3)
                           .Text(v is decimal d ? AuditLog.N(d) : v?.ToString() ?? "");
             });
-            p.Footer().AlignRight().Text(x => { x.Span("Trang "); x.CurrentPageNumber(); x.Span(" / "); x.TotalPages(); });
+            p.Footer().Row(fr => { fr.RelativeItem().Text(MachineIdentity.Stamp).FontSize(7).FontColor(Colors.Grey.Medium); fr.RelativeItem().AlignRight().Text(x => { x.Span("Trang "); x.CurrentPageNumber(); x.Span(" / "); x.TotalPages(); }); });
         })).GeneratePdf(output);
     }
 

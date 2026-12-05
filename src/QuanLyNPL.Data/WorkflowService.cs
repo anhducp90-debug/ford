@@ -24,7 +24,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
     public List<SetupStep> Setup() => MasterData.Locked ? new()
     {   // bản Khách hàng: dữ liệu khai báo đến từ gói cấu hình
         new("Khai báo nơi nhận (nhà cắt, tổ may, tổ hoàn thiện…) và kho", Count("SELECT COUNT(*) FROM place WHERE kind<>'XUAT'") > 0, "Nơi xuất / Nơi nhận", "Danh mục > Nơi xuất / Nơi nhận"),
-        new("Cài gói cấu hình mã hàng (khách hàng, NPL, lưới size, mã hàng, BOM) nhận từ nhà cung cấp", Count("SELECT COUNT(*) FROM config_install") > 0 || Count("SELECT COUNT(*) FROM bom_version") > 0, "Gói cấu hình mã hàng", "Quản trị > Gói cấu hình mã hàng"),
+        new("Gửi Mã máy cho nhà cung cấp, cài gói cấu hình mã hàng (khách hàng, NPL, lưới size, mã hàng, BOM) cấp cho máy này", Count("SELECT COUNT(*) FROM config_install") > 0 || Count("SELECT COUNT(*) FROM bom_version") > 0, "Gói cấu hình mã hàng", "Quản trị > Gói cấu hình mã hàng"),
         new("Nhập tồn đầu kỳ / nhập kho NPL", Count("SELECT COUNT(*) FROM stock_doc WHERE type='IN' AND status='CONFIRMED'") > 0, "Phiếu nhập", "Kho > Phiếu nhập"),
         new("Lập đơn hàng", Count("SELECT COUNT(*) FROM \"order\"") > 0, "Đơn hàng", "Đơn hàng > Đơn hàng"),
     } : new()
@@ -55,6 +55,8 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
                 (d.Scope is not null && d.RefDocId is null && d.Type == "OUT" ? " · đang giữ chỗ số lượng cấp" : ""),
                 "Mở phiếu", d.OrderId, d.IssuePlaceId, d.Id, target));
         }
+        if (MachineLock.ViewOnly)
+            items.Add(new("An toàn dữ liệu", "bad", "Chỉ xem: dữ liệu có gói cấu hình không cấp cho máy này", MachineLock.Reason ?? "", "Mở", Target: "config"));
         if (IntegrityService.LastResult is { } ir && ir.Any(i => i.Level == "Lỗi"))
             items.Add(new("An toàn dữ liệu", "bad", $"Kiểm tra dữ liệu phát hiện {ir.Count(i => i.Level == "Lỗi")} lỗi số liệu",
                 string.Join("; ", ir.Where(i => i.Level == "Lỗi").Select(i => i.Message).Take(2)) + (ir.Count(i => i.Level == "Lỗi") > 2 ? " …" : ""), "Xem", Target: "control"));

@@ -22,18 +22,29 @@ public sealed record ConfigData(
     string Format, int FormatVersion, string Id, int Version, DateTime CreatedAt, string Title, string? Note,
     string CustomerCode, string CustomerName, List<CfgMaterial> Materials,
     string GridCode, string GridName, List<CfgGridItem> GridItems,
-    string ProductCode, string ProductName, List<CfgVariant> Variants, List<CfgBom> Boms);
+    string ProductCode, string ProductName, List<CfgVariant> Variants, List<CfgBom> Boms, string? Machine = null);
 
-/// <summary>Tệp gói: nội dung (JSON) + chữ ký số ECDSA P-256 / SHA-256 của nhà cung cấp.</summary>
-public sealed record SignedConfig(string Payload, string Signature, string KeyId);
+/// <summary>Tệp gói: nội dung (JSON) + chữ ký số ECDSA P-256 / SHA-256 của nhà cung cấp.
+/// MachineSig = chữ ký trên (gói, phiên bản, dấu máy) – lưu lại khi cài để kiểm tra dữ liệu thuộc đúng máy.</summary>
+public sealed record SignedConfig(string Payload, string Signature, string KeyId, string? MachineSig = null);
+
+/// <summary>Gói đã mã hóa cho một máy: chỉ máy có mã máy tương ứng giải mã được (ECDH P-256 + AES-256-GCM).</summary>
+public sealed record SealedConfig(string Format, string Machine, string Epk, string Nonce, string Data, string Tag);
+
+/// <summary>Máy khách đã đăng ký ở bản Quản trị để xuất gói.</summary>
+public sealed record ConfigMachine(string Code, string Fp, string Label, DateTime CreatedAt)
+{
+    public string Short => MachineIdentity.ShortOf(Fp);
+}
 
 public sealed record ConfigPreview(ConfigData Data, string KeyId, string Hash, int? InstalledVersion, bool SameAsInstalled,
-    List<string> Adds, List<string> Updates, List<string> Unchanged, List<string> Errors, List<string> Notes)
+    List<string> Adds, List<string> Updates, List<string> Unchanged, List<string> Errors, List<string> Notes,
+    string? MachineSig = null, string? KeyPem = null)
 {
     public bool CanApply => Errors.Count == 0;
 }
 
-public sealed record InstalledConfig(string ConfigId, int Version, string Title, DateTime InstalledAt, string KeyId, string Summary);
+public sealed record InstalledConfig(string ConfigId, int Version, string Title, DateTime InstalledAt, string KeyId, string Summary, string? Machine = null);
 
 /// <summary>
 /// Gói cấu hình mã hàng: nhà cung cấp XUẤT (ký bằng khóa riêng) từ dữ liệu đã khai báo; người dùng CÀI vào ứng dụng.
@@ -45,6 +56,7 @@ public sealed class ConfigService(SqliteConnection c)
     public const string FormatName = "QLNPL-CONFIG";
     public const int FormatVer = 1;
     public const string FileExt = "qlnpl";
+    public const string SealedFormat = "QLNPL-SEALED";
     static readonly JsonSerializerOptions Json = new() { WriteIndented = false, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     // ---------------- Khóa ký ----------------
@@ -89,14 +101,26 @@ public sealed class ConfigService(SqliteConnection c)
             p.Code, p.Name, variants.Select(v => new CfgVariant(v.Code, v.Name, v.Group, v.QtyPerSet)).ToList(), boms);
     }
 
-    /// <summary>Xuất gói đã ký. Ghi nhớ số phiên bản đã xuất của mã hàng.</summary>
-    public byte[] Export(long productId, string title, string? note, string privatePem, int? version = null)
+    /// <summary>
+    /// Xuất gói đã ký. Có <paramref name="machineCode"/>: gói gắn với máy đó (dấu máy nằm trong nội dung đã ký) và được mã hóa
+    /// chỉ máy đó giải mã được – bản Khách hàng chỉ cài loại gói này. Ghi nhớ số phiên bản đã xuất của mã hàng.
+    /// </summary>
+    public byte[] Export(long productId, string title, string? note, string privatePem, int? version = null, string? machineCode = null)
     {
         var v = version ?? NextVersion(productId);
         var data = Build(productId, v, title, note);
-        var bytes = Sign(data, privatePem);
+        byte[] bytes;
+        string where = "";
+        if (machineCode is not null)
+        {
+            var (pub, fp) = MachineIdentity.ParseCode(machineCode);
+            data = data with { Machine = fp };
+            bytes = Seal(Sign(data, privatePem), pub, fp);
+            where = $" · máy {MachineIdentity.ShortOf(fp)}" + (Machines().FirstOrDefault(m => m.Fp == fp) is { } cm ? $" ({cm.Label})" : "");
+        }
+        else bytes = Sign(data, privatePem);
         Db.Exec(c, "INSERT INTO app_setting(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v", null, ("$k", $"cfg_out:{productId}"), ("$v", v.ToString()));
-        AuditLog.Write(c, "config", "Xuất cấu hình", data.Id, null, $"phiên bản {v} · {data.Title}");
+        AuditLog.Write(c, "config", "Xuất cấu hình", data.Id, null, $"phiên bản {v} · {data.Title}{where}");
         return bytes;
     }
 
@@ -106,31 +130,88 @@ public sealed class ConfigService(SqliteConnection c)
         try { k.ImportFromPem(privatePem); } catch (Exception) { throw new BusinessException("Tệp khóa ký không hợp lệ (cần khóa riêng PEM)."); }
         var payload = JsonSerializer.Serialize(data, Json);
         var sig = k.SignData(Encoding.UTF8.GetBytes(payload), HashAlgorithmName.SHA256);
+        var msig = data.Machine is null ? null : Convert.ToBase64String(k.SignData(Encoding.UTF8.GetBytes(MachineLock.Token(data.Id, data.Version, data.Machine)), HashAlgorithmName.SHA256));
         var pub = k.ExportSubjectPublicKeyInfoPem();
-        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new SignedConfig(payload, Convert.ToBase64String(sig), KeyId(pub)), Json));
+        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new SignedConfig(payload, Convert.ToBase64String(sig), KeyId(pub), msig), Json));
     }
+
+    /// <summary>Mã hóa gói đã ký cho một máy.</summary>
+    public static byte[] Seal(byte[] signedFile, System.Security.Cryptography.ECParameters machinePub, string fp)
+    {
+        var (epk, nonce, cipher, tag) = MachineIdentity.Seal(machinePub, fp, signedFile);
+        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new SealedConfig(SealedFormat, fp, Convert.ToBase64String(epk), Convert.ToBase64String(nonce),
+            Convert.ToBase64String(cipher), Convert.ToBase64String(tag)), Json));
+    }
+
+    // ---------------- Máy khách (bản Quản trị) ----------------
+    public List<ConfigMachine> Machines() =>
+        Db.Query(c, "SELECT code,fp,label,created_at FROM config_machine ORDER BY label", r => new ConfigMachine(r.GetString(0), r.GetString(1), r.GetString(2), Db.Date(r.GetString(3))));
+
+    /// <summary>Lưu máy khách (mã máy + tên gợi nhớ). Mã đã có thì cập nhật tên.</summary>
+    public ConfigMachine SaveMachine(string code, string label)
+    {
+        var (_, fp) = MachineIdentity.ParseCode(code);
+        var norm = MachineIdentity.NormalizeCode(code);
+        if (string.IsNullOrWhiteSpace(label)) throw new BusinessException("Nhập tên gợi nhớ cho máy (vd. 307 – máy kho chị Lan).");
+        Db.Exec(c, "INSERT INTO config_machine(code,fp,label,created_at) VALUES($c,$f,$l,$t) ON CONFLICT(code) DO UPDATE SET label=$l", null,
+            ("$c", norm), ("$f", fp), ("$l", label.Trim()), ("$t", Db.Date(DateTime.Now)));
+        return Machines().First(m => m.Fp == fp);
+    }
+
+    public void DeleteMachine(string code) => Db.Exec(c, "DELETE FROM config_machine WHERE code=$c", null, ("$c", code));
 
     // ---------------- Kiểm tra (người dùng) ----------------
     /// <summary>Đọc tệp gói, kiểm tra chữ ký với các khóa công khai tin cậy. Sai chữ ký / đã bị sửa → từ chối.</summary>
     public static (ConfigData data, string keyId, string hash) Verify(byte[] file, IEnumerable<string>? trustedPublicPems = null)
     {
+        var r = VerifyFull(file, trustedPublicPems);
+        return (r.data, r.keyId, r.hash);
+    }
+
+    /// <summary>
+    /// Kiểm tra đầy đủ: gói mã hóa → phải dành cho máy này (dấu máy) rồi giải mã; chữ ký hợp lệ; dấu máy trong nội dung đã ký khớp máy này.
+    /// Bản Khách hàng từ chối gói không gắn máy.
+    /// </summary>
+    public static (ConfigData data, string keyId, string hash, string? machineSig, string keyPem) VerifyFull(byte[] file, IEnumerable<string>? trustedPublicPems = null)
+    {
+        var me = MachineIdentity.Current;
+        SealedConfig? sealedEnv = null;
+        try { sealedEnv = JsonSerializer.Deserialize<SealedConfig>(file, Json); } catch (Exception) { /* không phải JSON hợp lệ – xử lý bên dưới */ }
+        if (sealedEnv is { Format: SealedFormat })
+        {
+            if (!string.Equals(sealedEnv.Machine, me.Fp, StringComparison.OrdinalIgnoreCase))
+                throw new BusinessException($"Gói cấu hình này cấp cho máy {MachineIdentity.ShortOf(sealedEnv.Machine ?? "")}, không phải máy này ({me.Short}) – không cài được.\n" +
+                                            "Mỗi gói chỉ dùng cho một máy: gửi Mã máy của máy này cho nhà cung cấp để nhận gói riêng.");
+            byte[] Bin(string? x) { try { return Convert.FromBase64String(x ?? ""); } catch (FormatException) { throw new BusinessException("Gói cấu hình bị hỏng."); } }
+            file = me.Open(Bin(sealedEnv.Epk), Bin(sealedEnv.Nonce), Bin(sealedEnv.Data), Bin(sealedEnv.Tag));
+        }
         SignedConfig env;
         try { env = JsonSerializer.Deserialize<SignedConfig>(file, Json) ?? throw new FormatException(); }
         catch (Exception) { throw new BusinessException("Tệp không phải gói cấu hình của ứng dụng."); }
         var payload = Encoding.UTF8.GetBytes(env.Payload ?? "");
         byte[] sig;
         try { sig = Convert.FromBase64String(env.Signature ?? ""); } catch (FormatException) { throw new BusinessException("Gói cấu hình không có chữ ký hợp lệ."); }
-        var ok = false; string keyId = "";
+        var ok = false; string keyId = "", keyPem = "";
         foreach (var pem in trustedPublicPems ?? ConfigKeys.Trusted)
         {
             using var k = ECDsa.Create(); k.ImportFromPem(pem);
-            if (k.VerifyData(payload, sig, HashAlgorithmName.SHA256)) { ok = true; keyId = KeyId(pem); break; }
+            if (k.VerifyData(payload, sig, HashAlgorithmName.SHA256)) { ok = true; keyId = KeyId(pem); keyPem = pem; break; }
         }
         if (!ok) throw new BusinessException("Gói cấu hình không do nhà cung cấp phát hành hoặc đã bị sửa đổi – không cài được.");
         var data = JsonSerializer.Deserialize<ConfigData>(payload, Json) ?? throw new BusinessException("Gói cấu hình rỗng.");
         if (data.Format != FormatName) throw new BusinessException("Tệp không phải gói cấu hình của ứng dụng.");
         if (data.FormatVersion > FormatVer) throw new BusinessException("Gói cấu hình dùng định dạng mới hơn: hãy cập nhật ứng dụng.");
-        return (data, keyId, Convert.ToHexString(SHA256.HashData(payload))[..16]);
+        if (data.Machine is not null)
+        {
+            if (!string.Equals(data.Machine, me.Fp, StringComparison.OrdinalIgnoreCase))
+                throw new BusinessException($"Gói cấu hình này cấp cho máy {MachineIdentity.ShortOf(data.Machine)}, không phải máy này ({me.Short}) – không cài được.");
+            if (!MachineLock.ValidToken(data.Id, data.Version, data.Machine, env.MachineSig, new[] { keyPem }))
+                throw new BusinessException("Gói cấu hình không do nhà cung cấp phát hành hoặc đã bị sửa đổi – không cài được.");
+        }
+        else if (MasterData.Locked)
+            throw new BusinessException($"Gói cấu hình này không gắn với máy nào – bản Khách hàng chỉ cài gói cấp riêng cho máy này ({me.Short}).\n" +
+                                        "Gửi Mã máy (hiện ở màn hình này) cho nhà cung cấp để nhận gói.");
+        return (data, keyId, Convert.ToHexString(SHA256.HashData(payload))[..16], data.Machine is null ? null : env.MachineSig, keyPem);
     }
 
     // ---------------- Xem trước + cài ----------------
@@ -144,16 +225,16 @@ public sealed class ConfigService(SqliteConnection c)
     static string Key(IEnumerable<CfgBomLine> ls) => LinesKey(ls.Select(l => (l.Material, l.Size, l.Usage, l.Waste, l.Part ?? "", l.Qty, l.Dim, l.DimUnit)));
 
     public List<InstalledConfig> Installed() =>
-        Db.Query(c, "SELECT config_id,version,title,installed_at,key_id,summary FROM config_install ORDER BY id DESC",
-            r => new InstalledConfig(r.GetString(0), r.GetInt32(1), r.GetString(2), Db.Date(r.GetString(3)), r.GetString(4), r.GetString(5)));
+        Db.Query(c, "SELECT config_id,version,title,installed_at,key_id,summary,machine FROM config_install ORDER BY id DESC",
+            r => new InstalledConfig(r.GetString(0), r.GetInt32(1), r.GetString(2), Db.Date(r.GetString(3)), r.GetString(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6)));
 
     public ConfigPreview Preview(byte[] file, IEnumerable<string>? trusted = null)
     {
-        var (d, keyId, hash) = Verify(file, trusted);
-        return Preview(d, keyId, hash);
+        var (d, keyId, hash, msig, pem) = VerifyFull(file, trusted);
+        return Preview(d, keyId, hash, msig, pem);
     }
 
-    public ConfigPreview Preview(ConfigData d, string keyId, string hash)
+    public ConfigPreview Preview(ConfigData d, string keyId, string hash, string? machineSig = null, string? keyPem = null)
     {
         var q = new Queries(c); var cat = new CatalogRepository(c);
         var adds = new List<string>(); var upd = new List<string>(); var same = new List<string>(); var errs = new List<string>(); var notes = new List<string>();
@@ -244,14 +325,17 @@ public sealed class ConfigService(SqliteConnection c)
         }
         foreach (var e in boms.Where(x => d.Boms.All(b => b.Type != x.Type || b.PerSet != x.PerSet || (!b.PerSet && b.Variant != x.VariantCode))))
             notes.Add($"{e.Name} có trong ứng dụng nhưng không có trong gói (giữ nguyên).");
-        return new(d, keyId, hash, installed, sameAsInstalled, adds, upd, same, errs, notes);
+        return new(d, keyId, hash, installed, sameAsInstalled, adds, upd, same, errs, notes, machineSig, keyPem);
     }
 
     /// <summary>Cài gói: ghi đè mục khác thông số, ghi thêm mục mới. Gọi Preview trước; còn lỗi thì không cài.</summary>
     public ConfigPreview Apply(ConfigPreview pv)
     {
+        if (MasterData.Locked && (pv.Data.Machine != MachineIdentity.Current.Fp || pv.MachineSig is null))
+            throw new BusinessException("Bản Khách hàng chỉ cài gói cấu hình cấp riêng cho máy này.");
         using var _unlock = MasterData.Unlock();          // gói đã xác thực chữ ký: được ghi dữ liệu khai báo (cả bản Khách hàng)
-        var fresh = Preview(pv.Data, pv.KeyId, pv.Hash);   // dữ liệu có thể đã đổi từ lúc xem trước
+        using var _unlockMachine = MachineLock.Unlock();   // cài gói cấp cho máy này là cách thoát chế độ chỉ xem
+        var fresh = Preview(pv.Data, pv.KeyId, pv.Hash, pv.MachineSig, pv.KeyPem);   // dữ liệu có thể đã đổi từ lúc xem trước
         if (!fresh.CanApply) throw new BusinessException("Không cài được gói cấu hình:\n" + string.Join("\n", fresh.Errors));
         var d = fresh.Data;
         var q = new Queries(c); var cat = new CatalogRepository(c); var bomRepo = new BomRepository(c);
@@ -316,9 +400,11 @@ public sealed class ConfigService(SqliteConnection c)
         }
 
         var summary = $"thêm {fresh.Adds.Count}, cập nhật {fresh.Updates.Count}, giữ nguyên {fresh.Unchanged.Count}";
-        Db.Exec(c, "INSERT INTO config_install(config_id,version,title,installed_at,hash,key_id,summary) VALUES($i,$v,$t,$a,$h,$k,$s)", null,
-            ("$i", d.Id), ("$v", d.Version), ("$t", d.Title), ("$a", Db.Date(DateTime.Now)), ("$h", fresh.Hash), ("$k", fresh.KeyId), ("$s", summary));
-        AuditLog.Write(c, "config", "Cài cấu hình", d.Id, null, $"phiên bản {d.Version} · {d.Title} · {summary}");
+        Db.Exec(c, "INSERT INTO config_install(config_id,version,title,installed_at,hash,key_id,summary,machine,machine_sig) VALUES($i,$v,$t,$a,$h,$k,$s,$m,$ms)", null,
+            ("$i", d.Id), ("$v", d.Version), ("$t", d.Title), ("$a", Db.Date(DateTime.Now)), ("$h", fresh.Hash), ("$k", fresh.KeyId), ("$s", summary),
+            ("$m", d.Machine), ("$ms", fresh.MachineSig));
+        AuditLog.Write(c, "config", "Cài cấu hình", d.Id, null, $"phiên bản {d.Version} · {d.Title} · {summary}" + (d.Machine is null ? "" : $" · máy {MachineIdentity.ShortOf(d.Machine)}"));
+        if (MasterData.Locked) MachineLock.Check(c, pv.KeyPem is { Length: > 0 } k ? ConfigKeys.Trusted.Append(k) : null);
         return fresh;
     }
 }

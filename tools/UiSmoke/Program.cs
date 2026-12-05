@@ -268,7 +268,9 @@ Go("Cân đối tổ"); Shot(w, "901g_can_doi_to");
     Go("Gói cấu hình mã hàng");
     var cs = All<QuanLyNPL.App.Screens.ConfigScreen>().First();
     var p04 = x.Q.Products().First(p => p.Code == "MH-2204");
-    cs.ExportTo(p04.Id, 1, keyPath, pkgPath); Pump();
+    var mThis = x.Config.SaveMachine(MachineIdentity.Current.Code.Replace("-", " ").ToLowerInvariant(), "Máy thử nghiệm");
+    Expect(x.Config.Machines().Single().Fp == MachineIdentity.Current.Fp, "lưu máy khách từ mã máy dán vào (chấp nhận khoảng trắng / chữ thường)");
+    cs.ExportTo(p04.Id, 1, keyPath, pkgPath, mThis.Code); Pump();
     Expect(File.Exists(pkgPath) && w.StatusText.Contains("Đã xuất gói phiên bản 1"), "xuất gói cấu hình mã hàng MH-2204 (đã ký)");
     cs.LoadPackage(pkgPath, new[] { pub }); Pump();
     Shot(w, "907a_goi_cau_hinh_xem_truoc");
@@ -382,7 +384,7 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Go("BOM & định mức"); RShot(Num() + "_ban_khach_hang_bom");
     Expect(!HasBtn("Lưu phiên bản mới") && !HasBtn("Nhập từ Excel → phiên bản mới") && !HasBtn("Tạo BOM"), "bản Khách hàng: BOM chỉ xem (bảng định mức + xuất Excel)");
     Go("Gói cấu hình mã hàng"); Expect(!HasBtn("Xuất gói…") && HasBtn("Chọn gói cấu hình (.qlnpl)…"), "bản Khách hàng: chỉ cài gói, không có xuất gói");
-    Go("Việc cần làm"); Expect(HasText("Cài gói cấu hình mã hàng") || x.Flow.Setup().Any(st => st.Title.StartsWith("Cài gói cấu hình")), "bản Khách hàng: hướng dẫn bắt đầu = cài gói cấu hình");
+    Go("Việc cần làm"); Expect(x.Flow.Setup().Any(st => st.Title.StartsWith("Gửi Mã máy cho nhà cung cấp, cài gói cấu hình")), "bản Khách hàng: hướng dẫn bắt đầu = cài gói cấu hình");
     var kid = x.Q.Customers().First().Id;
     try { x.Cat.AddMaterial("KH_CHAN", "Thử", "m", kid); Expect(false, "bản Khách hàng: tầng dữ liệu chặn thêm NPL"); }
     catch (BusinessException ex) { Expect(ex.Message.Contains("Bản Khách hàng"), "bản Khách hàng: tầng dữ liệu chặn thêm NPL (" + ex.Message[..40] + "…)"); }
@@ -390,9 +392,22 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     var (priv, pub) = ConfigService.NewKeyPair();
     var cd = x.Config.Build(pid, 99, "Thử bản khách hàng", null);
     var cd2 = cd with { Materials = cd.Materials.Select((m, i) => i == 0 ? m with { Name = m.Name + " (gói mới)" } : m).ToList() };
-    var pvk = x.Config.Preview(ConfigService.Sign(cd2, priv), new[] { pub });
+    try { x.Config.Preview(ConfigService.Sign(cd2, priv), new[] { pub }); Expect(false, "bản Khách hàng: từ chối gói không gắn máy"); }
+    catch (BusinessException ex) { Expect(ex.Message.Contains("không gắn với máy"), "bản Khách hàng: từ chối gói không gắn máy"); }
+    var pvk = x.Config.Preview(ConfigService.Seal(ConfigService.Sign(cd2 with { Machine = MachineIdentity.Current.Fp }, priv),
+        MachineIdentity.ParseCode(MachineIdentity.Current.Code).pub, MachineIdentity.Current.Fp), new[] { pub });
     x.Config.Apply(pvk);
-    Expect(x.Q.Materials().Any(m => m.Name.EndsWith("(gói mới)")), "bản Khách hàng: cài gói cấu hình đã ký vẫn cập nhật được dữ liệu khai báo");
+    Expect(x.Q.Materials().Any(m => m.Name.EndsWith("(gói mới)")), "bản Khách hàng: cài gói cấu hình cấp cho máy này vẫn cập nhật được dữ liệu khai báo");
+    // Dữ liệu chép sang máy khác → chỉ xem
+    var realMachine = MachineIdentity.Current;
+    MachineIdentity.Current = MachineIdentity.FromSeed("WIN|MAY-KHAC");
+    MachineLock.Check(x.C); w.RefreshMachineLock();
+    Go("Gói cấu hình mã hàng"); RShot(Num() + "_chi_xem_may_khac");
+    Expect(MachineLock.ViewOnly && w.GetVisualDescendantsTexts().Any(t => t.StartsWith("CHỈ XEM")), "dữ liệu chép sang máy khác: hiện thanh CHỈ XEM");
+    try { x.Stock.CreateDraft("IN", "CHAN-01", new[] { (x.Q.Materials().First().Code, 1m) }); Expect(false, "chỉ xem: chặn lập phiếu"); }
+    catch (BusinessException ex) { Expect(ex.Message.Contains("CHỈ XEM"), "chỉ xem: chặn lập phiếu ở tầng dữ liệu"); }
+    Go("Tồn hiện tại"); Expect(w.GetVisualDescendantsTexts().Any(t => t.StartsWith("CHỈ XEM")), "chỉ xem: vẫn mở được màn tồn kho");
+    MachineIdentity.Current = realMachine; MachineLock.Reset(); w.RefreshMachineLock();
     Edition.IsAdmin = true; Edition.Apply();
     Go("Gói cấu hình mã hàng"); Expect(HasBtn("Xuất gói…"), "bản Quản trị: có xuất gói cấu hình");
 }

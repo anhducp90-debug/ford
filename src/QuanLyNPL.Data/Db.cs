@@ -19,6 +19,7 @@ public static class Db
     public static void Migrate(SqliteConnection c)
     {
         var v = Convert.ToInt32(Scalar(c, "PRAGMA user_version;"));
+        using var _ = MachineLock.Unlock();   // nâng cấp cấu trúc dữ liệu luôn được chạy (kể cả khi chỉ xem)
         for (var i = v; i < Schema.Migrations.Length; i++)
         {
             using var tx = c.BeginTransaction();
@@ -45,6 +46,7 @@ public static class Db
 
     public static int Exec(SqliteConnection c, string sql, SqliteTransaction? tx = null, params (string, object?)[] p)
     {
+        MachineLock.Guard(sql);
         using var cmd = Cmd(c, sql, tx, p);
         try { return cmd.ExecuteNonQuery(); }
         catch (SqliteException ex) when (ex.SqliteErrorCode == 19 && ex.Message.Contains("UNIQUE"))

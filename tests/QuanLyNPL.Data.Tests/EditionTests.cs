@@ -12,7 +12,7 @@ public class EditionTests
         using var vendor = new Fixture();
         vendor.BomAll(new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
         var (priv, pub) = ConfigService.NewKeyPair();
-        var pkg = new ConfigService(vendor.C).Export(vendor.Prod, "MH1", null, priv);
+        var pkg = new ConfigService(vendor.C).Export(vendor.Prod, "MH1", null, priv, machineCode: MachineIdentity.Current.Code);
         using var cust = new Fixture();
         MasterData.Locked = true;
         try
@@ -22,7 +22,7 @@ public class EditionTests
             Assert.Throws<BusinessException>(() => cust.Bom.CreateBom(cust.VAo, BomType.SanXuat));
             Assert.Throws<BusinessException>(() => new DeleteService(cust.C).DeleteMaterial("CHI"));
             Assert.Throws<BusinessException>(() => cust.Cat.UpdateProduct(cust.Prod, "Đổi tên"));
-            // cài gói cấu hình đã ký: được
+            // cài gói cấu hình đã ký, cấp cho máy này: được
             var cfg = new ConfigService(cust.C);
             var pv = cfg.Preview(pkg, new[] { pub });
             Assert.True(pv.CanApply, string.Join("; ", pv.Errors));

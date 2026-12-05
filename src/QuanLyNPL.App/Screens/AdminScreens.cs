@@ -51,6 +51,7 @@ public sealed class BackupScreen : Screen
                     if (!await Dialog.Confirm("Phục hồi dữ liệu", $"Ghi đè dữ liệu hiện tại bằng tệp:\n{p}\n\nThao tác này không hoàn tác được (ngoài bản sao lưu an toàn tự động).", "Phục hồi", danger: true)) return;
                     var safety = X.Backup.Restore(p, X.BackupDir);
                     App.Main.Status("Đã phục hồi. Bản an toàn trước khi phục hồi: " + safety, "ok");
+                    App.Main.RefreshMachineLock();
                     Reload();
                 }, danger: true))),
             Ui.Card("Các bản sao lưu tự động",

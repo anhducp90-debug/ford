@@ -206,6 +206,13 @@ ALTER TABLE stock_doc_line ADD COLUMN subst_factor TEXT;
 CREATE TABLE period_lock(id INTEGER PRIMARY KEY, action TEXT NOT NULL CHECK(action IN ('LOCK','UNLOCK')), locked_until TEXT, reason TEXT, created_at TEXT NOT NULL);
 CREATE TABLE period_lock_balance(lock_id INTEGER NOT NULL REFERENCES period_lock(id), material_id INTEGER NOT NULL REFERENCES material(id), qty TEXT NOT NULL,
   PRIMARY KEY(lock_id, material_id));
+",
+@"
+-- Gói cấu hình gắn với một máy: dấu máy được cấp + chữ ký của nhà cung cấp trên (gói, phiên bản, dấu máy).
+-- config_machine: danh sách máy khách (bản Quản trị) để chọn khi xuất gói.
+ALTER TABLE config_install ADD COLUMN machine TEXT;
+ALTER TABLE config_install ADD COLUMN machine_sig TEXT;
+CREATE TABLE config_machine(code TEXT PRIMARY KEY, fp TEXT NOT NULL UNIQUE, label TEXT NOT NULL, created_at TEXT NOT NULL);
 "
     };
 }

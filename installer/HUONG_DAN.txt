@@ -211,6 +211,17 @@ QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      không lẫn dữ liệu. Thanh tiêu đề ghi rõ "BẢN QUẢN TRỊ" / "BẢN KHÁCH HÀNG".
    - KHÔNG gửi tệp khóa ký (khóa riêng .pem) và bộ cài bản Quản trị cho khách hàng.
 
+14h. MỖI GÓI CẤU HÌNH CHỈ DÙNG CHO MỘT MÁY (bản 2.12.0):
+   - Bản Khách hàng hiện MÃ MÁY (Quản trị > Gói cấu hình mã hàng > "Mã máy của máy này", 56 ký tự). Bấm
+     "Sao chép mã máy" rồi gửi qua Zalo / email cho nhà cung cấp.
+   - Nhà cung cấp (bản Quản trị): dán mã máy vào "Thêm máy", đặt tên gợi nhớ, "Lưu máy"; khi xuất gói chọn
+     "Cấp cho máy". Gói được mã hóa riêng cho máy đó: máy khác không mở được, không cài được.
+   - Bản Khách hàng chỉ cài gói cấp cho đúng máy của mình; gói không gắn máy hoặc của máy khác bị từ chối.
+   - Chép nguyên dữ liệu sang máy khác (hoặc cài lại Windows, thay ổ cứng chứa Windows): phần mềm mở ở chế độ
+     CHỈ XEM (xem, tra cứu, xuất báo cáo được; không lập phiếu, đơn, cấp phát...). Muốn dùng tiếp: gửi mã máy
+     mới cho nhà cung cấp, cài các gói được cấp lại cho máy này là dùng bình thường, dữ liệu cũ giữ nguyên.
+   - Phiếu và báo cáo PDF in dấu máy (vd. "Máy 1BBC-428D") ở chân trang.
+
 15. Gói cấu hình mã hàng (bản 2.0.0) - Quản trị > Gói cấu hình mã hàng:
    - Mỗi gói (tệp .qlnpl) chứa đủ dữ liệu cho một mã hàng: khách hàng, NPL dùng trong BOM, lưới size,
      mã hàng, chủng loại, mọi BOM (kèm ngày hiệu lực). Gói có phiên bản và chữ ký số của nhà cung cấp.

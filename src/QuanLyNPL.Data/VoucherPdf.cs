@@ -140,7 +140,7 @@ public static class VoucherPdf
                         });
                 });
             });
-            p.Footer().AlignRight().Text(x => { x.Span("Trang ").FontSize(8); x.CurrentPageNumber().FontSize(8); x.Span(" / ").FontSize(8); x.TotalPages().FontSize(8); });
+            p.Footer().Row(fr => { fr.RelativeItem().Text(MachineIdentity.Stamp).FontSize(7).FontColor(Colors.Grey.Medium); fr.RelativeItem().AlignRight().Text(x => { x.Span("Trang ").FontSize(8); x.CurrentPageNumber().FontSize(8); x.Span(" / ").FontSize(8); x.TotalPages().FontSize(8); }); });
         });
         if (cuts.Count > 0) doc.Page(p => CutPage(p, d, company, qtyText, cuts, lines));
         }).GeneratePdf(output);
@@ -224,6 +224,6 @@ public static class VoucherPdf
                     });
             });
         });
-        p.Footer().AlignRight().Text(x => { x.Span($"{d.DocNo} · trang ").FontSize(8); x.CurrentPageNumber().FontSize(8); x.Span(" / ").FontSize(8); x.TotalPages().FontSize(8); });
+        p.Footer().Row(fr => { fr.RelativeItem().Text(MachineIdentity.Stamp).FontSize(7).FontColor(Colors.Grey.Medium); fr.RelativeItem().AlignRight().Text(x => { x.Span($"{d.DocNo} · trang ").FontSize(8); x.CurrentPageNumber().FontSize(8); x.Span(" / ").FontSize(8); x.TotalPages().FontSize(8); }); });
     }
 }

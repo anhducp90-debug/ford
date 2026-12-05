@@ -357,3 +357,12 @@ PDF trộn trang dọc và trang ngang thì máy in áp chiều trang đầu cho
 - Giao diện bản Khách hàng: các màn Khách hàng / NPL / Lưới size / Mã hàng / Chủng loại / BOM hiện banner "nhận từ gói cấu hình – chỉ xem", ẩn thẻ khai báo, nút sửa / xóa / nhập Excel; BOM hiện bảng định mức chỉ xem + xuất Excel; Gói cấu hình chỉ có Cài gói. Trang Việc cần làm: bước bắt đầu = cài gói cấu hình.
 - Bản Quản trị: như cũ + Xuất gói (nhớ đường dẫn tệp khóa ký, không lưu nội dung khóa).
 - Bộ cài: `installer/QuanLyNPL.nsi` thêm `-DADMIN` (tên, thư mục cài, lối tắt, khóa gỡ cài đặt, thư mục dữ liệu riêng). Kiểm thử chạy tuần tự (trạng thái tĩnh `MasterData.Locked`).
+
+## 37. Mỗi gói cấu hình chỉ dùng cho một máy (bản 2.12.0)
+
+- **Danh tính máy** (`MachineIdentity`): khóa ECDH P-256 sinh cố định từ `MachineGuid` của Windows (HKLM\SOFTWARE\Microsoft\Cryptography). Mã máy = khóa công khai nén (33 byte) + 2 byte kiểm tra, base32, 14 nhóm × 4 ký tự; dấu máy (Fp) = 16 hex đầu của SHA-256 khóa công khai. Gõ / dán sai một ký tự → báo mã không hợp lệ.
+- **Xuất gói** (bản Quản trị): chọn máy trong danh sách `config_machine` (mã máy + tên gợi nhớ). Nội dung đã ký mang `Machine = Fp`; kèm `MachineSig` = chữ ký trên `QLNPL-LIC|gói|phiên bản|Fp`. Tệp gói được mã hóa cho máy đó (ECDH tạm thời + AES-256-GCM, AAD = Fp) → máy khác không đọc được nội dung, không sửa được vỏ để đổi máy (giải mã thất bại; dấu máy trong nội dung đã ký cũng không khớp).
+- **Cài gói** (bản Khách hàng): chỉ nhận gói mã hóa cho đúng máy, chữ ký + `MachineSig` hợp lệ; gói không gắn máy bị từ chối (bản Quản trị vẫn cài được để chạy thử). Lưu `machine`, `machine_sig` vào `config_install`.
+- **Chỉ xem** (`MachineLock`): khi mở phần mềm / phục hồi dữ liệu / sau khi cài gói, với mỗi gói đã cài (phiên bản mới nhất) kiểm tra dấu máy = máy đang chạy và `MachineSig` đúng khóa nhà cung cấp; có dữ liệu mã hàng mà không có gói nào cũng tính là sai. Sai → `ViewOnly`: `Db.Exec` chặn mọi câu lệnh ghi (trừ `app_setting`, PRAGMA, nâng cấp cấu trúc); thanh đỏ CHỈ XEM trên đầu, mục Việc cần làm, danh sách gói cần xin lại. Cài gói cấp cho máy này (mở tạm `MachineLock.Unlock`) → kiểm tra lại → dùng bình thường. Sửa tay cột `machine` trong SQLite không qua được vì chữ ký.
+- **Truy vết**: chân trang mọi phiếu / báo cáo PDF in "Máy XXXX-XXXX".
+- Giới hạn: chống chia sẻ tệp thông thường; không chống được người dịch ngược / sửa chương trình – phần đó dựa vào hợp đồng và dấu máy trên tài liệu.

@@ -29,6 +29,7 @@ public sealed class App : Application
             {
                 Edition.Apply();
                 X = new Ctx(Ctx.DefaultDataDir());
+                QuanLyNPL.Data.MachineLock.Check(X.C);   // bản Khách hàng: dữ liệu của máy khác → chỉ xem
                 X.AutoBackup();
                 try { QuanLyNPL.Data.IntegrityService.Refresh(X.C); } catch (Exception ex) { Log.Error("Integrity", ex); }
                 Main = new MainWindow();
