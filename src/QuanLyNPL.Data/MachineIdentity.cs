@@ -33,12 +33,35 @@ public sealed class MachineIdentity
     MachineIdentity(byte[] d)
     {
         _d = d;
-        using var k = ECDiffieHellman.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, D = d });
-        var p = k.ExportParameters(false);
-        PublicX = p.Q.X!; PublicY = p.Q.Y!;
+        (PublicX, PublicY) = PublicFromPrivate(d);
         var comp = Compress(PublicX, PublicY);
         Code = EncodeCode(comp);
         Fp = FpOf(comp);
+    }
+
+    static readonly BigInteger Gx = BigInteger.Parse("06B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296", System.Globalization.NumberStyles.HexNumber);
+    static readonly BigInteger Gy = BigInteger.Parse("04FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5", System.Globalization.NumberStyles.HexNumber);
+
+    /// <summary>Khóa công khai từ khóa riêng: tính trực tiếp trên đường cong P-256 (không phụ thuộc thư viện mật mã của hệ điều hành).</summary>
+    static (byte[] x, byte[] y) PublicFromPrivate(byte[] d)
+    {
+        BigInteger Mod(BigInteger v) => (v % P + P) % P;
+        BigInteger Inv(BigInteger v) => BigInteger.ModPow(Mod(v), P - 2, P);
+        (BigInteger x, BigInteger y)? Add((BigInteger x, BigInteger y)? a, (BigInteger x, BigInteger y)? b)
+        {
+            if (a is null) return b; if (b is null) return a;
+            var (x1, y1) = a.Value; var (x2, y2) = b.Value;
+            BigInteger l;
+            if (x1 == x2) { if (Mod(y1 + y2) == 0) return null; l = Mod((3 * x1 * x1 - 3) * Inv(2 * y1)); }
+            else l = Mod((y2 - y1) * Inv(x2 - x1));
+            var x3 = Mod(l * l - x1 - x2);
+            return (x3, Mod(l * (x1 - x3) - y1));
+        }
+        var k = new BigInteger(d, isUnsigned: true, isBigEndian: true);
+        (BigInteger x, BigInteger y)? r = null, q = (Gx, Gy);
+        for (; k > 0; k >>= 1) { if (!k.IsEven) r = Add(r, q); q = Add(q, q); }
+        byte[] B32(BigInteger v) { var b = v.ToByteArray(isUnsigned: true, isBigEndian: true); var o = new byte[32]; b.CopyTo(o, 32 - b.Length); return o; }
+        return (B32(r!.Value.x), B32(r.Value.y));
     }
 
     public static string ShortOf(string fp) => fp.Length >= 8 ? $"{fp[..4]}-{fp[4..8]}" : fp;
