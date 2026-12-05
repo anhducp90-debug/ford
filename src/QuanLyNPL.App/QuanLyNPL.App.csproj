@@ -6,8 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>QuanLyNPL</AssemblyName>
     <RootNamespace>QuanLyNPL.App</RootNamespace>
-    <Product>Quản lý kho Nguyên Phụ Liệu Xưởng May</Product>
-    <Version>2.12.1</Version>
+    <Product>GarmentStock - Quản Lý Nguyên Phụ Liệu</Product>
+    <Version>2.12.2</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
     <InvariantGlobalization>false</InvariantGlobalization>
@@ -16,7 +16,7 @@
   <PropertyGroup Condition="'$(Edition)' == 'Admin'">
     <DefineConstants>$(DefineConstants);ADMIN</DefineConstants>
     <AssemblyName>QuanLyNPL_Admin</AssemblyName>
-    <Product>Quản lý kho NPL Xưởng May – Quản trị</Product>
+    <Product>GarmentStock - Quản trị cấu hình</Product>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.2.3" />

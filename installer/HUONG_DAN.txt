@@ -1,5 +1,5 @@
-QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
-==========================================
+GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
+========================================================
 
 1. Lần đầu mở phần mềm: tạo mã PIN (ít nhất 4 chữ số). Phần mềm tự khóa sau 5 phút
    không thao tác (đổi ở Quản trị > Bảo mật & khóa PIN).
