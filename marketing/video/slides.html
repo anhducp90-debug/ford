@@ -1,44 +1,119 @@
 <!doctype html><html><head><meta charset="utf-8"><style>
+/* Khung hình video. render.js nạp narration.json vào window.SCENES rồi mở ?i=<cảnh>&v=<0 ngang | 1 dọc>. */
 *{box-sizing:border-box;margin:0}
-body{width:1280px;height:720px;overflow:hidden;font-family:Inter,sans-serif;background:#1b2f5c;color:#fff}
-.s{position:absolute;inset:0;display:grid;grid-template-columns:360px 1fr;gap:36px;padding:48px 48px 48px 56px}
-.cap{display:flex;flex-direction:column;justify-content:center;gap:18px}
-.no{font-size:15px;font-weight:700;color:#e8d3a8;letter-spacing:.02em}
-h1{font-size:40px;line-height:1.08;letter-spacing:-.02em;font-weight:800}
-p{font-size:19px;line-height:1.45;color:#d9e1f2}
-.win{align-self:center;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35);outline:2px dashed rgba(232,211,168,.55);outline-offset:8px}
-.bar{height:30px;background:#eef1f6;display:flex;align-items:center;gap:7px;padding:0 12px;font-size:12px;color:#4a5878}
-.bar i{width:10px;height:10px;border-radius:50%;background:#c9d0dd;display:inline-block}
-.bar b{margin-left:10px;font-weight:600}
-.win img{display:block;width:100%}
-.full{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 110px;gap:24px}
-.full h1{font-size:62px}
-.full p{font-size:24px;max-width:900px}
-.stitch{position:absolute;left:0;right:0;bottom:56px;border-top:3px dashed #e0393e;opacity:.9}
-.tag{display:inline-block;background:#e8d3a8;color:#1b2f5c;font-weight:800;padding:10px 18px;border-radius:6px 22px 22px 6px;font-size:18px;width:max-content}
-.list{display:grid;gap:14px;font-size:24px;color:#fff}
-.list div::before{content:"✕";color:#e0393e;font-weight:800;margin-right:14px}
-.contact{font-size:28px;line-height:1.6}
-.contact b{color:#e8d3a8}
+body{overflow:hidden;font-family:Inter,sans-serif;background:#1b2f5c;color:#fff}
+body.h{width:1280px;height:720px}
+body.v{width:540px;height:960px}
+.s{position:absolute;inset:0}
+.stitch{position:absolute;left:0;right:0;border-top:3px dashed #e0393e;opacity:.9}
+.h .stitch{bottom:40px}.v .stitch{top:34px}
+.red{color:#ff5a5f}.kraft{color:#e8d3a8}
+.logo{font-weight:800;letter-spacing:-.02em}
+.logo i{font-style:normal;color:#e8d3a8}
+
+/* HOOK: nền là ảnh màn hình mờ tối, chữ cực lớn */
+.bg{position:absolute;inset:-20px;background-size:cover;background-position:center;filter:blur(6px) brightness(.32) saturate(.6)}
+.hook{display:flex;flex-direction:column;justify-content:center;gap:22px}
+.h .hook{padding:0 90px}.v .hook{padding:0 38px 260px}
+.hook .big{font-weight:900;letter-spacing:-.03em;line-height:1.02}
+.h .hook .big{font-size:96px}.v .hook .big{font-size:76px}
+.hook .small{font-weight:700;color:#fff;background:#e0393e;padding:10px 18px;border-radius:6px;width:max-content;max-width:100%}
+.h .hook .small{font-size:34px}.v .hook .small{font-size:27px}
+
+/* PAIN */
+.pain{display:flex;flex-direction:column;justify-content:center}
+.h .pain{padding:0 110px;gap:30px}.v .pain{padding:0 36px 250px;gap:26px}
+.pain .q{font-weight:800;color:#e8d3a8}
+.h .pain .q{font-size:30px}.v .pain .q{font-size:26px}
+.pain .it{display:flex;gap:18px;align-items:flex-start;font-weight:800;line-height:1.15}
+.h .pain .it{font-size:48px}.v .pain .it{font-size:38px}
+.pain .it b{color:#fff;background:#e0393e;border-radius:50%;flex:none;display:grid;place-items:center;font-size:.6em;width:1.3em;height:1.3em;margin-top:.1em}
+
+/* REVEAL */
+.reveal{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:20px}
+.h .reveal{padding:0 110px}.v .reveal{padding:0 38px 250px}
+.reveal .pre{font-weight:700;color:#d9e1f2}
+.h .reveal .pre{font-size:30px}.v .reveal .pre{font-size:26px}
+.h .reveal .logo{font-size:110px}.v .reveal .logo{font-size:62px}
+.reveal .sub{font-weight:700}
+.h .reveal .sub{font-size:40px}.v .reveal .sub{font-size:32px}
+.tag{display:inline-block;background:#e8d3a8;color:#1b2f5c;font-weight:800;padding:10px 18px;border-radius:6px 22px 22px 6px}
+.h .tag{font-size:22px}.v .tag{font-size:20px}
+
+/* FEAT */
+.win{background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35);outline:2px dashed rgba(232,211,168,.55);outline-offset:7px}
+.bar{height:26px;background:#eef1f6;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:11px;color:#4a5878}
+.bar i{width:9px;height:9px;border-radius:50%;background:#c9d0dd;display:inline-block}
+.bar b{margin-left:8px;font-weight:600}
+.no{font-weight:800;color:#e8d3a8;letter-spacing:.02em}
+.feat h1{font-weight:800;letter-spacing:-.02em;line-height:1.08}
+.feat p{color:#d9e1f2;line-height:1.4}
+.h .feat{display:grid;grid-template-columns:380px 1fr;gap:40px;padding:44px 48px 70px 60px;align-items:center}
+.h .feat .cap{display:flex;flex-direction:column;gap:18px}
+.h .feat .no{font-size:16px}.h .feat h1{font-size:46px}.h .feat p{font-size:21px}
+.h .feat .win img{display:block;width:100%}
+.v .feat{display:flex;flex-direction:column;padding:70px 30px 0;gap:22px}
+.v .feat .no{font-size:16px}.v .feat h1{font-size:40px}.v .feat p{font-size:20px}
+.v .feat .crop{height:430px;overflow:hidden;position:relative;background:#fff}
+.v .feat .crop img{position:absolute;top:0;display:block}
+
+/* BENEFITS */
+.ben{display:flex;flex-direction:column;justify-content:center}
+.h .ben{padding:0 110px;gap:28px}.v .ben{padding:0 36px 250px;gap:24px}
+.ben .q{font-weight:800;color:#e8d3a8}
+.h .ben .q{font-size:30px}.v .ben .q{font-size:26px}
+.ben .it{display:flex;gap:18px;align-items:flex-start;font-weight:800;line-height:1.15}
+.h .ben .it{font-size:48px}.v .ben .it{font-size:38px}
+.ben .it b{color:#1b2f5c;background:#e8d3a8;border-radius:50%;flex:none;display:grid;place-items:center;font-size:.6em;width:1.3em;height:1.3em;margin-top:.1em}
+
+/* CTA */
+.cta{display:flex;flex-direction:column;justify-content:center;gap:22px}
+.h .cta{padding:0 110px}.v .cta{padding:0 38px 260px}
+.cta .big{font-weight:900;letter-spacing:-.02em;line-height:1.05}
+.h .cta .big{font-size:76px}.v .cta .big{font-size:58px}
+.cta .p{color:#d9e1f2;font-weight:600}
+.h .cta .p{font-size:28px}.v .cta .p{font-size:23px}
+.url{display:inline-block;background:#e0393e;color:#fff;font-weight:900;border-radius:10px;width:max-content;letter-spacing:-.01em}
+.h .url{font-size:58px;padding:12px 30px}.v .url{font-size:44px;padding:10px 22px}
+.cta .ph{font-weight:700;color:#e8d3a8}
+.h .cta .ph{font-size:26px}.v .cta .ph{font-size:21px}
+.corner{position:absolute;font-weight:800;opacity:.85}
+.h .corner{right:44px;top:30px;font-size:22px}.v .corner{right:30px;top:52px;font-size:18px}
 </style></head><body><div id="root"></div><script>
-const S=[
- {t:'full',h:'GarmentStock',sub:'Quản Lý Nguyên Phụ Liệu',p:'Cấp đúng, cấp đủ, biết ngay NPL đang ở đâu – từ BOM đến quyết toán đơn hàng.',tag:'Phần mềm cho xưởng 30–100 công nhân'},
- {t:'pain',h:'Những chuyện quen thuộc ở kho NPL',items:['Chuyền thiếu chỉ, thiếu mác giữa ca – dừng máy chờ','Tổ lĩnh dư không ai theo dõi, cuối đơn mất trắng','Định mức khác nhau theo size, vóc, chiều cao – tính tay dễ sai','Quyết toán với khách: thiếu số liệu, bị trừ tiền NPL']},
- {n:'1',h:'BOM theo size, vóc, chiều cao',p:'Định mức khai một lần cho từng chủng loại. Size nào thiếu dữ liệu, phần mềm cảnh báo ngay khi cấp.',img:'bom-theo-voc'},
- {n:'2',h:'Đơn hàng nhập theo ma trận size',p:'Gõ hoặc dán từ Excel số bộ theo vóc × chiều cao. Nhu cầu NPL tự tính gồm cả hao hụt.',img:'don-hang'},
- {n:'3',h:'Cấp phát cho từng tổ, từng chuyền',p:'Chọn nơi nhận và số bộ. Đề xuất = nhu cầu trừ phần dư của phiếu trước, hàng đếm được làm tròn lên.',img:'cap-phat'},
- {n:'4',h:'Phiếu xuất kho in sẵn',p:'Cột dư / thiếu phiếu cũ, đề xuất, thực cấp, chữ ký. Tiêu đề lặp lại mỗi trang.',img:'phieu-xuat'},
- {n:'5',h:'Phiếu cắt theo vị trí',p:'Tổ biết cắt NPL nào, dài bao nhiêu, bao nhiêu đoạn, cho size nào. In cùng lượt, khổ ngang.',img:'phieu-cat'},
- {n:'6',h:'Cân đối từng nơi nhận',p:'Mỗi tổ đã nhận bao nhiêu, dùng theo định mức bao nhiêu, đang dư hay thiếu – trả hoặc điều chuyển phần dư.',img:'can-doi'},
- {n:'7',h:'Quyết toán & đóng đơn',p:'Nhu cầu, đã cấp, hao hụt, trả, số dư từng NPL và tiến độ cấp theo size trước khi đóng đơn.',img:'quyet-toan'},
- {n:'8',h:'Tồn kho, lọc như Excel',p:'Lọc, sắp xếp, xuất Excel / PDF mọi bảng. Thẻ kho, nhập – xuất – tồn, cảnh báo thiếu.',img:'ton-kho'},
- {n:'9',h:'Việc cần làm mỗi sáng',p:'Phiếu nháp chờ duyệt, đơn thiếu NPL, tổ đang dư, nhắc sao lưu – bấm là tới nơi xử lý.',img:'viec-can-lam'},
- {t:'end',h:'Dùng thử miễn phí 1 mã hàng',p:'Chạy offline trên máy Windows của xưởng. Dữ liệu ở máy bạn, tự sao lưu hằng ngày.'},
-];
-const i=+location.search.slice(1)||0,s=S[i],r=document.getElementById('root');
-if(s.t==='full')r.innerHTML=`<div class="full"><span class="tag">${s.tag}</span><h1>${s.h}</h1>${s.sub?`<h1 style="font-size:40px;color:#e8d3a8">${s.sub}</h1>`:''}<p>${s.p}</p></div><div class="stitch"></div>`;
-else if(s.t==='pain')r.innerHTML=`<div class="full"><h1 style="font-size:48px">${s.h}</h1><div class="list">${s.items.map(x=>`<div>${x}</div>`).join('')}</div></div><div class="stitch"></div>`;
-else if(s.t==='end')r.innerHTML=`<div class="full"><span class="tag">GarmentStock - Quản Lý Nguyên Phụ Liệu</span><h1>${s.h}</h1><p>${s.p}</p><div class="contact">Phan Anh Đức · Chekhov<br><b>+7 977 615-67-89</b> (Zalo / WhatsApp)<br><b>garmentstock.net</b></div></div><div class="stitch"></div>`;
-else r.innerHTML=`<div class="s"><div class="cap"><div class="no">Bước ${s.n}</div><h1>${s.h}</h1><p>${s.p}</p></div><div class="win"><div class="bar"><i></i><i></i><i></i><b>GarmentStock - Quản Lý Nguyên Phụ Liệu</b></div><img src="../../website/img/${s.img}.jpg"></div></div>`;
-document.title=S.length;
+const q=new URLSearchParams(location.search), I=+q.get('i')||0, V=q.get('v')==='1';
+document.body.className=V?'v':'h';
+const S=window.SCENES||[], s=S[I]||{}, img=n=>'../../website/img/'+n+'.jpg';
+const featNo=S.slice(0,I+1).filter(x=>x.kind==='feat').length;
+const logo='<span class="logo">Garment<i>Stock</i></span>';
+let h='';
+if(s.kind==='hook'){
+  h=`<div class="bg" style="background-image:url(${img(s.img)})"></div>
+     <div class="s hook"><div class="big">${s.big.replace('NPL','<span class="red">NPL</span>')}</div><div class="small">${s.small}</div></div>`;
+}else if(s.kind==='pain'){
+  h=`<div class="s pain"><div class="q">Xưởng bạn có đang gặp?</div>${s.items.map(t=>`<div class="it"><b>✕</b><span>${t}</span></div>`).join('')}</div>`;
+}else if(s.kind==='reveal'){
+  h=`<div class="s reveal"><div class="pre">Đã đến lúc dùng</div><div class="logo" style="font-weight:900">Garment<i>Stock</i></div>
+     <div class="sub">Quản Lý Nguyên Phụ Liệu</div><div class="tag">Làm riêng cho xưởng may</div></div>`;
+}else if(s.kind==='feat'){
+  const total=S.filter(x=>x.kind==='feat').length;
+  if(!V){
+    h=`<div class="s feat"><div class="cap"><div class="no">${featNo} / ${total}</div><h1>${s.h}</h1><p>${s.p}</p></div>
+       <div class="win"><div class="bar"><i></i><i></i><i></i><b>GarmentStock</b></div><img src="${img(s.img)}"></div></div>`;
+  }else{
+    // dọc: phóng to ảnh, bỏ phần menu trái (fx = tỉ lệ cắt bên trái)
+    const W=480, fx=s.fx||0, iw=Math.round(W*(fx?2:1.4));
+    h=`<div class="s feat"><div class="no">${featNo} / ${total}</div><h1>${s.h}</h1>
+       <div class="win"><div class="bar"><i></i><i></i><i></i><b>GarmentStock</b></div>
+       <div class="crop"><img src="${img(s.img)}" style="width:${iw}px;left:${-Math.round(fx*iw)}px"></div></div>
+       <p>${s.p}</p></div>`;
+  }
+}else if(s.kind==='benefits'){
+  h=`<div class="s ben"><div class="q">Vì sao chọn GarmentStock?</div>${s.items.map(t=>`<div class="it"><b>✓</b><span>${t}</span></div>`).join('')}</div>`;
+}else if(s.kind==='cta'){
+  h=`<div class="s cta"><div class="big">Dùng thử<br>miễn phí</div><div class="p">Với một mã hàng thật của xưởng bạn</div>
+     <div class="url">garmentstock.net</div><div class="ph">Zalo / WhatsApp: +7 977 615 6789</div></div>`;
+}
+if(s.kind!=='reveal' && s.kind!=='hook') h+=`<div class="corner">${logo}</div>`;
+if(s.kind!=='hook') h+='<div class="stitch"></div>';
+document.getElementById('root').innerHTML=h;
 </script></body></html>
