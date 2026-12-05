@@ -54,6 +54,19 @@ public sealed class MainWindow : Window
     }
 
     readonly StackPanel _nav = new() { Spacing = 2, Margin = new Thickness(12, 6, 12, 12) };
+    readonly TextBlock _brandSub = new() { Foreground = Brush.Parse("#9FB3C8"), FontSize = 11.5 };
+    readonly Border _chip = new() { CornerRadius = new CornerRadius(20), Padding = new Thickness(10, 3), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(18, 4, 0, 10),
+        Child = new TextBlock { FontSize = 10.5, FontWeight = FontWeight.Bold } };
+
+    /// <summary>Tên bản trên menu trái (theo bản đang chạy).</summary>
+    void RefreshBrand()
+    {
+        _brandSub.Text = Edition.IsAdmin ? "Quản trị cấu hình" : "Quản lý nguyên phụ liệu";
+        _chip.Background = Edition.IsAdmin ? Brush.Parse("#33F5A524") : Brush.Parse("#2600B9A7");
+        var t = (TextBlock)_chip.Child!;
+        t.Text = Edition.ShortLabel; t.Foreground = Edition.IsAdmin ? Brush.Parse("#FFC978") : Brush.Parse("#5FE3D3");
+    }
+
     readonly TextBlock _crumbMod = new() { Foreground = Ui.Muted, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
     readonly TextBlock _crumbItem = new() { Foreground = Ui.Navy, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly ContentControl _content = new();
@@ -110,13 +123,8 @@ public sealed class MainWindow : Window
                 new TextBlock { Inlines = new Avalonia.Controls.Documents.InlineCollection {
                     new Avalonia.Controls.Documents.Run("Garment") { Foreground = Brushes.White },
                     new Avalonia.Controls.Documents.Run("Stock") { Foreground = Ui.Teal } }, FontSize = 18, FontWeight = FontWeight.Bold },
-                new TextBlock { Text = Edition.IsAdmin ? "Quản trị cấu hình" : "Quản lý nguyên phụ liệu", Foreground = Brush.Parse("#9FB3C8"), FontSize = 11.5 } } } } };
-        var chip = new Border
-        {
-            Background = Edition.IsAdmin ? Brush.Parse("#33F5A524") : Brush.Parse("#2600B9A7"), CornerRadius = new CornerRadius(20), Padding = new Thickness(10, 3),
-            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(18, 4, 0, 10),
-            Child = new TextBlock { Text = Edition.ShortLabel, FontSize = 10.5, FontWeight = FontWeight.Bold, Foreground = Edition.IsAdmin ? Brush.Parse("#FFC978") : Brush.Parse("#5FE3D3") }
-        };
+                _brandSub } } } };
+        var chip = _chip;
         var dataPath = new TextBlock
         {
             Text = "Dữ liệu: " + App.X.DbPath, Foreground = Brush.Parse("#7F95AE"), FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(18, 8, 12, 14)
@@ -223,6 +231,7 @@ public sealed class MainWindow : Window
     {
         if (module != _mod || item != _item) Status("Sẵn sàng.", "muted");   // không để thông báo của màn trước nằm lại
         _mod = module; _item = item;
+        RefreshBrand();
         _nav.Children.Clear();
         _nav.Children.Add(new TextBlock { Text = "MENU", Foreground = Brush.Parse("#6F86A0"), FontSize = 10.5, FontWeight = FontWeight.Bold, Margin = new Thickness(10, 4, 0, 6) });
         for (var i = 0; i < Modules.Length; i++)

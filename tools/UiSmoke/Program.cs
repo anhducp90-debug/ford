@@ -389,6 +389,16 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Go("Gói cấu hình mã hàng"); RShot(Num() + "_ban_khach_hang_goi_cau_hinh");
     Expect(!HasBtn("Xuất gói…") && HasBtn("Chọn gói cấu hình (.qlnpl)…"), "bản Khách hàng: chỉ cài gói, không có xuất gói");
     Go("Cấp phát cho tổ"); RShot(Num() + "_ban_khach_hang_cap_phat");
+    // Ảnh cho website: giao diện thật của bản Khách hàng (không chỉnh sửa; chọn màn hình thể hiện kết quả, không chụp phần khai báo định mức)
+    var webDir = Path.Combine(outDir, "web"); Directory.CreateDirectory(webDir);
+    foreach (var (screen, file) in new[] { ("Việc cần làm", "viec-can-lam"), ("Đơn hàng", "don-hang"), ("Định mức một bộ", "bom-ma-tran"), ("Cấp phát cho tổ", "cap-phat"),
+        ("Cân đối tổ", "can-doi"), ("Tồn hiện tại", "ton-kho"), ("Số bộ tối đa sản xuất được", "so-bo-toi-da"), ("Quyết toán & đóng đơn", "quyet-toan"),
+        ("Tiến độ cấp phát theo size", "tien-do-cap"), ("Kiểm tra đáp ứng", "kiem-tra-dap-ung"), ("Gói cấu hình mã hàng", "goi-cau-hinh") })
+    {
+        Go(screen); Pump();
+        w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + ".png"));
+    }
+    Console.WriteLine("ảnh website: " + webDir);
     Go("Việc cần làm"); Expect(x.Flow.Setup().Any(st => st.Title.StartsWith("Gửi Mã máy cho nhà cung cấp, cài gói cấu hình")), "bản Khách hàng: hướng dẫn bắt đầu = cài gói cấu hình");
     var kid = x.Q.Customers().First().Id;
     try { x.Cat.AddMaterial("KH_CHAN", "Thử", "m", kid); Expect(false, "bản Khách hàng: tầng dữ liệu chặn thêm NPL"); }
