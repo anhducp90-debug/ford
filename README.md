@@ -21,7 +21,7 @@ deploy/    ← cấu hình Nginx + script cập nhật
 sudo apt update && sudo apt install -y nginx git certbot python3-certbot-nginx
 ```
 
-**3. Khóa đọc kho (deploy key)** – kho `ford` là kho riêng tư nên VPS cần khóa để clone:
+**3. (Chỉ khi kho `ford` để Private) Khóa đọc kho (deploy key)** – kho công khai thì bỏ qua bước này, sang bước 4 dùng lệnh HTTPS.
 ```bash
 sudo ssh-keygen -t ed25519 -N "" -f /root/.ssh/garmentstock_deploy -C "vps garmentstock"
 sudo cat /root/.ssh/garmentstock_deploy.pub
@@ -41,6 +41,12 @@ sudo ssh -o StrictHostKeyChecking=accept-new -T github-garmentstock   # thấy "
 ```
 
 **4. Clone chỉ nhánh website**
+
+Kho công khai:
+```bash
+sudo git clone --single-branch --branch website https://github.com/anhducp90-debug/ford.git /var/www/garmentstock
+```
+Kho riêng tư (đã làm bước 3):
 ```bash
 sudo git clone --single-branch --branch website github-garmentstock:anhducp90-debug/ford.git /var/www/garmentstock
 ```
