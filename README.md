@@ -4,7 +4,7 @@ Nhánh này chỉ chứa website tĩnh (không có mã nguồn phần mềm).
 
 ```
 public/    ← nội dung website (Nginx phục vụ thư mục này)
-deploy/    ← cấu hình Nginx + script cập nhật
+deploy/    ← cấu hình Nginx, dịch vụ nhận form báo giá, script cập nhật
 ```
 
 ## Cài lên VPS (Ubuntu / Debian) – làm một lần
@@ -60,7 +60,21 @@ sudo nginx -t && sudo systemctl reload nginx
 ```
 Mở http://garmentstock.net để kiểm tra.
 
-**6. Bật HTTPS (miễn phí, tự gia hạn)**
+**6. Dịch vụ nhận form "Đăng ký nhận báo giá"** (Python 3 có sẵn trên Ubuntu, không cần cài thêm)
+```bash
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin garmentstock || true
+sudo install -d -o garmentstock -g garmentstock -m 750 /var/lib/garmentstock
+sudo install -d -m 755 /etc/garmentstock
+sudo install -m 600 /var/www/garmentstock/deploy/quote.env.example /etc/garmentstock/quote.env   # điền Telegram / email nếu muốn được báo ngay
+sudo cp /var/www/garmentstock/deploy/garmentstock-quote.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now garmentstock-quote
+curl -s http://127.0.0.1:8088/api/health        # {"ok": true}
+```
+- Đăng ký lưu ở `/var/lib/garmentstock/leads.csv` (mở bằng Excel) và `leads.jsonl`.
+- Xem nhanh: `sudo /var/www/garmentstock/deploy/leads.sh` (20 đăng ký mới nhất).
+- Sửa `/etc/garmentstock/quote.env` xong: `sudo systemctl restart garmentstock-quote`.
+
+**7. Bật HTTPS (miễn phí, tự gia hạn)**
 ```bash
 sudo certbot --nginx -d garmentstock.net -d www.garmentstock.net --redirect
 ```
@@ -69,9 +83,9 @@ sudo certbot --nginx -d garmentstock.net -d www.garmentstock.net --redirect
 ```bash
 sudo /var/www/garmentstock/deploy/update.sh
 ```
-Lệnh này kéo bản mới nhất của nhánh `website` (ghi đè thay đổi sửa tay trên VPS).
+Lệnh này kéo bản mới nhất của nhánh `website` (ghi đè thay đổi sửa tay trên VPS) và khởi động lại dịch vụ form nếu có thay đổi.
 
 ## Sửa nội dung
 - Trang chủ: `public/index.html`
-- Báo giá: sửa `public/bao-gia.html`, xuất lại `public/bao-gia.pdf` (Chrome › In › Lưu PDF, khổ A4)
+- Website không công khai giá; báo giá gửi riêng cho từng xưởng (tệp báo giá nằm ở thư mục `sales/` của nhánh phát triển, không đưa lên web).
 - Ảnh: `public/img/`, video: `public/video/`

@@ -1,0 +1,22 @@
+# /etc/systemd/system/garmentstock-quote.service
+[Unit]
+Description=garmentstock.net – nhận form đăng ký nhận báo giá
+After=network.target
+
+[Service]
+User=garmentstock
+Group=garmentstock
+Environment=DATA_DIR=/var/lib/garmentstock
+Environment=PORT=8088
+EnvironmentFile=-/etc/garmentstock/quote.env
+ExecStart=/usr/bin/python3 /var/www/garmentstock/deploy/quote_server.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/garmentstock
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
