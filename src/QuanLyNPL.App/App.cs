@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -18,7 +20,8 @@ public sealed class App : Application
         RequestedThemeVariant = ThemeVariant.Light;
         Styles.Add(new FluentTheme());
         Styles.Add(new StyleInclude(new Uri("avares://QuanLyNPL")) { Source = new Uri("avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml") });
-        Resources["SystemAccentColor"] = Color.Parse("#2D5B9A");
+        Resources["SystemAccentColor"] = Color.Parse("#0A7FA0");   // viền ô đang nhập, ô đánh dấu, dòng chọn (teal–cyan)
+        Theme.Add(Styles);
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -47,5 +50,54 @@ public sealed class App : Application
             }
         }
         base.OnFrameworkInitializationCompleted();
+    }
+}
+
+/// <summary>Giao diện kiểu SaaS đồng bộ website: nút bo tròn, nút chính teal, ô nhập bo 8, menu trái nền navy.</summary>
+static class Theme
+{
+    static Style S<T>(Func<Selector?, Selector> sel, params (AvaloniaProperty p, object v)[] setters)
+    {
+        var st = new Style(sel);
+        foreach (var (p, v) in setters) st.Setters.Add(new Setter(p, v));
+        return st;
+    }
+
+    public static void Add(Styles styles)
+    {
+        IBrush B(string c) => Brush.Parse(c);
+        var navy = B("#092B50"); var teal = B("#00B9A7");
+        styles.Add(S<Button>(x => x.OfType<Button>(), (Button.CornerRadiusProperty, new CornerRadius(8)), (Button.MinHeightProperty, 34.0)));
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("primary"), (Button.BackgroundProperty, teal), (Button.ForegroundProperty, navy)));
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("primary").Class(":pointerover").Template().OfType<ContentPresenter>(),
+            (ContentPresenter.BackgroundProperty, B("#1CC9B8")), (ContentPresenter.ForegroundProperty, navy)));
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("primary").Class(":pressed").Template().OfType<ContentPresenter>(),
+            (ContentPresenter.BackgroundProperty, B("#00A594")), (ContentPresenter.ForegroundProperty, navy)));
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("primary").Class(":disabled").Template().OfType<ContentPresenter>(),
+            (ContentPresenter.BackgroundProperty, B("#BFE9E4")), (ContentPresenter.ForegroundProperty, B("#5B6B82"))));
+
+        // Nút phụ: nền trắng, viền mảnh
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("sec"), (Button.BackgroundProperty, Brushes.White), (Button.ForegroundProperty, navy),
+            (Button.BorderBrushProperty, B("#D5DFEA")), (Button.BorderThicknessProperty, new Thickness(1))));
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("sec").Class(":pointerover").Template().OfType<ContentPresenter>(),
+            (ContentPresenter.BackgroundProperty, B("#EEF4FA")), (ContentPresenter.BorderBrushProperty, B("#9FC3DE")), (ContentPresenter.ForegroundProperty, navy)));
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("sec").Class(":pressed").Template().OfType<ContentPresenter>(),
+            (ContentPresenter.BackgroundProperty, B("#E1EBF5")), (ContentPresenter.ForegroundProperty, navy)));
+
+        // Menu trái (nền navy)
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("nav"), (Button.BackgroundProperty, Brushes.Transparent), (Button.ForegroundProperty, B("#C3D0DF")),
+            (Button.BorderThicknessProperty, new Thickness(0)), (Button.MinHeightProperty, 0.0)));
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("nav").Class("mod"), (Button.ForegroundProperty, Brushes.White)));
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("nav").Class("active"), (Button.BackgroundProperty, B("#2E00B9A7")), (Button.ForegroundProperty, Brushes.White)));
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("nav").Class(":pointerover").Template().OfType<ContentPresenter>(),
+            (ContentPresenter.BackgroundProperty, B("#1FFFFFFF")), (ContentPresenter.ForegroundProperty, Brushes.White)));
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("nav").Class(":pressed").Template().OfType<ContentPresenter>(),
+            (ContentPresenter.BackgroundProperty, B("#33FFFFFF")), (ContentPresenter.ForegroundProperty, Brushes.White)));
+
+        // Ô nhập
+        styles.Add(S<TextBox>(x => x.OfType<TextBox>(), (TextBox.CornerRadiusProperty, new CornerRadius(8)), (TextBox.MinHeightProperty, 34.0)));
+        styles.Add(S<ComboBox>(x => x.OfType<ComboBox>(), (ComboBox.CornerRadiusProperty, new CornerRadius(8)), (ComboBox.MinHeightProperty, 34.0)));
+        styles.Add(S<CalendarDatePicker>(x => x.OfType<CalendarDatePicker>(), (CalendarDatePicker.CornerRadiusProperty, new CornerRadius(8))));
+        styles.Add(S<Expander>(x => x.OfType<Expander>(), (Expander.CornerRadiusProperty, new CornerRadius(12))));
     }
 }

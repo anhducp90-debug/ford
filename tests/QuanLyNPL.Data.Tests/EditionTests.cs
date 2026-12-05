@@ -33,7 +33,10 @@ public class EditionTests
             cust.Stock.Confirm(cust.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 100m) }));
             var d = cust.IssueDraft(o, "X1"); cust.Iss.FillActualFromSuggested(d); cust.Stock.Confirm(d);
             Assert.Equal(90m, cust.Stock.OnHand("VAI"));
-            cust.Cat.SetMaterialConversion("VAI", "kg", 3m);                         // quy đổi kg → m theo lô: được
+            // quy đổi mặc định và trạng thái mục khai báo: chỉ qua gói cấu hình (hệ số theo lô vẫn sửa khi nhập kho)
+            Assert.Throws<BusinessException>(() => cust.Cat.SetMaterialConversion("VAI", "kg", 3m));
+            Assert.Throws<BusinessException>(() => cust.Cat.SetProductActive(cust.Prod, false));
+            Assert.Throws<BusinessException>(() => cust.Cat.SetMaterialActive("VAI", false));
         }
         finally { MasterData.Locked = false; }
     }

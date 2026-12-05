@@ -130,7 +130,7 @@ public sealed class MaterialScreen : Screen
                         await Dialog.Info("Đã nhập NPL", $"Thêm mới {added} mã, cập nhật {updated} mã cho khách hàng {kc}.");
                     }, primary: false)),
                 Ui.Hint("Cột: Mã NPL, Tên, ĐVT tồn, Ghi chú, Đơn vị nhập phụ (vd. kg), Hệ số quy đổi. Kiểm tra toàn bộ file trước khi ghi: có lỗi ở dòng nào thì báo theo số dòng và không ghi dòng nào.")))),
-            ConversionCard(),
+            AdminOnly(ConversionCard()),
             Ui.Row(Ui.Label("Lọc theo khách hàng"), Ui.Combo(Opts.Customers(false, "Tất cả khách hàng"), _filter, 260, v => { _filter = v; Reload(); }),
                 _filter is not long fk || !Edition.IsAdmin ? null : Ui.BtnAsync("Xóa mọi NPL chưa dùng của khách hàng này", async () =>
                 {

@@ -37,12 +37,12 @@ public abstract class Screen : UserControl
         try { body = Build(); }
         catch (Exception ex) { Log.Error("Build " + GetType().Name, ex); body = Ui.Banner("Không hiển thị được màn hình: " + ex.Message, "bad"); }
         var head = Ui.Col(Ui.H1(Title), Subtitle.Length > 0 ? Ui.Hint(Subtitle) : null);
-        head.Margin = new Thickness(0, 0, 0, 12);
+        head.Margin = new Thickness(0, 0, 0, 16);
         Content = new ScrollViewer
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,   // nội dung co theo cửa sổ; bảng tự cuộn ngang
             // Giới hạn bề rộng vùng làm việc để form không bị kéo giãn trên màn hình rất rộng
-            Content = Wide(new StackPanel { Margin = new Thickness(20, 16), Children = { head, body } })
+            Content = Wide(new StackPanel { Margin = new Thickness(28, 22), Children = { head, body } })
         };
     }
 }

@@ -26,10 +26,12 @@ public sealed class GridRow(string[] c, object? tag = null)
 
 public static class Ui
 {
-    public static readonly IBrush Accent = Brush.Parse("#2D5B9A"), AccentSoft = Brush.Parse("#DCE7F6"), Ink = Brush.Parse("#1B2435"),
-        Muted = Brush.Parse("#5D6A80"), Line = Brush.Parse("#D3DAE6"), Surface = Brushes.White, Surface2 = Brush.Parse("#F4F6FA"),
-        Bg = Brush.Parse("#E9EDF3"), Ok = Brush.Parse("#1D7A4B"), OkSoft = Brush.Parse("#DCF1E5"), Warn = Brush.Parse("#A85D00"),
-        WarnSoft = Brush.Parse("#FBE9D0"), Bad = Brush.Parse("#B3261E"), BadSoft = Brush.Parse("#F9DEDC");
+    // Bảng màu SaaS (đồng bộ website garmentstock.net): navy #092B50, teal #00B9A7, cyan #39BDE5, nền #F5F8FC.
+    public static readonly IBrush Accent = Brush.Parse("#0A3D6E"), AccentSoft = Brush.Parse("#E4F1FB"), Ink = Brush.Parse("#16263D"),
+        Muted = Brush.Parse("#5B6B82"), Line = Brush.Parse("#E1E8F1"), Surface = Brushes.White, Surface2 = Brush.Parse("#F5F8FC"),
+        Bg = Brush.Parse("#F1F5FA"), Ok = Brush.Parse("#0F7A55"), OkSoft = Brush.Parse("#E0F6EE"), Warn = Brush.Parse("#A15C00"),
+        WarnSoft = Brush.Parse("#FDF0DC"), Bad = Brush.Parse("#B42318"), BadSoft = Brush.Parse("#FDE7E5"),
+        Navy = Brush.Parse("#092B50"), Teal = Brush.Parse("#00B9A7"), TealDark = Brush.Parse("#00897C"), Cyan = Brush.Parse("#39BDE5");
 
     static readonly NumberFormatInfo Vn = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
 
@@ -58,8 +60,8 @@ public static class Ui
         string.IsNullOrWhiteSpace(tb.Text) ? throw new BusinessException($"Chưa nhập {field}.") : tb.Text.Trim();
 
     // ---------- Khối giao diện ----------
-    public static TextBlock H1(string t) => new() { Text = t, FontSize = 20, FontWeight = FontWeight.Bold, Foreground = Ink };
-    public static TextBlock H3(string t) => new() { Text = t, FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = Ink, Margin = new Thickness(0, 0, 0, 6) };
+    public static TextBlock H1(string t) => new() { Text = t, FontSize = 23, FontWeight = FontWeight.Bold, Foreground = Navy, TextWrapping = TextWrapping.Wrap };
+    public static TextBlock H3(string t) => new() { Text = t, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Navy, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
     public static TextBlock Hint(string t) => new() { Text = t, Foreground = Muted, FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     public static TextBlock Text(string t, IBrush? fg = null, bool bold = false) =>
         new() { Text = t, Foreground = fg ?? Ink, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
@@ -79,8 +81,9 @@ public static class Ui
 
     public static Button Btn(string text, Action onClick, bool primary = false, bool danger = false)
     {
-        var b = new Button { Content = text, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(12, 5) };
-        if (primary) { b.Background = Accent; b.Foreground = Brushes.White; b.FontWeight = FontWeight.SemiBold; b.Classes.Add("primary"); }
+        var b = new Button { Content = text, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(14, 7) };
+        b.Classes.Add(primary ? "primary" : "sec");   // màu: style trong App.Theme (chính = teal, phụ = trắng viền, có hover)
+        if (primary) b.FontWeight = FontWeight.SemiBold;
         if (danger) b.Foreground = Bad;
         b.Click += (_, _) => onClick();
         return b;
@@ -129,7 +132,8 @@ public static class Ui
     {
         var s = Col(items);
         if (title is not null) s.Children.Insert(0, H3(title));
-        var card = new Border { Child = s, Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 12), Margin = new Thickness(0, 0, 0, 12) };
+        var card = new Border { Child = s, Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(20, 16), Margin = new Thickness(0, 0, 0, 16),
+            BoxShadow = CardShadow };
         // Enter trong ô nhập = bấm nút chính của khung (Lưu / Tạo phiếu…)
         card.AddHandler(Avalonia.Input.InputElement.KeyDownEvent, (_, e) =>
         {
@@ -142,15 +146,17 @@ public static class Ui
         return card;
     }
 
+    public static readonly BoxShadows CardShadow = BoxShadows.Parse("0 1 2 0 #0D092B50, 0 6 18 0 #0A092B50");
+
     /// <summary>Cuộn tới khung khi màn hình vừa vẽ xong (vd. phiếu nháp vừa tạo).</summary>
     public static void FocusLater(Control c) => Avalonia.Threading.Dispatcher.UIThread.Post(() => c.BringIntoView(), Avalonia.Threading.DispatcherPriority.Background);
 
     public static Border Banner(string text, string kind)
     {
-        var (bg, fg) = kind switch { "ok" => (OkSoft, Ok), "bad" => (BadSoft, Bad), "warn" => (WarnSoft, Warn), _ => (Surface2, Muted) };
+        var (bg, fg) = kind switch { "ok" => (OkSoft, Ok), "bad" => (BadSoft, Bad), "warn" => (WarnSoft, Warn), _ => (AccentSoft, Accent) };
         return new Border
         {
-            Background = bg, BorderBrush = fg, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 9), Margin = new Thickness(0, 0, 0, 10),
+            Background = bg, BorderBrush = fg, BorderThickness = new Thickness(4, 0, 0, 0), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10), Margin = new Thickness(0, 0, 0, 12),
             Child = new TextBlock { Text = text, Foreground = fg, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap }
         };
     }
@@ -158,7 +164,7 @@ public static class Ui
     public static Border Chip(string text, string kind)
     {
         var (bg, fg) = kind switch { "ok" => (OkSoft, Ok), "bad" => (BadSoft, Bad), "warn" => (WarnSoft, Warn), _ => (Surface2, Muted) };
-        return new Border { Background = bg, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 1), VerticalAlignment = VerticalAlignment.Center,
+        return new Border { Background = bg, CornerRadius = new CornerRadius(20), Padding = new Thickness(10, 2), VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock { Text = text, Foreground = fg, FontSize = 12, FontWeight = FontWeight.SemiBold } };
     }
 

@@ -22,7 +22,27 @@ public sealed record ConfigData(
     string Format, int FormatVersion, string Id, int Version, DateTime CreatedAt, string Title, string? Note,
     string CustomerCode, string CustomerName, List<CfgMaterial> Materials,
     string GridCode, string GridName, List<CfgGridItem> GridItems,
-    string ProductCode, string ProductName, List<CfgVariant> Variants, List<CfgBom> Boms, string? Machine = null);
+    string ProductCode, string ProductName, List<CfgVariant> Variants, List<CfgBom> Boms, string? Machine = null, bool Trial = false);
+
+/// <summary>
+/// Gói DÙNG THỬ: mỗi khách hàng được 1 gói cho 1 mã hàng đơn giản. Bản Quản trị chặn xuất gói dùng thử thứ hai cho cùng khách hàng / máy;
+/// bản Khách hàng chỉ cài được một gói dùng thử (gói dùng thử khác bị từ chối). Giới hạn "mã hàng đơn giản" nằm trong nội dung đã ký.
+/// </summary>
+public static class TrialLimits
+{
+    public const int MaxVariants = 3, MaxMaterials = 20, MaxSizes = 12;
+    public const string InstalledKey = "trial_cfg";
+
+    /// <summary>Lỗi nếu mã hàng vượt giới hạn "đơn giản" (null = đạt).</summary>
+    public static string? Check(ConfigData d)
+    {
+        var over = new List<string>();
+        if (d.Variants.Count > MaxVariants) over.Add($"{d.Variants.Count} chủng loại (tối đa {MaxVariants})");
+        if (d.Materials.Count > MaxMaterials) over.Add($"{d.Materials.Count} NPL (tối đa {MaxMaterials})");
+        if (d.GridItems.Count > MaxSizes) over.Add($"{d.GridItems.Count} size (tối đa {MaxSizes})");
+        return over.Count == 0 ? null : $"Mã hàng {d.ProductCode} không phải mã hàng đơn giản cho gói dùng thử: {string.Join(", ", over)}.";
+    }
+}
 
 /// <summary>Tệp gói: nội dung (JSON) + chữ ký số ECDSA P-256 / SHA-256 của nhà cung cấp.
 /// MachineSig = chữ ký trên (gói, phiên bản, dấu máy) – lưu lại khi cài để kiểm tra dữ liệu thuộc đúng máy.</summary>
@@ -105,10 +125,21 @@ public sealed class ConfigService(SqliteConnection c)
     /// Xuất gói đã ký. Có <paramref name="machineCode"/>: gói gắn với máy đó (dấu máy nằm trong nội dung đã ký) và được mã hóa
     /// chỉ máy đó giải mã được – bản Khách hàng chỉ cài loại gói này. Ghi nhớ số phiên bản đã xuất của mã hàng.
     /// </summary>
-    public byte[] Export(long productId, string title, string? note, string privatePem, int? version = null, string? machineCode = null)
+    public byte[] Export(long productId, string title, string? note, string privatePem, int? version = null, string? machineCode = null, bool trial = false)
     {
         var v = version ?? NextVersion(productId);
         var data = Build(productId, v, title, note);
+        if (trial)
+        {
+            if (machineCode is null) throw new BusinessException("Gói dùng thử phải cấp cho một máy.");
+            if (TrialLimits.Check(data) is string lim) throw new BusinessException(lim);
+            var tfp = MachineIdentity.ParseCode(machineCode).fp;
+            if (Setting($"cfg_trial_cust:{data.CustomerCode}") is string pc && pc != data.ProductCode)
+                throw new BusinessException($"Khách hàng {data.CustomerCode} đã được cấp gói dùng thử cho mã hàng {pc}. Mỗi khách hàng chỉ dùng thử 1 mã hàng.");
+            if (Setting($"cfg_trial_fp:{tfp}") is string id && id != data.Id)
+                throw new BusinessException($"Máy {MachineIdentity.ShortOf(tfp)} đã được cấp gói dùng thử {id}. Mỗi máy chỉ cài được 1 gói dùng thử.");
+            data = data with { Trial = true, Title = data.Title.StartsWith("[Dùng thử]") ? data.Title : "[Dùng thử] " + data.Title };
+        }
         byte[] bytes;
         string where = "";
         if (machineCode is not null)
@@ -119,10 +150,18 @@ public sealed class ConfigService(SqliteConnection c)
             where = $" · máy {MachineIdentity.ShortOf(fp)}" + (Machines().FirstOrDefault(m => m.Fp == fp) is { } cm ? $" ({cm.Label})" : "");
         }
         else bytes = Sign(data, privatePem);
-        Db.Exec(c, "INSERT INTO app_setting(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v", null, ("$k", $"cfg_out:{productId}"), ("$v", v.ToString()));
-        AuditLog.Write(c, "config", "Xuất cấu hình", data.Id, null, $"phiên bản {v} · {data.Title}{where}");
+        SetSetting($"cfg_out:{productId}", v.ToString());
+        if (trial) { SetSetting($"cfg_trial_cust:{data.CustomerCode}", data.ProductCode); SetSetting($"cfg_trial_fp:{data.Machine}", data.Id); }
+        AuditLog.Write(c, "config", trial ? "Xuất cấu hình dùng thử" : "Xuất cấu hình", data.Id, null, $"phiên bản {v} · {data.Title}{where}");
         return bytes;
     }
+
+    string? Setting(string key) => Db.Scalar(c, "SELECT value FROM app_setting WHERE key=$k", null, ("$k", key)) as string;
+    void SetSetting(string key, string value) =>
+        Db.Exec(c, "INSERT INTO app_setting(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v", null, ("$k", key), ("$v", value));
+
+    /// <summary>Gói dùng thử đã cài trên dữ liệu này (định danh "khách hàng/mã hàng"), null nếu chưa.</summary>
+    public string? InstalledTrial => Setting(TrialLimits.InstalledKey);
 
     public static byte[] Sign(ConfigData data, string privatePem)
     {
@@ -241,6 +280,13 @@ public sealed class ConfigService(SqliteConnection c)
         var last = Db.Query(c, "SELECT version,hash FROM config_install WHERE config_id=$i ORDER BY version DESC, id DESC LIMIT 1", r => (v: r.GetInt32(0), h: r.GetString(1)), null, ("$i", d.Id)).FirstOrDefault();
         int? installed = last == default ? null : last.v;
         var sameAsInstalled = last != default && last.h == hash;
+        if (d.Trial)
+        {
+            if (TrialLimits.Check(d) is string lim) errs.Add(lim);
+            if (InstalledTrial is string t && t != d.Id)
+                errs.Add($"Đã dùng thử mã hàng {t}. Mỗi khách hàng được dùng thử 1 gói cấu hình cho 1 mã hàng – liên hệ nhà cung cấp để mua gói chính thức.");
+            notes.Add("Gói dùng thử: 1 mã hàng đơn giản cho mỗi khách hàng.");
+        }
         if (installed is int iv && d.Version < iv) notes.Add($"Đã cài phiên bản {iv}; gói này là phiên bản cũ hơn ({d.Version}). Cài sẽ đưa thông số về phiên bản {d.Version}.");
 
         // Khách hàng
@@ -403,7 +449,8 @@ public sealed class ConfigService(SqliteConnection c)
         Db.Exec(c, "INSERT INTO config_install(config_id,version,title,installed_at,hash,key_id,summary,machine,machine_sig) VALUES($i,$v,$t,$a,$h,$k,$s,$m,$ms)", null,
             ("$i", d.Id), ("$v", d.Version), ("$t", d.Title), ("$a", Db.Date(DateTime.Now)), ("$h", fresh.Hash), ("$k", fresh.KeyId), ("$s", summary),
             ("$m", d.Machine), ("$ms", fresh.MachineSig));
-        AuditLog.Write(c, "config", "Cài cấu hình", d.Id, null, $"phiên bản {d.Version} · {d.Title} · {summary}" + (d.Machine is null ? "" : $" · máy {MachineIdentity.ShortOf(d.Machine)}"));
+        if (d.Trial) SetSetting(TrialLimits.InstalledKey, d.Id);
+        AuditLog.Write(c, "config", d.Trial ? "Cài cấu hình dùng thử" : "Cài cấu hình", d.Id, null, $"phiên bản {d.Version} · {d.Title} · {summary}" + (d.Machine is null ? "" : $" · máy {MachineIdentity.ShortOf(d.Machine)}"));
         if (MasterData.Locked) MachineLock.Check(c, pv.KeyPem is { Length: > 0 } k ? ConfigKeys.Trusted.Append(k) : null);
         return fresh;
     }

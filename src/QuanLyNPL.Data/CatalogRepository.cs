@@ -73,6 +73,7 @@ public sealed class CatalogRepository(SqliteConnection c)
 
     void SetActive(string table, long id, bool active)
     {
+        MasterData.Require(active ? "dùng lại mục khai báo" : "ngừng sử dụng mục khai báo");
         if (Db.Exec(c, $"UPDATE {table} SET active=$a WHERE id=$i", null, ("$a", active ? 1 : 0), ("$i", id)) == 0)
             throw new BusinessException("Không tìm thấy đối tượng.");
         AuditLog.Write(c, table, active ? "Dùng lại" : "Ngừng sử dụng", Db.Scalar(c, $"SELECT code FROM {table} WHERE id=$i", null, ("$i", id)) as string, entityId: id);
@@ -325,6 +326,7 @@ public sealed class CatalogRepository(SqliteConnection c)
     /// </summary>
     public void SetMaterialConversion(string code, string? altUnit, decimal? factor)
     {
+        MasterData.Require("sửa quy đổi đơn vị NPL");
         var unit = Db.Scalar(c, "SELECT unit FROM material WHERE code=$c", null, ("$c", code)) as string ?? throw new BusinessException($"Mã NPL không tồn tại: {code}");
         altUnit = string.IsNullOrWhiteSpace(altUnit) ? null : altUnit.Trim();
         if (altUnit is not null)

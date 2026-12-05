@@ -377,13 +377,18 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     bool HasBtn(string t) => All<Button>().Any(b => b.Content as string == t);
     bool HasText(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t));
     Go("Khách hàng"); Expect(!HasBtn("Lưu khách hàng") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: màn Khách hàng chỉ xem");
-    Go("Nguyên phụ liệu"); Expect(!HasBtn("Lưu NPL mới") && !HasBtn("Nhập từ Excel") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: danh mục NPL chỉ xem (vẫn khai quy đổi kg → m)");
+    Go("Nguyên phụ liệu"); Expect(!HasBtn("Lưu NPL mới") && !HasBtn("Nhập từ Excel") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: danh mục NPL chỉ xem");
+    Expect(!HasBtn("Lưu quy đổi"), "bản Khách hàng: quy đổi đơn vị NPL nhận từ gói, không sửa");
+    Expect(MainWindow.Modules.Any(m => m.Title == "Cấu hình" && m.Items[0].Title == "Gói cấu hình mã hàng") && MainWindow.Modules.All(m => m.Title != "Danh mục"),
+        "bản Khách hàng: menu Cấu hình (cài gói + danh mục chỉ xem), không có Danh mục khai báo");
     Go("Lưới size"); Expect(!HasBtn("Lưu lưới mới"), "bản Khách hàng: lưới size chỉ xem");
     Go("Mã hàng"); Expect(!HasBtn("Lưu mã hàng") && HasBtn("Cài gói cấu hình mã hàng (.qlnpl)…"), "bản Khách hàng: mã hàng chỉ xem, có nút cài gói");
     Go("Chủng loại"); Expect(!HasBtn("Lưu chủng loại"), "bản Khách hàng: chủng loại chỉ xem");
     Go("BOM & định mức"); RShot(Num() + "_ban_khach_hang_bom");
     Expect(!HasBtn("Lưu phiên bản mới") && !HasBtn("Nhập từ Excel → phiên bản mới") && !HasBtn("Tạo BOM"), "bản Khách hàng: BOM chỉ xem (bảng định mức + xuất Excel)");
-    Go("Gói cấu hình mã hàng"); Expect(!HasBtn("Xuất gói…") && HasBtn("Chọn gói cấu hình (.qlnpl)…"), "bản Khách hàng: chỉ cài gói, không có xuất gói");
+    Go("Gói cấu hình mã hàng"); RShot(Num() + "_ban_khach_hang_goi_cau_hinh");
+    Expect(!HasBtn("Xuất gói…") && HasBtn("Chọn gói cấu hình (.qlnpl)…"), "bản Khách hàng: chỉ cài gói, không có xuất gói");
+    Go("Cấp phát cho tổ"); RShot(Num() + "_ban_khach_hang_cap_phat");
     Go("Việc cần làm"); Expect(x.Flow.Setup().Any(st => st.Title.StartsWith("Gửi Mã máy cho nhà cung cấp, cài gói cấu hình")), "bản Khách hàng: hướng dẫn bắt đầu = cài gói cấu hình");
     var kid = x.Q.Customers().First().Id;
     try { x.Cat.AddMaterial("KH_CHAN", "Thử", "m", kid); Expect(false, "bản Khách hàng: tầng dữ liệu chặn thêm NPL"); }

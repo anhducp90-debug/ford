@@ -11,12 +11,16 @@ public sealed class ConfigScreen : Screen
     public override string Title => "Gói cấu hình mã hàng";
     public override string Subtitle => "Mỗi gói chứa đủ dữ liệu để ứng dụng chạy với một mã hàng: khách hàng, NPL, lưới size, mã hàng, chủng loại và mọi BOM. Gói có phiên bản; cài gói = ghi đè mục đã có nhưng khác thông số, ghi thêm mục chưa có (BOM khác thì thêm phiên bản mới, giữ lịch sử).";
 
-    ConfigPreview? _pv; long? _prod; string _title = "", _note = "", _newCode = "", _newLabel = ""; string? _machine;
+    ConfigPreview? _pv; long? _prod; string _title = "", _note = "", _newCode = "", _newLabel = ""; string? _machine; bool _trial;
 
     protected override Control Build()
     {
         var installed = X.Config.Installed();
+        var trial = X.Config.InstalledTrial;
         return Ui.Col(
+            Edition.IsAdmin ? null : Ui.Banner(trial is null
+                ? "Bản Khách hàng: khai báo khách hàng, NPL, lưới size, mã hàng, chủng loại và BOM chỉ nhận từ gói cấu hình. Mỗi khách hàng được dùng thử 1 gói cho 1 mã hàng đơn giản – gửi Mã máy bên dưới cho nhà cung cấp."
+                : $"Đang dùng thử mã hàng {trial}. Mỗi khách hàng được dùng thử 1 gói – liên hệ nhà cung cấp để mua gói chính thức cho các mã hàng khác.", trial is null ? "info" : "warn"),
             MachineCard(),
             InstallCard(),
             Ui.Card("Gói đã cài", installed.Count == 0 ? Ui.Hint("Chưa cài gói nào.") :
@@ -64,7 +68,7 @@ public sealed class ConfigScreen : Screen
             : Ui.Banner($"Sẵn sàng cài: thêm {_pv.Adds.Count}, cập nhật {_pv.Updates.Count}, giữ nguyên {_pv.Unchanged.Count}.", "ok");
         return Ui.Card($"Gói {d.Id} – phiên bản {d.Version}",
             Ui.Row(pick, Ui.Btn("Hủy", () => { _pv = null; Reload(); })),
-            Ui.Row(Ui.Chip(d.Title, "muted"), Ui.Chip($"Phát hành {Ui.DT(d.CreatedAt)}", "muted"), Ui.Chip($"Khóa ký {_pv.KeyId}", "ok"),
+            Ui.Row(Ui.Chip(d.Title, "muted"), Ui.Chip($"Phát hành {Ui.DT(d.CreatedAt)}", "muted"), Ui.Chip($"Khóa ký {_pv.KeyId}", "ok"), d.Trial ? Ui.Chip("Gói dùng thử", "warn") : null,
                 Ui.Chip(d.Machine is null ? "Không gắn máy" : $"Cấp cho máy này ({MachineIdentity.ShortOf(d.Machine)})", d.Machine is null ? "warn" : "ok"),
                 Ui.Chip(_pv.InstalledVersion is int iv ? $"Đang cài phiên bản {iv}" : "Chưa cài gói này", "muted")),
             string.IsNullOrWhiteSpace(d.Note) ? null : Ui.Hint(d.Note),
@@ -132,7 +136,8 @@ public sealed class ConfigScreen : Screen
                 })),
                 Ui.Row(Ui.Label("Mã hàng", true), Ui.Combo(prods, _prod, 380, v => { _prod = v; Reload(); }), Ui.Label("Phiên bản"), ver),
                 Ui.Row(Ui.Label("Tên gói"), title, Ui.Label("Ghi chú"), note),
-                Ui.Row(Ui.BtnAsync("Xuất gói…", async () =>
+                Ui.Row(TrialBox()),
+                Ui.Row(Ui.BtnAsync(_trial ? "Xuất gói dùng thử…" : "Xuất gói…", async () =>
                 {
                     var p = _prod ?? throw new BusinessException("Chọn mã hàng.");
                     var mc = X.Config.Machines().FirstOrDefault(m => m.Code == _machine) ?? throw new BusinessException("Chọn máy được cấp gói (mỗi gói chỉ dùng cho một máy). Chưa có thì dán mã máy khách gửi và bấm Lưu máy.");
@@ -140,7 +145,7 @@ public sealed class ConfigScreen : Screen
                     var key = KeyPath is string kp && File.Exists(kp) ? kp : await PickKey();
                     if (key is null) return;
                     var code = X.Q.Products().First(x => x.Id == p);
-                    var outPath = await Ui.SavePath("Lưu gói cấu hình", $"{code.CustomerCode}_{code.Code}_v{v}_{SafeName(mc.Label)}_{mc.Short}", ConfigService.FileExt, "Gói cấu hình");
+                    var outPath = await Ui.SavePath("Lưu gói cấu hình", $"{(_trial ? "DungThu_" : "")}{code.CustomerCode}_{code.Code}_v{v}_{SafeName(mc.Label)}_{mc.Short}", ConfigService.FileExt, "Gói cấu hình");
                     if (outPath is null) return;
                     ExportTo(p, v, key, outPath, mc.Code);
                 }, primary: true)),
@@ -159,9 +164,17 @@ public sealed class ConfigScreen : Screen
 
     static string SafeName(string s) => string.Concat(s.Select(ch => char.IsLetterOrDigit(ch) ? ch : '-')).Trim('-') is { Length: > 0 } x ? (x.Length > 30 ? x[..30] : x) : "may";
 
-    public void ExportTo(long productId, int version, string keyPath, string outPath, string machineCode)
+    Control TrialBox()
     {
-        var bytes = X.Config.Export(productId, _title, string.IsNullOrWhiteSpace(_note) ? null : _note.Trim(), File.ReadAllText(keyPath), version, machineCode);
+        var cb = new CheckBox { IsChecked = _trial, Content = $"Gói dùng thử – 1 mã hàng đơn giản cho mỗi khách hàng (≤ {TrialLimits.MaxVariants} chủng loại, ≤ {TrialLimits.MaxMaterials} NPL, ≤ {TrialLimits.MaxSizes} size; mỗi khách hàng / máy chỉ được 1 gói)" };
+        cb.IsCheckedChanged += (_, _) => { _trial = cb.IsChecked == true; Reload(); };
+        return cb;
+    }
+
+    public void ExportTo(long productId, int version, string keyPath, string outPath, string machineCode, bool? trial = null)
+    {
+        if (trial is bool t) _trial = t;
+        var bytes = X.Config.Export(productId, _title, string.IsNullOrWhiteSpace(_note) ? null : _note.Trim(), File.ReadAllText(keyPath), version, machineCode, _trial);
         File.WriteAllBytes(outPath, bytes);
         App.Main.Status($"Đã xuất gói phiên bản {version} cho máy {MachineIdentity.ShortOf(MachineIdentity.ParseCode(machineCode).fp)}: {outPath}", "ok");
         Reload();
