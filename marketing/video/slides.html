@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}
+body{width:1280px;height:720px;overflow:hidden;font-family:Inter,sans-serif;background:#1b2f5c;color:#fff}
+.s{position:absolute;inset:0;display:grid;grid-template-columns:360px 1fr;gap:36px;padding:48px 48px 48px 56px}
+.cap{display:flex;flex-direction:column;justify-content:center;gap:18px}
+.no{font-size:15px;font-weight:700;color:#e8d3a8;letter-spacing:.02em}
+h1{font-size:40px;line-height:1.08;letter-spacing:-.02em;font-weight:800}
+p{font-size:19px;line-height:1.45;color:#d9e1f2}
+.win{align-self:center;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35);outline:2px dashed rgba(232,211,168,.55);outline-offset:8px}
+.bar{height:30px;background:#eef1f6;display:flex;align-items:center;gap:7px;padding:0 12px;font-size:12px;color:#4a5878}
+.bar i{width:10px;height:10px;border-radius:50%;background:#c9d0dd;display:inline-block}
+.bar b{margin-left:10px;font-weight:600}
+.win img{display:block;width:100%}
+.full{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 110px;gap:24px}
+.full h1{font-size:62px}
+.full p{font-size:24px;max-width:900px}
+.stitch{position:absolute;left:0;right:0;bottom:56px;border-top:3px dashed #e0393e;opacity:.9}
+.tag{display:inline-block;background:#e8d3a8;color:#1b2f5c;font-weight:800;padding:10px 18px;border-radius:6px 22px 22px 6px;font-size:18px;width:max-content}
+.list{display:grid;gap:14px;font-size:24px;color:#fff}
+.list div::before{content:"✕";color:#e0393e;font-weight:800;margin-right:14px}
+.contact{font-size:28px;line-height:1.6}
+.contact b{color:#e8d3a8}
+</style></head><body><div id="root"></div><script>
+const S=[
+ {t:'full',h:'GarmentStock',sub:'Quản Lý Nguyên Phụ Liệu',p:'Cấp đúng, cấp đủ, biết ngay NPL đang ở đâu – từ BOM đến quyết toán đơn hàng.',tag:'Phần mềm cho xưởng 30–100 công nhân'},
+ {t:'pain',h:'Những chuyện quen thuộc ở kho NPL',items:['Chuyền thiếu chỉ, thiếu mác giữa ca – dừng máy chờ','Tổ lĩnh dư không ai theo dõi, cuối đơn mất trắng','Định mức khác nhau theo size, vóc, chiều cao – tính tay dễ sai','Quyết toán với khách: thiếu số liệu, bị trừ tiền NPL']},
+ {n:'1',h:'BOM theo size, vóc, chiều cao',p:'Định mức khai một lần cho từng chủng loại. Size nào thiếu dữ liệu, phần mềm cảnh báo ngay khi cấp.',img:'bom-theo-voc'},
+ {n:'2',h:'Đơn hàng nhập theo ma trận size',p:'Gõ hoặc dán từ Excel số bộ theo vóc × chiều cao. Nhu cầu NPL tự tính gồm cả hao hụt.',img:'don-hang'},
+ {n:'3',h:'Cấp phát cho từng tổ, từng chuyền',p:'Chọn nơi nhận và số bộ. Đề xuất = nhu cầu trừ phần dư của phiếu trước, hàng đếm được làm tròn lên.',img:'cap-phat'},
+ {n:'4',h:'Phiếu xuất kho in sẵn',p:'Cột dư / thiếu phiếu cũ, đề xuất, thực cấp, chữ ký. Tiêu đề lặp lại mỗi trang.',img:'phieu-xuat'},
+ {n:'5',h:'Phiếu cắt theo vị trí',p:'Tổ biết cắt NPL nào, dài bao nhiêu, bao nhiêu đoạn, cho size nào. In cùng lượt, khổ ngang.',img:'phieu-cat'},
+ {n:'6',h:'Cân đối từng nơi nhận',p:'Mỗi tổ đã nhận bao nhiêu, dùng theo định mức bao nhiêu, đang dư hay thiếu – trả hoặc điều chuyển phần dư.',img:'can-doi'},
+ {n:'7',h:'Quyết toán & đóng đơn',p:'Nhu cầu, đã cấp, hao hụt, trả, số dư từng NPL và tiến độ cấp theo size trước khi đóng đơn.',img:'quyet-toan'},
+ {n:'8',h:'Tồn kho, lọc như Excel',p:'Lọc, sắp xếp, xuất Excel / PDF mọi bảng. Thẻ kho, nhập – xuất – tồn, cảnh báo thiếu.',img:'ton-kho'},
+ {n:'9',h:'Việc cần làm mỗi sáng',p:'Phiếu nháp chờ duyệt, đơn thiếu NPL, tổ đang dư, nhắc sao lưu – bấm là tới nơi xử lý.',img:'viec-can-lam'},
+ {t:'end',h:'Dùng thử miễn phí 1 mã hàng',p:'Chạy offline trên máy Windows của xưởng. Dữ liệu ở máy bạn, tự sao lưu hằng ngày.'},
+];
+const i=+location.search.slice(1)||0,s=S[i],r=document.getElementById('root');
+if(s.t==='full')r.innerHTML=`<div class="full"><span class="tag">${s.tag}</span><h1>${s.h}</h1>${s.sub?`<h1 style="font-size:40px;color:#e8d3a8">${s.sub}</h1>`:''}<p>${s.p}</p></div><div class="stitch"></div>`;
+else if(s.t==='pain')r.innerHTML=`<div class="full"><h1 style="font-size:48px">${s.h}</h1><div class="list">${s.items.map(x=>`<div>${x}</div>`).join('')}</div></div><div class="stitch"></div>`;
+else if(s.t==='end')r.innerHTML=`<div class="full"><span class="tag">GarmentStock - Quản Lý Nguyên Phụ Liệu</span><h1>${s.h}</h1><p>${s.p}</p><div class="contact">Phan Anh Đức · Chekhov<br><b>+7 977 615-67-89</b> (Zalo / WhatsApp)<br><b>garmentstock.net</b></div></div><div class="stitch"></div>`;
+else r.innerHTML=`<div class="s"><div class="cap"><div class="no">Bước ${s.n}</div><h1>${s.h}</h1><p>${s.p}</p></div><div class="win"><div class="bar"><i></i><i></i><i></i><b>GarmentStock - Quản Lý Nguyên Phụ Liệu</b></div><img src="../../website/img/${s.img}.jpg"></div></div>`;
+document.title=S.length;
+</script></body></html>

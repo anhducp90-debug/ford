@@ -1,0 +1,14 @@
+[
+  {"text": "GarmentStock: phần mềm quản lý kho nguyên phụ liệu, dành cho xưởng may từ ba mươi đến một trăm công nhân."},
+  {"text": "Ở nhiều xưởng, chuyền phải dừng chờ chỉ, chờ mác, vì nguyên phụ liệu được cấp theo ước lượng. Tổ lĩnh dư không ai theo dõi. Định mức lại khác nhau theo từng size, vóc và chiều cao. Đến cuối đơn, xưởng bị khách trừ tiền vì thiếu số liệu quyết toán."},
+  {"text": "Với GarmentStock, định mức được khai một lần cho từng chủng loại, theo size, vóc và chiều cao. Size nào thiếu dữ liệu, phần mềm cảnh báo ngay khi lập đơn và khi cấp."},
+  {"text": "Đơn hàng nhập theo ma trận size, gõ tay hoặc dán thẳng từ Excel. Nhu cầu nguyên phụ liệu được tính tự động, gồm cả hao hụt."},
+  {"text": "Khi cấp cho tổ cắt, chuyền may hay tổ đóng gói, chỉ cần chọn nơi nhận và số bộ. Phần mềm đề xuất số lượng cần cấp, đã trừ phần còn dư của phiếu trước."},
+  {"text": "Phiếu xuất kho in sẵn, có cột dư hoặc thiếu của phiếu cũ, số đề xuất, số thực cấp và chỗ ký."},
+  {"text": "Kèm theo là phiếu cắt theo vị trí: tổ biết cắt nguyên phụ liệu nào, dài bao nhiêu, bao nhiêu đoạn, cho size nào."},
+  {"text": "Mỗi tổ đã nhận bao nhiêu, dùng theo định mức bao nhiêu, đang dư hay đang thiếu, đều hiện rõ. Phần dư được trả về kho hoặc điều chuyển sang đơn khác."},
+  {"text": "Trước khi đóng đơn, bảng quyết toán cho thấy nhu cầu, số đã cấp, hao hụt và số dư của từng loại, sẵn sàng đối chiếu với khách hàng."},
+  {"text": "Mọi bảng đều lọc và sắp xếp như Excel, xuất ra Excel hoặc PDF chỉ với một nút bấm."},
+  {"text": "Mỗi sáng, trang Việc cần làm nhắc phiếu đang chờ duyệt, đơn thiếu nguyên phụ liệu, tổ đang dư, và việc sao lưu dữ liệu."},
+  {"text": "Phần mềm chạy offline trên máy tính của xưởng, dữ liệu là của bạn. Đăng ký dùng thử miễn phí với một mã hàng thật tại garmentstock chấm nét.", "sub": "Phần mềm chạy offline trên máy tính của xưởng, dữ liệu là của bạn. Đăng ký dùng thử miễn phí với một mã hàng thật tại garmentstock.net."}
+]
