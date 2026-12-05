@@ -20,6 +20,30 @@ body.v{width:540px;height:960px}
 .hook .small{font-weight:700;color:#fff;background:#e0393e;padding:10px 18px;border-radius:6px;width:max-content;max-width:100%}
 .h .hook .small{font-size:34px}.v .hook .small{font-size:27px}
 
+
+/* INTRO: minh họa xưởng + bóng mây suy nghĩ */
+.scene{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.v .pwrap{position:absolute;left:0;top:220px;width:540px;height:458px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+.v .pwrap img{position:absolute;top:0;left:-126px;width:813px}
+.ibig{position:absolute;left:30px;right:30px;top:62px;font-weight:900;font-size:52px;line-height:1.05;letter-spacing:-.02em;color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.6)}
+.v .introbg{position:absolute;inset:-30px}
+.bub{position:absolute;background:#fff;color:#1b2f5c;font-weight:900;letter-spacing:-.01em;line-height:1.1;
+  border-radius:999px;box-shadow:0 10px 26px rgba(0,0,0,.35);border:4px solid #1b2f5c;white-space:nowrap}
+.bub b{color:#e0393e}
+.h .bub{font-size:36px;padding:20px 34px}.v .bub{font-size:28px;padding:16px 24px}
+.dot{position:absolute;background:#fff;border:4px solid #1b2f5c;border-radius:50%;box-shadow:0 6px 14px rgba(0,0,0,.3)}
+
+/* SOLUTION */
+.sol{display:flex;flex-direction:column;justify-content:center;gap:18px}
+.h .sol{padding:0 110px}.v .sol{padding:0 38px 250px}
+.sol .pre{font-weight:800;color:#e8d3a8}
+.h .sol .pre{font-size:34px}.v .sol .pre{font-size:28px}
+.h .sol .logo{font-size:100px}.v .sol .logo{font-size:62px}
+.sol .chips{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px}
+.sol .chips span{background:#fff;color:#1b2f5c;font-weight:800;border-radius:8px}
+.h .sol .chips span{font-size:30px;padding:12px 20px}.v .sol .chips span{font-size:24px;padding:10px 16px}
+.sol .chips span b{color:#e0393e}
+
 /* PAIN */
 .pain{display:flex;flex-direction:column;justify-content:center}
 .h .pain{padding:0 110px;gap:30px}.v .pain{padding:0 36px 250px;gap:26px}
@@ -86,7 +110,15 @@ const S=window.SCENES||[], s=S[I]||{}, img=n=>'../../website/img/'+n+'.jpg';
 const featNo=S.slice(0,I+1).filter(x=>x.kind==='feat').length;
 const logo='<span class="logo">Garment<i>Stock</i></span>';
 let h='';
-if(s.kind==='hook'){
+if(s.kind==='intro'){
+  // ảnh thật của xưởng (đã có bóng mây); bản dọc: ảnh giữa khung, nền là chính ảnh làm mờ, chữ lớn phía trên
+  h=V?`<div class="introbg" style="background:url(${s.photo}) center/cover;filter:blur(14px) brightness(.45)"></div>
+       <div class="ibig">${s.big}</div><div class="pwrap"><img src="${s.photo}"></div>`
+     :`<img class="scene" src="${s.photo}">`;
+}else if(s.kind==='solution'){
+  h=`<div class="s sol"><div class="pre">Thì đây là giải pháp</div><div class="logo" style="font-weight:900">Garment<i>Stock</i></div>
+     <div class="chips">${s.items.map(t=>`<span>${t.replace(/^(Hàng trăm|Hàng chục|Định mức)/,'<b>$1</b>')}</span>`).join('')}</div></div>`;
+}else if(s.kind==='hook'){
   h=`<div class="bg" style="background-image:url(${img(s.img)})"></div>
      <div class="s hook"><div class="big">${s.big.replace('NPL','<span class="red">NPL</span>')}</div><div class="small">${s.small}</div></div>`;
 }else if(s.kind==='pain'){
@@ -108,12 +140,12 @@ if(s.kind==='hook'){
        <p>${s.p}</p></div>`;
   }
 }else if(s.kind==='benefits'){
-  h=`<div class="s ben"><div class="q">Vì sao chọn GarmentStock?</div>${s.items.map(t=>`<div class="it"><b>✓</b><span>${t}</span></div>`).join('')}</div>`;
+  h=`<div class="s ben"><div class="q">${s.q||"Vì sao chọn GarmentStock?"}</div>${s.items.map(t=>`<div class="it"><b>✓</b><span>${t}</span></div>`).join('')}</div>`;
 }else if(s.kind==='cta'){
   h=`<div class="s cta"><div class="big">Dùng thử<br>miễn phí</div><div class="p">Với một mã hàng thật của xưởng bạn</div>
      <div class="url">garmentstock.net</div><div class="ph">Zalo / WhatsApp: +7 977 615 6789</div></div>`;
 }
-if(s.kind!=='reveal' && s.kind!=='hook') h+=`<div class="corner">${logo}</div>`;
-if(s.kind!=='hook') h+='<div class="stitch"></div>';
+if(!['reveal','hook','intro','solution'].includes(s.kind)) h+=`<div class="corner">${logo}</div>`;
+if(s.kind!=='hook'&&s.kind!=='intro') h+='<div class="stitch"></div>';
 document.getElementById('root').innerHTML=h;
 </script></body></html>

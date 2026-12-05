@@ -112,7 +112,7 @@ def main():
 
     for fmt in fmts:
         fdir, size, name, fs, mv, maxc = FORMATS[fmt]
-        frames = sorted(glob.glob(os.path.join(HERE, fdir, "f*.png")))
+        frames = sorted(glob.glob(os.path.join(HERE, fdir, "f[0-9][0-9].png")))
         if len(frames) != len(nar):
             raise SystemExit(f"Cần {len(nar)} khung trong {fdir}/ (chạy: node render.js), đang có {len(frames)}.")
 
@@ -128,15 +128,29 @@ def main():
         cmd = ["ffmpeg", "-y", "-loglevel", "error"]
         flt = []
         W, H = size
+        nin = 0
         for i, (f, d) in enumerate(zip(frames, dur)):
-            cmd += ["-i", f]
             nf = int(round(d * FPS)) + 1
-            if nar[i]["kind"] == "hook":     # 1,12 -> 1,0 trong 0,5 giây đầu rồi đứng yên
+            steps = nar[i].get("at")
+            if steps:   # cảnh có bóng mây bật lần lượt: khung gốc rồi b{i}_1, b{i}_2 …
+                imgs = [f] + [os.path.join(HERE, fdir, f"b{i:02d}_{k}.png") for k in range(1, len(steps) + 1)]
+                cuts = [0.0] + list(steps) + [d]
+                for k, im in enumerate(imgs):
+                    cmd += ["-framerate", str(FPS), "-loop", "1", "-t", f"{cuts[k + 1] - cuts[k]:.3f}", "-i", im]
+                ins = "".join(f"[{nin + k}:v]" for k in range(len(imgs)))
+                z = "if(lt(on,15),1.08-0.08*on/15,1+0.03*(on-15)/%d)" % nf
+                flt.append(f"{ins}concat=n={len(imgs)}:v=1:a=0,scale={W*2}:{H*2},zoompan=z='{z}':x='iw/2-iw/zoom/2'"
+                           f":y='ih/2-ih/zoom/2':d=1:s={W}x{H}:fps={FPS},trim=duration={d:.3f},format=yuv420p,setsar=1[v{i}]")
+                nin += len(imgs)
+                continue
+            cmd += ["-i", f]
+            if nar[i]["kind"] in ("hook", "intro"):     # 1,12 -> 1,0 trong 0,5 giây đầu rồi đứng yên
                 z = "if(lt(on,15),1.12-0.12*on/15,1+0.02*(on-15)/%d)" % nf
             else:
                 z = "1+0.045*on/%d" % nf
-            flt.append(f"[{i}:v]scale={W*2}:{H*2},zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
+            flt.append(f"[{nin}:v]scale={W*2}:{H*2},zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
                        f":d={nf}:s={W}x{H}:fps={FPS},trim=duration={d:.3f},format=yuv420p,setsar=1[v{i}]")
+            nin += 1
         cur = "v0"
         for i in range(1, len(frames)):
             flt.append(f"[{cur}][v{i}]xfade=transition=fade:duration={FADE}:offset={starts[i]:.3f}[x{i}]")
@@ -145,7 +159,6 @@ def main():
         flt.append(f"[{cur}]subtitles='{ass_esc}'[vout]")
 
         # Tiếng: lời đọc từng cảnh đặt đúng lúc + nhạc nền (nếu có)
-        nin = len(frames)
         amix = []
         for i, (a, _) in enumerate(speech):
             if a:

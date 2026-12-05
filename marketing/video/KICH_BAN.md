@@ -16,7 +16,7 @@ Sửa thẳng vào tệp này, hoặc trả lời theo số cảnh.
   1. Nhám cắt mấy cm?
   2. Chun cắt bao nhiêu cm?
   3. Vải cần bao nhiêu m?
-- **Thuyết minh:** Anh chị là chủ xưởng may, đang đau đầu vì không biết size này định mức bao nhiêu, size kia nhám cắt kích thước mấy, chun cắt kích thước mấy?
+- **Thuyết minh:** Anh chị là chủ xưởng may, đang đau đầu vì không biết size này định mức bao nhiêu, size kia nhám cắt kích thước mấy, chun cắt kích thước mấy, vải cần bao nhiêu mét?
 
 ## Cảnh 1 · Đây là giải pháp
 - **Chữ trên hình:** Thì đây là giải pháp → GarmentStock · Hàng trăm size · Hàng chục loại NPL · Định mức như ma trận
