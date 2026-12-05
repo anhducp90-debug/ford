@@ -9,8 +9,13 @@ Sửa thẳng vào tệp này, hoặc trả lời theo số cảnh.
 ---
 
 ## Cảnh 0 · Mở đầu – nỗi đau (0–7 giây)
-- **Hình:** bảng định mức ma trận làm mờ tối; chữ cực lớn hiện ngay giây đầu, đổi nhanh theo lời đọc.
-- **Chữ trên hình:** Size này định mức bao nhiêu? → Nhám cắt mấy? Chun cắt mấy?
+- **Hình:** cảnh thật trong xưởng may. Công nhân / tổ trưởng cầm cuộn chun, cuộn nhám, nhìn bảng size mà nhăn mặt, xoa trán, hoa mắt đau đầu. Phía sau là chuyền may đang chạy.
+  - Nguồn hình: video tự quay tại xưởng (khuyên dùng, chân thật nhất), hoặc ảnh / video có giấy phép thương mại.
+  - Quay: điện thoại quay **dọc** 9:16, 6–8 giây, đủ sáng, có thêm một đoạn quay ngang cho bản 16:9 càng tốt.
+- **Bóng mây suy nghĩ** (bật lần lượt quanh đầu người trong hình, khớp lời đọc):
+  1. Nhám cắt mấy cm?
+  2. Chun cắt bao nhiêu cm?
+  3. Vải cần bao nhiêu m?
 - **Thuyết minh:** Anh chị là chủ xưởng may, đang đau đầu vì không biết size này định mức bao nhiêu, size kia nhám cắt kích thước mấy, chun cắt kích thước mấy?
 
 ## Cảnh 1 · Đây là giải pháp
