@@ -410,9 +410,20 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
         {
             Pick(ocb, "DH-0412");
             w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + "-0412.png"));
+            if (screen == "Kiểm tra đáp ứng")
+            {   // bảng nhiều cột: chụp thêm khung rộng để thấy đủ cột Thiếu / Trạng thái
+                var w0 = w.Width; w.Width = 1720; Pump();
+                w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + "-0412-rong.png"));
+                w.Width = w0; Pump();
+            }
         }
     }
     Console.WriteLine("ảnh website: " + webDir);
+    Go("Kiểm tra đáp ứng"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))), "DH-0412");
+    Expect(HasText("ĐVT khác nhau") && !All<TextBlock>().Any(t => (t.Text ?? "").StartsWith("Tổng ") && (t.Text ?? "").Contains("Nhu cầu:")),
+        "kiểm tra đáp ứng: bảng có cột ĐVT, không cộng lẫn m / cái / cuộn");
+    Go("Số bộ tối đa sản xuất được"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))), "DH-0412");
+    Expect(!All<TextBlock>().Any(t => (t.Text ?? "").Contains("Đáp ứng %:") || (t.Text ?? "").Contains("Số bộ tối đa theo mã:")), "số bộ tối đa: không cộng cột % và số bộ tối đa");
     Go("Việc cần làm"); Expect(x.Flow.Setup().Any(st => st.Title.StartsWith("Gửi Mã máy cho nhà cung cấp, cài gói cấu hình")), "bản Khách hàng: hướng dẫn bắt đầu = cài gói cấu hình");
     var kid = x.Q.Customers().First().Id;
     try { x.Cat.AddMaterial("KH_CHAN", "Thử", "m", kid); Expect(false, "bản Khách hàng: tầng dữ liệu chặn thêm NPL"); }

@@ -74,11 +74,11 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
         var d = orders.CalculateDemand(orderId);
         var inc = d.IncompleteMaterials;
         var rows = d.TotalByMaterial.Keys.Union(inc).Distinct().OrderBy(k => k, StringComparer.Ordinal)
-            .Select(k => new object?[] { k, MatName(k), d.TotalByMaterial.GetValueOrDefault(k),
+            .Select(k => new object?[] { k, MatName(k), MatUnit(k), d.TotalByMaterial.GetValueOrDefault(k),
                 inc.Contains(k) ? "CHƯA ĐỦ DỮ LIỆU – thiếu định mức size " + string.Join(", ", d.Issues.Where(i => i.Material == k).Select(i => i.Message.Split("size ").Last()).Distinct()) : "" }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId));
         if (!d.IsComplete) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()));
-        return new("Nhu cầu theo đơn", filters, new[] { "Mã NPL", "Tên", "Tổng nhu cầu", "Ghi chú" }, rows);
+        return new("Nhu cầu theo đơn", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Tổng nhu cầu", "Ghi chú" }, rows);
     }
 
     /// <summary>Drill-down: nhu cầu phát sinh từ BOM nào, chủng loại nào, size nào.</summary>
@@ -87,8 +87,8 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
         var d = orders.CalculateDemand(orderId);
         var bomNames = orders.LoadSnapshot(orderId).Boms.ToDictionary(b => b.Id, b => b.Name);
         var rows = d.Sources.OrderBy(s => s.MaterialCode, StringComparer.Ordinal).ThenBy(s => s.BomId).ThenBy(s => s.Variant).ThenBy(s => s.VariantSize)
-            .Select(s => new object?[] { s.MaterialCode, bomNames.GetValueOrDefault(s.BomId, s.BomId), s.Variant, s.VariantSize, s.Qty }).ToList();
-        return new("Nhu cầu theo đơn – chi tiết nguồn", Describe(new ReportFilter(OrderId: orderId)), new[] { "Mã NPL", "BOM", "Chủng loại", "Size", "Nhu cầu (chưa làm tròn)" }, rows);
+            .Select(s => new object?[] { s.MaterialCode, MatUnit(s.MaterialCode), bomNames.GetValueOrDefault(s.BomId, s.BomId), s.Variant, s.VariantSize, s.Qty }).ToList();
+        return new("Nhu cầu theo đơn – chi tiết nguồn", Describe(new ReportFilter(OrderId: orderId)), new[] { "Mã NPL", "ĐVT", "BOM", "Chủng loại", "Size", "Nhu cầu (chưa làm tròn)" }, rows);
     }
 
     /// <summary>
@@ -153,8 +153,8 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
         else filters.Add($"Theo cơ cấu size của đơn: tối đa {maxMix:#,##0} / {total:#,##0} bộ ({k * 100:0.#}%), giới hạn bởi: {string.Join(", ", limiting)}");
 
         var byMix = new ReportTable("Số bộ tối đa – theo cơ cấu size của đơn", filters,
-            new[] { "Mã NPL", "Tên", "Nhu cầu cả đơn", "Đã cấp + tồn khả dụng", "Đáp ứng %", "Số bộ tối đa theo mã" },
-            mixRows.Select(x => new object?[] { x.mat, MatName(x.mat), Math.Round(x.need, 2), x.avail, Math.Round(Math.Min(x.ratio, 9.99m) * 100, 1), Math.Floor(Math.Min(x.ratio, 1m) * total) }).ToList());
+            new[] { "Mã NPL", "Tên", "ĐVT", "Nhu cầu cả đơn", "Đã cấp + tồn khả dụng", "Đáp ứng %", "Số bộ tối đa theo mã" },
+            mixRows.Select(x => new object?[] { x.mat, MatName(x.mat), MatUnit(x.mat), Math.Round(x.need, 2), x.avail, Math.Round(Math.Min(x.ratio, 9.99m) * 100, 1), Math.Floor(Math.Min(x.ratio, 1m) * total) }).ToList());
 
         var sizeRows = new List<object?[]>();
         foreach (var l in lines)
@@ -177,14 +177,14 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
     {
         var r = stock.CheckOrder(orderId, orders);
         var rows = r.Lines.Where(l => !onlyShortage || l.Shortage > 0)
-            .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), l.Demand, l.Issued, l.OnHand, l.Reserved, l.Available, l.Shortage,
+            .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), MatUnit(l.MaterialCode), l.Demand, l.Issued, l.OnHand, l.Reserved, l.Available, l.Shortage,
                 l.Incomplete ? "CHƯA ĐỦ DỮ LIỆU" : l.Shortage > 0 ? "THIẾU" : "ĐỦ" }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId, OnlyShortage: onlyShortage));
         filters.Insert(0, "Trạng thái đơn: " + StatusText(r.Status));
         var d = orders.CalculateDemand(orderId);
         if (d.Issues.Count > 0) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()) +
             (d.OrderComplete ? " – nhu cầu các dòng này chỉ tạm tính phần size đã có định mức." : ""));
-        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "Nhu cầu", "Đã cấp cho đơn", "Tồn thực tế", "Giữ cho đơn khác", "Tồn khả dụng", "Thiếu", "Trạng thái" }, rows);
+        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Đã cấp cho đơn", "Tồn thực tế", "Giữ cho đơn khác", "Tồn khả dụng", "Thiếu", "Trạng thái" }, rows);
     }
 
     /// <summary>Đáp ứng đơn hàng: mỗi đơn mở một dòng, kèm danh sách mã thiếu.</summary>

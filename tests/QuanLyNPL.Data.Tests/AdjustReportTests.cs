@@ -161,12 +161,12 @@ public class ReportTests
     {
         var (f, o) = Setup();
         var rep = Rep(f);
-        var sum = rep.OrderDemand(o).Rows.ToDictionary(r => (string)r[0]!, r => (decimal)r[2]!);
+        var sum = rep.OrderDemand(o).Rows.ToDictionary(r => (string)r[0]!, r => (decimal)r[3]!);
         var det = rep.OrderDemandDetail(o).Rows;
         Assert.Equal(20m, sum["VAI"]); Assert.Equal(5.5m, sum["CHI"]);        // 10 × 0.5 × 1.1
-        Assert.Equal(sum["VAI"], det.Where(r => (string)r[0]! == "VAI").Sum(r => (decimal)r[4]!));
-        Assert.Contains(det, r => (string)r[0]! == "CHI" && (string)r[1]! == "AO – Sản xuất");
-        Assert.Contains(det, r => (string)r[0]! == "VAI" && (string)r[1]! == "QUAN – Tổ cắt");
+        Assert.Equal(sum["VAI"], det.Where(r => (string)r[0]! == "VAI").Sum(r => (decimal)r[5]!));
+        Assert.Contains(det, r => (string)r[0]! == "CHI" && (string)r[2]! == "AO – Sản xuất");
+        Assert.Contains(det, r => (string)r[0]! == "VAI" && (string)r[2]! == "QUAN – Tổ cắt");
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public class ReportTests
         Assert.Equal(2, all.Rows.Count);
         Assert.Contains("THIẾU NPL", all.Filters[0]);
         var short1 = rep.OrderAvailability(o, onlyShortage: true).Rows.Single();
-        Assert.Equal("CHI", short1[0]); Assert.Equal(3.5m, short1[7]); Assert.Equal("THIẾU", short1[8]);
+        Assert.Equal("CHI", short1[0]); Assert.Equal("cuộn", short1[2]); Assert.Equal(3.5m, short1[8]); Assert.Equal("THIẾU", short1[9]);
     }
 
     [Fact]

@@ -164,7 +164,7 @@ public class MaxSetsTests
         Assert.Equal(15m, sum.MaxSets);                   // 75% × 20 bộ
         Assert.Equal(new[] { "VAI" }, sum.Limiting);
         Assert.Equal("VAI", mix.Rows[0][0]);
-        Assert.Equal(75m, mix.Rows[0][4]);
+        Assert.Equal("m", mix.Rows[0][2]); Assert.Equal(75m, mix.Rows[0][5]);
         // Riêng từng size: 110/56 cần VAI 2 + KHOA 1/bộ → min(30/2, 100/1)=15 ; 120/60 → min(15, 100/2=50)=15
         Assert.Equal(15m, size.Rows.Single(r => (string)r[0]! == "110/56")[2]);
         f.Stock.Confirm(f.Stock.CreateDraft("IN", "N2", new[] { ("VAI", 100m) }));   // dư thừa → không vượt số bộ đặt

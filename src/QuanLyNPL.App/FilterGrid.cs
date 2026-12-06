@@ -231,7 +231,8 @@ public sealed class FilterGrid
             var data = rows.Where(r => !r.C.Any(x => x is not null && (x.StartsWith("Cộng", StringComparison.Ordinal) || x == "Tồn đầu kỳ"))).ToList();
             var unitCol = _headers.ToList().FindIndex(h => h == "ĐVT");
             var units = unitCol < 0 ? new List<string>() : data.Select(r => r.C[unitCol]).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct().ToList();
-            var cols = _numeric.Where(c => _headers[c] != "Tồn").OrderBy(c => c).ToList();
+            // Không cộng cột tồn lũy kế, tỷ lệ %, số bộ tối đa (mỗi dòng là một giới hạn riêng, cộng lại vô nghĩa)
+            var cols = _numeric.Where(c => _headers[c] != "Tồn" && !_headers[c].Contains('%') && !_headers[c].Contains("tối đa", StringComparison.OrdinalIgnoreCase)).OrderBy(c => c).ToList();
             if (data.Count < 2 || cols.Count == 0) _sum.Text = "";
             else if (units.Count > 1) _sum.Text = $"Tổng: các dòng đang hiện có {units.Count} ĐVT khác nhau – lọc cột ĐVT (hoặc một mã NPL) để xem tổng.";
             else
