@@ -200,16 +200,16 @@ Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.
 var matRows = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList();
 Expect(matRows.Count == x.Q.Materials(x.Q.Customers().First(c => c.Code == "KH01").Id).Count(m => m.Active), $"phiếu nhập điền sẵn {matRows.Count} NPL của KH01");
 var chiRow = matRows.FindIndex(cb => (cb.SelectedItem?.ToString() ?? "").StartsWith("CHI"));
-All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ElementAt(chiRow).Text = "8"; Pump();
+All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ElementAt(chiRow).Text = "11"; Pump();
 Click("Xác nhận nhập");
-Expect(x.Stock.OnHand("CHI") == 12m, "nhập + xác nhận phiếu nhập (CHI 4 → 12)");
+Expect(x.Stock.OnHand("CHI") == 15m, "nhập + xác nhận phiếu nhập (CHI 4 → 15)");
 
 Go("Cấp phát cho tổ"); Pick(All<ComboBox>().First(), "DH-0412");
 var actual = All<TextBox>().Where(t => t.Watermark == "chưa nhập").ToList();
 foreach (var a in actual) a.Text = "0"; Pump();
 actual[0].Text = "4,8"; Pump();
 Click("Xác nhận xuất");
-Expect(x.Stock.OnHand("CHI") == 7.2m, "xác nhận phiếu xuất (CHI 12 − 4,8)");
+Expect(x.Stock.OnHand("CHI") == 10.2m, "xác nhận phiếu xuất (CHI 15 − 4,8)");
 // Lập phiếu bằng checkbox trên giao diện: tổ cắt 2 cắt cả bộ phần size còn lại; chuyền may 2 may lẻ quần
 ComboBox ComboWith(string item) => All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith(item)) && !cb.Items.Cast<object>().Any(o => o.ToString() == "(chưa chọn)"));   // bỏ qua ô nơi xuất/nhận của phiếu nháp
 void Check(string content, bool on) { var cb = All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == content); cb.IsChecked = on; Pump(); }
