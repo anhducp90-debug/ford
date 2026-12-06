@@ -7,7 +7,7 @@
     <AssemblyName>QuanLyNPL</AssemblyName>
     <RootNamespace>QuanLyNPL.App</RootNamespace>
     <Product>GarmentStock - Quản Lý Nguyên Phụ Liệu</Product>
-    <Version>2.14.2</Version>
+    <Version>2.14.3</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
     <InvariantGlobalization>false</InvariantGlobalization>

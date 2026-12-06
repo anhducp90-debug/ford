@@ -407,8 +407,11 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
     foreach (var t in dash.AlertTitles.ToList())
     {
         dash.OpenAlert(t); Pump();
-        Expect(w.ModalOpen && w.ModalTitle == t && All<DataGrid>().Any(), $"cảnh báo \"{t}\": mở modal chi tiết");
-        if (t is "Đơn đang thiếu NPL" or "Tổ đang thiếu NPL") RShot(Num() + "_modal_" + Slug(t));
+        Expect(w.ModalOpen && w.ModalTitle == t && !All<DataGrid>().Any() && All<TextBlock>().Count(b => b.Text is "Mã NPL" or "Phiếu" or "Loại BOM" or "Nơi nhận" or "Tổ / nơi nhận") + (HasTextAny("•  ") ? 1 : 0) > 0,
+            $"cảnh báo \"{t}\": mở modal danh sách – chi tiết, bảng gọn");
+        RShot(Num() + "_modal_" + Slug(t));
+        if (All<Button>().FirstOrDefault(b => (b.Content as string ?? "").StartsWith("Theo mã NPL")) is { } alt)
+        { alt.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); RShot(Num() + "_modal_theo_ma_npl"); }
         w.CloseModal(); Pump();
     }
     Expect(!w.ModalOpen, "modal: đóng được");

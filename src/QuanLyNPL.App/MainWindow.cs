@@ -285,7 +285,7 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(close, Avalonia.Controls.Dock.Right); head.Children.Add(close);
         head.Children.Add(new StackPanel { Spacing = 4, Children = { Ui.H3(title), subtitle is null ? new Control() : Ui.Hint(subtitle) } });
         var foot = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-        var closeBtn = Ui.Btn("Đóng", CloseModal); DockPanel.SetDock(closeBtn, Avalonia.Controls.Dock.Right); foot.Children.Add(closeBtn);
+        var closeBtn = Ui.Btn("Đóng", CloseModal); closeBtn.HorizontalAlignment = HorizontalAlignment.Right; DockPanel.SetDock(closeBtn, Avalonia.Controls.Dock.Right); foot.Children.Add(closeBtn);
         if (actions is not null) foot.Children.Add(actions);
         var layout = new DockPanel();
         DockPanel.SetDock(head, Avalonia.Controls.Dock.Top); DockPanel.SetDock(foot, Avalonia.Controls.Dock.Bottom);
@@ -294,7 +294,7 @@ public sealed class MainWindow : Window
         _modalLayer.Child = new Border
         {
             Background = Ui.Surface, CornerRadius = new CornerRadius(14), Padding = new Thickness(22, 18), BoxShadow = Ui.CardShadow,
-            MaxWidth = Math.Min(1180, w), MaxHeight = Math.Max(400, ClientSize.Height / Scale - 80),
+            Width = Math.Min(1120, w), MaxHeight = Math.Max(400, ClientSize.Height / Scale - 80),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(_collapsed ? 64 : 248, 0, 0, 0),
             Child = layout
         };
