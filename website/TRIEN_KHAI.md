@@ -18,3 +18,7 @@ Mẫu báo giá dùng nội bộ nằm ở `sales/bao-gia.html` và `sales/bao-g
 
 > Lưu ý: kho này đang công khai nên mọi người vẫn xem được thư mục `sales/` trên GitHub.
 > Muốn giữ kín giá, hãy chuyển kho sang Private (VPS khi đó cần deploy key, xem README nhánh `website`).
+
+## Thay ảnh / video mà giữ nguyên tên file
+Trình duyệt giữ ảnh, video 7 ngày. Khi thay ảnh hoặc video, tăng số `?v=…` trong `index.html`
+(thay mọi `?v=` cũ bằng ngày mới), nếu không khách cũ vẫn thấy ảnh cũ.
