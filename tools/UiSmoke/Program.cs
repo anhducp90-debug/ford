@@ -211,13 +211,13 @@ Shot(w, "900a4_bom_hang_muc_da_tra");
         "dán Excel: nhiều dòng BOM đủ cột như file mẫu (bỏ tiêu đề, thêm dòng)");
 }
 
-Go("Phiếu nhập"); Click("Phiếu mới");
+Go("Phiếu nhập");
 Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("KH01"))), "KH01");
 // Chọn khách hàng → điền sẵn mọi NPL; chỉ gõ số lượng dòng CHI, các dòng khác để trống
-var matRows = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList();
+var matRows = All<TextBox>().Where(t => t.Classes.Contains("rc-qty")).ToList();
 Expect(matRows.Count == x.Q.Materials(x.Q.Customers().First(c => c.Code == "KH01").Id).Count(m => m.Active), $"phiếu nhập điền sẵn {matRows.Count} NPL của KH01");
-var chiRow = matRows.FindIndex(cb => (cb.SelectedItem?.ToString() ?? "").StartsWith("CHI"));
-All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ElementAt(chiRow).Text = "12"; Pump();
+Expect(HasTextAny("Bên giao (khách hàng)") && HasTextAny("Lý do nhập") && !All<TextBox>().Any(t => t.Watermark as string == "Người giao"), "phiếu nhập gọn: bên giao = khách hàng, bên nhận = kho mặc định, lý do nhập");
+matRows.First(t => t.Tag as string == "CHI").Text = "12"; Pump();
 Click("Xác nhận nhập");
 Expect(x.Stock.OnHand("CHI") == 16m, "nhập + xác nhận phiếu nhập (CHI 4 → 16)");
 
@@ -433,8 +433,7 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
     Expect(All<Button>().Any(b => b.Content as string == "Lưu thông tin kho"), "NPL: có thẻ Thông tin kho (nhóm, màu, quy cách, NCC, tồn min/max, vị trí)");
 
     Go("Phiếu nhập");
-    Expect(All<TextBox>().Any(t => t.Watermark as string == "Người giao") && HasTextAny("SL chứng từ"), "phiếu nhập: có NCC, người giao, người nhận, SL chứng từ ↔ thực nhập");
-    RShot(Num() + "_phieu_nhap_kiem_nhan");
+    RShot(Num() + "_phieu_nhap");
     foreach (var r in new[] { "Báo cáo nhập kho", "Báo cáo xuất kho", "Tồn theo nhóm NPL", "Hàng sắp hết", "Tồn vượt tối đa", "Tồn lâu ngày", "Theo nhà cung cấp" })
     { Go(r); RShot(Num() + "_" + Slug(r)); }
     Go("Tồn hiện tại");

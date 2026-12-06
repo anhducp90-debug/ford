@@ -365,6 +365,14 @@ public sealed class StockService(SqliteConnection c)
             ledger.Where(x => x.code == m).Sum(x => x.l), -otherIn.GetValueOrDefault(m))).ToList();
     }
 
+    /// <summary>Ghi chú / lý do của phiếu (khi còn nháp).</summary>
+    public void SetNote(long docId, string? note)
+    {
+        var st = Db.Scalar(c, "SELECT status FROM stock_doc WHERE id=$i", null, ("$i", docId)) as string ?? throw new BusinessException("Phiếu không tồn tại.");
+        if (st != "DRAFT") throw new BusinessException("Phiếu đã xác nhận, không sửa ghi chú.");
+        Db.Exec(c, "UPDATE stock_doc SET note=$n WHERE id=$i", null, ("$n", string.IsNullOrWhiteSpace(note) ? null : note.Trim()), ("$i", docId));
+    }
+
     /// <summary>Ghi số hóa đơn / chứng từ gốc của phiếu (khi còn nháp).</summary>
     public void SetInvoice(long docId, string? invoiceNo)
     {

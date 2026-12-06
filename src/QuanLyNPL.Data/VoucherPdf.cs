@@ -71,11 +71,12 @@ public static class VoucherPdf
                     t.ColumnsDefinition(cd => { cd.ConstantColumn(110); cd.RelativeColumn(); cd.ConstantColumn(90); cd.RelativeColumn(); });
                     void Pair(string k, string? v) { t.Cell().PaddingVertical(2).Text(k).FontColor(Colors.Grey.Darken2); t.Cell().PaddingVertical(2).Text(v ?? "").SemiBold(); }
                     Pair("Khách hàng:", cust); Pair("Đơn hàng:", d.OrderNo.Length > 0 ? d.OrderNo + (product is null ? "" : $" ({product})") : "");
-                    Pair("Nơi xuất:", d.FromPlace); Pair("Nơi nhận:", d.ToPlace);
+                    if (d.Type == "IN") { Pair("Bên giao:", d.FromPlace.Length > 0 ? d.FromPlace : cust); Pair("Bên nhận:", d.ToPlace); }
+                    else { Pair("Nơi xuất:", d.FromPlace); Pair("Nơi nhận:", d.ToPlace); }
                     if (isIssue || (d.Scope is not null && d.Scope != IssueScopes.Place)) { Pair("Loại BOM:", Scope(d.Scope)); Pair("", ""); }
                     if (refNo is not null) { Pair("Phiếu gốc:", refNo); Pair("", ""); }
                     if (d.InvoiceNo is not null) { Pair("Số hóa đơn:", d.InvoiceNo); Pair("", ""); }
-                    Pair("Ghi chú:", d.Note); Pair("", "");
+                    Pair(d.Type == "IN" ? "Lý do nhập:" : "Ghi chú:", d.Note); Pair("", "");
                 });
                 if (qtyText.Length > 0)
                 {

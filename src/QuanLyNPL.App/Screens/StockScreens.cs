@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Media;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using QuanLyNPL.Core;
@@ -98,15 +100,21 @@ internal static class DocText
 public sealed class ReceiptScreen : Screen
 {
     public override string Title => "Phiếu nhập kho";
-    public override string Subtitle => "Mỗi phiếu thuộc một khách hàng. Phiếu nháp không đổi tồn; chỉ khi xác nhận mới ghi sổ. Ghi số hóa đơn để đối chiếu. Có thể nạp phần đang thiếu của đơn, nhập dòng từ Excel, nhập vải theo kg (quy ra m theo hệ số của lô).";
-    DocRow? _sel; long? _cust; string _no = "", _note = "", _invoice = "", _deliverer = "", _receiver = ""; long? _shortOrder, _supplier; DateTime? _date; bool _opening;
-    long? _fromPlace, _toPlace = App.X.Places.DefaultInTo;
+    public override string Subtitle => "Chọn khách hàng giao NPL → danh sách NPL của khách hàng hiện sẵn → gõ số lượng thực nhận ở dòng có hàng (dòng để trống = 0, không vào phiếu) → Xác nhận nhập.";
+
+    /// <summary>Lý do nhập (lưu vào ghi chú phiếu). "Tồn đầu kỳ" tạo phiếu khởi tạo số liệu; "Khác" cho gõ lý do.</summary>
+    public static readonly string[] Reasons = { "Khách hàng giao NPL", "Khách hàng giao bổ sung", OpeningReason, OtherReason };
+    const string OpeningReason = "Tồn đầu kỳ (khởi tạo số liệu)", OtherReason = "Khác (ghi rõ)";
+
+    DocRow? _sel; long? _cust; string _no = "", _reason = Reasons[0], _other = "", _filter = ""; DateTime? _date;
+    long? _toPlace = App.X.Places.DefaultInTo, _fromPlace;
     readonly List<LineState> _lines = new();
+    bool Opening => _reason == OpeningReason;
 
     public ReceiptScreen(long? docId = null, long? shortForOrder = null)
     {
         if (docId is long d && X.Q.Docs("IN").FirstOrDefault(x => x.Id == d) is { } doc) Load(doc);
-        if (shortForOrder is long o) { _shortOrder = o; _cust = X.Q.Orders().FirstOrDefault(x => x.Id == o)?.CustomerId; LoadShortage(o); FillCustomer(keep: true); }
+        if (shortForOrder is long o) { _cust = X.Q.Orders().FirstOrDefault(x => x.Id == o)?.CustomerId; FillCustomer(); LoadShortage(o); }
     }
 
     void Load(DocRow d)
@@ -115,12 +123,15 @@ public sealed class ReceiptScreen : Screen
         if (d is not { Status: "DRAFT", Kind: null }) return;
         _lines.Clear();
         _lines.AddRange(X.Q.DocLines(d.Id).Select(l => l.EntryUnit is not null
-            ? new LineState { Mat = l.Material, Qty = Ui.N(l.EntryQty ?? 0), Unit = l.EntryUnit, Factor = Ui.N(l.EntryFactor ?? 0), DocQty = l.DocQty is decimal a ? Ui.N(a) : "", Note = l.LineNote ?? "" }
-            : new LineState { Mat = l.Material, Qty = Ui.N(l.Qty), DocQty = l.DocQty is decimal b ? Ui.N(b) : "", Note = l.LineNote ?? "" }));
-        (_supplier, var dl, var rc) = X.Wh.ReceiptParties(d.Id); _deliverer = dl ?? ""; _receiver = rc ?? "";
-        _no = d.DocNo; _note = d.Note ?? ""; _invoice = d.InvoiceNo ?? ""; _cust = X.Q.Customers().FirstOrDefault(c => c.Code == d.CustomerCode)?.Id ?? _cust;
-        _date = d.DocDate; _opening = d.SubKind == StockService.OpeningKind;
-        _fromPlace = d.FromPlaceId; _toPlace = d.ToPlaceId;
+            ? new LineState { Mat = l.Material, Qty = Ui.N(l.EntryQty ?? 0), Unit = l.EntryUnit, Factor = Ui.N(l.EntryFactor ?? 0) }
+            : new LineState { Mat = l.Material, Qty = Ui.N(l.Qty) }));
+        _no = d.DocNo; _cust = X.Q.Customers().FirstOrDefault(c => c.Code == d.CustomerCode)?.Id ?? _cust;
+        _date = d.DocDate; _toPlace = d.ToPlaceId ?? X.Places.DefaultInTo; _fromPlace = d.FromPlaceId;
+        var note = d.Note ?? "";
+        if (d.SubKind == StockService.OpeningKind) _reason = OpeningReason;
+        else if (Reasons.Contains(note) && note != OtherReason) _reason = note;
+        else if (note.Length == 0) _reason = Reasons[0];
+        else { _reason = OtherReason; _other = note; }
         FillCustomer(keep: true);
     }
 
@@ -144,20 +155,18 @@ public sealed class ReceiptScreen : Screen
         try { return Ui.Dec(l.Qty, "số lượng") != 0; } catch (BusinessException) { return true; }   // số sai → để Save báo lỗi
     }
 
-    /// <summary>Nạp phần đang thiếu của đơn (nhu cầu còn lại − tồn khả dụng) vào bảng dòng.</summary>
+    /// <summary>Nạp phần đang thiếu của đơn (nhu cầu còn lại − tồn khả dụng) – mở từ cảnh báo "Đơn đang thiếu NPL".</summary>
     void LoadShortage(long orderId)
     {
         var shortage = X.Stock.CheckOrder(orderId, X.Orders).Lines.Where(l => l.Shortage > 0).ToList();
-        _lines.RemoveAll(l => string.IsNullOrEmpty(l.Mat));
         foreach (var l in shortage)
         {
             var ex = _lines.FirstOrDefault(x => x.Mat == l.MaterialCode);
-            if (ex is null) _lines.Add(new LineState { Mat = l.MaterialCode, Qty = Ui.N(Math.Ceiling(l.Shortage * 100) / 100) });
-            else { ex.Qty = Ui.N(Math.Ceiling(l.Shortage * 100) / 100); ex.Unit = null; ex.Factor = ""; }
+            if (ex is null) _lines.Add(ex = new LineState { Mat = l.MaterialCode });
+            ex.Qty = Ui.N(Math.Ceiling(l.Shortage * 100) / 100); ex.Unit = null; ex.Factor = "";
         }
         var o = X.Q.Orders().First(x => x.Id == orderId);
-        if (_note.Length == 0) _note = "Nhập cho đơn " + o.No;
-        App.Main?.Status(shortage.Count == 0 ? $"Đơn {o.No} không thiếu NPL." : $"Đã nạp {shortage.Count} mã đang thiếu của đơn {o.No}. Sửa số lượng theo hóa đơn thực nhận.", shortage.Count == 0 ? "ok" : "warn");
+        App.Main?.Status(shortage.Count == 0 ? $"Đơn {o.No} không thiếu NPL." : $"Đã điền {shortage.Count} mã đang thiếu của đơn {o.No}. Sửa theo số thực nhận.", shortage.Count == 0 ? "ok" : "warn");
     }
 
     protected override Control Build()
@@ -167,58 +176,36 @@ public sealed class ReceiptScreen : Screen
         var editingDraft = _sel is { Status: "DRAFT", Kind: null };
         if (_no.Length == 0) _no = X.Q.NextNo("NK");
         var custs = Opts.Customers();
-        _cust ??= custs.FirstOrDefault()?.Value;
-        var no = Ui.Input(140, null, _no); no.TextChanged += (_, _) => _no = no.Text ?? ""; no.IsEnabled = !editingDraft;
-        var invoice = Ui.Input(180, "Số hóa đơn / chứng từ", _invoice); invoice.TextChanged += (_, _) => _invoice = invoice.Text ?? "";
-        var note = Ui.Input(260, "Ghi chú / nguồn", _note); note.TextChanged += (_, _) => _note = note.Text ?? "";
-        if (_lines.Count == 0 && !editingDraft) FillCustomer();
-        var custCb = Ui.Combo(custs, _cust, 260, v => { _cust = v; _shortOrder = null; FillCustomer(); Reload(); });
+        if (_cust is null) { _cust = custs.FirstOrDefault()?.Value; FillCustomer(); }
+        else if (_lines.Count == 0) FillCustomer();
+        var custCb = Ui.Combo(custs, _cust, 300, v => { _cust = v; FillCustomer(); Reload(); });
         custCb.IsEnabled = !editingDraft;
-        var matRows = X.Q.Materials(_cust).ToDictionary(m => m.Code);
-        var editor = new LinesEditor(_lines, Opts.Materials(_cust), "SL thực nhập", units: code => matRows.GetValueOrDefault(code), check: true);
-        var sups = X.Wh.Suppliers(activeOnly: true).Select(x => new Opt<long?>($"{x.Code} – {x.Name}", x.Id)).ToList(); sups.Insert(0, new Opt<long?>("(không ghi)", null));
-        var deliverer = Ui.Input(180, "Người giao", _deliverer); deliverer.TextChanged += (_, _) => _deliverer = deliverer.Text ?? "";
-        var receiver = Ui.Input(180, "Người nhận / thủ kho", _receiver); receiver.TextChanged += (_, _) => _receiver = receiver.Text ?? "";
-        var counter = Ui.Text("", Ui.Muted, true);
-        void Count() => counter.Text = $"{_lines.Count(HasQty)} / {_lines.Count(l => !string.IsNullOrEmpty(l.Mat))} dòng có số lượng";
-        editor.Changed = Count; Count();
-        var orders = X.Q.Orders(_cust, "OPEN").Select(o => new Opt<long?>($"{o.No} – {o.ProductCode}", o.Id)).ToList();
 
+        // Bên nhận: kho mặc định (Quản trị > Nơi xuất / Nơi nhận). Một kho → chỉ hiển thị, không phải chọn.
+        var kho = X.Q.Places(forFrom: false).FirstOrDefault(p => p.Id == _toPlace);
+        Control receiver = kho is not null ? Ui.Text($"{kho.Code} – {kho.Name}", Ui.Ink, true)
+            : Ui.Row(Ui.Text("Kho (chưa đặt kho mặc định)", Ui.Muted), Ui.Btn("Đặt kho mặc định…", () => App.Main.Go("Nơi xuất / Nơi nhận")));
+        receiver.VerticalAlignment = VerticalAlignment.Center;
+
+        var reasonCb = Ui.Combo(Reasons.Select(r => new Opt<string>(r, r)), _reason, 300, v => { _reason = v; Reload(); });
+        reasonCb.IsEnabled = !editingDraft || !Opening;
+        var other = Ui.Input(300, "Ghi lý do nhập", _other); other.TextChanged += (_, _) => _other = other.Text ?? "";
+        var no = Ui.Input(130, null, _no); no.TextChanged += (_, _) => _no = no.Text ?? ""; no.IsEnabled = !editingDraft;
         var date = Ui.DateBox(_date ?? DateTime.Today); date.SelectedDateChanged += (_, _) => _date = date.SelectedDate;
-        var kind = Ui.Combo(new[] { new Opt<bool>("Nhập kho", false), new Opt<bool>("Tồn đầu kỳ (khởi tạo số liệu)", true) }, _opening, 240, v => { _opening = v; Reload(); });
-        kind.IsEnabled = !editingDraft;
-        var form = Ui.Card(editingDraft ? $"Phiếu nháp {_sel!.DocNo}" + (_opening ? " (tồn đầu kỳ)" : "") : "Phiếu nhập mới",
-            Ui.Row(Ui.Label("Loại phiếu", true), kind, Ui.Label("Ngày chứng từ", true), date,
-                Ui.Hint($"Lùi ngày tối đa {StockService.MaxBackDays} ngày (chứng từ về muộn); lùi ngày được ghi nhật ký.")),
-            _opening ? Ui.Banner("Tồn đầu kỳ: dùng MỘT LẦN khi bắt đầu dùng phần mềm, cho NPL chưa có giao dịch. Báo cáo Nhập – xuất – tồn tính vào cột Tồn đầu kỳ, không tính là Nhập. NPL đã có giao dịch thì điều chỉnh bằng kiểm kê.", "info") : null,
-            Ui.Row(Ui.Label("Khách hàng", true), custCb, Ui.Label("Số phiếu", true), no, Ui.Label("Số hóa đơn"), invoice, Ui.Label("Ghi chú"), note),
-            _opening ? null : Ui.Row(Ui.Label("Nhà cung cấp"), Ui.Combo(sups, _supplier, 260, v => _supplier = v), Ui.Label("Người giao"), deliverer, Ui.Label("Người nhận"), receiver,
-                sups.Count == 1 ? Ui.Btn("Thêm nhà cung cấp…", () => App.Main.Go("Nhà cung cấp")) : null),
-            Ui.Row(Ui.Label("Nơi xuất (bên giao)"), Ui.Combo(DocText.PlaceOpts(true), _fromPlace, 260, v => _fromPlace = v),
-                Ui.Label("Nơi nhận"), Ui.Combo(DocText.PlaceOpts(false), _toPlace, 260, v => _toPlace = v),
-                editingDraft ? DocText.PrintButton(_sel!.Id) : null),
-            Ui.Row(Ui.Label("Nạp phần đang thiếu của đơn"), orders.Count == 0 ? Ui.Hint("(khách hàng không có đơn đang mở)") : Ui.Combo(orders, _shortOrder, 300, v => _shortOrder = v),
-                orders.Count == 0 ? null : Ui.Btn("Nạp phần thiếu", () => Ui.Try(() => { LoadShortage(_shortOrder ?? throw new BusinessException("Chọn đơn hàng.")); Reload(); })),
-                Ui.BtnAsync("Tải mẫu Excel", async () =>
-                {
-                    var path = await Ui.SavePath("Lưu mẫu phiếu nhập", "Mau phieu nhap", "xlsx", "Bảng tính Excel");
-                    if (path is null) return;
-                    await using (var fs = File.Create(path)) ReceiptExcel.WriteTemplate(matRows.Values.Where(m => m.Active), fs);
-                    App.Main.Status("Đã lưu mẫu: " + path, "ok");
-                }),
-                Ui.BtnAsync("Nhập dòng từ Excel", async () =>
-                {
-                    var path = await Ui.OpenPath("Chọn file phiếu nhập", "xlsx", "Bảng tính Excel");
-                    if (path is null) return;
-                    List<ReceiptExcelLine> rows;
-                    await using (var fs = File.OpenRead(path)) rows = ReceiptExcel.Read(fs);
-                    ImportRows(rows, matRows); Reload();
-                })),
-            Ui.Hint("Danh sách đã điền sẵn mọi NPL của khách hàng. Kiểm nhận: gõ SL chứng từ (theo hóa đơn / phiếu giao) – SL thực nhập tự điền theo, chỉ sửa dòng chênh lệch và ghi chú nguyên nhân (thiếu / thừa / hàng lỗi). Tồn kho ghi theo SL thực nhập; dòng để trống (= 0) không đưa vào phiếu."),
-            editor.View,
+        ToolTip.SetTip(date, $"Ngày chứng từ. Lùi ngày tối đa {StockService.MaxBackDays} ngày (chứng từ về muộn); lùi ngày được ghi nhật ký.");
+
+        var mats = X.Q.Materials(_cust).ToDictionary(m => m.Code);
+        var counter = Ui.Text("", Ui.Muted, true);
+        void Count() => counter.Text = $"{_lines.Count(HasQty)} / {_lines.Count} dòng có số lượng";
+        Count();
+
+        var form = Ui.Card(editingDraft ? $"Phiếu nháp {_sel!.DocNo}" : "Phiếu nhập mới",
+            Ui.Row(Ui.Label("Bên giao (khách hàng)", true), custCb, Ui.Label("Bên nhận"), receiver),
+            Ui.Row(Ui.Label("Lý do nhập", true), reasonCb, _reason == OtherReason ? other : null, Ui.Label("Số phiếu"), no, Ui.Label("Ngày"), date),
+            Opening ? Ui.Banner("Tồn đầu kỳ: dùng MỘT LẦN khi bắt đầu dùng phần mềm, cho NPL chưa có giao dịch. Báo cáo Nhập – xuất – tồn tính vào cột Tồn đầu kỳ, không tính là Nhập.", "info") : null,
+            Lines(mats, Count),
             counter,
             Ui.Row(
-                Ui.Btn("Lưu nháp", () => Ui.Try(() => { Save(); Reload(); }, "Đã lưu phiếu nháp."), primary: !editingDraft),
                 Ui.BtnAsync("Xác nhận nhập", async () =>
                 {
                     var id = Save();
@@ -228,12 +215,14 @@ public sealed class ReceiptScreen : Screen
                     X.Stock.Confirm(id);
                     New(); App.Main.Status("Đã xác nhận nhập kho.", "ok"); Reload();
                 }, primary: true),
+                Ui.Btn("Lưu nháp", () => Ui.Try(() => { Save(); Reload(); }, "Đã lưu phiếu nháp.")),
+                editingDraft ? DocText.PrintButton(_sel!.Id) : null,
                 editingDraft ? Ui.BtnAsync("Hủy phiếu nháp", async () =>
                 {
                     if (!await Dialog.Confirm("Hủy phiếu nháp", $"Hủy phiếu nháp {_sel!.DocNo}?", "Hủy phiếu", danger: true)) return;
                     X.Stock.DeleteDraft(_sel.Id, "Hủy phiếu nhập nháp"); New(); Reload();
                 }, danger: true) : null,
-                Ui.Btn("Phiếu mới", () => { New(); Reload(); })));
+                editingDraft ? Ui.Btn("Phiếu mới", () => { New(); Reload(); }) : null));
 
         return Ui.Col(form,
             Ui.Card("Danh sách phiếu nhập (chọn để xem / sửa phiếu nháp)",
@@ -242,7 +231,106 @@ public sealed class ReceiptScreen : Screen
                     if (d is null || d.Id == _sel?.Id) return;
                     Load(d); Reload();
                 }, 300, d => d.Id == _sel?.Id)),
-            _sel is { } s && !(s is { Status: "DRAFT", Kind: null }) ? Ui.Card($"Chi tiết {s.DocNo} ({DocText.Type(s)} – {DocText.Status(s.Status)})" + (s.InvoiceNo is null ? "" : $" · HĐ {s.InvoiceNo}"), DocText.PlacesAndPrint(s, Reload), DocText.Lines(s.Id)) : null);
+            _sel is { } s && !(s is { Status: "DRAFT", Kind: null }) ? Ui.Card($"Chi tiết {s.DocNo} ({DocText.Type(s)} – {DocText.Status(s.Status)})", DocText.PlacesAndPrint(s, Reload), DocText.Lines(s.Id)) : null);
+    }
+
+    /// <summary>
+    /// Danh sách NPL của khách hàng: Mã NPL | Tên | ĐVT | Số lượng nhập. Chỉ gõ số lượng; dán cột số từ Excel vào ô đầu được.
+    /// NPL có khai báo đơn vị phụ (vd. vải nhập theo kg) thì cột ĐVT cho chọn đơn vị + hệ số quy ra đơn vị tồn.
+    /// </summary>
+    Control Lines(Dictionary<string, MaterialRow> mats, Action count)
+    {
+        var anyAlt = _lines.Any(l => l.Mat is not null && mats.GetValueOrDefault(l.Mat)?.AltUnit is not null);
+        Grid NewGrid()
+        {
+            var g = new Grid { ColumnDefinitions = new ColumnDefinitions() };
+            g.ColumnDefinitions.Add(new ColumnDefinition(150, GridUnitType.Pixel));
+            g.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 200 });
+            g.ColumnDefinitions.Add(new ColumnDefinition(anyAlt ? 100 : 80, GridUnitType.Pixel));
+            g.ColumnDefinitions.Add(new ColumnDefinition(140, GridUnitType.Pixel));
+            if (anyAlt) g.ColumnDefinitions.Add(new ColumnDefinition(220, GridUnitType.Pixel));
+            return g;
+        }
+        void Put(Grid g, Control c, int col) { c.Margin = new Thickness(0, 0, 10, 0); c.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(c, col); g.Children.Add(c); }
+        TextBlock Head(string t, bool right = false) => new() { Text = t, Foreground = Ui.Muted, FontSize = 12, FontWeight = FontWeight.SemiBold, HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left };
+
+        var head = NewGrid();
+        Put(head, Head("Mã NPL"), 0); Put(head, Head("Tên NPL"), 1); Put(head, Head("ĐVT"), 2); Put(head, Head("Số lượng nhập", true), 3);
+        if (anyAlt) Put(head, Head("Quy ra đơn vị tồn"), 4);
+        var rows = new StackPanel { Spacing = 2 };
+        var rowOf = new List<(LineState l, Control row)>();
+        var opts = mats.Values.Select(m => new Opt<string>($"{m.Code} – {m.Name}", m.Code)).ToList();
+        foreach (var l in _lines)
+        {
+            var m = l.Mat is null ? null : mats.GetValueOrDefault(l.Mat);
+            var g = NewGrid();
+            Put(g, Ui.Text(l.Mat ?? "", Ui.Ink, true), 0);
+            Put(g, new TextBlock { Text = m?.Name ?? "", Foreground = Ui.Ink, TextTrimming = TextTrimming.CharacterEllipsis }, 1);
+            var q = Ui.Input(130, "0", l.Qty); q.HorizontalContentAlignment = HorizontalAlignment.Right; q.Classes.Add("rc-qty"); q.Tag = l.Mat;
+            TextBlock? conv = null; TextBox? f = null;
+            void Conv()
+            {
+                if (conv is null) return;
+                if (m?.AltUnit is null || l.Unit is null) { conv.Text = ""; return; }
+                try { conv.Text = $"= {Ui.N(Math.Round(Ui.Dec(l.Qty, "số lượng") * Ui.Dec(l.Factor, "hệ số"), 2, MidpointRounding.AwayFromZero))} {m.Unit}"; }
+                catch (BusinessException) { conv.Text = "(nhập số lượng, hệ số)"; }
+            }
+            if (m?.AltUnit is not null)
+            {
+                var u = Ui.Combo(new[] { new Opt<string?>(m.Unit, null), new Opt<string?>(m.AltUnit, m.AltUnit) }, l.Unit, 90, v =>
+                {
+                    l.Unit = v; if (f is not null) f.IsVisible = v is not null;
+                    if (v is not null && string.IsNullOrWhiteSpace(l.Factor) && m.AltFactor is decimal d0) { l.Factor = Ui.N(d0); if (f is not null) f.Text = l.Factor; }
+                    Conv();
+                });
+                u.Classes.Add("rc-unit"); u.Tag = l.Mat; Put(g, u, 2);
+                f = Ui.Input(80, "hệ số", l.Factor); f.HorizontalContentAlignment = HorizontalAlignment.Right; f.Classes.Add("rc-factor"); f.Tag = l.Mat; f.IsVisible = l.Unit is not null;
+                f.TextChanged += (_, _) => { l.Factor = f.Text ?? ""; Conv(); };
+                conv = Ui.Text("", Ui.Muted);
+                Put(g, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { f, conv } }, 4);
+            }
+            else Put(g, Ui.Text(m?.Unit ?? "", Ui.Muted), 2);
+            Put(g, q, 3);
+            q.TextChanged += (_, _) => { l.Qty = q.Text ?? ""; Conv(); count(); };
+            Paste.Hook(q, text =>
+            {   // dán cột số / bảng "mã | số" từ Excel
+                var (n, unknown) = LinesEditor.ApplyPaste(_lines, l, text, opts);
+                Reload();
+                App.Main?.Status($"Đã dán {n} dòng từ Excel." + (unknown.Count > 0 ? $" Không thấy NPL: {string.Join(", ", unknown.Take(8))}" : ""), unknown.Count > 0 ? "warn" : "ok");
+                return true;
+            });
+            Conv();
+            var row = new Border { Child = g, Padding = new Thickness(0, 2), BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1) };
+            rows.Children.Add(row); rowOf.Add((l, row));
+        }
+        void ApplyFilter()
+        {
+            foreach (var (l, row) in rowOf)
+                row.IsVisible = _filter.Length == 0 || (l.Mat ?? "").Contains(_filter, StringComparison.CurrentCultureIgnoreCase)
+                    || (l.Mat is not null && (mats.GetValueOrDefault(l.Mat)?.Name ?? "").Contains(_filter, StringComparison.CurrentCultureIgnoreCase));
+        }
+        ApplyFilter();
+        var filter = Ui.Input(240, "Lọc NPL theo mã / tên", _filter);
+        filter.TextChanged += (_, _) => { _filter = (filter.Text ?? "").Trim(); ApplyFilter(); };
+        var excel = Ui.BtnAsync("Nhập số lượng từ Excel…", async () =>
+        {
+            var path = await Ui.OpenPath("Chọn file phiếu nhập", "xlsx", "Bảng tính Excel");
+            if (path is null) return;
+            List<ReceiptExcelLine> xs;
+            await using (var fs = File.OpenRead(path)) xs = ReceiptExcel.Read(fs);
+            ImportRows(xs, mats); Reload();
+        });
+        var tpl = Ui.BtnAsync("Tải mẫu Excel", async () =>
+        {
+            var path = await Ui.SavePath("Lưu mẫu phiếu nhập", "Mau phieu nhap", "xlsx", "Bảng tính Excel");
+            if (path is null) return;
+            await using (var fs = File.Create(path)) ReceiptExcel.WriteTemplate(mats.Values.Where(x => x.Active), fs);
+            App.Main.Status("Đã lưu mẫu: " + path, "ok");
+        });
+        return Ui.Col(
+            Ui.Row(Ui.H3("Danh sách NPL nhập kho"), _lines.Count > 8 ? filter : null, excel, tpl),
+            _lines.Count == 0 ? Ui.Hint("Khách hàng chưa có NPL. Khai báo / nhập config NPL trước.") : null,
+            head, rows);
     }
 
     void ImportRows(List<ReceiptExcelLine> rows, Dictionary<string, MaterialRow> mats)
@@ -252,7 +340,6 @@ public sealed class ReceiptScreen : Screen
         errs.AddRange(rows.Where(r => mats.TryGetValue(r.Material, out var m) && r.Unit is not null && !string.Equals(r.Unit, m.Unit, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(r.Unit, m.AltUnit, StringComparison.OrdinalIgnoreCase)).Select(r => $"{r.Material}: đơn vị {r.Unit} chưa khai báo quy đổi."));
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
-        _lines.RemoveAll(l => string.IsNullOrEmpty(l.Mat));
         foreach (var r in rows)
         {
             var m = mats[r.Material];
@@ -261,37 +348,33 @@ public sealed class ReceiptScreen : Screen
             if (line is null) _lines.Add(line = new LineState { Mat = r.Material });
             line.Qty = Ui.N(r.Qty); line.Unit = alt ? m.AltUnit : null; line.Factor = alt ? Ui.N(r.Factor ?? m.AltFactor ?? 0) : "";
         }
-        App.Main.Status($"Đã nạp {rows.Count} dòng từ Excel – kiểm tra rồi Lưu nháp / Xác nhận.", "ok");
+        App.Main.Status($"Đã nạp {rows.Count} dòng từ Excel – kiểm tra rồi Xác nhận nhập.", "ok");
     }
 
     long Save()
     {
+        var reason = _reason == OtherReason ? _other.Trim() : _reason;
+        if (reason.Length == 0) throw new BusinessException("Ghi lý do nhập.");
         var rows = LinesEditor.ReadUnits(_lines.Where(HasQty));
-        if (rows.Count == 0) throw new BusinessException("Chưa nhập số lượng thực nhận ở dòng nào.");
+        if (rows.Count == 0) throw new BusinessException("Chưa nhập số lượng ở dòng NPL nào.");
         var lines = rows.Select(r => (r.mat, r.unit is null ? r.qty : Math.Round(r.qty * r.factor!.Value, 2, MidpointRounding.AwayFromZero))).ToList();
         var entries = rows.Where(r => r.unit is not null).Select(r => (r.mat, r.qty, r.unit!, r.factor!.Value)).ToList();
         long id;
-        if (_sel is { Status: "DRAFT", Kind: null } d) { X.Stock.ReplaceDraftLines(d.Id, lines); X.Places.SetDocPlaces(d.Id, _fromPlace, _toPlace); id = d.Id; }
+        if (_sel is { Status: "DRAFT", Kind: null } d) { X.Stock.ReplaceDraftLines(d.Id, lines); id = d.Id; }
         else
         {
-            var k = _cust ?? throw new BusinessException("Chọn khách hàng.");
-            id = _opening ? X.Stock.CreateOpening(_no.Trim(), lines, k) : X.Stock.CreateDraft("IN", _no.Trim(), lines, null, _note, k);
-            X.Places.SetDocPlaces(id, _fromPlace, _toPlace);
+            var k = _cust ?? throw new BusinessException("Chọn khách hàng giao NPL.");
+            id = Opening ? X.Stock.CreateOpening(_no.Trim(), lines, k) : X.Stock.CreateDraft("IN", _no.Trim(), lines, null, reason, k);
         }
+        X.Places.SetDocPlaces(id, _fromPlace, _toPlace);
+        if (!Opening) X.Stock.SetNote(id, reason);
         X.Stock.SetDocDate(id, _date);
         X.Stock.ApplyEntries(id, entries);
-        X.Stock.SetInvoice(id, _invoice);
-        if (!_opening)
-        {
-            X.Wh.SetReceiptParties(id, _supplier, _deliverer, _receiver);
-            X.Wh.SetLineChecks(id, _lines.Where(HasQty).Select((l, i) => new LineCheck(l.Mat!, string.IsNullOrWhiteSpace(l.DocQty) ? null : Ui.Dec(l.DocQty, $"SL chứng từ {l.Mat}"), l.Note))
-                .Where(k => k.DocQty is not null || !string.IsNullOrWhiteSpace(k.Note)).ToList());
-        }
         _sel = X.Q.Docs("IN").First(x => x.Id == id);
         return id;
     }
 
-    void New() { _sel = null; _lines.Clear(); _no = ""; _note = ""; _invoice = ""; _supplier = null; _deliverer = ""; _receiver = ""; _fromPlace = null; _toPlace = X.Places.DefaultInTo; _date = null; _opening = false; FillCustomer(); }
+    void New() { _sel = null; _lines.Clear(); _no = ""; _reason = Reasons[0]; _other = ""; _fromPlace = null; _toPlace = X.Places.DefaultInTo; _date = null; FillCustomer(); }
 }
 
 public sealed class CountScreen : Screen

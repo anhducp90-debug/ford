@@ -2,6 +2,7 @@
 
 Phần mềm Windows chạy offline trên một máy, quản lý nhập – BOM – đơn hàng – tính nhu cầu – cảnh báo thiếu – xuất kho nguyên phụ liệu ngành may. Dữ liệu SQLite tại `%LOCALAPPDATA%\QuanLyNPL\data.db`.
 
+- **Kim chỉ nam sản phẩm & vai trò của Claude:** [`docs/VAI_TRO_VA_KIM_CHI_NAM.md`](docs/VAI_TRO_VA_KIM_CHI_NAM.md)
 - Nghiệp vụ và quy tắc: [`docs/QUYET_DINH_VA_THIET_KE.md`](docs/QUYET_DINH_VA_THIET_KE.md)
 - Hướng dẫn nhanh cho người dùng: [`installer/HUONG_DAN.txt`](installer/HUONG_DAN.txt)
 - Mô hình giao diện (HTML): [`docs/mockup/index.html`](docs/mockup/index.html)
