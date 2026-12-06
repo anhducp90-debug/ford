@@ -181,7 +181,7 @@ public sealed class MaterialScreen : Screen
                 X.Wh.SetMaterialInfo(m.Code, new MaterialInfo(grp.Text, color.Text, spec.Text, Ui.Sel<long?>(sup), Opt(min, "tồn tối thiểu"), Opt(max, "tồn tối đa"), loc.Text));
                 _sel = X.Q.Materials().First(x => x.Code == m.Code); Reload();
             }, "Đã lưu thông tin kho."), primary: true),
-                Ui.Hint("Tồn tối thiểu: khả dụng ≤ mức này thì báo Sắp hết (Tổng quan kho, báo cáo Hàng sắp hết). Tồn tối đa: tồn vượt mức này thì báo Vượt tối đa. Để trống = không cảnh báo.")));
+                Ui.Hint("Tồn tối thiểu: khả dụng ≤ mức này thì báo Sắp hết (Tổng quan › Tình hình kho chung, báo cáo Hàng sắp hết). Tồn tối đa: tồn vượt mức này thì báo Vượt tối đa. Để trống = không cảnh báo.")));
     }
 
     /// <summary>Quy đổi đơn vị nhập (vd. vải nhập theo kg, tồn/cấp theo m) – hệ số mặc định, sửa được theo từng lô khi nhập kho.</summary>

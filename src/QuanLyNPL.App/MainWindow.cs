@@ -27,7 +27,7 @@ public sealed class MainWindow : Window
 
     static Module[] Build(bool admin) => new[]
     {
-        new Module("Tổng quan", new NavItem[] { new("Tổng quan kho", () => new DashboardScreen()), new("Việc cần làm", () => new HomeScreen()), new("Tra cứu nhanh", () => new SearchScreen()) }, "home"),
+        new Module("Tổng quan", new NavItem[] { new("Tổng quan đơn hàng & NPL", () => new DashboardScreen()), new("Việc cần làm", () => new HomeScreen()), new("Tra cứu nhanh", () => new SearchScreen()) }, "home"),
         new Module("Danh mục", new NavItem[] { new("Nguyên phụ liệu", () => new MaterialScreen()), new("Nhà cung cấp", () => new SupplierScreen()),
             new("Nơi xuất / Nơi nhận", () => new PlaceScreen()), new("Khách hàng", () => new CustomerScreen()) }, "catalog"),
         new Module("Nhập kho", new NavItem[] { new("Phiếu nhập", () => new ReceiptScreen()), R("receipt") }, "in"),
@@ -186,7 +186,7 @@ public sealed class MainWindow : Window
 
         Status("Sẵn sàng.", "muted");
         RefreshMachineLock();
-        // Dữ liệu còn trống (mới cài) → mở Việc cần làm để thấy các bước thiết lập ban đầu; đã có NPL → mở Tổng quan kho
+        // Dữ liệu còn trống (mới cài) → mở Việc cần làm để thấy các bước thiết lập ban đầu; đã có NPL → mở Tổng quan đơn hàng & NPL
         try { if (Convert.ToInt64(QuanLyNPL.Data.Db.Scalar(App.X.C, "SELECT COUNT(*) FROM material")) == 0) _item = 1; } catch (Exception ex) { Log.Error("Màn đầu", ex); }
         Navigate(_mod, _item);
         ShowLock();

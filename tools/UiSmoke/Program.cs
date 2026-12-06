@@ -388,10 +388,23 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
     Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Danh mục", "Nhập kho", "Xuất kho", "Nhập – xuất – tồn", "Kiểm kê & đối soát", "Đơn hàng sản xuất", "Định mức NPL", "Báo cáo", "Quản trị" }),
         "menu: 10 phân hệ theo nghiệp vụ kho");
     Expect(!titles.Contains("Cảnh báo thiếu") && !titles.Contains("Quyết toán NPL theo đơn"), "menu: bỏ mục trùng (Cảnh báo thiếu, Quyết toán NPL theo đơn)");
-    Go("Tổng quan kho"); RShot(Num() + "_tong_quan_kho");
-    var dd = x.Dash.Load(new DashFilter(DateTime.Today.AddDays(-30), DateTime.Today, null, null, null, false), x.Orders);
-    Expect(dd.Materials == x.Q.Materials().Count && dd.Trend.Count > 0, $"tổng quan kho: {dd.Materials} NPL, {dd.ReceiptsInPeriod} phiếu nhập / {dd.IssuesInPeriod} phiếu xuất trong 30 ngày");
-    Expect(HasTextAny("Tổng quan kho") && All<Button>().Any(b => (b.Content as string ?? "").Contains("Xem dạng bảng")), "tổng quan kho: có biểu đồ + nút xem dạng bảng");
+    Go("Tổng quan đơn hàng & NPL"); RShot(Num() + "_tong_quan_don_hang_npl");
+    var pu = x.Pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today);
+    Expect(pu.OpenOrders == x.Q.Orders(status: "OPEN").Count && pu.Orders.Count == pu.OpenOrders, $"tổng quan: {pu.OpenOrders} đơn đang mở, {pu.OrdersShort} đơn thiếu NPL, {pu.ShortMaterials.Count} mã thiếu, {pu.PlacesShort} tổ thiếu / {pu.PlacesSurplus} tổ dư");
+    var o412 = pu.Orders.First(o => o.No == "DH-0412");
+    var mx412 = x.Reports.MaxSets(o412.Id).Summary;
+    Expect(o412.MaxSets == mx412.MaxSets, $"tổng quan: số bộ may được của DH-0412 = {o412.MaxSets} khớp màn Số bộ tối đa ({mx412.MaxSets})");
+    var chk412 = x.Stock.CheckOrder(o412.Id, x.Orders).Lines.Count(l => !l.Incomplete && l.Shortage > 0);
+    Expect(o412.ShortMaterials == chk412, $"tổng quan: số mã thiếu của DH-0412 = {o412.ShortMaterials} khớp Kiểm tra đáp ứng ({chk412})");
+    var shortPlaces = x.Q.Orders(status: "OPEN").Sum(o => x.Issue.Settlement(o.Id).Where(s => s.PlaceId is not null && s.Due < 0).Select(s => s.PlaceId).Distinct().Count());
+    Expect(pu.PlacesShort == shortPlaces, $"tổng quan: tổ thiếu = {pu.PlacesShort} khớp Cân đối tổ ({shortPlaces})");
+    Expect(pu.Orders.Zip(pu.Orders.Skip(1)).All(z => z.First.Risk >= z.Second.Risk), "tổng quan: đơn rủi ro nhất xếp trên cùng");
+    Expect(HasTextAny("Đơn đang thiếu NPL") && HasTextAny("Tổ đang thiếu NPL") && HasTextAny("Đơn không đủ NPL may hết") && HasTextAny("Hao hụt vượt định mức") && HasTextAny("Cấp vượt số lượng đơn"),
+        "tổng quan: thẻ thiếu NPL, số bộ may được, tổ dư/thiếu, hao hụt vượt, cấp vượt đơn");
+    Expect(All<Button>().Any(b => b.Content as string == "Kiểm tra đáp ứng") && All<Button>().Any(b => b.Content as string == "Quyết toán"), "tổng quan: chọn đơn → nút xử lý (kiểm tra, nhập thiếu, cấp phát, quyết toán)");
+    var ex = All<Expander>().First(); ex.IsExpanded = true; Pump(); RShot(Num() + "_tong_quan_tinh_hinh_kho");
+    Expect(All<Button>().Any(b => (b.Content as string ?? "").Contains("Xem dạng bảng")), "tổng quan: phần Tình hình kho chung mở được (biểu đồ nhập – xuất)");
+    ex.IsExpanded = false; Pump();
 
     Go("Nhà cung cấp"); Type("Mã NCC", "NCC01"); Type("Tên nhà cung cấp", "Dệt Phong Phú"); Type("Điện thoại", "0909000111"); Click("Lưu nhà cung cấp");
     var sup = x.Wh.Suppliers().FirstOrDefault(s => s.Code == "NCC01");
@@ -454,7 +467,7 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     foreach (var (screen, file) in new[] { ("Việc cần làm", "viec-can-lam"), ("Đơn hàng", "don-hang"), ("Định mức một bộ", "bom-ma-tran"), ("Cấp phát cho tổ", "cap-phat"),
         ("Cân đối tổ", "can-doi"), ("Tồn hiện tại", "ton-kho"), ("Số bộ tối đa sản xuất được", "so-bo-toi-da"), ("Quyết toán & đóng đơn", "quyet-toan"),
         ("Tiến độ cấp phát theo size", "tien-do-cap"), ("Kiểm tra đáp ứng", "kiem-tra-dap-ung"), ("Gói cấu hình mã hàng", "goi-cau-hinh"),
-        ("Phiếu nhập", "nhap-kho"), ("Tổng quan kho", "tong-quan"), ("Đáp ứng đơn hàng", "dap-ung"), ("Nhật ký thay đổi", "nhat-ky"),
+        ("Phiếu nhập", "nhap-kho"), ("Tổng quan đơn hàng & NPL", "tong-quan"), ("Đáp ứng đơn hàng", "dap-ung"), ("Nhật ký thay đổi", "nhat-ky"),
         ("Khóa sổ & kiểm tra dữ liệu", "khoa-so"), ("Trả NPL & xuất bù", "tra-bu"), ("Nhập – xuất – tồn", "nxt") })
     {
         Go(screen); Pump();

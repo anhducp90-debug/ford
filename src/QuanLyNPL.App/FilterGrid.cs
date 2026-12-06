@@ -304,8 +304,8 @@ public sealed class FilterGrid
     {
         t = (t ?? "").Trim();
         if (t.Length == 0) return "";
-        string[] bad = { "THIẾU", "Thiếu", "Hết hàng", "Cấp thiếu", "CHƯA ĐỦ", "Đã hủy", "Cần xử lý" };
-        string[] warn = { "Sắp hết", "Nháp", "THỪA", "Dư", "Vượt", "Cấp thừa", "Chờ", "Lưu ý", "Đang cấp" };
+        string[] bad = { "THIẾU", "Thiếu", "Hết hàng", "Cấp thiếu", "CHƯA ĐỦ", "Đã hủy", "Quá hạn", "Tổ đang thiếu", "Cần xử lý" };
+        string[] warn = { "Sắp hết", "Sắp đến hạn", "Tổ đang dư", "Có hao hụt", "Nháp", "THỪA", "Dư", "Vượt", "Cấp thừa", "Chờ", "Lưu ý", "Đang cấp" };
         string[] ok = { "ĐỦ", "Đủ", "Đã xác nhận", "Bình thường", "Đang dùng", "Cân đối", "Hoàn thành", "Đã cấp đủ", "Sẵn sàng" };
         return bad.Any(x => t.StartsWith(x, StringComparison.Ordinal)) ? "bad" : warn.Any(x => t.StartsWith(x, StringComparison.Ordinal)) ? "warn" : ok.Any(x => t.StartsWith(x, StringComparison.Ordinal)) ? "ok" : "muted";
     }

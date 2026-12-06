@@ -27,6 +27,7 @@ public sealed class Ctx
     public ConfigService Config { get; }
     public DeleteService Delete { get; }
     public WarehouseInfoService Wh { get; }
+    public OrderPulseService Pulse { get; }
     public DashboardService Dash { get; }
 
     public static string DefaultDataDir() =>
@@ -44,7 +45,7 @@ public sealed class Ctx
         Reports = new(C, Orders, Stock); Adjust = new(C, Orders, Stock);
         Q = new(C); Pin = new(C); Backup = new(C); Places = new(C); Company = new(C);
         Flow = new(C, Orders, Stock, Issue);
-        Config = new(C); Delete = new(C); Wh = new(C); Dash = new(C, Stock);
+        Config = new(C); Delete = new(C); Wh = new(C); Dash = new(C, Stock); Pulse = new(C, Orders, Stock, Issue, Reports);
     }
 
     public string BackupDir => Path.Combine(DataDir, "backups");

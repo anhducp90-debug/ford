@@ -17,7 +17,7 @@ public sealed partial class ReportService
         Db.Query(c, sql, r => (code: r.GetString(0), q: Db.D(r.GetString(1)))).GroupBy(x => x.code).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
 
     /// <summary>Tồn thực tế mọi mã (một truy vấn, cộng bằng decimal).</summary>
-    Dictionary<string, decimal> OnHandAll() => SumBy("SELECT m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id");
+    public Dictionary<string, decimal> OnHandAll() => SumBy("SELECT m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id");
     Dictionary<string, decimal> ReservedAll() => SumBy("SELECT m.code,r.qty FROM reservation r JOIN material m ON m.id=r.material_id WHERE r.active=1");
 
     /// <summary>Chờ nhập = dòng phiếu nhập nháp; chờ xuất = dòng phiếu xuất nháp (chưa nhập thực cấp thì theo số đề xuất).</summary>
