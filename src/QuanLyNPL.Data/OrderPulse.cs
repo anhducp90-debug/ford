@@ -15,10 +15,13 @@ public sealed record ShortMaterialRow(string Code, string Name, string Unit, dec
 /// <summary>Tổ / nơi nhận đang dư hoặc thiếu NPL theo đơn (phải bù hoặc thu hồi).</summary>
 public sealed record PlaceBalanceRow(long OrderId, string Order, long PlaceId, string Place, bool Short, int Materials, string Text);
 
+/// <summary>Phiếu cấp vượt số lượng đơn (đã cho phép bằng lý do + PIN).</summary>
+public sealed record OverIssueRow(string DocNo, string Order, string Place, DateTime At, string Reason);
+
 public sealed record OrderPulse(
     IReadOnlyList<OrderPulseRow> Orders, IReadOnlyList<ShortMaterialRow> ShortMaterials, IReadOnlyList<PlaceBalanceRow> Places,
     int OpenOrders, int OrdersShort, int OrdersCannotFinish, decimal SetsAtRisk, int Incomplete, int PlacesShort, int PlacesSurplus,
-    int LossLines, int LossOrders, int OverIssues, int ReadyToSettle, int DueSoonBehind, int Overdue);
+    int LossLines, int LossOrders, int OverIssues, int ReadyToSettle, int DueSoonBehind, int Overdue, IReadOnlyList<OverIssueRow> OverDocs);
 
 /// <summary>
 /// Số liệu cho Tổng quan: lấy đơn hàng làm trung tâm. Dùng lại đúng các phép tính của màn Kiểm tra đáp ứng, Số bộ tối đa,
@@ -38,10 +41,12 @@ public sealed class OrderPulseService(SqliteConnection c, OrderService orders, S
 
         var loss = reports.LossReport(new ReportFilter(from, to, CustomerId: customerId)).Rows
             .GroupBy(r => (string)r[0]!).ToDictionary(g => g.Key, g => (n: g.Count(), pct: g.Max(r => r[8] is decimal p ? p : 0m)));
-        var over = Db.Query(c, @"SELECT d.order_id,d.created_at FROM stock_doc d WHERE d.over_reason IS NOT NULL AND d.order_id IS NOT NULL
-                                 AND d.status='CONFIRMED' AND d.cancelled_by IS NULL",
-                r => (order: r.GetInt64(0), at: Db.Date(r.GetString(1))))
-            .Where(x => x.at >= from.Date && x.at < toEx).GroupBy(x => x.order).ToDictionary(g => g.Key, g => g.Count());
+        var overDocs = Db.Query(c, @"SELECT d.order_id,d.created_at,d.doc_no,o.order_no,COALESCE(p.name,''),d.over_reason,o.customer_id FROM stock_doc d
+                                 JOIN ""order"" o ON o.id=d.order_id LEFT JOIN place p ON p.id=d.issue_place_id
+                                 WHERE d.over_reason IS NOT NULL AND d.status='CONFIRMED' AND d.cancelled_by IS NULL",
+                r => (order: r.GetInt64(0), at: Db.Date(r.GetString(1)), doc: r.GetString(2), no: r.GetString(3), place: r.GetString(4), reason: r.GetString(5), cust: r.GetInt64(6)))
+            .Where(x => x.at >= from.Date && x.at < toEx && (customerId is null || x.cust == customerId)).OrderByDescending(x => x.at).ToList();
+        var over = overDocs.GroupBy(x => x.order).ToDictionary(g => g.Key, g => g.Count());
 
         using var scope = stock.ReadScope();
         foreach (var o in new Queries(c).Orders(status: "OPEN").Where(o => customerId is null || o.CustomerId == customerId))
@@ -135,6 +140,7 @@ public sealed class OrderPulseService(SqliteConnection c, OrderService orders, S
             rows.Count(r => r.Incomplete), places.Count(p => p.Short), places.Count(p => !p.Short),
             rows.Sum(r => r.LossLines), rows.Count(r => r.LossLines > 0), rows.Sum(r => r.OverIssues), rows.Count(r => r.Status == "Sẵn sàng quyết toán"),
             rows.Count(r => r.Status == "Sắp đến hạn, chưa cấp đủ" || (r.Due is DateTime d && d.Date >= today && (d.Date - today).TotalDays <= DueSoonDays && r.IssuedPct < 100)),
-            rows.Count(r => r.Due is DateTime d && d.Date < today && r.IssuedPct < 100));
+            rows.Count(r => r.Due is DateTime d && d.Date < today && r.IssuedPct < 100),
+            overDocs.Select(x => new OverIssueRow(x.doc, x.no, x.place, x.at, x.reason)).ToList());
     }
 }

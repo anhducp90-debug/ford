@@ -162,7 +162,8 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(left, Avalonia.Controls.Dock.Left);
         main.Children.Add(left); main.Children.Add(work);
 
-        _scaleHost.Child = new Panel { Children = { main, _lockLayer } };
+        _scaleHost.Child = new Panel { Children = { main, _modalLayer, _lockLayer } };
+        _modalLayer.PointerPressed += (_, e) => { if (e.Source == _modalLayer) CloseModal(); };   // bấm ra ngoài khung = đóng
         Content = _scaleHost;
 
         _autoLock = new AutoLock(TimeSpan.FromMinutes(App.X.Pin.IdleMinutes), () => DateTime.Now);
@@ -172,6 +173,7 @@ public sealed class MainWindow : Window
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.K && e.KeyModifiers.HasFlag(KeyModifiers.Control) && !_lockLayer.IsVisible) { e.Handled = true; _search.Focus(); _search.SelectAll(); }
+            if (e.Key == Key.Escape && ModalOpen) { e.Handled = true; CloseModal(); }
         }, RoutingStrategies.Tunnel);
         _search.KeyDown += (_, e) =>
         {
@@ -265,8 +267,45 @@ public sealed class MainWindow : Window
         _status.Foreground = kind switch { "ok" => Ui.Ok, "bad" => Ui.Bad, "warn" => Ui.Warn, _ => Ui.Muted };
     }
 
+    // ---------- Cửa sổ nổi (modal) trong màn hình: chi tiết cảnh báo, không rời màn đang xem ----------
+    readonly Border _modalLayer = new() { Background = new SolidColorBrush(Color.Parse("#8C0B1A2C")), IsVisible = false };
+    public bool ModalOpen => _modalLayer.IsVisible;
+    public string? ModalTitle { get; private set; }
+    /// <summary>Thân modal đang mở (kiểm thử).</summary>
+    public Control? ModalBody { get; private set; }
+
+    /// <summary>Mở modal: tiêu đề, mô tả ngắn, nội dung (bảng chi tiết), hàng nút xử lý. Đóng bằng ✕, Esc hoặc bấm ra ngoài khung.</summary>
+    public void ShowModal(string title, string? subtitle, Control body, Control? actions = null)
+    {
+        ModalTitle = title; ModalBody = body;
+        var close = new Button { Content = "✕", FontSize = 16, Padding = new Thickness(10, 4), Background = Brushes.Transparent, BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Top };
+        ToolTip.SetTip(close, "Đóng (Esc)");
+        close.Click += (_, _) => CloseModal();
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        DockPanel.SetDock(close, Avalonia.Controls.Dock.Right); head.Children.Add(close);
+        head.Children.Add(new StackPanel { Spacing = 4, Children = { Ui.H3(title), subtitle is null ? new Control() : Ui.Hint(subtitle) } });
+        var foot = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+        var closeBtn = Ui.Btn("Đóng", CloseModal); DockPanel.SetDock(closeBtn, Avalonia.Controls.Dock.Right); foot.Children.Add(closeBtn);
+        if (actions is not null) foot.Children.Add(actions);
+        var layout = new DockPanel();
+        DockPanel.SetDock(head, Avalonia.Controls.Dock.Top); DockPanel.SetDock(foot, Avalonia.Controls.Dock.Bottom);
+        layout.Children.Add(head); layout.Children.Add(foot); layout.Children.Add(new ScrollViewer { Content = body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
+        var w = Math.Max(600, ClientSize.Width / Scale - (_collapsed ? 64 : 248) - 64);
+        _modalLayer.Child = new Border
+        {
+            Background = Ui.Surface, CornerRadius = new CornerRadius(14), Padding = new Thickness(22, 18), BoxShadow = Ui.CardShadow,
+            MaxWidth = Math.Min(1180, w), MaxHeight = Math.Max(400, ClientSize.Height / Scale - 80),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(_collapsed ? 64 : 248, 0, 0, 0),
+            Child = layout
+        };
+        _modalLayer.IsVisible = true;
+    }
+
+    public void CloseModal() { _modalLayer.IsVisible = false; _modalLayer.Child = null; ModalTitle = null; ModalBody = null; }
+
     public void Navigate(int module, int item, Screen? screen = null)
     {
+        if (ModalOpen) CloseModal();
         if (module != _mod || item != _item) Status("Sẵn sàng.", "muted");   // không để thông báo của màn trước nằm lại
         _mod = module; _item = item;
         RefreshBrand();

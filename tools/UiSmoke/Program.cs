@@ -399,12 +399,22 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
     var shortPlaces = x.Q.Orders(status: "OPEN").Sum(o => x.Issue.Settlement(o.Id).Where(s => s.PlaceId is not null && s.Due < 0).Select(s => s.PlaceId).Distinct().Count());
     Expect(pu.PlacesShort == shortPlaces, $"tổng quan: tổ thiếu = {pu.PlacesShort} khớp Cân đối tổ ({shortPlaces})");
     Expect(pu.Orders.Zip(pu.Orders.Skip(1)).All(z => z.First.Risk >= z.Second.Risk), "tổng quan: đơn rủi ro nhất xếp trên cùng");
-    Expect(HasTextAny("Đơn đang thiếu NPL") && HasTextAny("Tổ đang thiếu NPL") && HasTextAny("Đơn không đủ NPL may hết") && HasTextAny("Hao hụt vượt định mức") && HasTextAny("Cấp vượt số lượng đơn"),
-        "tổng quan: thẻ thiếu NPL, số bộ may được, tổ dư/thiếu, hao hụt vượt, cấp vượt đơn");
-    Expect(All<Button>().Any(b => b.Content as string == "Kiểm tra đáp ứng") && All<Button>().Any(b => b.Content as string == "Quyết toán"), "tổng quan: chọn đơn → nút xử lý (kiểm tra, nhập thiếu, cấp phát, quyết toán)");
-    var ex = All<Expander>().First(); ex.IsExpanded = true; Pump(); RShot(Num() + "_tong_quan_tinh_hinh_kho");
-    Expect(All<Button>().Any(b => (b.Content as string ?? "").Contains("Xem dạng bảng")), "tổng quan: phần Tình hình kho chung mở được (biểu đồ nhập – xuất)");
-    ex.IsExpanded = false; Pump();
+    var dash = All<QuanLyNPL.App.Screens.DashboardScreen>().First();
+    Expect(dash.AlertTitles.Contains("Đơn đang thiếu NPL") && dash.AlertTitles.Contains("Không đủ NPL may hết đơn") && dash.AlertTitles.Contains("Tổ đang thiếu NPL") && dash.AlertTitles.Contains("Tổ đang dư NPL"),
+        "tổng quan: chỉ hiện cảnh báo đang có (" + string.Join(", ", dash.AlertTitles) + ")");
+    Expect(!dash.AlertTitles.Contains("Cấp vượt số lượng đơn") && HasTextAny("Đã kiểm tra, không có vấn đề"), "tổng quan: cảnh báo không phát sinh thì không hiện thẻ, chỉ ghi dòng đã kiểm tra");
+    Expect(!All<DataGrid>().Any(), "tổng quan: không hiện bảng chi tiết trên màn chính");
+    foreach (var t in dash.AlertTitles.ToList())
+    {
+        dash.OpenAlert(t); Pump();
+        Expect(w.ModalOpen && w.ModalTitle == t && All<DataGrid>().Any(), $"cảnh báo \"{t}\": mở modal chi tiết");
+        if (t is "Đơn đang thiếu NPL" or "Tổ đang thiếu NPL") RShot(Num() + "_modal_" + Slug(t));
+        w.CloseModal(); Pump();
+    }
+    Expect(!w.ModalOpen, "modal: đóng được");
+    dash.OpenAlert("Đơn đang thiếu NPL"); Pump();
+    Click("Lập phiếu nhập phần thiếu");
+    Expect(!w.ModalOpen && All<QuanLyNPL.App.Screens.ReceiptScreen>().Any(), "modal: nút Lập phiếu nhập phần thiếu → mở Phiếu nhập, đóng modal");
 
     Go("Nhà cung cấp"); Type("Mã NCC", "NCC01"); Type("Tên nhà cung cấp", "Dệt Phong Phú"); Type("Điện thoại", "0909000111"); Click("Lưu nhà cung cấp");
     var sup = x.Wh.Suppliers().FirstOrDefault(s => s.Code == "NCC01");

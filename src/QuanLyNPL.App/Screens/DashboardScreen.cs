@@ -7,225 +7,238 @@ using QuanLyNPL.Data;
 namespace QuanLyNPL.App.Screens;
 
 /// <summary>
-/// Tổng quan lấy ĐƠN HÀNG làm trung tâm – đúng các nỗi đau của xưởng: đơn thiếu NPL (mã nào, bao nhiêu), tồn hiện có may được tối đa bao nhiêu bộ,
-/// size nào chưa cấp đủ, tổ nào dư / thiếu, hao hụt vượt định mức, cấp vượt đơn, đơn sắp / quá hạn giao, đơn sẵn sàng quyết toán.
-/// Mỗi thẻ mở đúng màn xử lý. Tình hình kho chung (tồn, nhập – xuất, ngưỡng tồn) để ở phần dưới, thu gọn.
+/// Tổng quan = bảng CẢNH BÁO. Chỉ hiện những cảnh báo đang có (đơn thiếu NPL, không đủ NPL may hết, tổ thiếu / dư, hao hụt vượt,
+/// cấp vượt đơn, quá hạn giao, thiếu dữ liệu BOM, đơn chờ quyết toán; cảnh báo kho: sắp hết, vượt tối đa, chậm luân chuyển, phiếu nháp).
+/// Bấm một cảnh báo → cửa sổ nổi (modal) với bảng chi tiết và nút xử lý; không rời màn tổng quan.
+/// Số liệu dùng lại đúng phép tính của các màn chi tiết (Kiểm tra đáp ứng, Số bộ tối đa, Cân đối tổ, Hao hụt vượt…).
 /// </summary>
 public sealed class DashboardScreen : Screen
 {
     public override string Title => "Tổng quan đơn hàng & NPL";
-    public override string Subtitle => "Đơn nào đang thiếu NPL, may được tối đa bao nhiêu bộ, size nào chưa cấp đủ, tổ nào dư / thiếu, hao hụt vượt định mức và cấp vượt đơn – bấm vào thẻ để mở màn xử lý. Số liệu tính đúng như các màn chi tiết.";
+    public override string Subtitle => "Chỉ hiện các cảnh báo cần xử lý. Bấm vào một cảnh báo để xem chi tiết và xử lý ngay.";
 
-    // Màu biểu đồ (đã kiểm tra tương phản và phân biệt cho người mù màu): Nhập / Xuất
-    static readonly IBrush InBrush = Brush.Parse("#12A08F"), OutBrush = Brush.Parse("#3A6DB5");
-    int _days = 30; bool _month; long? _cust; string? _group, _unit; long? _selOrder;
-    static bool _whOpen;
+    int _days = 30; long? _cust;
+
+    sealed record Alert(string Group, string Severity, string Title, string Value, string Sub, Action Open);
+
+    /// <summary>Tiêu đề các cảnh báo đang hiện (kiểm thử).</summary>
+    public List<string> AlertTitles { get; } = new();
+    /// <summary>Mở modal của cảnh báo theo tiêu đề (kiểm thử).</summary>
+    public void OpenAlert(string title) => _alerts.First(a => a.Title == title).Open();
+    List<Alert> _alerts = new();
 
     protected override Control Build()
     {
-        var to = DateTime.Today;
-        var from = _month ? new DateTime(to.Year, to.Month, 1).AddMonths(-11) : to.AddDays(-(_days - 1));
+        var to = DateTime.Today; var from = to.AddDays(-(_days - 1));
         var p = X.Pulse.Load(_cust, from, to);
+        var w = X.Dash.Load(new DashFilter(from, to, _cust, null, null, false), null);
 
-        var period = Ui.Combo(new[] { new Opt<int>("7 ngày", 7), new Opt<int>("30 ngày", 30), new Opt<int>("90 ngày", 90), new Opt<int>("12 tháng", 365) }, _month ? 365 : _days, 130,
-            v => { _month = v == 365; if (!_month) _days = v; Reload(); });
+        var period = Ui.Combo(new[] { new Opt<int>("7 ngày", 7), new Opt<int>("30 ngày", 30), new Opt<int>("90 ngày", 90), new Opt<int>("365 ngày", 365) }, _days, 130, v => { _days = v; Reload(); });
         var filters = Ui.Row(F("Khách hàng", Ui.Combo(Opts.Customers(false, "Tất cả"), _cust, 220, v => { _cust = v; Reload(); })),
-            F("Kỳ (hao hụt, cấp vượt, nhập – xuất)", period), F(" ", Ui.Text($"{Ui.D(from)} – {Ui.D(to)} · {p.OpenOrders} đơn đang mở", Ui.Muted)));
+            F("Kỳ xét hao hụt, cấp vượt", period), F(" ", Ui.Text($"{p.OpenOrders} đơn đang mở · cập nhật {DateTime.Now:HH:mm}", Ui.Muted)));
 
-        if (p.OpenOrders == 0)
-            return Ui.Col(filters, Ui.Banner("Chưa có đơn hàng đang mở. Lập đơn ở Đơn hàng sản xuất › Đơn hàng để theo dõi thiếu NPL, số bộ may được và cân đối tổ tại đây.", "info"),
-                WarehouseSection(from, to));
+        var a = new List<Alert>();
+        var ok = new List<string>();
+        void Add(bool on, string group, string sev, string title, string value, string sub, Action open) { if (on) a.Add(new(group, sev, title, value, sub, open)); else ok.Add(title); }
 
-        var shortCodes = p.ShortMaterials.Count;
-        var kpi = new WrapPanel();
-        kpi.Children.Add(Kpi("Đơn đang thiếu NPL", $"{p.OrdersShort} / {p.OpenOrders}", shortCodes == 0 ? "đủ NPL cho mọi đơn" : $"{shortCodes} mã NPL thiếu", p.OrdersShort > 0 ? "bad" : "ok", () => App.Main.Go("Kiểm tra đáp ứng")));
-        kpi.Children.Add(Kpi("Đơn không đủ NPL may hết", Ui.N(p.OrdersCannotFinish), p.OrdersCannotFinish == 0 ? "đủ may hết mọi đơn" : $"hụt {Ui.N(p.SetsAtRisk)} bộ", p.OrdersCannotFinish > 0 ? "bad" : "ok", () => App.Main.Go("Số bộ tối đa sản xuất được")));
-        kpi.Children.Add(Kpi("Tổ đang thiếu NPL", Ui.N(p.PlacesShort), p.PlacesShort == 0 ? "không tổ nào chờ NPL" : "chuyền chờ NPL – xuất bù", p.PlacesShort > 0 ? "bad" : "ok", () => App.Main.Go("Cân đối tổ")));
-        kpi.Children.Add(Kpi("Tổ đang dư NPL", Ui.N(p.PlacesSurplus), p.PlacesSurplus == 0 ? "không có NPL dư ở tổ" : "thu hồi / chuyển đơn khác", p.PlacesSurplus > 0 ? "warn" : "ok", () => App.Main.Go("Cân đối tổ")));
-        kpi.Children.Add(Kpi("Hao hụt vượt định mức", Ui.N(p.LossLines), p.LossLines == 0 ? "trong kỳ không có" : $"dòng NPL · {p.LossOrders} đơn", p.LossLines > 0 ? "warn" : "ok", () => App.Main.Go("Hao hụt vượt định mức")));
-        kpi.Children.Add(Kpi("Cấp vượt số lượng đơn", Ui.N(p.OverIssues), "phiếu trong kỳ (có PIN)", p.OverIssues > 0 ? "warn" : "ok", () => App.Main.Go("Nhật ký thay đổi")));
-        kpi.Children.Add(Kpi("Quá hạn / sắp hạn giao", $"{p.Overdue} / {p.DueSoonBehind}", $"chưa cấp đủ · {OrderPulseService.DueSoonDays} ngày tới", p.Overdue > 0 ? "bad" : p.DueSoonBehind > 0 ? "warn" : "ok", () => App.Main.Go("Tiến độ cấp phát theo size")));
-        kpi.Children.Add(Kpi("Đơn sẵn sàng quyết toán", Ui.N(p.ReadyToSettle), "cấp đủ, tổ cân đối xong", p.ReadyToSettle > 0 ? "ok" : "info", () => App.Main.Go("Quyết toán & đóng đơn")));
-        if (p.Incomplete > 0) kpi.Children.Add(Kpi("Đơn thiếu dữ liệu BOM", Ui.N(p.Incomplete), "chưa tính được nhu cầu NPL", "bad", () => App.Main.Go("BOM & định mức")));
+        var ordersShort = p.Orders.Where(o => o.ShortMaterials > 0).ToList();
+        var cannot = p.Orders.Where(o => o.MaxSets is decimal m && m < o.OrderedSets).ToList();
+        var late = p.Orders.Where(o => o.Due is DateTime d && o.IssuedPct < 100 && (d.Date - DateTime.Today).TotalDays <= OrderPulseService.DueSoonDays).ToList();
+        var ready = p.Orders.Where(o => o.Status == "Sẵn sàng quyết toán").ToList();
+        var incomplete = p.Orders.Where(o => o.Incomplete).ToList();
+        var drafts = X.Q.Docs(status: "DRAFT");
 
-        return Ui.Col(filters, kpi, OrdersCard(p), ShortCard(p), PlacesCard(p), WarehouseSection(from, to));
-    }
+        Add(incomplete.Count > 0, "Đơn hàng", "bad", "Đơn thiếu dữ liệu BOM", Ui.N(incomplete.Count), "chưa tính được nhu cầu NPL", () => ModalIncomplete(incomplete));
+        Add(ordersShort.Count > 0, "Đơn hàng", "bad", "Đơn đang thiếu NPL", $"{ordersShort.Count} / {p.OpenOrders}", $"{p.ShortMaterials.Count} mã NPL thiếu", () => ModalShort(ordersShort, p));
+        Add(cannot.Count > 0, "Đơn hàng", "bad", "Không đủ NPL may hết đơn", Ui.N(cannot.Count), $"hụt {Ui.N(p.SetsAtRisk)} bộ", () => ModalCannot(cannot));
+        Add(p.PlacesShort > 0, "Tổ / chuyền", "bad", "Tổ đang thiếu NPL", Ui.N(p.PlacesShort), "chuyền chờ NPL – cần xuất bù", () => ModalPlaces(p, true));
+        Add(late.Count > 0, "Đơn hàng", p.Overdue > 0 ? "bad" : "warn", "Quá hạn / sắp hạn giao", $"{p.Overdue} / {late.Count - p.Overdue}", $"chưa cấp đủ · {OrderPulseService.DueSoonDays} ngày tới", () => ModalLate(late));
+        Add(p.PlacesSurplus > 0, "Tổ / chuyền", "warn", "Tổ đang dư NPL", Ui.N(p.PlacesSurplus), "thu hồi / chuyển đơn khác", () => ModalPlaces(p, false));
+        Add(p.LossLines > 0, "Tổ / chuyền", "warn", "Hao hụt vượt định mức", Ui.N(p.LossLines), $"dòng NPL · {p.LossOrders} đơn trong kỳ", () => ModalLoss(from, to));
+        Add(p.OverIssues > 0, "Tổ / chuyền", "warn", "Cấp vượt số lượng đơn", Ui.N(p.OverIssues), "phiếu trong kỳ (có PIN)", () => ModalOver(p));
+        Add(ready.Count > 0, "Đơn hàng", "ok", "Đơn chờ quyết toán", Ui.N(ready.Count), "cấp đủ, tổ cân đối xong", () => ModalReady(ready));
+        Add(w.Low + w.Out > 0, "Kho", w.Out > 0 ? "bad" : "warn", "NPL sắp hết / hết hàng", $"{w.Low} / {w.Out}", "khả dụng ≤ tồn tối thiểu", () => ModalReport("Hàng sắp hết", X.Reports.LowStock(new ReportFilter(CustomerId: _cust)), "low"));
+        Add(w.Over > 0, "Kho", "warn", "Tồn vượt tối đa", Ui.N(w.Over), "tồn thực tế > tối đa", () => ModalReport("Tồn vượt tối đa", X.Reports.OverStock(new ReportFilter(CustomerId: _cust)), "over"));
+        Add(w.Slow > 0, "Kho", "warn", "Tồn lâu ngày", Ui.N(w.Slow), "≥ 90 ngày chưa xuất", () => ModalReport("Tồn lâu ngày", X.Reports.SlowMoving(new ReportFilter(CustomerId: _cust)), "slow"));
+        Add(drafts.Count > 0, "Kho", drafts.Any(d => (DateTime.Now - d.CreatedAt).TotalDays >= 2) ? "warn" : "info", "Phiếu nháp chờ xác nhận", Ui.N(drafts.Count), "chưa ghi sổ – đang giữ chỗ", () => ModalDrafts(drafts));
 
-    // ---------- Từng đơn đang mở, xếp theo mức rủi ro ----------
-    Control OrdersCard(OrderPulse p)
-    {
-        string[] h = { "Đơn", "Trạng thái", "Số bộ đơn", "May được tối đa (bộ)", "Đã cấp %", "Thiếu NPL", "Tổ dư / thiếu", "Size chưa cấp đủ", "Hạn giao",
-            "Mã hàng", "Khách hàng", "NPL giới hạn", "Số mã thiếu", "Hao hụt vượt", "Cấp vượt" };
-        var rows = p.Orders.Select(o => new GridRow(new[] { o.No, o.Status, Ui.N(o.OrderedSets), o.MaxSets is decimal m ? Ui.N(m) : "", Ui.N(o.IssuedPct),
-            o.ShortText, o.PlaceText, o.SizesText, o.Due is DateTime d ? Ui.D(d) : "", o.Product, o.Customer, o.Limiting, o.ShortMaterials == 0 ? "" : Ui.N(o.ShortMaterials),
-            o.LossLines == 0 ? "" : $"{o.LossLines} dòng, tới {Ui.N(o.LossQtyMaxPct)}%", o.OverIssues == 0 ? "" : $"{o.OverIssues} phiếu" }, o)).ToList();
-        _selOrder ??= p.Orders.FirstOrDefault()?.Id;
-        var grid = new FilterGrid("dash|orders", h, rows, new HashSet<int> { 2, 3, 4, 12 }, 380,
-            onSelect: t => { if (t is OrderPulseRow r && r.Id != _selOrder) { _selOrder = r.Id; Reload(); } }, isSelected: t => t is OrderPulseRow r && r.Id == _selOrder,
-            export: rs => new ReportTable("Tình trạng đơn đang mở", new List<string>(), h, rs.Select(r => r.C.Cast<object?>().ToArray()).ToList()), alwaysToolbar: true,
-            searchHint: "Tìm đơn, mã hàng, NPL thiếu…");
-        var sel = p.Orders.FirstOrDefault(o => o.Id == _selOrder);
-        var actions = sel is null ? null : Ui.Row(Ui.Text($"Đơn {sel.No}:", null, true),
-            Ui.Btn("Kiểm tra đáp ứng", () => App.Main.Open("Kiểm tra đáp ứng", new CheckScreen(sel.Id))),
-            sel.ShortMaterials > 0 ? Ui.Btn("Nhập phần thiếu", () => App.Main.Open("Phiếu nhập", new ReceiptScreen(shortForOrder: sel.Id))) : null,
-            Ui.Btn("Số bộ tối đa", () => App.Main.Open("Số bộ tối đa sản xuất được", new ReportScreen("max") { OrderId = sel.Id })),
-            Ui.Btn("Tiến độ theo size", () => App.Main.Open("Tiến độ cấp phát theo size", new ReportScreen("progress") { OrderId = sel.Id })),
-            Ui.Btn("Cấp phát", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(sel.Id))),
-            sel.PlacesShort + sel.PlacesSurplus > 0 ? Ui.Btn("Cân đối tổ", () => App.Main.Go("Cân đối tổ")) : null,
-            Ui.Btn("Quyết toán", () => App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(sel.Id)), primary: sel.Status == "Sẵn sàng quyết toán"));
-        return Ui.Card("Tình trạng từng đơn đang mở (đơn rủi ro nhất ở trên)", grid.View, actions,
-            Ui.Hint("May được tối đa = theo cơ cấu size của đơn, từ phần đã cấp + tồn khả dụng (như màn Số bộ tối đa). Thiếu NPL = như Kiểm tra đáp ứng. Tổ dư / thiếu = như Cân đối tổ."));
-    }
-
-    // ---------- NPL đang thiếu cho các đơn đang mở ----------
-    static Control ShortCard(OrderPulse p)
-    {
-        if (p.ShortMaterials.Count == 0) return Ui.Card("NPL đang thiếu cho đơn đang mở", Ui.Banner("Tồn kho và phần đã cấp đủ cho mọi đơn đang mở.", "ok"));
-        string[] h = { "Mã NPL", "Tên", "ĐVT", "Tồn thực tế", "Còn phải cấp (các đơn)", "Thiếu khi tính chung", "Thiếu theo từng đơn", "Đơn thiếu" };
-        var rows = p.ShortMaterials.Select(m => new GridRow(new[] { m.Code, m.Name, m.Unit, Ui.N(m.OnHand), Ui.N(m.RemainingNeed), Ui.N(m.ShortCombined), Ui.N(m.ShortByOrders), m.Orders }, m));
-        var grid = new FilterGrid("dash|short", h, rows, new HashSet<int> { 3, 4, 5, 6 }, 320,
-            export: rs => new ReportTable("NPL đang thiếu cho đơn đang mở", new List<string>(), h, rs.Select(r => r.C.Cast<object?>().ToArray()).ToList()), alwaysToolbar: true);
-        return Ui.Card($"NPL đang thiếu cho đơn đang mở – {p.ShortMaterials.Count} mã", grid.View,
-            Ui.Hint("Thiếu khi tính chung = tổng phần còn phải cấp của mọi đơn đang mở − tồn thực tế: nhiều đơn dùng chung một mã thì từng đơn có thể \"đủ\" nhưng cộng lại vẫn thiếu. Nhập phần thiếu của từng đơn bằng nút ở bảng đơn phía trên."));
-    }
-
-    // ---------- Tổ / nơi nhận đang dư, thiếu ----------
-    static Control PlacesCard(OrderPulse p)
-    {
-        if (p.Places.Count == 0) return Ui.Card("Tổ đang dư / thiếu NPL", Ui.Banner("Mọi tổ đã cân đối: không tổ nào dư hay thiếu NPL so với định mức × số bộ đã cấp.", "ok"));
-        string[] h = { "Đơn", "Tổ / nơi nhận", "Tình trạng", "Số mã", "Chi tiết" };
-        var rows = p.Places.Select(x => new GridRow(new[] { x.Order, x.Place, x.Short ? "Thiếu" : "Dư", Ui.N(x.Materials), x.Text }, x));
-        var grid = new FilterGrid("dash|places", h, rows, new HashSet<int> { 3 }, 280);
-        return Ui.Card($"Tổ đang dư / thiếu NPL – {p.PlacesShort} thiếu, {p.PlacesSurplus} dư", grid.View,
-            Ui.Row(Ui.Btn("Mở Cân đối tổ (bù thiếu / trả dư một nút)", () => App.Main.Go("Cân đối tổ"), primary: p.PlacesShort > 0),
-                Ui.Btn("Điều chuyển NPL dư sang đơn khác", () => App.Main.Go("Điều chuyển NPL dư"))));
-    }
-
-    // ---------- Tình hình kho chung (thu gọn) ----------
-    Control WarehouseSection(DateTime from, DateTime to)
-    {
-        var ex = new Expander { Header = Ui.Text("Tình hình kho chung: tồn, nhập – xuất, ngưỡng tồn tối thiểu / tối đa", null, true), IsExpanded = _whOpen, HorizontalAlignment = HorizontalAlignment.Stretch };
-        ex.PropertyChanged += (_, e) => { if (e.Property == Expander.IsExpandedProperty) { _whOpen = ex.IsExpanded; if (_whOpen && ex.Content is null) ex.Content = WarehouseBody(from, to); } };
-        if (_whOpen) ex.Content = WarehouseBody(from, to);
-        return ex;
-    }
-
-    Control WarehouseBody(DateTime from, DateTime to)
-    {
-        var d = X.Dash.Load(new DashFilter(from, to, _cust, _group, _unit, _month), X.Orders);
-        _unit = d.Unit;
-        var groups = X.Wh.Groups().Select(g => new Opt<string>(g, g)).ToList(); groups.Insert(0, new Opt<string>("Tất cả nhóm", ""));
-        var filters = Ui.Row(F("Nhóm NPL", Ui.Combo(groups, _group ?? "", 170, v => { _group = v == "" ? null : v; Reload(); })),
-            F("Đơn vị tính (biểu đồ)", Ui.Combo(d.Units.Select(u => new Opt<string>(u, u)).ToList(), d.Unit, 120, v => { _unit = v; Reload(); })));
-
-        var kpi1 = new WrapPanel();
-        kpi1.Children.Add(Kpi("Mã NPL đang dùng", Ui.N(d.Materials), $"{d.MaterialsInStock} mã còn tồn", "info", () => Rep("stock")));
-        foreach (var u in d.StockByUnit.Take(3)) kpi1.Children.Add(Kpi($"Tổng tồn ({u.Unit})", Ui.N(u.Qty), $"{u.Codes} mã", "info", () => Rep("group")));
-        kpi1.Children.Add(Kpi("Phiếu nhập / xuất trong kỳ", $"{d.ReceiptsInPeriod} / {d.IssuesInPeriod}", $"hôm nay {d.ReceiptsToday} / {d.IssuesToday}", "info", () => Rep("receipt")));
-        kpi1.Children.Add(Kpi("Sắp hết / hết hàng", $"{d.Low} / {d.Out}", "khả dụng ≤ tồn tối thiểu", d.Low + d.Out > 0 ? "bad" : "ok", () => Rep("low")));
-        kpi1.Children.Add(Kpi("Vượt tồn tối đa", Ui.N(d.Over), "tồn thực tế > tối đa", d.Over > 0 ? "warn" : "ok", () => Rep("over")));
-        kpi1.Children.Add(Kpi("Chậm luân chuyển", Ui.N(d.Slow), "≥ 90 ngày chưa xuất", d.Slow > 0 ? "warn" : "ok", () => Rep("slow")));
-        kpi1.Children.Add(Kpi("Phiếu nháp chờ xác nhận", Ui.N(d.DraftIn + d.DraftOut + d.DraftOther), $"nhập {d.DraftIn} · xuất {d.DraftOut} · khác {d.DraftOther}", d.DraftIn + d.DraftOut + d.DraftOther > 0 ? "warn" : "ok", () => App.Main.Go("Việc cần làm")));
-        var hint = d.NoThreshold > 0 ? Ui.Hint($"{d.NoThreshold} mã chưa đặt tồn tối thiểu / tối đa nên chưa cảnh báo được – đặt ở Danh mục › Nguyên phụ liệu (Thông tin kho).") : null;
-
-        var charts = new Grid { ColumnDefinitions = new ColumnDefinitions("*,16,*") };
-        var left = Ui.Col(ChartCard($"Xu hướng nhập – xuất ({d.Unit}, {(_month ? "theo tháng" : "theo ngày")})", Trend(d.Trend, d.Unit), "inout"));
-        var right = Ui.Col(ChartCard($"Top 10 NPL xuất dùng nhiều nhất trong kỳ ({d.Unit})", Bars(d.TopIssued, d.Unit), "issue"));
-        Grid.SetColumn(right, 2);
-        charts.Children.Add(left); charts.Children.Add(right);
-        return Ui.Col(filters, kpi1, hint, charts);
+        _alerts = a; AlertTitles.Clear(); AlertTitles.AddRange(a.Select(x => x.Title));
+        var col = Ui.Col(filters);
+        if (a.Count(x => x.Severity != "ok" && x.Severity != "info") == 0)
+            col.Children.Add(Ui.Banner(p.OpenOrders == 0 ? "Không có cảnh báo. Chưa có đơn hàng đang mở." : "Không có cảnh báo: mọi đơn đủ NPL, tổ đã cân đối, không hao hụt vượt hay cấp vượt đơn.", "ok"));
+        foreach (var g in a.OrderBy(x => x.Severity switch { "bad" => 0, "warn" => 1, "info" => 2, _ => 3 }).GroupBy(x => x.Group).OrderBy(g => g.Key switch { "Đơn hàng" => 0, "Tổ / chuyền" => 1, _ => 2 }))
+        {
+            col.Children.Add(Ui.Text(g.Key.ToUpperInvariant(), Ui.Muted, true));
+            var wrap = new WrapPanel();
+            foreach (var x in g) wrap.Children.Add(Tile(x));
+            col.Children.Add(wrap);
+        }
+        if (ok.Count > 0) col.Children.Add(Ui.Hint("Đã kiểm tra, không có vấn đề: " + string.Join(" · ", ok)));
+        return col;
     }
 
     static Control F(string label, Control c) => new StackPanel { Children = { Ui.Text(label, Ui.Muted), c } };
 
-    static void Rep(string kind) => App.Main.Go(ReportScreen.Kinds.First(k => k.Id == kind).Title);
-
-    static Control Kpi(string label, string value, string sub, string kind, Action open)
+    static Control Tile(Alert x)
     {
-        var accent = kind switch { "bad" => Ui.Bad, "warn" => Ui.Warn, "ok" => Ui.Ok, _ => Ui.Navy };
+        var accent = x.Severity switch { "bad" => Ui.Bad, "warn" => Ui.Warn, "ok" => Ui.Ok, _ => Ui.Navy };
         var b = new Button
         {
             Classes = { "kpi" }, Padding = new Thickness(0), Margin = new Thickness(0, 0, 12, 12), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
             Content = new Border
             {
-                Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12), Width = 210, Height = 100,
+                Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12), Width = 250, Height = 116,
                 BoxShadow = Ui.CardShadow,
-                Child = new StackPanel { Spacing = 2, Children = {
-                    new TextBlock { Text = label, Foreground = Ui.Muted, FontSize = 12.5, TextWrapping = TextWrapping.Wrap },
-                    new TextBlock { Text = value, FontSize = 24, FontWeight = FontWeight.Bold, Foreground = kind == "info" ? Ui.Ink : accent },
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = {
-                        new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = accent, VerticalAlignment = VerticalAlignment.Center },
-                        new TextBlock { Text = sub, Foreground = Ui.Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 170 } } } } }
+                Child = new DockPanel { Children = {
+                    Bottom(new TextBlock { Text = "Xem chi tiết ›", Foreground = Ui.Navy, FontSize = 12, FontWeight = FontWeight.SemiBold }),
+                    new StackPanel { Spacing = 2, Children = {
+                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = {
+                            new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(5), Background = accent, VerticalAlignment = VerticalAlignment.Center },
+                            new TextBlock { Text = x.Title, Foreground = Ui.Ink, FontSize = 13, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 200 } } },
+                        new TextBlock { Text = x.Value, FontSize = 24, FontWeight = FontWeight.Bold, Foreground = accent },
+                        new TextBlock { Text = x.Sub, Foreground = Ui.Muted, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis } } } } }
             }
         };
-        ToolTip.SetTip(b, "Mở báo cáo chi tiết");
-        b.Click += (_, _) => open();
+        ToolTip.SetTip(b, "Xem chi tiết");
+        b.Click += (_, _) => x.Open();
         return b;
     }
 
-    static Control ChartCard(string title, Control chart, string report) =>
-        Ui.Card(title, chart, Ui.Btn("Xem dạng bảng ›", () => Rep(report)));
+    static Control Bottom(Control c) { DockPanel.SetDock(c, Dock.Bottom); return c; }
 
-    /// <summary>Cột nhóm Nhập / Xuất theo kỳ; một trục, đáy chung; di chuột vào cột để xem số.</summary>
-    static Control Trend(IReadOnlyList<DashPoint> pts, string unit)
+    // ---------- Modal ----------
+    static void Show(string title, string? sub, Control body, params Control?[] actions) =>
+        App.Main.ShowModal(title, sub, body, actions.Any(x => x is not null) ? Ui.Row(actions) : null);
+
+    static ReportTable Rt(string title, string[] h, IEnumerable<string[]> rows) => new(title, new List<string>(), h, rows.Select(r => r.Cast<object?>().ToArray()).ToList());
+
+    /// <summary>Bảng đơn trong modal: chọn một đơn → chi tiết của đơn đó + nút xử lý hiện ngay bên dưới.</summary>
+    void OrderPicker(string title, string? sub, IReadOnlyList<OrderPulseRow> rows, string[] h, Func<OrderPulseRow, string[]> cells,
+        Func<OrderPulseRow, Control?> detail, Func<OrderPulseRow, Control?[]> actions, ISet<int>? num = null)
     {
-        if (pts.All(p => p.In == 0 && p.Out == 0)) return Ui.Hint("Chưa có giao dịch nhập / xuất trong kỳ cho ĐVT này.");
-        const double H = 160;
-        var max = Math.Max(pts.Max(p => Math.Max(p.In, p.Out)), 1m);
-        var bars = new Grid { Height = H + 22 };
-        var every = Math.Max(1, (int)Math.Ceiling(pts.Count / 10.0));
-        for (var i = 0; i < pts.Count; i++)
+        var detailHost = new ContentControl(); var actHost = new ContentControl();
+        OrderPulseRow? sel = null;
+        void Pick(OrderPulseRow r)
         {
-            bars.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
-            var p = pts[i];
-            Border Bar(decimal v, IBrush b) => new()
-            {
-                Background = b, Height = v <= 0 ? 0 : Math.Max(2, (double)(v / max) * H), CornerRadius = new CornerRadius(4, 4, 0, 0), VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(1, 0), MinWidth = 2
-            };
-            var pair = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), Height = H, VerticalAlignment = VerticalAlignment.Top, Background = Brushes.Transparent, Margin = new Thickness(pts.Count > 40 ? 0 : 2, 0) };
-            var bo = Bar(p.Out, OutBrush); Grid.SetColumn(bo, 1);
-            pair.Children.Add(Bar(p.In, InBrush)); pair.Children.Add(bo);
-            ToolTip.SetTip(pair, $"{p.Label}\nNhập: {Ui.N(p.In)} {unit}\nXuất: {Ui.N(p.Out)} {unit}");
-            var cell = new Grid { RowDefinitions = new RowDefinitions($"{H},22") };
-            cell.Children.Add(pair);
-            Grid.SetColumn(cell, i); bars.Children.Add(cell);
-            if (i % every == 0)
-            {   // nhãn trục trải qua các cột bị bỏ nhãn để không bị cắt chữ
-                var label = new TextBlock { Text = p.Label, FontSize = 11, Foreground = Ui.Muted, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, TextWrapping = TextWrapping.NoWrap };
-                Grid.SetColumn(label, i); Grid.SetColumnSpan(label, Math.Min(every, pts.Count - i)); bars.Children.Add(label);
-            }
+            sel = r;
+            detailHost.Content = detail(r) is { } d ? Ui.Col(Ui.Text($"Chi tiết đơn {r.No} – {r.Product}", null, true), d) : null;
+            actHost.Content = Ui.Row(new[] { Ui.Text($"Đơn {r.No}:", null, true) }.Concat(actions(r)).ToArray());
         }
-        var axis = new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), Height = H, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
-        var top = new TextBlock { Text = "tối đa " + Ui.N(max) + " " + unit, FontSize = 11, Foreground = Ui.Muted, HorizontalAlignment = HorizontalAlignment.Right };
-        Control Legend(string t, IBrush b, decimal total) => new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 16, 0), Children = {
-            new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(3), Background = b, VerticalAlignment = VerticalAlignment.Center },
-            new TextBlock { Text = $"{t}: {Ui.N(total)} {unit}", Foreground = Ui.Ink, FontSize = 12.5 } } };
-        return Ui.Col(new DockPanel { Children = { Dock(top), new StackPanel { Orientation = Orientation.Horizontal, Children = { Legend("Nhập", InBrush, pts.Sum(p => p.In)), Legend("Xuất", OutBrush, pts.Sum(p => p.Out)) } } } },
-            new Panel { Children = { axis, bars } });
+        var grid = new FilterGrid("dash|m|" + title, h, rows.Select(r => new GridRow(cells(r), r)), num, 260,
+            onSelect: t => { if (t is OrderPulseRow r && r != sel) Pick(r); }, isSelected: t => t == sel,
+            export: rs => Rt(title, h, rs.Select(r => r.C)));
+        if (rows.Count > 0) Pick(rows[0]);
+        App.Main.ShowModal(title, sub, Ui.Col(grid.View, detailHost), actHost);
     }
 
-    static Control Dock(Control c) { DockPanel.SetDock(c, Avalonia.Controls.Dock.Right); return c; }
+    static Button Act(string text, Action a, bool primary = false) => Ui.Btn(text, a, primary);
 
-    /// <summary>Thanh ngang một màu (một chuỗi số liệu): nhãn mã + thanh + giá trị; di chuột để xem tên đầy đủ.</summary>
-    static Control Bars(IReadOnlyList<DashBar> bars, string unit)
+    void ModalShort(List<OrderPulseRow> rows, OrderPulse p)
     {
-        if (bars.Count == 0) return Ui.Hint("Chưa có số liệu cho ĐVT này.");
-        var max = Math.Max(bars.Max(b => b.Value), 1m);
-        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*,110") };
-        for (var i = 0; i < bars.Count; i++)
+        string[] h = { "Đơn", "Mã hàng", "Khách hàng", "Số mã thiếu", "Thiếu", "May được tối đa", "Số bộ đơn" };
+        OrderPicker("Đơn đang thiếu NPL", "Thiếu = nhu cầu − đã cấp − tồn khả dụng (như màn Kiểm tra đáp ứng). Chọn một đơn để xem từng mã thiếu.", rows, h,
+            o => new[] { o.No, o.Product, o.Customer, Ui.N(o.ShortMaterials), o.ShortText, o.MaxSets is decimal m ? Ui.N(m) : "", Ui.N(o.OrderedSets) },
+            o => Ui.Table(X.Reports.OrderAvailability(o.Id, onlyShortage: true), maxHeight: 260),
+            o => new Control?[] { Act("Lập phiếu nhập phần thiếu", () => App.Main.Open("Phiếu nhập", new ReceiptScreen(shortForOrder: o.Id)), true),
+                Act("Mở Kiểm tra đáp ứng", () => App.Main.Open("Kiểm tra đáp ứng", new CheckScreen(o.Id))) },
+            new HashSet<int> { 3, 5, 6 });
+        if (p.ShortMaterials.Any(m => m.ShortCombined > m.ShortByOrders) && App.Main.ModalBody is StackPanel body)
         {
-            var b = bars[i];
-            g.RowDefinitions.Add(new RowDefinition(26, GridUnitType.Pixel));
-            var label = new TextBlock { Text = b.Label, FontSize = 12.5, Foreground = Ui.Ink, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-            var track = new Grid { ColumnDefinitions = new ColumnDefinitions($"{(double)(b.Value / max)}*,{1 - (double)(b.Value / max)}*"), Margin = new Thickness(6, 5), Background = Brushes.Transparent };
-            track.Children.Add(new Border { Background = OutBrush, CornerRadius = new CornerRadius(0, 4, 4, 0), MinWidth = 2 });
-            var val = new TextBlock { Text = Ui.N(b.Value), FontSize = 12.5, Foreground = Ui.Ink, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-            var tip = $"{b.Label}{(b.Note is null ? "" : " – " + b.Note)}: {Ui.N(b.Value)} {unit}";
-            ToolTip.SetTip(track, tip); ToolTip.SetTip(label, tip);
-            Grid.SetRow(label, i); Grid.SetRow(track, i); Grid.SetRow(val, i); Grid.SetColumn(track, 1); Grid.SetColumn(val, 2);
-            g.Children.Add(label); g.Children.Add(track); g.Children.Add(val);
+            string[] h2 = { "Mã NPL", "Tên", "ĐVT", "Tồn thực tế", "Còn phải cấp (các đơn)", "Thiếu khi tính chung", "Đơn" };
+            body.Children.Add(Ui.Text("Tính chung các đơn (nhiều đơn dùng chung một mã)", null, true));
+            body.Children.Add(Ui.Table(Rt("NPL thiếu khi tính chung", h2, p.ShortMaterials.Where(m => m.ShortCombined > 0)
+                .Select(m => new[] { m.Code, m.Name, m.Unit, Ui.N(m.OnHand), Ui.N(m.RemainingNeed), Ui.N(m.ShortCombined), m.Orders })), maxHeight: 220));
         }
-        return g;
     }
+
+    void ModalCannot(List<OrderPulseRow> rows)
+    {
+        string[] h = { "Đơn", "Mã hàng", "Số bộ đơn", "May được tối đa", "Hụt (bộ)", "NPL giới hạn" };
+        OrderPicker("Không đủ NPL may hết đơn", "May được tối đa = theo cơ cấu size của đơn, từ phần đã cấp + tồn khả dụng (như màn Số bộ tối đa).", rows, h,
+            o => new[] { o.No, o.Product, Ui.N(o.OrderedSets), Ui.N(o.MaxSets ?? 0), Ui.N(o.OrderedSets - (o.MaxSets ?? 0)), o.Limiting },
+            o => Ui.Table(X.Reports.MaxSets(o.Id).ByOrderMix, maxHeight: 260),
+            o => new Control?[] { Act("Lập phiếu nhập phần thiếu", () => App.Main.Open("Phiếu nhập", new ReceiptScreen(shortForOrder: o.Id)), true),
+                Act("Mở Số bộ tối đa", () => App.Main.Open("Số bộ tối đa sản xuất được", new ReportScreen("max") { OrderId = o.Id })) },
+            new HashSet<int> { 2, 3, 4 });
+    }
+
+    void ModalPlaces(OrderPulse p, bool shortOnly)
+    {
+        var list = p.Places.Where(x => x.Short == shortOnly).ToList();
+        string[] h = { "Đơn", "Tổ / nơi nhận", "Số mã", "Chi tiết" };
+        var detailHost = new ContentControl();
+        PlaceBalanceRow? sel = null;
+        void Pick(PlaceBalanceRow r)
+        {
+            sel = r;
+            string[] h2 = { "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Đã cấp", "Bù hao hụt", "Trả / chuyển đi", shortOnly ? "Thiếu" : "Dư" };
+            var lines = X.Issue.Settlement(r.OrderId).Where(s => s.PlaceId == r.PlaceId && (shortOnly ? s.Due < 0 : s.Due > 0))
+                .Select(s => new[] { s.Material, s.MaterialName, s.Unit, Ui.N(s.Demand), Ui.N(s.Issued), Ui.N(s.Loss), Ui.N(s.Returned), Ui.N(Math.Abs(s.Due)) });
+            detailHost.Content = Ui.Col(Ui.Text($"{r.Place} – đơn {r.Order}", null, true), Ui.Table(h2, lines.Select(l => new GridRow(l)), new HashSet<int> { 3, 4, 5, 6, 7 }, 240));
+        }
+        var grid = new FilterGrid("dash|m|places" + shortOnly, h, list.Select(x => new GridRow(new[] { x.Order, x.Place, Ui.N(x.Materials), x.Text }, x)), new HashSet<int> { 2 }, 240,
+            onSelect: t => { if (t is PlaceBalanceRow r && r != sel) Pick(r); }, isSelected: t => t == sel);
+        if (list.Count > 0) Pick(list[0]);
+        Show(shortOnly ? "Tổ đang thiếu NPL" : "Tổ đang dư NPL",
+            shortOnly ? "Thiếu = nhu cầu (định mức × số bộ đã cấp) − đã cấp − bù + trả (như Cân đối tổ). Bù một nút ở màn Cân đối tổ." : "Dư = đã cấp vượt nhu cầu theo số bộ đã cấp. Trả về kho hoặc chuyển sang đơn khác.",
+            Ui.Col(grid.View, detailHost),
+            Act(shortOnly ? "Bù phần thiếu (Cân đối tổ)" : "Trả phần dư (Cân đối tổ)", () => App.Main.Go("Cân đối tổ"), true),
+            shortOnly ? null : Act("Điều chuyển NPL dư sang đơn khác", () => App.Main.Go("Điều chuyển NPL dư")));
+    }
+
+    void ModalLate(List<OrderPulseRow> rows)
+    {
+        string[] h = { "Đơn", "Mã hàng", "Hạn giao", "Còn (ngày)", "Đã cấp %", "Size chưa cấp đủ" };
+        OrderPicker("Quá hạn / sắp hạn giao, chưa cấp đủ", $"Đơn đã quá hạn hoặc còn ≤ {OrderPulseService.DueSoonDays} ngày mà chưa cấp đủ số lượng.", rows.OrderBy(o => o.Due).ToList(), h,
+            o => new[] { o.No, o.Product, o.Due is DateTime d ? Ui.D(d) : "", o.Due is DateTime d2 ? Ui.N((decimal)(d2.Date - DateTime.Today).TotalDays) : "", Ui.N(o.IssuedPct), o.SizesText },
+            o => Ui.Table(X.Reports.IssueProgress(o.Id), maxHeight: 260),
+            o => new Control?[] { Act("Cấp phát", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(o.Id)), true),
+                Act("Mở Tiến độ theo size", () => App.Main.Open("Tiến độ cấp phát theo size", new ReportScreen("progress") { OrderId = o.Id })) },
+            new HashSet<int> { 3, 4 });
+    }
+
+    void ModalIncomplete(List<OrderPulseRow> rows)
+    {
+        string[] h = { "Đơn", "Mã hàng", "Khách hàng", "Số bộ đơn" };
+        OrderPicker("Đơn thiếu dữ liệu BOM", "Chưa đủ định mức / quy đổi nên chưa tính được nhu cầu NPL, thiếu – đủ và số bộ may được.", rows, h,
+            o => new[] { o.No, o.Product, o.Customer, Ui.N(o.OrderedSets) },
+            o => Ui.Col(X.Orders.CalculateDemand(o.Id).Issues.Select(i => i.Message).Distinct().Take(30).Select(m => (Control?)Ui.Text("• " + m)).ToArray()),
+            o => new Control?[] { Act("Mở BOM & định mức", () => App.Main.Open("BOM & định mức", new BomScreen(X.Q.Orders().First(x => x.Id == o.Id).ProductId)), true),
+                Act("Mở đơn hàng", () => App.Main.Open("Đơn hàng", new OrderScreen(o.Id))) },
+            new HashSet<int> { 3 });
+    }
+
+    void ModalReady(List<OrderPulseRow> rows)
+    {
+        string[] h = { "Đơn", "Mã hàng", "Khách hàng", "Số bộ đơn" };
+        OrderPicker("Đơn chờ quyết toán", "Đã cấp đủ số lượng đơn, không còn phiếu nháp, mọi tổ đã cân đối – quyết toán rồi đóng đơn.", rows, h,
+            o => new[] { o.No, o.Product, o.Customer, Ui.N(o.OrderedSets) },
+            o => Ui.Table(X.Reports.SettlementReport(o.Id), maxHeight: 260),
+            o => new Control?[] { Act("Quyết toán & đóng đơn", () => App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(o.Id)), true) },
+            new HashSet<int> { 3 });
+    }
+
+    void ModalLoss(DateTime from, DateTime to) =>
+        ModalReport("Hao hụt vượt định mức", X.Reports.LossReport(new ReportFilter(from, to, CustomerId: _cust)), "loss");
+
+    static void ModalOver(OrderPulse p)
+    {
+        string[] h = { "Phiếu", "Đơn", "Tổ / nơi nhận", "Thời điểm", "Lý do cấp vượt" };
+        Show("Cấp vượt số lượng đơn", "Phiếu cấp vượt trần số lượng đơn – đã nhập lý do và PIN quản lý.",
+            Ui.Table(Rt("Cấp vượt", h, p.OverDocs.Select(x => new[] { x.DocNo, x.Order, x.Place, Ui.DT(x.At), x.Reason })), maxHeight: 420),
+            Act("Mở Nhật ký thay đổi", () => App.Main.Go("Nhật ký thay đổi")));
+    }
+
+    static void ModalDrafts(List<DocRow> drafts)
+    {
+        string[] h = { "Phiếu", "Loại", "Đơn", "Nơi nhận", "Khách hàng", "Lập lúc" };
+        static string Kind(DocRow d) => d.Type switch { "IN" => "Phiếu nhập", "RETURN" => "Phiếu trả", "OUT" => d.RefDocId is not null ? "Xuất bù" : d.Scope is not null ? "Phiếu cấp" : "Xuất khác", _ => "Điều chỉnh" };
+        Show("Phiếu nháp chờ xác nhận", "Phiếu nháp chưa ghi sổ: chưa đổi tồn nhưng đang giữ chỗ số lượng. Xác nhận hoặc xóa ở màn Việc cần làm.",
+            Ui.Table(Rt("Phiếu nháp", h, drafts.Select(d => new[] { d.DocNo, Kind(d), d.OrderNo, d.IssuePlace, d.CustomerCode, Ui.DT(d.CreatedAt) })), maxHeight: 420),
+            Act("Mở Việc cần làm", () => App.Main.Go("Việc cần làm"), true));
+    }
+
+    static void ModalReport(string title, ReportTable t, string kind) =>
+        Show(title, string.Join(" · ", t.Filters), Ui.Table(t, maxHeight: 440),
+            Act("Mở báo cáo đầy đủ", () => App.Main.Go(ReportScreen.Kinds.First(k => k.Id == kind).Title)));
 }
