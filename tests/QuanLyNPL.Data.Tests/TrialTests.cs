@@ -72,3 +72,28 @@ public class TrialTests
         });
     }
 }
+
+/// <summary>Cài gói cấu hình là một giao dịch: sự cố giữa chừng → không ghi gì.</summary>
+[Collection("MasterData")]
+public class ConfigAtomicTests
+{
+    [Fact]
+    public void FailureMidInstall_LeavesDataUnchanged()
+    {
+        var (priv, pub) = ConfigService.NewKeyPair();
+        using var v = new Fixture();
+        v.BomAll(new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
+        var pkg = new ConfigService(v.C).Export(v.Prod, "", null, priv);
+        using var c = Db.Open(":memory:");
+        var svc = new ConfigService(c);
+        var pv = svc.Preview(pkg, new[] { pub });
+        ConfigService.FailAfterCatalog = () => throw new IOException("mất điện giả lập");
+        try { Assert.Throws<IOException>(() => svc.Apply(pv)); }
+        finally { ConfigService.FailAfterCatalog = null; }
+        var q = new Queries(c);
+        Assert.Empty(q.Customers()); Assert.Empty(q.Materials()); Assert.Empty(q.Products()); Assert.Empty(svc.Installed());
+        svc.Apply(svc.Preview(pkg, new[] { pub }));                                     // cài lại sau sự cố: bình thường
+        Assert.Single(svc.Installed());
+        Assert.NotEmpty(q.Products());
+    }
+}

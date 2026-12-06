@@ -66,13 +66,14 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     /// Các đối tượng cấp được cho một loại BOM, kèm tiến độ theo size: chủng loại có BOM loại đó (số lượng = số bộ × SL/bộ),
     /// và "(Bộ)" nếu loại đó khai báo theo bộ (số lượng = số bộ).
     /// </summary>
-    public List<IssuableObject> Objects(long orderId, string type)
+    public List<IssuableObject> Objects(long orderId, string type) =>
+        Objects(orderId, type, orders.LoadSnapshot(orderId), orders.LoadLines(orderId), null);
+
+    List<IssuableObject> Objects(long orderId, string type, OrderSnapshot snap, List<OrderLine> lines, Dictionary<string, string>? names)
     {
         IssueScopes.Require(type);
-        var snap = orders.LoadSnapshot(orderId);
         var types = BomTypes(snap);
         var boms = TypeBoms(snap, types, type);
-        var lines = orders.LoadLines(orderId);
         var issued = IssuedQuantities(orderId, type);
         var result = new List<IssuableObject>();
         SizeProgress P(string obj, string size, decimal ordered) =>
@@ -82,12 +83,15 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var variantCodes = boms.Any(b => !b.PerSet && b.ScopeVariant is null)
             ? snap.Variants.Select(v => v.Code).ToList()
             : boms.Where(b => !b.PerSet && b.ScopeVariant is not null).Select(b => b.ScopeVariant!).Distinct().ToList();
-        var names = Db.Query(c, "SELECT v.code,v.name FROM variant v JOIN \"order\" o ON o.product_id=v.product_id WHERE o.id=$o", r => (r.GetString(0), r.GetString(1)), null, ("$o", orderId))
-            .ToDictionary(x => x.Item1, x => x.Item2);
+        names ??= VariantNames(orderId);
         foreach (var v in snap.Variants.Where(v => variantCodes.Contains(v.Code)))
             result.Add(new IssuableObject(v.Code, names.GetValueOrDefault(v.Code, v.Code), lines.Select(l => P(v.Code, l.DefaultSize, l.Sets * v.QtyPerSet)).ToList()));
         return result;
     }
+
+    Dictionary<string, string> VariantNames(long orderId) =>
+        Db.Query(c, "SELECT v.code,v.name FROM variant v JOIN \"order\" o ON o.product_id=v.product_id WHERE o.id=$o", r => (r.GetString(0), r.GetString(1)), null, ("$o", orderId))
+            .ToDictionary(x => x.Item1, x => x.Item2);
 
     /// <summary>Số lượng đã đưa vào phiếu cấp (true = đã xác nhận, false = đang nháp) theo đối tượng/size.</summary>
     Dictionary<(string obj, string size, bool confirmed), decimal> IssuedQuantities(long orderId, string type, SqliteTransaction? tx = null) =>
@@ -384,7 +388,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var units = new Queries(c).Materials().Where(m => mats.ContainsKey(m.Code)).ToDictionary(m => m.Code, m => m.Unit);
         var scope = IssueScopes.Join(types);
 
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = Db.Begin(c, deferred: false);
         var over = string.IsNullOrWhiteSpace(overReason) ? null : overReason.Trim();
         var id = Db.Insert(c, @"INSERT INTO stock_doc(type,doc_no,order_id,scope,issue_place_id,to_place_id,issue_variants,created_at,customer_id,over_reason)
                                 VALUES('OUT',$n,$o,$s,$p,$p,$v,$d,(SELECT customer_id FROM ""order"" WHERE id=$o),$ov)", tx,
@@ -583,7 +587,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
         var now = Db.Date(DateTime.Now);
         var mids = lines.Select(l => l.Material).Distinct().ToDictionary(m => m, cat.MaterialId);   // tra mã trước khi mở transaction
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = Db.Begin(c, deferred: false);
         var id = Db.Insert(c, @"INSERT INTO surplus_transfer(doc_no,from_order_id,from_place_id,from_scope,to_order_id,to_place_id,to_scope,reason,created_at)
                                 VALUES($n,$fo,$fp,$fs,$to,$tp,$ts,$r,$t)", tx,
             ("$n", docNo), ("$fo", fromOrderId), ("$fp", fromPlaceId), ("$fs", fromScope), ("$to", toOrderId), ("$tp", toPlaceId), ("$ts", toScope), ("$r", reason), ("$t", now));
@@ -616,8 +620,11 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     // ---------------- Quyết toán ----------------
 
     /// <summary>Tiến độ cấp theo size của mọi loại BOM và đối tượng: đơn hàng / đã cấp / đang nháp / còn lại.</summary>
-    public List<(string Type, IssuableObject Obj, SizeProgress P)> Progress(long orderId) =>
-        IssueScopes.Types.SelectMany(t => Objects(orderId, t).SelectMany(o => o.Sizes.Select(p => (t, o, p)))).ToList();
+    public List<(string Type, IssuableObject Obj, SizeProgress P)> Progress(long orderId)
+    {
+        var snap = orders.LoadSnapshot(orderId); var lines = orders.LoadLines(orderId); var names = VariantNames(orderId);
+        return IssueScopes.Types.SelectMany(t => Objects(orderId, t, snap, lines, names).SelectMany(o => o.Sizes.Select(p => (t, o, p)))).ToList();
+    }
 
     /// <summary>
     /// Quyết toán NPL theo nơi nhận / loại BOM / mã NPL từ sổ cân đối:

@@ -282,6 +282,28 @@ public class IssuedCountsTowardsDemandTests
         Assert.Equal(15m, r.Lines.Single().Issued);
         Assert.Equal(10m, new ReportService(f.C, f.Orders, f.Stock).MaxSets(o).Summary.MaxSets);
     }
+
+    [Fact]
+    public void BatchedCheck_InReadScope_MatchesPerOrderCheck_WithReservations()
+    {
+        using var f = new Fixture();
+        f.BomAll(new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
+        var o1 = f.Orders.CreateOrder(f.Prod, "O1", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 10) });
+        var o2 = f.Orders.CreateOrder(f.Prod, "O2", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 5) });
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 12.5m) }));
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N2", new[] { ("VAI", 3.25m) }));
+        Db.Exec(f.C, "INSERT INTO reservation(order_id,material_id,qty,active) SELECT $o,id,'4',1 FROM material WHERE code='VAI'", null, ("$o", o2));
+        var plain = f.Stock.CheckOrder(o1, f.Orders);
+        AvailabilityResult scoped;
+        using (f.Stock.ReadScope()) scoped = f.Stock.CheckOrder(o1, f.Orders);
+        Assert.Equal(plain.Status, scoped.Status);
+        Assert.Equal(plain.Lines, scoped.Lines);
+        var l = plain.Lines.Single();
+        Assert.Equal((15.75m, 4m, 11.75m), (l.OnHand, l.Reserved, l.Available));
+        // Ra khỏi phạm vi: tồn đọc lại từ sổ (không dùng số cũ)
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N3", new[] { ("VAI", 1m) }));
+        Assert.Equal(16.75m, f.Stock.CheckOrder(o1, f.Orders).Lines.Single().OnHand);
+    }
 }
 
 public class AuditAndHistoryTests

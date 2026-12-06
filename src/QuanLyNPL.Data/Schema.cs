@@ -213,6 +213,15 @@ CREATE TABLE period_lock_balance(lock_id INTEGER NOT NULL REFERENCES period_lock
 ALTER TABLE config_install ADD COLUMN machine TEXT;
 ALTER TABLE config_install ADD COLUMN machine_sig TEXT;
 CREATE TABLE config_machine(code TEXT PRIMARY KEY, fp TEXT NOT NULL UNIQUE, label TEXT NOT NULL, created_at TEXT NOT NULL);
+",
+@"
+-- Hiệu năng: chỉ mục cho các khóa ngoại tra cứu thường xuyên.
+CREATE INDEX IF NOT EXISTS ix_reservation_material ON reservation(material_id,active);
+CREATE INDEX IF NOT EXISTS ix_reservation_order ON reservation(order_id);
+CREATE INDEX IF NOT EXISTS ix_docline_doc ON stock_doc_line(doc_id);
+CREATE INDEX IF NOT EXISTS ix_orderline_order ON order_line(order_id);
+CREATE INDEX IF NOT EXISTS ix_snapshot_order ON order_snapshot(order_id);
+CREATE INDEX IF NOT EXISTS ix_carry_material ON carry_ledger(material_id);
 "
     };
 }

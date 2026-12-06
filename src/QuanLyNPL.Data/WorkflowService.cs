@@ -73,6 +73,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
         foreach (var t in new Queries(c).Transfers().Where(t => t.Status == "DRAFT"))
             items.Add(new("Phiếu nháp chờ xác nhận", "info", $"Phiếu chuyển {t.DocNo}", $"{t.FromCustomer} → {t.ToCustomer} · lập {Age(t.CreatedAt)}", "Mở phiếu", Target: "transfer"));
 
+        using var scope = stock.ReadScope();
         foreach (var o in new Queries(c).Orders(status: "OPEN"))
         {
             var label = $"{o.No} – {o.ProductCode}";
@@ -86,7 +87,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
                     string.Join("; ", demand.Issues.Select(i => i.Message).Distinct().Take(3)) + (demand.Issues.Count > 3 ? " …" : ""), "Mở đơn", o.Id, Target: "order"));
                 continue;
             }
-            var chk = stock.CheckOrder(o.Id, orders);
+            var chk = stock.CheckOrder(o.Id, demand);
             var shortLines = chk.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList();
             if (shortLines.Count > 0)
                 items.Add(new("Đơn hàng cần xử lý", "warn", $"{label}: thiếu NPL để cấp",

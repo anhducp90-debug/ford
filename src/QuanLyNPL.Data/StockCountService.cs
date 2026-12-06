@@ -14,7 +14,7 @@ public sealed class StockCountService(SqliteConnection c, StockService stock)
         var cat = new CatalogRepository(c);
         var cust = cat.ResolveDocCustomer(lines.Select(l => l.material), customerId);
         var ids = lines.Select(l => (id: cat.MaterialId(l.material), l.counted)).ToList();
-        using var tx = c.BeginTransaction();
+        using var tx = Db.Begin(c);
         var id = Db.Insert(c, "INSERT INTO stock_count(doc_no,reason,created_at,customer_id) VALUES($n,$r,$t,$k)", tx, ("$n", docNo), ("$r", reason), ("$t", Db.Date(DateTime.Now)), ("$k", cust));
         foreach (var (m, q) in ids)
             Db.Exec(c, "INSERT INTO stock_count_line(count_id,material_id,counted) VALUES($c,$m,$q)", tx, ("$c", id), ("$m", m), ("$q", Db.D(q)));
@@ -35,7 +35,7 @@ public sealed class StockCountService(SqliteConnection c, StockService stock)
     /// <summary>Hủy phiếu kiểm kê nháp (chưa phát sinh điều chỉnh), có ghi nhật ký.</summary>
     public void DeleteDraft(long countId, string reason)
     {
-        using var tx = c.BeginTransaction();
+        using var tx = Db.Begin(c);
         var st = Db.Scalar(c, "SELECT status FROM stock_count WHERE id=$i", tx, ("$i", countId)) as string ?? throw new BusinessException("Phiếu kiểm kê không tồn tại.");
         if (st != "DRAFT") throw new BusinessException("Phiếu kiểm kê đã chốt, không xóa.");
         Db.Exec(c, "DELETE FROM stock_count_line WHERE count_id=$i", tx, ("$i", countId));
@@ -46,7 +46,7 @@ public sealed class StockCountService(SqliteConnection c, StockService stock)
 
     public void Confirm(long countId)
     {
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = Db.Begin(c, deferred: false);
         var st = Db.Query(c, "SELECT status,doc_no FROM stock_count WHERE id=$i", r => (r.GetString(0), r.GetString(1)), tx, ("$i", countId)).SingleOrDefault();
         if (st == default) throw new BusinessException("Phiếu kiểm kê không tồn tại.");
         if (st.Item1 != "DRAFT") throw new BusinessException("Phiếu kiểm kê đã xác nhận.");

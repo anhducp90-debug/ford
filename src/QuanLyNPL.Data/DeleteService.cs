@@ -19,7 +19,7 @@ public sealed class DeleteService(SqliteConnection c)
 
     void Run(Action<SqliteTransaction> work)
     {
-        using var tx = c.BeginTransaction();
+        using var tx = Db.Begin(c);
         work(tx);
         tx.Commit();
     }

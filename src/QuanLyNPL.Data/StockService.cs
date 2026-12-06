@@ -28,7 +28,7 @@ public sealed class StockService(SqliteConnection c)
         cust = cat.ResolveDocCustomer(lines.Select(l => l.material), cust);
         var resolved = lines.Select(l => (id: cat.MaterialId(l.material), l.qty)).ToList();   // tra mã trước khi mở transaction
         var custCode = cust is long kc ? Db.Scalar(c, "SELECT code FROM customer WHERE id=$k", null, ("$k", kc)) as string : null;
-        using var tx = c.BeginTransaction();
+        using var tx = Db.Begin(c);
         var id = Db.Insert(c, "INSERT INTO stock_doc(type,doc_no,order_id,note,created_at,customer_id) VALUES($t,$n,$o,$note,$d,$k)", tx,
             ("$t", type), ("$n", docNo), ("$o", orderId), ("$note", note), ("$d", Db.Date(DateTime.Now)), ("$k", cust));
         foreach (var (m, q) in resolved)
@@ -53,7 +53,7 @@ public sealed class StockService(SqliteConnection c)
     /// </summary>
     public void Confirm(long docId)
     {
-        using var tx = c.BeginTransaction(deferred: false);   // BEGIN IMMEDIATE: khóa ghi, tránh 2 phiếu cùng dùng 1 lượng tồn
+        using var tx = Db.Begin(c, deferred: false);   // BEGIN IMMEDIATE: khóa ghi, tránh 2 phiếu cùng dùng 1 lượng tồn
         var doc = Db.Query(c, "SELECT type,status,order_id,scope,ref_doc_id,kind,doc_no,issue_place_id,COALESCE(sub_kind,''),doc_date FROM stock_doc WHERE id=$i",
             r => (type: r.GetString(0), status: r.GetString(1), order: r.IsDBNull(2) ? (long?)null : r.GetInt64(2),
                   scope: r.IsDBNull(3) ? null : r.GetString(3), refDoc: r.IsDBNull(4) ? (long?)null : r.GetInt64(4),
@@ -252,7 +252,7 @@ public sealed class StockService(SqliteConnection c)
     /// <summary>Hủy phiếu nháp (chưa phát sinh giao dịch nên được xóa; có ghi nhật ký). Phiếu đã xác nhận thì không xóa.</summary>
     public void DeleteDraft(long docId, string reason)
     {
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = Db.Begin(c, deferred: false);
         var d = Db.Query(c, "SELECT status,doc_no,COALESCE(kind,'') FROM stock_doc WHERE id=$i", r => (r.GetString(0), r.GetString(1), r.GetString(2)), tx, ("$i", docId)).SingleOrDefault();
         if (d == default) throw new BusinessException("Phiếu không tồn tại.");
         if (d.Item3 == TransferService.Kind) throw new BusinessException("Phiếu chuyển NPL phải hủy ở chức năng Chuyển NPL.");
@@ -281,7 +281,7 @@ public sealed class StockService(SqliteConnection c)
         var cat = new CatalogRepository(c);
         var cust = cat.ResolveDocCustomer(lines.Select(l => l.material), d.cust);
         var resolved = lines.Select(l => (id: cat.MaterialId(l.material), l.qty)).ToList();
-        using var tx = c.BeginTransaction();
+        using var tx = Db.Begin(c);
         Db.Exec(c, "DELETE FROM stock_doc_line WHERE doc_id=$d", tx, ("$d", docId));
         foreach (var (m, q) in resolved)
             Db.Exec(c, "INSERT INTO stock_doc_line(doc_id,material_id,qty) VALUES($d,$m,$q)", tx, ("$d", docId), ("$m", m), ("$q", Db.D(q)));
@@ -308,7 +308,7 @@ public sealed class StockService(SqliteConnection c)
         var avail = OnHand(materialCode) - ReservedForOthers(materialCode, orderId);
         if (qty > avail) throw new BusinessException($"Không đủ tồn khả dụng để giữ {materialCode}: khả dụng {AuditLog.N(avail)}.");
         var mid = new CatalogRepository(c).MaterialId(materialCode);
-        using var tx = c.BeginTransaction();
+        using var tx = Db.Begin(c);
         Db.Exec(c, "UPDATE reservation SET active=0 WHERE order_id=$o AND material_id=$m AND active=1", tx, ("$o", orderId), ("$m", mid));
         Db.Exec(c, "INSERT INTO reservation(order_id,material_id,qty) VALUES($o,$m,$q)", tx, ("$o", orderId), ("$m", mid), ("$q", Db.D(qty)));
         AuditLog.Write(c, "reservation", "Giữ kho", $"{Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$o", tx, ("$o", orderId))} / {materialCode}", null, AuditLog.N(qty), entityId: orderId, tx: tx);
@@ -316,10 +316,38 @@ public sealed class StockService(SqliteConnection c)
     }
 
     /// <summary>Kiểm tra khả năng đáp ứng của đơn: nhu cầu từ snapshot so với tồn khả dụng (trừ lượng giữ cho đơn khác).</summary>
-    public AvailabilityResult CheckOrder(long orderId, OrderService orders)
+    public AvailabilityResult CheckOrder(long orderId, OrderService orders) => CheckOrder(orderId, orders.CalculateDemand(orderId));
+
+    Dictionary<string, decimal>? _onHandCache;
+
+    /// <summary>
+    /// Phạm vi chỉ đọc khi duyệt nhiều đơn (Việc cần làm, báo cáo đáp ứng): tồn thực tế mọi NPL tính một lần rồi dùng lại.
+    /// Không ghi dữ liệu kho trong phạm vi này.
+    /// </summary>
+    public IDisposable ReadScope()
     {
-        var demand = orders.CalculateDemand(orderId);
-        var pos = demand.TotalByMaterial.Keys.Select(m => new StockPosition(m, OnHand(m), ReservedForOthers(m, orderId), IssuedNet(orderId, m)));
+        if (_onHandCache is not null) return new Scope(null);
+        _onHandCache = Db.Query(c, "SELECT m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id",
+                r => (code: r.GetString(0), q: Db.D(r.GetString(1))))
+            .GroupBy(x => x.code).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+        return new Scope(() => _onHandCache = null);
+    }
+    sealed class Scope(Action? end) : IDisposable { public void Dispose() => end?.Invoke(); }
+
+    public AvailabilityResult CheckOrder(long orderId, DemandResult demand)
+    {
+        var codes = System.Text.Json.JsonSerializer.Serialize(demand.TotalByMaterial.Keys);
+        // 3 truy vấn cho cả đơn thay vì 3 truy vấn cho mỗi NPL
+        Dictionary<string, decimal> Sum(string sql) =>
+            Db.Query(c, sql, r => (code: r.GetString(0), q: Db.D(r.GetString(1))), null, ("$codes", codes), ("$o", orderId))
+              .GroupBy(x => x.code).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+        const string In = "m.code IN (SELECT value FROM json_each($codes))";
+        var onHand = _onHandCache ?? Sum($"SELECT m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id WHERE {In}");
+        var reserved = Sum($"SELECT m.code,r.qty FROM reservation r JOIN material m ON m.id=r.material_id WHERE {In} AND r.active=1 AND r.order_id<>$o");
+        var issued = Db.Query(c, $"SELECT m.code,l.issued,l.loss FROM carry_ledger l JOIN material m ON m.id=l.material_id WHERE l.order_id=$o AND {In}",
+                r => (code: r.GetString(0), q: Db.D(r.GetString(1)) - Db.D(r.GetString(2))), null, ("$codes", codes), ("$o", orderId))
+            .GroupBy(x => x.code).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+        var pos = demand.TotalByMaterial.Keys.Select(m => new StockPosition(m, onHand.GetValueOrDefault(m), reserved.GetValueOrDefault(m), issued.GetValueOrDefault(m)));
         return Stock.Check(demand, pos);
     }
 
@@ -340,7 +368,7 @@ public sealed class StockService(SqliteConnection c)
         if (entries.Count == 0) return;
         var st = Db.Scalar(c, "SELECT status FROM stock_doc WHERE id=$i", null, ("$i", docId)) as string ?? throw new BusinessException("Phiếu không tồn tại.");
         if (st != "DRAFT") throw new BusinessException("Phiếu đã xác nhận.");
-        using var tx = c.BeginTransaction();
+        using var tx = Db.Begin(c);
         foreach (var (m, q, u, f) in entries)
         {
             var alt = Db.Scalar(c, "SELECT alt_unit FROM material WHERE code=$c", tx, ("$c", m)) as string;
@@ -384,7 +412,7 @@ public sealed class StockService(SqliteConnection c)
         }
         PeriodLockService.EnsureOpen(c, DateTime.Now, "hủy phiếu");
         var now = Db.Date(DateTime.Now);
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = Db.Begin(c, deferred: false);
         var id = Db.Insert(c, @"INSERT INTO stock_doc(type,doc_no,status,order_id,scope,issue_place_id,from_place_id,to_place_id,customer_id,note,created_at,confirmed_at,kind,reversal_of,sub_kind)
                                 SELECT type,$n,'CONFIRMED',order_id,scope,issue_place_id,from_place_id,to_place_id,customer_id,$note,$t,$t,$k,id,sub_kind FROM stock_doc WHERE id=$i", tx,
             ("$n", reversalNo), ("$note", $"Hủy phiếu {d.no}: {reason.Trim()}"), ("$t", now), ("$k", ReversalKind), ("$i", docId));

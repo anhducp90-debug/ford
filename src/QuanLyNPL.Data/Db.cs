@@ -5,6 +5,39 @@ namespace QuanLyNPL.Data;
 
 public static class Db
 {
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SqliteConnection, Tx> _ambient = new();
+
+    /// <summary>Giao dịch đang mở trên kết nối (lệnh không truyền tx tự chạy trong giao dịch này).</summary>
+    static SqliteTransaction? Ambient(SqliteConnection c) => _ambient.TryGetValue(c, out var t) ? t.Inner : null;
+
+    /// <summary>
+    /// Mở giao dịch. Nếu kết nối đã có giao dịch bao ngoài (vd. cài gói cấu hình) thì gộp vào đó:
+    /// Commit của giao dịch trong không làm gì, chỉ giao dịch ngoài cùng ghi thật – lỗi ở bất kỳ đâu thì hủy toàn bộ.
+    /// </summary>
+    public static Tx Begin(SqliteConnection c, bool deferred = true)
+    {
+        if (_ambient.TryGetValue(c, out var outer)) return new Tx(c, outer.Inner, owned: false);
+        var t = new Tx(c, c.BeginTransaction(deferred), owned: true);
+        _ambient.Add(c, t);
+        return t;
+    }
+
+    public sealed class Tx : IDisposable
+    {
+        readonly SqliteConnection _c; readonly bool _owned; bool _done;
+        public SqliteTransaction Inner { get; }
+        internal Tx(SqliteConnection c, SqliteTransaction inner, bool owned) { _c = c; Inner = inner; _owned = owned; }
+        public static implicit operator SqliteTransaction(Tx t) => t.Inner;
+        public void Commit() { if (_owned && !_done) { Inner.Commit(); _done = true; _ambient.Remove(_c); } }
+        public void Rollback() { if (_owned && !_done) { Inner.Rollback(); _done = true; _ambient.Remove(_c); } }
+        public void Dispose()
+        {
+            if (!_owned || _done) return;
+            _done = true; _ambient.Remove(_c);
+            Inner.Dispose();   // chưa Commit = hủy
+        }
+    }
+
     public static SqliteConnection Open(string path)
     {
         var cs = new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString();
@@ -22,7 +55,7 @@ public static class Db
         using var _ = MachineLock.Unlock();   // nâng cấp cấu trúc dữ liệu luôn được chạy (kể cả khi chỉ xem)
         for (var i = v; i < Schema.Migrations.Length; i++)
         {
-            using var tx = c.BeginTransaction();
+            using var tx = Db.Begin(c);
             Exec(c, Schema.Migrations[i], tx);
             if (i == 10) RechainPlaceLedger(c, tx);
             Exec(c, $"PRAGMA user_version={i + 1};", tx);
@@ -100,7 +133,7 @@ public static class Db
     static SqliteCommand Cmd(SqliteConnection c, string sql, SqliteTransaction? tx, (string, object?)[] p)
     {
         var cmd = c.CreateCommand();
-        cmd.Transaction = tx;
+        cmd.Transaction = tx ?? Ambient(c);
         cmd.CommandText = sql;
         foreach (var (n, v) in p) cmd.Parameters.AddWithValue(n, v ?? DBNull.Value);
         return cmd;

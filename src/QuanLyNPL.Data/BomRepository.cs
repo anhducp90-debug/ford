@@ -171,7 +171,7 @@ public sealed class BomRepository(SqliteConnection c)
         // Không bắt buộc phủ mọi size của lưới: thiếu định mức chỉ bị báo khi đơn / phiếu cấp có size đó (theo từng dòng NPL).
         if (errors.Count > 0) throw new BusinessException(string.Join("\n", errors));
 
-        using var tx = c.BeginTransaction();
+        using var tx = Db.Begin(c);
         var next = Convert.ToInt32(Db.Scalar(c, "SELECT COALESCE(MAX(version_no),0)+1 FROM bom_version WHERE bom_id=$b", tx, ("$b", bomId)));
         var vidNew = Db.Insert(c, "INSERT INTO bom_version(bom_id,version_no,created_at) VALUES($b,$n,$d)", tx,
             ("$b", bomId), ("$n", next), ("$d", Db.Date(createdAt)));

@@ -78,17 +78,25 @@ public static class DemandCalculator
         // NPL / hạng mục không có dòng nào áp dụng cho size = KHÔNG DÙNG ở size đó (như ô trống trên bảng định mức kỹ thuật,
         // vd. khóa 61 cm chỉ dùng cho chiều cao 158). Chỉ khi cả BOM không có dòng nào áp dụng cho size mới báo thiếu định mức.
         List<string> missing = new();
-        List<BomLine> Pick(IEnumerable<BomLine> ls, string size)
+        // Chỉ mục mỗi BOM (và chủng loại): nhóm (NPL, vị trí) → phạm vi size → các dòng. Lập một lần, tra theo ưu tiên
+        // Size → Vóc → Chiều cao → Nền (cùng kết quả với BomScope.Rank nhưng không duyệt lại mọi dòng cho từng size).
+        var idxCache = new Dictionary<(string, string?), List<Dictionary<string, List<BomLine>>>>();
+        List<Dictionary<string, List<BomLine>>> Index(string bomId, string? variant, Func<IEnumerable<BomLine>> src)
+        {
+            if (!idxCache.TryGetValue((bomId, variant), out var idx))
+                idxCache[(bomId, variant)] = idx = src().GroupBy(l => (l.MaterialCode, l.Part))
+                    .Select(g => g.GroupBy(l => l.SizeCode).ToDictionary(x => x.Key, x => x.ToList())).ToList();
+            return idx;
+        }
+        List<BomLine> Pick(List<Dictionary<string, List<BomLine>>> idx, string size)
         {
             missing = new();
+            var p = size.Split('/');
+            var keys = p.Length == 2 ? new[] { size, BomScope.Voc(p[0]), BomScope.Cao(p[1]), BomScope.Base } : new[] { size, BomScope.Base };
             var chosen = new List<BomLine>();
-            foreach (var g in ls.GroupBy(l => (l.MaterialCode, l.Part)))
-            {
-                var ranked = g.Select(l => (l, r: BomScope.Rank(l.SizeCode, size))).Where(x => x.r >= 0).ToList();
-                if (ranked.Count == 0) continue;   // không dùng ở size này
-                var best = ranked.Min(x => x.r);
-                chosen.AddRange(ranked.Where(x => x.r == best).Select(x => x.l));
-            }
+            foreach (var g in idx)
+                foreach (var k in keys)
+                    if (g.TryGetValue(k, out var hit)) { chosen.AddRange(hit); break; }   // không dòng nào áp dụng = không dùng ở size này
             return chosen;
         }
         void Missing(Bom bom, string size)
@@ -113,10 +121,10 @@ public static class DemandCalculator
         var setCovered = new HashSet<string>();
         foreach (var bom in bomList.Where(b => b.PerSet))
         {
-            var ls = linesByBom.GetValueOrDefault(bom.Id) ?? new();
+            var idx = Index(bom.Id, null, () => linesByBom.GetValueOrDefault(bom.Id) ?? new());
             foreach (var ol in lines.Where(l => l.Sets > 0))
             {
-                var picked = Pick(ls, ol.DefaultSize);
+                var picked = Pick(idx, ol.DefaultSize);
                 if (Add(bom, SetScope, ol.DefaultSize, ol.Sets, picked)) setCovered.Add(ol.DefaultSize);
                 else if (missing.Count == 0) issues.Add(new(IssueKind.MissingBom, $"BOM {bom.Label} chưa có định mức cho size {ol.DefaultSize}"));
                 Missing(bom, ol.DefaultSize);
@@ -135,8 +143,8 @@ public static class DemandCalculator
             var any = false;
             foreach (var bom in bomList.Where(b => !b.PerSet && (b.ScopeVariant is null || b.ScopeVariant == r.Variant)))
             {
-                var ls = (linesByBom.GetValueOrDefault(bom.Id) ?? new()).Where(l => l.VariantCode is null || l.VariantCode == r.Variant);
-                var added = Add(bom, r.Variant, r.VariantSize, r.Qty, Pick(ls, r.VariantSize));
+                var idx = Index(bom.Id, r.Variant, () => (linesByBom.GetValueOrDefault(bom.Id) ?? new()).Where(l => l.VariantCode is null || l.VariantCode == r.Variant));
+                var added = Add(bom, r.Variant, r.VariantSize, r.Qty, Pick(idx, r.VariantSize));
                 any |= added;
                 if (!added && bom.ScopeVariant is not null && missing.Count == 0)
                     issues.Add(new(IssueKind.MissingBom, $"BOM {bom.Label} chưa có định mức cho size {r.VariantSize}"));

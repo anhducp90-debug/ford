@@ -52,7 +52,7 @@ public sealed class CatalogRepository(SqliteConnection c)
         var olds = Db.Query(c, "SELECT id,code FROM material WHERE customer_id=$k", r => (id: r.GetInt64(0), code: r.GetString(1)), null, ("$k", customerId))
             .Where(m => !m.code.StartsWith(p, StringComparison.OrdinalIgnoreCase)).ToList();
         var skipped = new List<string>(); var n = 0;
-        using var tx = c.BeginTransaction();
+        using var tx = Db.Begin(c);
         foreach (var m in olds)
         {
             var nw = p + m.code;
@@ -156,7 +156,7 @@ public sealed class CatalogRepository(SqliteConnection c)
         if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name)) throw new BusinessException("Nhập mã và tên lưới size.");
         SizeRules.Validate(list.Select(i => new SizeItem(i.size, i.voc, i.cao)).ToList());
         items = list;
-        using var tx = c.BeginTransaction();
+        using var tx = Db.Begin(c);
         var id = Db.Insert(c, "INSERT INTO size_grid(code,name) VALUES($c,$n)", tx, ("$c", code), ("$n", name));
         foreach (var (s, voc, cao) in items)
             Db.Exec(c, "INSERT INTO size_grid_item(grid_id,size_code,voc,chieu_cao) VALUES($g,$s,$v,$h)", tx, ("$g", id), ("$s", s), ("$v", voc), ("$h", cao));

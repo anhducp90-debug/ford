@@ -374,6 +374,9 @@ public sealed class ConfigService(SqliteConnection c)
         return new(d, keyId, hash, installed, sameAsInstalled, adds, upd, same, errs, notes, machineSig, keyPem);
     }
 
+    /// <summary>Chỉ dùng cho kiểm thử: giả lập sự cố giữa chừng (sau khi đã ghi danh mục, trước BOM).</summary>
+    internal static Action? FailAfterCatalog;
+
     /// <summary>Cài gói: ghi đè mục khác thông số, ghi thêm mục mới. Gọi Preview trước; còn lỗi thì không cài.</summary>
     public ConfigPreview Apply(ConfigPreview pv)
     {
@@ -385,6 +388,7 @@ public sealed class ConfigService(SqliteConnection c)
         if (!fresh.CanApply) throw new BusinessException("Không cài được gói cấu hình:\n" + string.Join("\n", fresh.Errors));
         var d = fresh.Data;
         var q = new Queries(c); var cat = new CatalogRepository(c); var bomRepo = new BomRepository(c);
+        using var tx = Db.Begin(c, deferred: false);   // cài trọn gói hoặc không thay đổi gì (mất điện / lỗi giữa chừng → hủy toàn bộ)
 
         var cust = q.Customers().FirstOrDefault(x => x.Code == d.CustomerCode);
         long custId;
@@ -429,6 +433,7 @@ public sealed class ConfigService(SqliteConnection c)
             else if (e.Name != v.Name || e.Group != v.Group || e.QtyPerSet != v.QtyPerSet) cat.UpdateVariant(e.Id, v.Name, v.Group, v.QtyPerSet);
         }
         var varIds = q.Variants(prodId).ToDictionary(v => v.Code, v => v.Id);
+        FailAfterCatalog?.Invoke();
 
         var versions = 0;
         foreach (var b in d.Boms)
@@ -451,6 +456,7 @@ public sealed class ConfigService(SqliteConnection c)
             ("$m", d.Machine), ("$ms", fresh.MachineSig));
         if (d.Trial) SetSetting(TrialLimits.InstalledKey, d.Id);
         AuditLog.Write(c, "config", d.Trial ? "Cài cấu hình dùng thử" : "Cài cấu hình", d.Id, null, $"phiên bản {d.Version} · {d.Title} · {summary}" + (d.Machine is null ? "" : $" · máy {MachineIdentity.ShortOf(d.Machine)}"));
+        tx.Commit();
         if (MasterData.Locked) MachineLock.Check(c, pv.KeyPem is { Length: > 0 } k ? ConfigKeys.Trusted.Append(k) : null);
         return fresh;
     }

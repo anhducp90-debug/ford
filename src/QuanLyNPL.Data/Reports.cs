@@ -192,6 +192,7 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
     {
         f ??= new();
         var rows = new List<object?[]>();
+        using var scope = stock.ReadScope();
         foreach (var o in OpenOrders(f))
         {
             string status, missing = "";

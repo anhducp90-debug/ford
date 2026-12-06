@@ -34,7 +34,7 @@ public sealed class TransferService(SqliteConnection c, StockService stock)
 
         var now = Db.Date(DateTime.Now);
         var note = $"Chuyển NPL {docNo}" + (string.IsNullOrWhiteSpace(reason) ? "" : $": {reason}");
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = Db.Begin(c, deferred: false);
         var outId = Db.Insert(c, "INSERT INTO stock_doc(type,doc_no,note,created_at,customer_id,kind) VALUES('OUT',$n,$note,$t,$k,$kind)", tx,
             ("$n", docNo + "-X"), ("$note", note), ("$t", now), ("$k", fromCustomerId), ("$kind", Kind));
         var inId = Db.Insert(c, "INSERT INTO stock_doc(type,doc_no,note,created_at,customer_id,kind,ref_doc_id) VALUES('IN',$n,$note,$t,$k,$kind,$r)", tx,
@@ -55,7 +55,7 @@ public sealed class TransferService(SqliteConnection c, StockService stock)
     /// <summary>Xác nhận: kiểm tra tồn khả dụng của A, rồi ghi A xuất và B nhập trong cùng một transaction.</summary>
     public void Confirm(long transferId)
     {
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = Db.Begin(c, deferred: false);
         var t = Db.Query(c, "SELECT status,out_doc_id,in_doc_id,doc_no,reason FROM material_transfer WHERE id=$i",
             r => (st: r.GetString(0), outId: r.GetInt64(1), inId: r.GetInt64(2), no: r.GetString(3), reason: r.IsDBNull(4) ? null : r.GetString(4)), tx, ("$i", transferId)).SingleOrDefault();
         if (t == default) throw new BusinessException("Phiếu chuyển không tồn tại.");
@@ -85,7 +85,7 @@ public sealed class TransferService(SqliteConnection c, StockService stock)
     /// <summary>Hủy phiếu chuyển nháp (xóa cả cặp phiếu nháp, có nhật ký).</summary>
     public void DeleteDraft(long transferId, string reason)
     {
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = Db.Begin(c, deferred: false);
         var t = Db.Query(c, "SELECT status,out_doc_id,in_doc_id,doc_no FROM material_transfer WHERE id=$i",
             r => (st: r.GetString(0), outId: r.GetInt64(1), inId: r.GetInt64(2), no: r.GetString(3)), tx, ("$i", transferId)).SingleOrDefault();
         if (t == default) throw new BusinessException("Phiếu chuyển không tồn tại.");

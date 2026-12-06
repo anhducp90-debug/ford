@@ -29,7 +29,7 @@ public sealed class OrderService(SqliteConnection c)
 
         var snapshot = BuildSnapshot(productId, orderDate);
 
-        using var tx = c.BeginTransaction();
+        using var tx = Db.Begin(c);
         var id = Db.Insert(c, "INSERT INTO \"order\"(customer_id,product_id,order_no,order_date,due_date) VALUES($c,$p,$n,$d,$du)", tx,
             ("$c", customerId), ("$p", productId), ("$n", orderNo), ("$d", Db.Date(orderDate)), ("$du", dueDate is null ? null : Db.Date(dueDate.Value)));
         foreach (var l in lines)

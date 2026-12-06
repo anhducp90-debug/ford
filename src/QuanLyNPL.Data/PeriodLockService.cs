@@ -32,7 +32,7 @@ public sealed class PeriodLockService(SqliteConnection c)
         if (until.Date > DateTime.Today) throw new BusinessException("Không khóa sổ ngày trong tương lai.");
         if (LockedUntil() is DateTime cur && until.Date <= cur.Date) throw new BusinessException($"Sổ đã khóa đến {cur:dd/MM/yyyy}; ngày khóa mới phải sau ngày đó.");
         var cut = Db.Date(until.Date.AddDays(1));
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = Db.Begin(c, deferred: false);
         var id = Db.Insert(c, "INSERT INTO period_lock(action,locked_until,reason,created_at) VALUES('LOCK',$u,$r,$t)", tx,
             ("$u", Db.Date(until.Date)), ("$r", reason.Trim()), ("$t", Db.Date(DateTime.Now)));
         Db.Exec(c, @"INSERT INTO period_lock_balance(lock_id,material_id,qty)
@@ -51,7 +51,7 @@ public sealed class PeriodLockService(SqliteConnection c)
         if (string.IsNullOrWhiteSpace(reason)) throw new BusinessException("Mở khóa sổ phải ghi lý do.");
         var cur = LockedUntil() ?? throw new BusinessException("Sổ chưa khóa.");
         if (backTo is DateTime b && b.Date >= cur.Date) throw new BusinessException("Ngày khóa mới phải trước ngày đang khóa.");
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = Db.Begin(c, deferred: false);
         if (backTo is DateTime bt)
             Db.Insert(c, "INSERT INTO period_lock(action,locked_until,reason,created_at) VALUES('LOCK',$u,$r,$t)", tx, ("$u", Db.Date(bt.Date)), ("$r", "Mở khóa lùi về: " + reason.Trim()), ("$t", Db.Date(DateTime.Now)));
         else

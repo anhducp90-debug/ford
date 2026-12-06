@@ -60,7 +60,7 @@ public sealed class OrderAdjustmentService(SqliteConnection c, OrderService orde
         var (_, _, _, snapNew) = Prepare(orderId, newLines, rebindBom, asOf);
         var oldLines = orders.LoadLines(orderId);
 
-        using var tx = c.BeginTransaction(deferred: false);
+        using var tx = Db.Begin(c, deferred: false);
         Db.Exec(c, "DELETE FROM order_line WHERE order_id=$o", tx, ("$o", orderId));
         foreach (var l in newLines)
             Db.Exec(c, "INSERT INTO order_line(order_id,default_size_code,sets_qty) VALUES($o,$s,$q)", tx, ("$o", orderId), ("$s", l.DefaultSize), ("$q", Db.D(l.Sets)));
