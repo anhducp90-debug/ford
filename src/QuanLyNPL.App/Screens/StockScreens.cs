@@ -358,7 +358,7 @@ public sealed class CountScreen : Screen
 public sealed class CheckScreen : Screen
 {
     public override string Title => "Kiểm tra khả năng đáp ứng";
-    public override string Subtitle => "Đối chiếu nhu cầu của đơn với tồn khả dụng (tồn thực tế − giữ cho phiếu cấp nháp của đơn − giữ cho đơn khác). Thiếu BOM/định mức thì báo CHƯA ĐỦ DỮ LIỆU, không kết luận đủ.";
+    public override string Subtitle => "Cân đối = Đã cấp cho đơn + Tồn thực tế − Giữ cho đơn khác − Nhu cầu (dương = thừa, âm = thiếu). Các cột bên phải tự cân: Tồn thực tế = Thực nhập − Đã cấp cho đơn − Bù hao hụt − Xuất khác / điều chỉnh. Thiếu BOM/định mức thì báo CHƯA ĐỦ DỮ LIỆU, không kết luận đủ.";
     long? _order; bool _onlyShort; string? _mat; string _resQty = "";
 
     public CheckScreen(long? orderId = null) { _order = orderId; }
@@ -379,7 +379,7 @@ public sealed class CheckScreen : Screen
         var incL = r.Lines.Where(l => l.Incomplete).ToList();
         var banner = Ui.Col(
             !d.OrderComplete ? Ui.Banner("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Where(i => i.Material is null).Select(i => i.Message).Distinct()), "warn") : null,
-            d.OrderComplete && shortL.Count > 0 ? Ui.Banner($"THIẾU NPL – {shortL.Count} mã thiếu: {string.Join(", ", shortL.Select(l => l.MaterialCode))}", "bad") : null,
+            d.OrderComplete && shortL.Count > 0 ? Ui.Banner($"THIẾU NPL – {shortL.Count} mã thiếu: {string.Join("; ", shortL.Select(l => $"{l.MaterialCode} thiếu {Ui.N(-l.Balance)} {table.Rows.FirstOrDefault(rw => (string?)rw[0] == l.MaterialCode)?[2]}".TrimEnd()))}", "bad") : null,
             d.OrderComplete && incL.Count > 0 ? Ui.Banner($"CHƯA ĐỦ DỮ LIỆU cho {incL.Count} mã NPL (thiếu định mức ở size có trong đơn – nhu cầu chỉ tạm tính): " +
                 string.Join("; ", d.Issues.Where(i => i.Material is not null).Select(i => i.Message).Distinct()), "warn") : null,
             r.Status == FulfillStatus.Enough ? Ui.Banner("ĐỦ NPL – tồn khả dụng đáp ứng toàn bộ nhu cầu.", "ok") : null);

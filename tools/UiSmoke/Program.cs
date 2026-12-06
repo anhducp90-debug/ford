@@ -412,9 +412,9 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
             w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + "-0412.png"));
             if (screen == "Kiểm tra đáp ứng")
             {   // bảng nhiều cột: chụp thêm khung rộng để thấy đủ cột Thiếu / Trạng thái
-                var w0 = w.Width; w.Width = 2200; Pump();
+                var (w0, h0) = (w.Width, w.Height); w.Width = 2600; w.Height = 1200; Pump();
                 w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + "-0412-rong.png"));
-                w.Width = w0; Pump();
+                w.Width = w0; w.Height = h0; Pump();
             }
         }
     }
@@ -422,6 +422,12 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Go("Kiểm tra đáp ứng"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))), "DH-0412");
     Expect(HasText("ĐVT khác nhau") && !All<TextBlock>().Any(t => (t.Text ?? "").StartsWith("Tổng ") && (t.Text ?? "").Contains("Nhu cầu:")),
         "kiểm tra đáp ứng: bảng có cột ĐVT, không cộng lẫn m / cái / cuộn");
+    {   // mỗi dòng phải cân: Tồn = Thực nhập − Đã cấp − Bù hao hụt − Xuất khác; Cân đối = Đã cấp + Tồn − Giữ đơn khác − Nhu cầu
+        var av = x.Reports.OrderAvailability(x.Q.Orders().First(o => o.No == "DH-0412").Id);
+        Expect(av.Headers[4].StartsWith("Cân đối") && av.Rows.All(r => (decimal)r[6]! - (decimal)r[7]! - (decimal)r[8]! - (decimal)r[9]! == (decimal)r[10]!
+            && (decimal)r[7]! + (decimal)r[10]! - (decimal)r[12]! - (decimal)r[3]! == (decimal)r[4]!), "kiểm tra đáp ứng: mọi dòng tự cân, có cột Cân đối (+ thừa / − thiếu)");
+        foreach (var r in av.Rows) Console.WriteLine("  ĐÁP ỨNG " + string.Join(" | ", r));
+    }
     Go("Số bộ tối đa sản xuất được"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))), "DH-0412");
     Expect(!All<TextBlock>().Any(t => (t.Text ?? "").Contains("Đáp ứng %:") || (t.Text ?? "").Contains("Số bộ tối đa theo mã:")), "số bộ tối đa: không cộng cột % và số bộ tối đa");
     Go("Việc cần làm"); Expect(x.Flow.Setup().Any(st => st.Title.StartsWith("Gửi Mã máy cho nhà cung cấp, cài gói cấu hình")), "bản Khách hàng: hướng dẫn bắt đầu = cài gói cấu hình");

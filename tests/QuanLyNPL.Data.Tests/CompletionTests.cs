@@ -303,11 +303,35 @@ public class IssuedCountsTowardsDemandTests
         l = f.Stock.CheckOrder(o1, f.Orders).Lines.Single();
         Assert.Equal((20m, 27m, 0m, 27m, 6m, 3m, 18m), (l.Demand, l.Received, l.Issued, l.OnHand, l.Held, l.Reserved, l.Available));
         Assert.Equal(0m, l.Shortage);                                            // 20 − 0 − 6 − 18 < 0
+        Assert.Equal(4m, l.Balance);                                             // 0 đã cấp + 27 tồn − 3 giữ đơn khác − 20 cần = +4 thừa
+        Assert.Equal((0m, 0m), (l.LossIssued, l.OtherOut));
+        Assert.Equal(l.OnHand, l.Received - l.Issued - l.LossIssued - l.OtherOut);
         var row = new ReportService(f.C, f.Orders, f.Stock).OrderAvailability(o1).Rows.Single();
-        Assert.Equal(new object?[] { 27m, 0m, 27m, 6m, 3m, 18m }, row[4..10]);
+        Assert.Equal(4m, row[4]); Assert.Equal("THỪA", row[5]);
+
         f.Stock.Confirm(d1);                                                     // xác nhận: rời "giữ" sang "đã cấp"
         l = f.Stock.CheckOrder(o1, f.Orders).Lines.Single();
         Assert.Equal((6m, 21m, 0m, 18m), (l.Issued, l.OnHand, l.Held, l.Available));
+        Assert.Equal(4m, l.Balance);
+        Assert.Equal(l.OnHand, l.Received - l.Issued - l.LossIssued - l.OtherOut);
+    }
+
+    [Fact]
+    public void Availability_RowReconciles_WithLossAndOtherOut()
+    {
+        using var f = new Fixture();
+        f.BomAll(new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
+        var o1 = f.Orders.CreateOrder(f.Prod, "O1", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 10) });   // cần 20
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 50m) }));
+        var d = f.IssueDraft(o1, "X1"); f.Iss.SetActual(d, "VAI", 12m); f.Stock.Confirm(d);
+        f.Stock.Confirm(f.Iss.CreateSupplement(d, "B1", new[] { ("VAI", 2m) }, SupplementKind.BuHaoHut));
+        f.Stock.Confirm(f.Stock.CreateDraft("ADJUST_DOWN", "DC1", new[] { ("VAI", 1m) }));
+        f.Stock.Confirm(f.Stock.CreateDraft("OUT", "XK1", new[] { ("VAI", 3m) }));
+        var l = f.Stock.CheckOrder(o1, f.Orders).Lines.Single();
+        Assert.Equal((50m, 2m, 4m, 32m), (l.Received, l.LossIssued, l.OtherOut, l.OnHand));
+        Assert.Equal(l.OnHand, l.Received - l.Issued - l.LossIssued - l.OtherOut);
+        Assert.Equal(l.Issued + l.OnHand - l.Reserved - l.Demand, l.Balance);
+        Assert.True(l.Balance > 0);
     }
 
     [Fact]

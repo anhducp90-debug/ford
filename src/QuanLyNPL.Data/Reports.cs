@@ -178,15 +178,19 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
     public ReportTable OrderAvailability(long orderId, bool onlyShortage = false)
     {
         var r = stock.CheckOrder(orderId, orders);
+        // Mỗi dòng cân: Tồn thực tế = Thực nhập − Đã cấp cho đơn − Bù hao hụt − Xuất khác / điều chỉnh.
+        // Cân đối = Đã cấp + Tồn thực tế − Giữ cho đơn khác − Nhu cầu (dương = thừa, âm = thiếu). Tồn khả dụng không âm; âm = phiếu nháp vượt tồn.
         var rows = r.Lines.Where(l => !onlyShortage || l.Shortage > 0)
-            .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), MatUnit(l.MaterialCode), l.Demand, l.Received, l.Issued, l.OnHand, l.Held, l.Reserved, l.Available, l.Shortage,
-                l.Incomplete ? "CHƯA ĐỦ DỮ LIỆU" : l.Shortage > 0 ? "THIẾU" : "ĐỦ" }).ToList();
+            // Kết quả (Cân đối, Trạng thái) đứng ngay sau Nhu cầu để luôn thấy không cần cuộn; bên phải là các cột cấu thành
+            .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), MatUnit(l.MaterialCode), l.Demand, l.Balance,
+                l.Incomplete ? "CHƯA ĐỦ DỮ LIỆU" : (l.Balance < 0 ? "THIẾU" : l.Balance > 0 ? "THỪA" : "ĐỦ") + (l.OverCommitted ? $" · nháp vượt tồn {AuditLog.N(-l.Available)}" : ""),
+                l.Received, l.Issued, l.LossIssued, l.OtherOut, l.OnHand, l.Held, l.Reserved, Math.Max(0m, l.Available) }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId, OnlyShortage: onlyShortage));
         filters.Insert(0, "Trạng thái đơn: " + StatusText(r.Status));
         var d = orders.CalculateDemand(orderId);
         if (d.Issues.Count > 0) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()) +
             (d.OrderComplete ? " – nhu cầu các dòng này chỉ tạm tính phần size đã có định mức." : ""));
-        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Thực nhập", "Đã cấp cho đơn", "Tồn thực tế", "Giữ cho đơn", "Giữ cho đơn khác", "Tồn khả dụng", "Thiếu", "Trạng thái" }, rows);
+        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Cân đối +thừa/−thiếu", "Trạng thái", "Thực nhập", "Đã cấp cho đơn", "Bù hao hụt", "Xuất khác / điều chỉnh", "Tồn thực tế", "Giữ cho đơn", "Giữ cho đơn khác", "Tồn khả dụng" }, rows);
     }
 
     /// <summary>Đáp ứng đơn hàng: mỗi đơn mở một dòng, kèm danh sách mã thiếu.</summary>

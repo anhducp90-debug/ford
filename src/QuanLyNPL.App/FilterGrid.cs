@@ -71,7 +71,7 @@ public sealed class FilterGrid
         _st = st;
         _dg = new DataGrid
         {
-            IsReadOnly = true, AutoGenerateColumns = false, CanUserSortColumns = false, CanUserReorderColumns = false, CanUserResizeColumns = true,
+            IsReadOnly = true, AutoGenerateColumns = false, FrozenColumnCount = 1, CanUserSortColumns = false, CanUserReorderColumns = false, CanUserResizeColumns = true,
             GridLinesVisibility = DataGridGridLinesVisibility.All, HeadersVisibility = DataGridHeadersVisibility.Column,
             MaxHeight = maxHeight, MinHeight = 60, SelectionMode = DataGridSelectionMode.Single, BorderBrush = Ui.Line, BorderThickness = new Thickness(1),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalGridLinesBrush = Ui.Line, VerticalGridLinesBrush = Ui.Line
@@ -118,12 +118,12 @@ public sealed class FilterGrid
         // Tiêu đề dài (từ 2 chữ trở lên, > 9 ký tự) xuống dòng để bảng nhiều cột bớt phải cuộn ngang
         var wrap = _headers[c].Length > 9 && _headers[c].Contains(' ');
         var text = new TextBlock { Text = _headers[c], FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center,
-            TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, MaxWidth = wrap ? 76 : double.PositiveInfinity };
+            TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, MaxWidth = wrap ? 70 : double.PositiveInfinity };
         _headerTexts.Add(text);
         var btn = new Button
         {
-            Content = "▾", Padding = new Thickness(5, 0), MinWidth = 0, Height = 22, FontSize = 12, Background = Brushes.Transparent, BorderThickness = new Thickness(1),
-            BorderBrush = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), Focusable = true
+            Content = "▾", Padding = new Thickness(3, 0), MinWidth = 0, Height = 22, FontSize = 12, Background = Brushes.Transparent, BorderThickness = new Thickness(1),
+            BorderBrush = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 0), Focusable = true
         };
         ToolTip.SetTip(btn, "Lọc / sắp xếp cột " + _headers[c]);
         btn.Classes.Add("col-filter");

@@ -354,12 +354,15 @@ public sealed class StockService(SqliteConnection c)
         var drafts = Db.Query(c, $@"SELECT m.code,{HeldQty},d.order_id IS NOT NULL AND d.order_id=$o FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id JOIN material m ON m.id=l.material_id
                                     WHERE d.type='OUT' AND d.status='DRAFT' AND {In}",
                 r => (code: r.GetString(0), q: Db.D(r.GetString(1)), mine: r.GetInt64(2) == 1), null, ("$codes", codes), ("$o", orderId));
-        var issued = Db.Query(c, $"SELECT m.code,l.issued,l.loss FROM carry_ledger l JOIN material m ON m.id=l.material_id WHERE l.order_id=$o AND {In}",
-                r => (code: r.GetString(0), q: Db.D(r.GetString(1)) - Db.D(r.GetString(2))), null, ("$codes", codes), ("$o", orderId))
-            .GroupBy(x => x.code).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+        var ledger = Db.Query(c, $"SELECT m.code,l.issued,l.loss FROM carry_ledger l JOIN material m ON m.id=l.material_id WHERE l.order_id=$o AND {In}",
+                r => (code: r.GetString(0), i: Db.D(r.GetString(1)), l: Db.D(r.GetString(2))), null, ("$codes", codes), ("$o", orderId));
+        // Xuất / điều chỉnh không thuộc phiếu cấp – trả của chính đơn: xuất cho đơn khác, xuất khác, chuyển khách hàng, kiểm kê (dương = giảm tồn)
+        var otherIn = Sum($@"SELECT m.code,t.qty_signed FROM stock_txn t JOIN stock_doc d ON d.id=t.doc_id JOIN material m ON m.id=t.material_id
+                              WHERE d.type<>'IN' AND NOT (d.type IN ('OUT','RETURN') AND d.order_id IS NOT NULL AND d.order_id=$o) AND {In}");
         decimal Held(string m, bool mine) => drafts.Where(x => x.code == m && x.mine == mine).Sum(x => x.q);
         return mats.Select(m => new StockPosition(m, onHand.GetValueOrDefault(m), reserved.GetValueOrDefault(m) + Held(m, false),
-            issued.GetValueOrDefault(m), received.GetValueOrDefault(m), Held(m, true))).ToList();
+            ledger.Where(x => x.code == m).Sum(x => x.i - x.l), received.GetValueOrDefault(m), Held(m, true),
+            ledger.Where(x => x.code == m).Sum(x => x.l), -otherIn.GetValueOrDefault(m))).ToList();
     }
 
     /// <summary>Ghi số hóa đơn / chứng từ gốc của phiếu (khi còn nháp).</summary>
