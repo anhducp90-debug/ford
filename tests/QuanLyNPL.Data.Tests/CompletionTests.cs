@@ -284,6 +284,33 @@ public class IssuedCountsTowardsDemandTests
     }
 
     [Fact]
+    public void Availability_ShowsReceived_DraftHeldForOrder_AndHeldForOthers()
+    {
+        using var f = new Fixture();
+        f.BomAll(new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
+        var o1 = f.Orders.CreateOrder(f.Prod, "O1", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 10) });   // cần 20
+        var o2 = f.Orders.CreateOrder(f.Prod, "O2", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 5) });
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 20m) }));
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N2", new[] { ("VAI", 7m) }));
+        var huy = f.Stock.CreateDraft("IN", "N3", new[] { ("VAI", 2m) }); f.Stock.Confirm(huy); f.Stock.Reverse(huy, "nhập nhầm", "H3");   // nhập đã hủy không tính
+        f.Stock.CreateDraft("IN", "N4", new[] { ("VAI", 100m) });                 // phiếu nhập nháp không tính
+        var d1 = f.IssueDraft(o1, "X1");                                         // nháp của đơn, chưa nhập thực cấp → giữ theo đề xuất
+        var l = f.Stock.CheckOrder(o1, f.Orders).Lines.Single();
+        var sug = l.Held;
+        Assert.True(sug > 0);
+        f.Iss.SetActual(d1, "VAI", 6m);                                          // đã nhập thực cấp → giữ theo thực cấp
+        f.Iss.SetActual(f.IssueDraft(o2, "X2", "TO2"), "VAI", 3m);              // nháp của đơn khác
+        l = f.Stock.CheckOrder(o1, f.Orders).Lines.Single();
+        Assert.Equal((20m, 27m, 0m, 27m, 6m, 3m, 18m), (l.Demand, l.Received, l.Issued, l.OnHand, l.Held, l.Reserved, l.Available));
+        Assert.Equal(0m, l.Shortage);                                            // 20 − 0 − 6 − 18 < 0
+        var row = new ReportService(f.C, f.Orders, f.Stock).OrderAvailability(o1).Rows.Single();
+        Assert.Equal(new object?[] { 27m, 0m, 27m, 6m, 3m, 18m }, row[4..10]);
+        f.Stock.Confirm(d1);                                                     // xác nhận: rời "giữ" sang "đã cấp"
+        l = f.Stock.CheckOrder(o1, f.Orders).Lines.Single();
+        Assert.Equal((6m, 21m, 0m, 18m), (l.Issued, l.OnHand, l.Held, l.Available));
+    }
+
+    [Fact]
     public void BatchedCheck_InReadScope_MatchesPerOrderCheck_WithReservations()
     {
         using var f = new Fixture();

@@ -31,7 +31,7 @@ public sealed class ReportScreen : Screen
         "inout" => "Tồn cuối = tồn đầu + nhập − xuất + trả + điều chỉnh (gồm cả chuyển NPL giữa khách hàng).",
         "hist" => "Mọi biến động tồn đã xác nhận (nhập, xuất cấp phát, xuất bù, trả, điều chỉnh kiểm kê, chuyển NPL) kèm khách hàng, đơn, phạm vi, nơi xuất, nơi nhận, ghi chú.",
         "card" => "Thẻ kho của một mã NPL: tồn đầu kỳ, từng phiếu nhập/xuất trong kỳ với tồn sau mỗi giao dịch, cộng phát sinh và tồn cuối kỳ.",
-        "short" => "Nhu cầu của đơn so với tồn khả dụng (đã trừ lượng giữ cho đơn khác).",
+        "short" => "Nhu cầu của đơn so với tồn khả dụng: Tồn khả dụng = tồn thực tế − giữ cho phiếu cấp nháp của đơn − giữ cho đơn khác (giữ kho, phiếu nháp của đơn khác). Thực nhập = tổng các phiếu nhập đã xác nhận của mã NPL.",
         "settle" => "Theo nơi nhận / loại BOM / mã NPL: nhu cầu (định mức × số lượng đã cấp), đã cấp, bù hao hụt, trả/chuyển đi, số dư (dư – thiếu – đủ).",
         "progress" => "Theo loại BOM / chủng loại / size: số lượng đơn, đã cấp, đang nháp, còn lại – kiểm soát tổng số lượng cấp không vượt đơn hàng.",
         "loss" => "Xuất bù hao hụt vượt định mức theo đơn / nơi nhận / mã NPL, so với nhu cầu theo định mức đã cấp.",

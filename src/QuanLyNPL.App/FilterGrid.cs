@@ -115,7 +115,10 @@ public sealed class FilterGrid
     // ---------- Tiêu đề cột: chữ (bấm để sắp xếp) + nút lọc ----------
     Control HeaderCell(int c)
     {
-        var text = new TextBlock { Text = _headers[c], FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
+        // Tiêu đề dài (từ 2 chữ trở lên, > 9 ký tự) xuống dòng để bảng nhiều cột bớt phải cuộn ngang
+        var wrap = _headers[c].Length > 9 && _headers[c].Contains(' ');
+        var text = new TextBlock { Text = _headers[c], FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, MaxWidth = wrap ? 76 : double.PositiveInfinity };
         _headerTexts.Add(text);
         var btn = new Button
         {

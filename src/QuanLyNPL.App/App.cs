@@ -99,5 +99,11 @@ static class Theme
         styles.Add(S<ComboBox>(x => x.OfType<ComboBox>(), (ComboBox.CornerRadiusProperty, new CornerRadius(8)), (ComboBox.MinHeightProperty, 34.0)));
         styles.Add(S<CalendarDatePicker>(x => x.OfType<CalendarDatePicker>(), (CalendarDatePicker.CornerRadiusProperty, new CornerRadius(8))));
         styles.Add(S<Expander>(x => x.OfType<Expander>(), (Expander.CornerRadiusProperty, new CornerRadius(12))));
+
+        // Tiêu đề cột bảng: bớt lề, ẩn chỗ biểu tượng sắp xếp (sắp xếp / lọc qua nút ▾ của từng cột) để bảng nhiều cột vừa màn hình
+        styles.Add(S<Avalonia.Controls.DataGridColumnHeader>(x => x.OfType<Avalonia.Controls.DataGridColumnHeader>(),
+            (Avalonia.Controls.DataGridColumnHeader.PaddingProperty, new Thickness(8, 4, 2, 4)), (Avalonia.Layout.Layoutable.MinWidthProperty, 0.0)));
+        styles.Add(S<Avalonia.Controls.DataGridColumnHeader>(x => x.OfType<Avalonia.Controls.DataGridColumnHeader>().Template().Name("SortIcon"),
+            (Visual.IsVisibleProperty, false)));
     }
 }

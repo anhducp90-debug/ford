@@ -137,7 +137,9 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
         var total = lines.Sum(l => l.Sets);
         var d = OrderService.Calculate(snap, lines);
         // Năng lực của mỗi mã = phần đã cấp cho đơn + tồn khả dụng hiện tại.
-        decimal Avail(string m) => Math.Max(0m, stock.OnHand(m) - stock.ReservedForOthers(m, orderId)) + Math.Max(0m, stock.IssuedNet(orderId, m));
+        // Lượng dùng được cho đơn = tồn thực tế − giữ cho đơn khác (phiếu nháp của chính đơn vẫn dành cho đơn) + đã cấp
+        var pos = stock.Positions(orderId, d.Sources.Select(x => x.MaterialCode).Distinct()).ToDictionary(p => p.MaterialCode);
+        decimal Avail(string m) => pos.TryGetValue(m, out var p) ? Math.Max(0m, p.OnHand - p.ReservedForOthers) + Math.Max(0m, p.IssuedToOrder) : 0m;
         var need = d.Sources.GroupBy(x => x.MaterialCode).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
 
         var mixRows = need.Where(kv => kv.Value > 0)
@@ -177,14 +179,14 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
     {
         var r = stock.CheckOrder(orderId, orders);
         var rows = r.Lines.Where(l => !onlyShortage || l.Shortage > 0)
-            .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), MatUnit(l.MaterialCode), l.Demand, l.Issued, l.OnHand, l.Reserved, l.Available, l.Shortage,
+            .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), MatUnit(l.MaterialCode), l.Demand, l.Received, l.Issued, l.OnHand, l.Held, l.Reserved, l.Available, l.Shortage,
                 l.Incomplete ? "CHƯA ĐỦ DỮ LIỆU" : l.Shortage > 0 ? "THIẾU" : "ĐỦ" }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId, OnlyShortage: onlyShortage));
         filters.Insert(0, "Trạng thái đơn: " + StatusText(r.Status));
         var d = orders.CalculateDemand(orderId);
         if (d.Issues.Count > 0) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()) +
             (d.OrderComplete ? " – nhu cầu các dòng này chỉ tạm tính phần size đã có định mức." : ""));
-        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Đã cấp cho đơn", "Tồn thực tế", "Giữ cho đơn khác", "Tồn khả dụng", "Thiếu", "Trạng thái" }, rows);
+        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Thực nhập", "Đã cấp cho đơn", "Tồn thực tế", "Giữ cho đơn", "Giữ cho đơn khác", "Tồn khả dụng", "Thiếu", "Trạng thái" }, rows);
     }
 
     /// <summary>Đáp ứng đơn hàng: mỗi đơn mở một dòng, kèm danh sách mã thiếu.</summary>

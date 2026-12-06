@@ -358,7 +358,7 @@ public sealed class CountScreen : Screen
 public sealed class CheckScreen : Screen
 {
     public override string Title => "Kiểm tra khả năng đáp ứng";
-    public override string Subtitle => "Đối chiếu nhu cầu của đơn với tồn khả dụng (tồn thực tế − lượng giữ cho đơn khác). Thiếu BOM/định mức thì báo CHƯA ĐỦ DỮ LIỆU, không kết luận đủ.";
+    public override string Subtitle => "Đối chiếu nhu cầu của đơn với tồn khả dụng (tồn thực tế − giữ cho phiếu cấp nháp của đơn − giữ cho đơn khác). Thiếu BOM/định mức thì báo CHƯA ĐỦ DỮ LIỆU, không kết luận đủ.";
     long? _order; bool _onlyShort; string? _mat; string _resQty = "";
 
     public CheckScreen(long? orderId = null) { _order = orderId; }

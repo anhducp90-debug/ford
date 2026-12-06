@@ -315,7 +315,7 @@ public sealed class StockService(SqliteConnection c)
         tx.Commit();
     }
 
-    /// <summary>Kiểm tra khả năng đáp ứng của đơn: nhu cầu từ snapshot so với tồn khả dụng (trừ lượng giữ cho đơn khác).</summary>
+    /// <summary>Kiểm tra khả năng đáp ứng của đơn: nhu cầu từ snapshot so với tồn khả dụng (trừ phiếu cấp nháp của đơn và lượng giữ cho đơn khác).</summary>
     public AvailabilityResult CheckOrder(long orderId, OrderService orders) => CheckOrder(orderId, orders.CalculateDemand(orderId));
 
     Dictionary<string, decimal>? _onHandCache;
@@ -334,21 +334,32 @@ public sealed class StockService(SqliteConnection c)
     }
     sealed class Scope(Action? end) : IDisposable { public void Dispose() => end?.Invoke(); }
 
-    public AvailabilityResult CheckOrder(long orderId, DemandResult demand)
+    public AvailabilityResult CheckOrder(long orderId, DemandResult demand) => Stock.Check(demand, Positions(orderId, demand.TotalByMaterial.Keys));
+
+    /// <summary>Lượng một dòng phiếu nháp đang giữ: thực cấp nếu kho đã nhập, chưa nhập thì đề xuất.</summary>
+    const string HeldQty = "CASE WHEN l.entered=0 THEN COALESCE(l.qty_suggested,l.qty) ELSE l.qty END";
+
+    /// <summary>Vị thế kho của các NPL đối với một đơn (gộp truy vấn cho cả đơn).</summary>
+    public List<StockPosition> Positions(long orderId, IEnumerable<string> materials)
     {
-        var codes = System.Text.Json.JsonSerializer.Serialize(demand.TotalByMaterial.Keys);
-        // 3 truy vấn cho cả đơn thay vì 3 truy vấn cho mỗi NPL
+        var mats = materials.ToList();
+        var codes = System.Text.Json.JsonSerializer.Serialize(mats);
         Dictionary<string, decimal> Sum(string sql) =>
             Db.Query(c, sql, r => (code: r.GetString(0), q: Db.D(r.GetString(1))), null, ("$codes", codes), ("$o", orderId))
               .GroupBy(x => x.code).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
         const string In = "m.code IN (SELECT value FROM json_each($codes))";
         var onHand = _onHandCache ?? Sum($"SELECT m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id WHERE {In}");
+        var received = Sum($"SELECT m.code,t.qty_signed FROM stock_txn t JOIN stock_doc d ON d.id=t.doc_id JOIN material m ON m.id=t.material_id WHERE d.type='IN' AND {In}");
         var reserved = Sum($"SELECT m.code,r.qty FROM reservation r JOIN material m ON m.id=r.material_id WHERE {In} AND r.active=1 AND r.order_id<>$o");
+        var drafts = Db.Query(c, $@"SELECT m.code,{HeldQty},d.order_id IS NOT NULL AND d.order_id=$o FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id JOIN material m ON m.id=l.material_id
+                                    WHERE d.type='OUT' AND d.status='DRAFT' AND {In}",
+                r => (code: r.GetString(0), q: Db.D(r.GetString(1)), mine: r.GetInt64(2) == 1), null, ("$codes", codes), ("$o", orderId));
         var issued = Db.Query(c, $"SELECT m.code,l.issued,l.loss FROM carry_ledger l JOIN material m ON m.id=l.material_id WHERE l.order_id=$o AND {In}",
                 r => (code: r.GetString(0), q: Db.D(r.GetString(1)) - Db.D(r.GetString(2))), null, ("$codes", codes), ("$o", orderId))
             .GroupBy(x => x.code).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
-        var pos = demand.TotalByMaterial.Keys.Select(m => new StockPosition(m, onHand.GetValueOrDefault(m), reserved.GetValueOrDefault(m), issued.GetValueOrDefault(m)));
-        return Stock.Check(demand, pos);
+        decimal Held(string m, bool mine) => drafts.Where(x => x.code == m && x.mine == mine).Sum(x => x.q);
+        return mats.Select(m => new StockPosition(m, onHand.GetValueOrDefault(m), reserved.GetValueOrDefault(m) + Held(m, false),
+            issued.GetValueOrDefault(m), received.GetValueOrDefault(m), Held(m, true))).ToList();
     }
 
     /// <summary>Ghi số hóa đơn / chứng từ gốc của phiếu (khi còn nháp).</summary>
