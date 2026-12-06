@@ -99,7 +99,7 @@ public sealed class ReceiptScreen : Screen
 {
     public override string Title => "Phiếu nhập kho";
     public override string Subtitle => "Mỗi phiếu thuộc một khách hàng. Phiếu nháp không đổi tồn; chỉ khi xác nhận mới ghi sổ. Ghi số hóa đơn để đối chiếu. Có thể nạp phần đang thiếu của đơn, nhập dòng từ Excel, nhập vải theo kg (quy ra m theo hệ số của lô).";
-    DocRow? _sel; long? _cust; string _no = "", _note = "", _invoice = ""; long? _shortOrder; DateTime? _date; bool _opening;
+    DocRow? _sel; long? _cust; string _no = "", _note = "", _invoice = "", _deliverer = "", _receiver = ""; long? _shortOrder, _supplier; DateTime? _date; bool _opening;
     long? _fromPlace, _toPlace = App.X.Places.DefaultInTo;
     readonly List<LineState> _lines = new();
 
@@ -115,8 +115,9 @@ public sealed class ReceiptScreen : Screen
         if (d is not { Status: "DRAFT", Kind: null }) return;
         _lines.Clear();
         _lines.AddRange(X.Q.DocLines(d.Id).Select(l => l.EntryUnit is not null
-            ? new LineState { Mat = l.Material, Qty = Ui.N(l.EntryQty ?? 0), Unit = l.EntryUnit, Factor = Ui.N(l.EntryFactor ?? 0) }
-            : new LineState { Mat = l.Material, Qty = Ui.N(l.Qty) }));
+            ? new LineState { Mat = l.Material, Qty = Ui.N(l.EntryQty ?? 0), Unit = l.EntryUnit, Factor = Ui.N(l.EntryFactor ?? 0), DocQty = l.DocQty is decimal a ? Ui.N(a) : "", Note = l.LineNote ?? "" }
+            : new LineState { Mat = l.Material, Qty = Ui.N(l.Qty), DocQty = l.DocQty is decimal b ? Ui.N(b) : "", Note = l.LineNote ?? "" }));
+        (_supplier, var dl, var rc) = X.Wh.ReceiptParties(d.Id); _deliverer = dl ?? ""; _receiver = rc ?? "";
         _no = d.DocNo; _note = d.Note ?? ""; _invoice = d.InvoiceNo ?? ""; _cust = X.Q.Customers().FirstOrDefault(c => c.Code == d.CustomerCode)?.Id ?? _cust;
         _date = d.DocDate; _opening = d.SubKind == StockService.OpeningKind;
         _fromPlace = d.FromPlaceId; _toPlace = d.ToPlaceId;
@@ -174,7 +175,10 @@ public sealed class ReceiptScreen : Screen
         var custCb = Ui.Combo(custs, _cust, 260, v => { _cust = v; _shortOrder = null; FillCustomer(); Reload(); });
         custCb.IsEnabled = !editingDraft;
         var matRows = X.Q.Materials(_cust).ToDictionary(m => m.Code);
-        var editor = new LinesEditor(_lines, Opts.Materials(_cust), "Số lượng", units: code => matRows.GetValueOrDefault(code));
+        var editor = new LinesEditor(_lines, Opts.Materials(_cust), "SL thực nhập", units: code => matRows.GetValueOrDefault(code), check: true);
+        var sups = X.Wh.Suppliers(activeOnly: true).Select(x => new Opt<long?>($"{x.Code} – {x.Name}", x.Id)).ToList(); sups.Insert(0, new Opt<long?>("(không ghi)", null));
+        var deliverer = Ui.Input(180, "Người giao", _deliverer); deliverer.TextChanged += (_, _) => _deliverer = deliverer.Text ?? "";
+        var receiver = Ui.Input(180, "Người nhận / thủ kho", _receiver); receiver.TextChanged += (_, _) => _receiver = receiver.Text ?? "";
         var counter = Ui.Text("", Ui.Muted, true);
         void Count() => counter.Text = $"{_lines.Count(HasQty)} / {_lines.Count(l => !string.IsNullOrEmpty(l.Mat))} dòng có số lượng";
         editor.Changed = Count; Count();
@@ -188,6 +192,8 @@ public sealed class ReceiptScreen : Screen
                 Ui.Hint($"Lùi ngày tối đa {StockService.MaxBackDays} ngày (chứng từ về muộn); lùi ngày được ghi nhật ký.")),
             _opening ? Ui.Banner("Tồn đầu kỳ: dùng MỘT LẦN khi bắt đầu dùng phần mềm, cho NPL chưa có giao dịch. Báo cáo Nhập – xuất – tồn tính vào cột Tồn đầu kỳ, không tính là Nhập. NPL đã có giao dịch thì điều chỉnh bằng kiểm kê.", "info") : null,
             Ui.Row(Ui.Label("Khách hàng", true), custCb, Ui.Label("Số phiếu", true), no, Ui.Label("Số hóa đơn"), invoice, Ui.Label("Ghi chú"), note),
+            _opening ? null : Ui.Row(Ui.Label("Nhà cung cấp"), Ui.Combo(sups, _supplier, 260, v => _supplier = v), Ui.Label("Người giao"), deliverer, Ui.Label("Người nhận"), receiver,
+                sups.Count == 1 ? Ui.Btn("Thêm nhà cung cấp…", () => App.Main.Go("Nhà cung cấp")) : null),
             Ui.Row(Ui.Label("Nơi xuất (bên giao)"), Ui.Combo(DocText.PlaceOpts(true), _fromPlace, 260, v => _fromPlace = v),
                 Ui.Label("Nơi nhận"), Ui.Combo(DocText.PlaceOpts(false), _toPlace, 260, v => _toPlace = v),
                 editingDraft ? DocText.PrintButton(_sel!.Id) : null),
@@ -208,7 +214,7 @@ public sealed class ReceiptScreen : Screen
                     await using (var fs = File.OpenRead(path)) rows = ReceiptExcel.Read(fs);
                     ImportRows(rows, matRows); Reload();
                 })),
-            Ui.Hint("Danh sách đã điền sẵn mọi NPL của khách hàng: chỉ nhập số lượng thực nhận ở dòng có hàng, dòng để trống (= 0) không đưa vào phiếu."),
+            Ui.Hint("Danh sách đã điền sẵn mọi NPL của khách hàng. Kiểm nhận: gõ SL chứng từ (theo hóa đơn / phiếu giao) – SL thực nhập tự điền theo, chỉ sửa dòng chênh lệch và ghi chú nguyên nhân (thiếu / thừa / hàng lỗi). Tồn kho ghi theo SL thực nhập; dòng để trống (= 0) không đưa vào phiếu."),
             editor.View,
             counter,
             Ui.Row(
@@ -275,11 +281,17 @@ public sealed class ReceiptScreen : Screen
         X.Stock.SetDocDate(id, _date);
         X.Stock.ApplyEntries(id, entries);
         X.Stock.SetInvoice(id, _invoice);
+        if (!_opening)
+        {
+            X.Wh.SetReceiptParties(id, _supplier, _deliverer, _receiver);
+            X.Wh.SetLineChecks(id, _lines.Where(HasQty).Select((l, i) => new LineCheck(l.Mat!, string.IsNullOrWhiteSpace(l.DocQty) ? null : Ui.Dec(l.DocQty, $"SL chứng từ {l.Mat}"), l.Note))
+                .Where(k => k.DocQty is not null || !string.IsNullOrWhiteSpace(k.Note)).ToList());
+        }
         _sel = X.Q.Docs("IN").First(x => x.Id == id);
         return id;
     }
 
-    void New() { _sel = null; _lines.Clear(); _no = ""; _note = ""; _invoice = ""; _fromPlace = null; _toPlace = X.Places.DefaultInTo; _date = null; _opening = false; FillCustomer(); }
+    void New() { _sel = null; _lines.Clear(); _no = ""; _note = ""; _invoice = ""; _supplier = null; _deliverer = ""; _receiver = ""; _fromPlace = null; _toPlace = X.Places.DefaultInTo; _date = null; _opening = false; FillCustomer(); }
 }
 
 public sealed class CountScreen : Screen

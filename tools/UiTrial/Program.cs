@@ -49,7 +49,7 @@ void Check(string content, bool on) { actions++; var cb = All<CheckBox>().First(
 void Radio(string content) { actions++; All<RadioButton>().First(r => (r.Content as string) == content).IsChecked = true; Pump(); }
 bool Shows(string s) => w.GetTexts().Any(t => t.Contains(s));
 int Row(string mat) => All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList().FindIndex(cb => (cb.SelectedItem?.ToString() ?? "").StartsWith(mat + " "));
-void Qty(params (string mat, string qty)[] rows) { foreach (var (m, q) in rows) TypeBox(All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ElementAt(Row(m)), q); }
+void Qty(params (string mat, string qty)[] rows) { foreach (var (m, q) in rows) TypeBox(All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0" && !t.Classes.Contains("line-docqty")).ElementAt(Row(m)), q); }
 void Lines(params (string mat, string qty)[] rows)
 {   // LinesEditor: chọn NPL + số lượng; thêm dòng khi cần
     for (var i = 0; i < rows.Length; i++)
@@ -350,7 +350,7 @@ var xk = x.Q.Docs("OUT").FirstOrDefault(d => d.SubKind == "TRA_KH" && d.Status =
 Ok(leftBefore > 0 && xk is not null && x.Q.Materials(apId).Where(m => m.CustomerId == apId).All(m => x.Stock.OnHand(m.Code) == 0),
     $"trả khách toàn bộ tồn còn lại ({Ui.N(leftBefore)}) bằng một phiếu xuất khác");
 var nxt = x.Reports.InOutStock(new ReportFilter(DateTime.Today, DateTime.Today, CustomerId: apId));
-Ok(nxt.Headers[7] == "Xuất khác" && nxt.Rows.Sum(r => (decimal)r[7]!) == leftBefore, "báo cáo Nhập – xuất – tồn: cột Xuất khác tách khỏi xuất cấp phát");
+Ok(nxt.Headers[8] == "Xuất khác" && nxt.Rows.Sum(r => (decimal)r[8]!) == leftBefore, "báo cáo Nhập – xuất – tồn: cột Xuất khác tách khỏi xuất cấp phát");
 // ---------------- 16c. Khóa sổ & kiểm tra dữ liệu ----------------
 Step("16c. Kiểm tra toàn vẹn dữ liệu và khóa sổ kỳ trước");
 Go("Khóa sổ & kiểm tra dữ liệu");

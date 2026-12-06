@@ -19,7 +19,7 @@ public class GoLiveTests
         f.Stock.Confirm(x);
         Assert.Equal(70m, f.Stock.OnHand("VAI"));
         var r = Nxt(f, DateTime.Today, DateTime.Today);
-        Assert.Equal(0m, r[6]); Assert.Equal(30m, r[7]); Assert.Equal(70m, r[10]);   // xuất cấp phát 0, xuất khác 30
+        Assert.Equal(0m, r[7]); Assert.Equal(30m, r[8]); Assert.Equal(70m, r[11]);   // xuất cấp phát 0, xuất khác 30
         Assert.Equal("PHIẾU XUẤT KHO (TRẢ KHÁCH HÀNG)", VoucherPdf.Title(new Queries(f.C).Docs().Single(d => d.Id == x)));
         var big = f.Stock.CreateOtherOut("XK2", "THANH_LY", new[] { ("VAI", 500m) }, "Mốc hỏng", f.Cust);
         Assert.Throws<BusinessException>(() => f.Stock.Confirm(big));   // không xuất âm kho
@@ -36,8 +36,8 @@ public class GoLiveTests
         Assert.Throws<BusinessException>(() => f.Stock.SetDocDate(d, DateTime.Today.AddDays(-StockService.MaxBackDays - 1)));
         var yesterday = DateTime.Today.AddDays(-1);
         f.Stock.SetDocDate(d, yesterday); f.Stock.Confirm(d);
-        Assert.Equal(40m, Nxt(f, yesterday, yesterday)[5]);          // nhập vào đúng ngày chứng từ
-        Assert.Equal(40m, Nxt(f, DateTime.Today, DateTime.Today)[4]); // hôm nay: thành tồn đầu kỳ
+        Assert.Equal(40m, Nxt(f, yesterday, yesterday)[6]);          // nhập vào đúng ngày chứng từ
+        Assert.Equal(40m, Nxt(f, DateTime.Today, DateTime.Today)[5]); // hôm nay: thành tồn đầu kỳ
         Assert.Equal(yesterday, new Queries(f.C).Docs().Single(x => x.Id == d).Date);
         Assert.Throws<BusinessException>(() => f.Stock.SetDocDate(d, DateTime.Today));   // đã xác nhận
     }
@@ -52,7 +52,7 @@ public class GoLiveTests
         var k = count.Create("KK1", new[] { ("VAI", 48m) }, "kiểm kê hôm kia", f.Cust);
         count.SetDate(k, DateTime.Today.AddDays(-2)); count.Confirm(k);
         Assert.Equal(68m, f.Stock.OnHand("VAI"));                                            // 50 − 2 + 20
-        Assert.Equal(-2m, Nxt(f, DateTime.Today.AddDays(-2), DateTime.Today.AddDays(-2))[9]);
+        Assert.Equal(-2m, Nxt(f, DateTime.Today.AddDays(-2), DateTime.Today.AddDays(-2))[10]);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class GoLiveTests
         using var f = new Fixture();
         var o = f.Stock.CreateOpening("TD1", new[] { ("VAI", 200m) }, f.Cust); f.Stock.Confirm(o);
         var r = Nxt(f, DateTime.Today, DateTime.Today);
-        Assert.Equal(200m, r[4]); Assert.Equal(0m, r[5]);     // tồn đầu kỳ, không phải nhập
+        Assert.Equal(200m, r[5]); Assert.Equal(0m, r[6]);     // tồn đầu kỳ, không phải nhập
         Assert.Equal("PHIẾU NHẬP TỒN ĐẦU KỲ", VoucherPdf.Title(new Queries(f.C).Docs().Single(d => d.Id == o)));
         var again = f.Stock.CreateOpening("TD2", new[] { ("VAI", 5m) }, f.Cust);
         Assert.Contains("đã có giao dịch", Assert.Throws<BusinessException>(() => f.Stock.Confirm(again)).Message);

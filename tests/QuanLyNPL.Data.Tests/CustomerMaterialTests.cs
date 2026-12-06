@@ -71,7 +71,7 @@ public class CustomerMaterialTests
         var all = rep.CurrentStock().Rows;
         Assert.Equal(4, all.Count);
         var only2 = rep.CurrentStock(new ReportFilter(CustomerId: kh2)).Rows.Single();
-        Assert.Equal("VAI_KH2", only2[0]); Assert.Equal("KH2", only2[2]);
+        Assert.Equal("VAI_KH2", only2[0]); Assert.Equal("KH2", only2[3]);
         Assert.Single(rep.TransactionHistory(new ReportFilter(CustomerId: kh2)).Rows);
         Assert.Single(rep.InOutStock(new ReportFilter(DateTime.Today, DateTime.Today, CustomerId: kh2)).Rows);
     }

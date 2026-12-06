@@ -337,7 +337,7 @@ public sealed class StockService(SqliteConnection c)
     public AvailabilityResult CheckOrder(long orderId, DemandResult demand) => Stock.Check(demand, Positions(orderId, demand.TotalByMaterial.Keys));
 
     /// <summary>Lượng một dòng phiếu nháp đang giữ: thực cấp nếu kho đã nhập, chưa nhập thì đề xuất.</summary>
-    const string HeldQty = "CASE WHEN l.entered=0 THEN COALESCE(l.qty_suggested,l.qty) ELSE l.qty END";
+    public const string HeldQty = "CASE WHEN l.entered=0 THEN COALESCE(l.qty_suggested,l.qty) ELSE l.qty END";
 
     /// <summary>Vị thế kho của các NPL đối với một đơn (gộp truy vấn cho cả đơn).</summary>
     public List<StockPosition> Positions(long orderId, IEnumerable<string> materials)

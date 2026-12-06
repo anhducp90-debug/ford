@@ -59,11 +59,12 @@ public sealed class CustomerScreen : Screen
 public sealed class MaterialScreen : Screen
 {
     public override string Title => "Nguyên phụ liệu";
-    public override string Subtitle => "Mỗi NPL thuộc một khách hàng; mã NPL duy nhất toàn hệ thống. Mỗi loại/màu/quy cách cần tồn riêng là một mã riêng.";
+    public override string Subtitle => "Mỗi NPL thuộc một khách hàng; mã NPL duy nhất toàn hệ thống. Mỗi loại/màu/quy cách cần tồn riêng là một mã riêng. Thông tin kho (nhóm, màu, quy cách, nhà cung cấp, tồn tối thiểu / tối đa, vị trí) sửa được ở mọi bản.";
     long? _filter; MaterialRow? _sel;
 
     protected override Control Build()
     {
+        _st = null;
         var cust = Ui.Combo(Opts.Customers(), _filter);
         var code = Ui.Input(140, "Mã NPL", _sel?.Code); var name = Ui.Input(220, "Tên", _sel?.Name); var unit = Ui.Input(80, "ĐVT", _sel?.Unit); var note = Ui.Input(200, "Ghi chú", _sel?.Note);
         var unassigned = X.Cat.UnassignedMaterials();
@@ -130,6 +131,7 @@ public sealed class MaterialScreen : Screen
                         await Dialog.Info("Đã nhập NPL", $"Thêm mới {added} mã, cập nhật {updated} mã cho khách hàng {kc}.");
                     }, primary: false)),
                 Ui.Hint("Cột: Mã NPL, Tên, ĐVT tồn, Ghi chú, Đơn vị nhập phụ (vd. kg), Hệ số quy đổi. Kiểm tra toàn bộ file trước khi ghi: có lỗi ở dòng nào thì báo theo số dòng và không ghi dòng nào.")))),
+            WarehouseCard(),
             AdminOnly(ConversionCard()),
             Ui.Row(Ui.Label("Lọc theo khách hàng"), Ui.Combo(Opts.Customers(false, "Tất cả khách hàng"), _filter, 260, v => { _filter = v; Reload(); }),
                 _filter is not long fk || !Edition.IsAdmin ? null : Ui.BtnAsync("Xóa mọi NPL chưa dùng của khách hàng này", async () =>
@@ -142,14 +144,45 @@ public sealed class MaterialScreen : Screen
                 }, danger: true)),
             Ui.SearchList("materials", X.Q.Materials(_filter), new (string, Func<MaterialRow, string>, bool)[]
             {
-                ("Mã", m => m.Code, false), ("Tên", m => m.Name, false), ("Khách hàng", m => m.CustomerCode.Length > 0 ? m.CustomerCode : "(chưa gán)", false), ("ĐVT", m => m.Unit, false),
-                ("Nhập theo", m => m.AltUnit is null ? "" : $"1 {m.AltUnit} = {Ui.N(m.AltFactor ?? 0)} {m.Unit}", false),
-                ("Tồn thực tế", m => Ui.N(X.Stock.OnHand(m.Code)), true), ("Đã giữ", m => Ui.N(X.Stock.ReservedForOthers(m.Code, null)), true),
-                ("Trạng thái", m => m.Active ? "Đang dùng" : "Ngừng sử dụng", false), ("Ghi chú", m => m.Note ?? "", false)
+                ("Mã", m => m.Code, false), ("Tên", m => m.Name, false), ("Nhóm", m => m.Group ?? "", false), ("Màu", m => m.Color ?? "", false), ("Quy cách", m => m.Spec ?? "", false),
+                ("Khách hàng", m => m.CustomerCode.Length > 0 ? m.CustomerCode : "(chưa gán)", false), ("ĐVT", m => m.Unit, false),
+                ("Nhập theo", m => m.AltUnit is null ? "" : $"1 {m.AltUnit} = {Ui.N(m.AltFactor ?? 0)} {m.Unit}", false), ("NCC chính", m => m.SupplierCode, false),
+                ("Tồn thực tế", m => Ui.N(St(m.Code).oh), true), ("Khả dụng", m => Ui.N(St(m.Code).av), true),
+                ("Tối thiểu", m => m.MinQty is decimal v ? Ui.N(v) : "", true), ("Tối đa", m => m.MaxQty is decimal v ? Ui.N(v) : "", true), ("Mức tồn", m => St(m.Code).lv, false),
+                ("Vị trí", m => m.Location ?? "", false), ("Trạng thái", m => m.Active ? "Đang dùng" : "Ngừng sử dụng", false), ("Ghi chú", m => m.Note ?? "", false)
             }, m => { if (m is not null && m.Code != _sel?.Code) { _sel = m; _alt = m.AltUnit ?? ""; _factor = m.AltFactor is decimal f ? Ui.N(f) : ""; Reload(); } }, isSelected: m => m.Code == _sel?.Code));
     }
 
     string _alt = "", _factor = "", _gsm = "", _width = "";
+    Dictionary<string, (decimal oh, decimal av, string lv)>? _st;
+    (decimal oh, decimal av, string lv) St(string code)
+    {
+        _st ??= X.Reports.CurrentStock().Rows.ToDictionary(r => (string)r[0]!, r => ((decimal)r[5]!, (decimal)r[7]!, (string)r[10]!));
+        return _st.GetValueOrDefault(code);
+    }
+
+    /// <summary>Thông tin kho của NPL đang chọn: nhóm, màu, quy cách, nhà cung cấp chính, tồn tối thiểu / tối đa, vị trí lưu kho.</summary>
+    Control WarehouseCard()
+    {
+        if (_sel is null) return Ui.Card("Thông tin kho", Ui.Hint("Chọn một NPL trong danh sách để khai báo nhóm, màu, quy cách, nhà cung cấp, tồn tối thiểu / tối đa và vị trí lưu kho."));
+        var m = _sel;
+        var groups = X.Wh.Groups();
+        var grp = new AutoCompleteBox { Width = 180, Text = m.Group, ItemsSource = groups, FilterMode = AutoCompleteFilterMode.ContainsOrdinal, Watermark = "vd. Vải, Chỉ, Nhãn", MinimumPrefixLength = 0 };
+        var color = Ui.Input(140, "Màu", m.Color); var spec = Ui.Input(200, "Quy cách / khổ", m.Spec); var loc = Ui.Input(160, "vd. K1-T2-03", m.Location);
+        var min = Ui.Input(110, "Tối thiểu", m.MinQty is decimal a ? Ui.N(a) : ""); var max = Ui.Input(110, "Tối đa", m.MaxQty is decimal b ? Ui.N(b) : "");
+        var sups = X.Wh.Suppliers().Where(x => x.Active || x.Id == m.SupplierId).Select(x => new Opt<long?>($"{x.Code} – {x.Name}", x.Id)).ToList(); sups.Insert(0, new Opt<long?>("(chưa chọn)", null));
+        var sup = Ui.Combo(sups, m.SupplierId, 260);
+        decimal? Opt(TextBox t, string f) => string.IsNullOrWhiteSpace(t.Text) ? null : Ui.Dec(t.Text, f);
+        return Ui.Card($"Thông tin kho – {m.Code} ({m.Name}), ĐVT {m.Unit}",
+            Ui.Row(Ui.Label("Nhóm NPL"), grp, Ui.Label("Màu"), color, Ui.Label("Quy cách"), spec),
+            Ui.Row(Ui.Label("Nhà cung cấp chính"), sup, Ui.Label("Tồn tối thiểu"), min, Ui.Label("Tồn tối đa"), max, Ui.Label("Vị trí lưu kho"), loc),
+            Ui.Row(Ui.Btn("Lưu thông tin kho", () => Ui.Try(() =>
+            {
+                X.Wh.SetMaterialInfo(m.Code, new MaterialInfo(grp.Text, color.Text, spec.Text, Ui.Sel<long?>(sup), Opt(min, "tồn tối thiểu"), Opt(max, "tồn tối đa"), loc.Text));
+                _sel = X.Q.Materials().First(x => x.Code == m.Code); Reload();
+            }, "Đã lưu thông tin kho."), primary: true),
+                Ui.Hint("Tồn tối thiểu: khả dụng ≤ mức này thì báo Sắp hết (Tổng quan kho, báo cáo Hàng sắp hết). Tồn tối đa: tồn vượt mức này thì báo Vượt tối đa. Để trống = không cảnh báo.")));
+    }
 
     /// <summary>Quy đổi đơn vị nhập (vd. vải nhập theo kg, tồn/cấp theo m) – hệ số mặc định, sửa được theo từng lô khi nhập kho.</summary>
     Control ConversionCard()

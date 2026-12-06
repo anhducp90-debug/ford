@@ -386,6 +386,9 @@ public sealed class LineState
     /// <summary>Đơn vị nhập (null = đơn vị tồn) và hệ số quy đổi (vd. m/kg) khi nhập theo đơn vị phụ.</summary>
     public string? Unit { get; set; }
     public string Factor { get; set; } = "";
+    /// <summary>Kiểm nhận phiếu nhập: số lượng theo chứng từ và ghi chú chênh lệch (lỗi / thiếu / thừa).</summary>
+    public string DocQty { get; set; } = "";
+    public string Note { get; set; } = "";
 }
 
 /// <summary>Bảng nhập dòng: NPL (+ NPL đích / size) + số lượng (+ hao hụt), thêm/xóa dòng.</summary>
@@ -398,6 +401,7 @@ public sealed class LinesEditor
     readonly string _qtyLabel, _matLabel, _mat2Label;
     readonly StackPanel _rows = new() { Spacing = 4 };
     readonly Func<string, MaterialRow?>? _units;
+    readonly bool _check;
     string _filter = "";
 
     public Control View { get; }
@@ -406,9 +410,9 @@ public sealed class LinesEditor
 
     /// <param name="units">Có giá trị: thêm cột đơn vị nhập + hệ số (nhập theo kg, quy ra đơn vị tồn).</param>
     public LinesEditor(List<LineState> lines, IList<Opt<string>> mats, string qtyLabel = "Số lượng", IList<Opt<string>>? sizes = null, bool waste = false,
-        IList<Opt<string>>? mats2 = null, string matLabel = "Mã NPL", string mat2Label = "Mã NPL đích", Func<string, MaterialRow?>? units = null)
+        IList<Opt<string>>? mats2 = null, string matLabel = "Mã NPL", string mat2Label = "Mã NPL đích", Func<string, MaterialRow?>? units = null, bool check = false)
     {
-        _lines = lines; _mats = mats; _mats2 = mats2; _sizes = sizes; _waste = waste; _qtyLabel = qtyLabel; _matLabel = matLabel; _mat2Label = mat2Label; _units = units;
+        _lines = lines; _mats = mats; _mats2 = mats2; _sizes = sizes; _waste = waste; _qtyLabel = qtyLabel; _matLabel = matLabel; _mat2Label = mat2Label; _units = units; _check = check;
         if (_lines.Count == 0) _lines.Add(new LineState { Size = sizes is null ? null : "*" });
         Render();
         var filter = Ui.Input(240, "Lọc NPL theo mã / tên");
@@ -429,9 +433,11 @@ public sealed class LinesEditor
         g.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 200, MaxWidth = 360 });
         if (_mats2 is not null) g.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 200, MaxWidth = 360 });
         if (_sizes is not null) g.ColumnDefinitions.Add(new ColumnDefinition(120, GridUnitType.Pixel));
+        if (_check) g.ColumnDefinitions.Add(new ColumnDefinition(120, GridUnitType.Pixel));
         g.ColumnDefinitions.Add(new ColumnDefinition(120, GridUnitType.Pixel));
         if (_waste) g.ColumnDefinitions.Add(new ColumnDefinition(110, GridUnitType.Pixel));
         if (_units is not null) { g.ColumnDefinitions.Add(new ColumnDefinition(100, GridUnitType.Pixel)); g.ColumnDefinitions.Add(new ColumnDefinition(110, GridUnitType.Pixel)); g.ColumnDefinitions.Add(new ColumnDefinition(120, GridUnitType.Pixel)); }
+        if (_check) g.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 160, MaxWidth = 300 });
         g.ColumnDefinitions.Add(new ColumnDefinition(60, GridUnitType.Pixel));
         return g;
     }
@@ -440,8 +446,9 @@ public sealed class LinesEditor
     {
         var g = NewGrid(); var col = 0;
         void H(string t) { var tb = new TextBlock { Text = t, Foreground = Ui.Muted, FontSize = 12, FontWeight = FontWeight.SemiBold }; Grid.SetColumn(tb, col++); g.Children.Add(tb); }
-        H(_matLabel); if (_mats2 is not null) H(_mat2Label); if (_sizes is not null) H("Size"); H(_qtyLabel); if (_waste) H("Hao hụt %");
+        H(_matLabel); if (_mats2 is not null) H(_mat2Label); if (_sizes is not null) H("Size"); if (_check) H("SL chứng từ"); H(_qtyLabel); if (_waste) H("Hao hụt %");
         if (_units is not null) { H("Đơn vị nhập"); H("Hệ số quy đổi"); H("Quy ra tồn"); }
+        if (_check) H("Ghi chú kiểm nhận (thiếu / thừa / lỗi)");
         return g;
     }
 
@@ -458,7 +465,11 @@ public sealed class LinesEditor
             m.HorizontalAlignment = HorizontalAlignment.Stretch; m.Classes.Add("line-mat"); Add(m);
             if (_mats2 is not null) { var m2 = Ui.Combo(_mats2, l.Mat2, double.NaN, v => l.Mat2 = v); m2.HorizontalAlignment = HorizontalAlignment.Stretch; m2.Classes.Add("line-mat2"); Add(m2); }
             if (_sizes is not null) Add(Ui.Combo(_sizes, l.Size, 110, v => l.Size = v));
+            TextBox? dq = null;
+            if (_check) { dq = Ui.Input(110, "0", l.DocQty); dq.HorizontalContentAlignment = HorizontalAlignment.Right; dq.Classes.Add("line-docqty"); Add(dq); }
             var q = Ui.Input(110, "0", l.Qty); q.HorizontalContentAlignment = HorizontalAlignment.Right; Add(q);
+            if (dq is not null)   // gõ SL chứng từ: thực nhập để trống / đang bằng chứng từ cũ thì điền theo (chỉ sửa dòng chênh lệch)
+                dq.TextChanged += (_, _) => { var old = l.DocQty; l.DocQty = dq.Text ?? ""; if (string.IsNullOrWhiteSpace(q.Text) || q.Text == old) q.Text = l.DocQty; };
             q.Classes.Add("line-qty");
             Paste.Hook(q, text =>
             {
@@ -501,6 +512,7 @@ public sealed class LinesEditor
                 Add(u); Add(f);
                 conv = Ui.Text("", Ui.Muted); Add(conv); Conv();
             }
+            if (_check) { var nt = Ui.Input(double.NaN, "", l.Note); nt.HorizontalAlignment = HorizontalAlignment.Stretch; nt.Classes.Add("line-note"); nt.TextChanged += (_, _) => l.Note = nt.Text ?? ""; Add(nt); }
             Add(Ui.Btn("✕", () => { _lines.Remove(l); Render(); }, danger: true));
             _rows.Children.Add(g);
         }

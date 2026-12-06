@@ -222,6 +222,26 @@ CREATE INDEX IF NOT EXISTS ix_docline_doc ON stock_doc_line(doc_id);
 CREATE INDEX IF NOT EXISTS ix_orderline_order ON order_line(order_id);
 CREATE INDEX IF NOT EXISTS ix_snapshot_order ON order_snapshot(order_id);
 CREATE INDEX IF NOT EXISTS ix_carry_material ON carry_ledger(material_id);
+",
+@"
+-- Danh mục vận hành kho (sửa được ở cả bản Khách hàng, không thuộc gói cấu hình):
+-- nhà cung cấp; thuộc tính NPL (nhóm, màu, quy cách, NCC chính, tồn tối thiểu / tối đa, vị trí lưu kho);
+-- phiếu nhập: nhà cung cấp, người giao, người nhận; dòng phiếu: số lượng theo chứng từ + ghi chú kiểm nhận (lỗi / thiếu / thừa).
+CREATE TABLE supplier(id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL, contact TEXT, phone TEXT, email TEXT, address TEXT,
+  groups TEXT, rating INTEGER CHECK(rating IS NULL OR rating BETWEEN 1 AND 5), note TEXT, active INTEGER NOT NULL DEFAULT 1);
+ALTER TABLE material ADD COLUMN grp TEXT;
+ALTER TABLE material ADD COLUMN color TEXT;
+ALTER TABLE material ADD COLUMN spec TEXT;
+ALTER TABLE material ADD COLUMN supplier_id INTEGER REFERENCES supplier(id);
+ALTER TABLE material ADD COLUMN min_qty TEXT;
+ALTER TABLE material ADD COLUMN max_qty TEXT;
+ALTER TABLE material ADD COLUMN location TEXT;
+ALTER TABLE stock_doc ADD COLUMN supplier_id INTEGER REFERENCES supplier(id);
+ALTER TABLE stock_doc ADD COLUMN deliverer TEXT;
+ALTER TABLE stock_doc ADD COLUMN receiver TEXT;
+ALTER TABLE stock_doc_line ADD COLUMN doc_qty TEXT;
+ALTER TABLE stock_doc_line ADD COLUMN line_note TEXT;
+CREATE INDEX IF NOT EXISTS ix_stock_doc_supplier ON stock_doc(supplier_id);
 "
     };
 }

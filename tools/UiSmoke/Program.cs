@@ -168,6 +168,23 @@ Shot(w, "900a4_bom_hang_muc_da_tra");
     try { again.OpenFilterForTest(0); again.OpenFilterForTest(2); again.OpenFilterForTest(3); Pump(); Expect(true, "bộ lọc: mở được hộp lọc cột chữ, cột số, cột ngày"); }
     catch (Exception ex) { Expect(false, "bộ lọc: mở hộp lọc lỗi " + ex.Message); }
     host.Close(); FilterGrid.ResetAll();
+    // Phân trang + ẩn/hiện cột + nhãn trạng thái
+    var many = Enumerable.Range(1, 130).Select(i => new GridRow(new[] { $"M{i:000}", "NPL " + i, i.ToString(), "02/12/2026", i % 3 == 0 ? "Sắp hết" : "Bình thường" })).ToList();
+    var pg = new FilterGrid("test|trang", new[] { "Mã", "Tên", "Tồn", "Ngày", "Mức tồn" }, many, new HashSet<int> { 2 });
+    var host2 = new Window { Content = pg.View, Width = 900, Height = 700 }; host2.Show(); Pump();
+    Expect(pg.VisibleRows.Count == 130 && pg.PageRows.Count == 100 && pg.PageText.StartsWith("Trang 1 / 2"), $"phân trang: 130 dòng → trang 1 có 100 dòng ({pg.PageText})");
+    pg.State.Page = 1; pg.Refresh();
+    Expect(pg.PageRows.Count == 30 && pg.PageRows[0].C[0] == "M101", "phân trang: trang 2 bắt đầu từ dòng 101");
+    pg.State.PageSize = 25; pg.State.Page = 0; pg.Refresh();
+    Expect(pg.PageRows.Count == 25 && pg.PageText.Contains("/ 6"), "phân trang: 25 dòng/trang → 6 trang");
+    pg.State.Search = "M12"; pg.State.Page = 3; pg.Refresh();
+    Expect(pg.PageRows.Count == 10 && pg.PageText == "10 dòng", $"phân trang: lọc còn 10 dòng → về 1 trang ({pg.PageRows.Count}, {pg.PageText})");
+    try { pg.OpenColumnsForTest(); Pump(); Expect(true, "ẩn/hiện cột: mở được hộp chọn cột"); } catch (Exception ex) { Expect(false, "ẩn/hiện cột lỗi " + ex.Message); }
+    pg.State.Hidden.Add(3); host2.Close();
+    var pg2 = new FilterGrid("test|trang", new[] { "Mã", "Tên", "Tồn", "Ngày", "Mức tồn" }, many, new HashSet<int> { 2 });
+    Expect(!pg2.ColumnVisible(3) && pg2.ColumnVisible(4), "ẩn/hiện cột: cột đã ẩn giữ nguyên khi vẽ lại");
+    Expect(FilterGrid.StatusKind("Sắp hết") == "warn" && FilterGrid.StatusKind("Hết hàng") == "bad" && FilterGrid.StatusKind("Bình thường") == "ok", "nhãn trạng thái: màu theo mức tồn");
+    FilterGrid.ResetAll();
 }
 // ---- Dán từ Excel ----
 {
@@ -323,7 +340,7 @@ Go("Tồn hiện tại"); RShot(Num() + "_ton_hien_tai");
 Go("Nhập – xuất – tồn"); RShot(Num() + "_nhap_xuat_ton");
 Go("Định mức một bộ"); RShot(Num() + "_dinh_muc_mot_bo"); Toggle("Chi tiết nguồn"); RShot(Num() + "_dinh_muc_mot_bo_chi_tiet");
 Go("Nhu cầu theo đơn"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_nhu_cau_theo_don"); Toggle("Chi tiết nguồn"); RShot(Num() + "_nhu_cau_chi_tiet_nguon");
-Go("Cảnh báo thiếu"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_canh_bao_thieu");
+Go("Kiểm tra đáp ứng"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_canh_bao_thieu");
 Go("Số bộ tối đa sản xuất được"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_so_bo_toi_da_theo_co_cau_don"); Toggle("Riêng từng size"); RShot(Num() + "_so_bo_toi_da_tung_size");
 Go("Đáp ứng đơn hàng"); RShot(Num() + "_dap_ung_don_hang");
 Go("Lịch sử giao dịch"); RShot(Num() + "_lich_su_giao_dich");
@@ -364,6 +381,49 @@ var mx = x.Reports.MaxSets(x.Q.Orders().First(o => o.No == "DH-0412").Id).Summar
 Expect(mx.Complete && mx.MaxSets > 0, $"số bộ tối đa DH-0412 = {mx.MaxSets}/{mx.OrderedSets}, giới hạn {string.Join(",", mx.Limiting)}");
 Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", "phiếu xuất có nơi nhận");
 
+// ---- Kiến trúc menu mới (SaaS) + màn mới ----
+{
+    var titles = MainWindow.Modules.SelectMany(m => m.Items.Select(i => i.Title)).ToList();
+    Expect(titles.Count == titles.Distinct().Count(), $"menu: {titles.Count} mục, không trùng tên");
+    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Danh mục", "Nhập kho", "Xuất kho", "Nhập – xuất – tồn", "Kiểm kê & đối soát", "Đơn hàng sản xuất", "Định mức NPL", "Báo cáo", "Quản trị" }),
+        "menu: 10 phân hệ theo nghiệp vụ kho");
+    Expect(!titles.Contains("Cảnh báo thiếu") && !titles.Contains("Quyết toán NPL theo đơn"), "menu: bỏ mục trùng (Cảnh báo thiếu, Quyết toán NPL theo đơn)");
+    Go("Tổng quan kho"); RShot(Num() + "_tong_quan_kho");
+    var dd = x.Dash.Load(new DashFilter(DateTime.Today.AddDays(-30), DateTime.Today, null, null, null, false), x.Orders);
+    Expect(dd.Materials == x.Q.Materials().Count && dd.Trend.Count > 0, $"tổng quan kho: {dd.Materials} NPL, {dd.ReceiptsInPeriod} phiếu nhập / {dd.IssuesInPeriod} phiếu xuất trong 30 ngày");
+    Expect(HasTextAny("Tổng quan kho") && All<Button>().Any(b => (b.Content as string ?? "").Contains("Xem dạng bảng")), "tổng quan kho: có biểu đồ + nút xem dạng bảng");
+
+    Go("Nhà cung cấp"); Type("Mã NCC", "NCC01"); Type("Tên nhà cung cấp", "Dệt Phong Phú"); Type("Điện thoại", "0909000111"); Click("Lưu nhà cung cấp");
+    var sup = x.Wh.Suppliers().FirstOrDefault(s => s.Code == "NCC01");
+    Expect(sup is not null, "nhà cung cấp: thêm từ giao diện"); RShot(Num() + "_nha_cung_cap");
+
+    Go("Nguyên phụ liệu");
+    var mat = x.Q.Materials().First(m => m.Code == "VAI_DO");
+    x.Wh.SetMaterialInfo(mat.Code, new MaterialInfo("Vải", "Đỏ", "Khổ 1m5", sup?.Id, 50m, 100000m, "Kệ A1"));
+    Go("Nguyên phụ liệu");
+    var mdg = All<DataGrid>().First(g => g.ItemsSource is IEnumerable<GridRow> rs && rs.Any(r => r.C[0] == "VAI_DO"));
+    mdg.SelectedItem = ((IEnumerable<GridRow>)mdg.ItemsSource!).First(r => r.C[0] == "VAI_DO"); Pump();
+    RShot(Num() + "_npl_thong_tin_kho");
+    Expect(All<Button>().Any(b => b.Content as string == "Lưu thông tin kho"), "NPL: có thẻ Thông tin kho (nhóm, màu, quy cách, NCC, tồn min/max, vị trí)");
+
+    Go("Phiếu nhập");
+    Expect(All<TextBox>().Any(t => t.Watermark as string == "Người giao") && HasTextAny("SL chứng từ"), "phiếu nhập: có NCC, người giao, người nhận, SL chứng từ ↔ thực nhập");
+    RShot(Num() + "_phieu_nhap_kiem_nhan");
+    foreach (var r in new[] { "Báo cáo nhập kho", "Báo cáo xuất kho", "Tồn theo nhóm NPL", "Hàng sắp hết", "Tồn vượt tối đa", "Tồn lâu ngày", "Theo nhà cung cấp" })
+    { Go(r); RShot(Num() + "_" + Slug(r)); }
+    Go("Tồn hiện tại");
+    Expect(x.Reports.CurrentStock(new ReportFilter()).Headers.Contains("Mức tồn"), "tồn hiện tại: có Đã giữ, Khả dụng, Tối thiểu/tối đa, Mức tồn, Vị trí");
+
+    Expect(!w.MenuCollapsed, "menu đang mở rộng");
+    var tg = All<Button>().First(b => ToolTip.GetTip(b) as string == "Thu gọn / mở rộng menu");
+    tg.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+    Expect(w.MenuCollapsed, "menu: thu gọn còn icon"); RShot(Num() + "_menu_thu_gon");
+    tg = All<Button>().First(b => ToolTip.GetTip(b) as string == "Thu gọn / mở rộng menu");
+    tg.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+    Expect(!w.MenuCollapsed, "menu: mở rộng lại");
+}
+bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t));
+
 // Khóa tự động
 x.Pin.IdleMinutes = 1; w.ResetIdle();
 Expect(!w.IsLocked, "đang mở khóa");
@@ -379,8 +439,8 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Go("Khách hàng"); Expect(!HasBtn("Lưu khách hàng") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: màn Khách hàng chỉ xem");
     Go("Nguyên phụ liệu"); Expect(!HasBtn("Lưu NPL mới") && !HasBtn("Nhập từ Excel") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: danh mục NPL chỉ xem");
     Expect(!HasBtn("Lưu quy đổi"), "bản Khách hàng: quy đổi đơn vị NPL nhận từ gói, không sửa");
-    Expect(MainWindow.Modules.Any(m => m.Title == "Cấu hình" && m.Items[0].Title == "Gói cấu hình mã hàng") && MainWindow.Modules.All(m => m.Title != "Danh mục"),
-        "bản Khách hàng: menu Cấu hình (cài gói + danh mục chỉ xem), không có Danh mục khai báo");
+    Expect(MainWindow.Modules.Any(m => m.Title == "Định mức NPL" && m.Items.Any(i => i.Title == "Gói cấu hình mã hàng")) && MainWindow.Modules.Select(m => m.Title).SequenceEqual(MainWindow.Modules.Select(m => m.Title).Distinct()),
+        "bản Khách hàng: cùng cây menu theo phân hệ, có Gói cấu hình mã hàng trong Định mức NPL");
     Go("Lưới size"); Expect(!HasBtn("Lưu lưới mới"), "bản Khách hàng: lưới size chỉ xem");
     Go("Mã hàng"); Expect(!HasBtn("Lưu mã hàng") && HasBtn("Cài gói cấu hình mã hàng (.qlnpl)…"), "bản Khách hàng: mã hàng chỉ xem, có nút cài gói");
     Go("Chủng loại"); Expect(!HasBtn("Lưu chủng loại"), "bản Khách hàng: chủng loại chỉ xem");
@@ -394,7 +454,7 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     foreach (var (screen, file) in new[] { ("Việc cần làm", "viec-can-lam"), ("Đơn hàng", "don-hang"), ("Định mức một bộ", "bom-ma-tran"), ("Cấp phát cho tổ", "cap-phat"),
         ("Cân đối tổ", "can-doi"), ("Tồn hiện tại", "ton-kho"), ("Số bộ tối đa sản xuất được", "so-bo-toi-da"), ("Quyết toán & đóng đơn", "quyet-toan"),
         ("Tiến độ cấp phát theo size", "tien-do-cap"), ("Kiểm tra đáp ứng", "kiem-tra-dap-ung"), ("Gói cấu hình mã hàng", "goi-cau-hinh"),
-        ("Phiếu nhập", "nhap-kho"), ("Cảnh báo thiếu", "canh-bao-thieu"), ("Đáp ứng đơn hàng", "dap-ung"), ("Nhật ký thay đổi", "nhat-ky"),
+        ("Phiếu nhập", "nhap-kho"), ("Tổng quan kho", "tong-quan"), ("Đáp ứng đơn hàng", "dap-ung"), ("Nhật ký thay đổi", "nhat-ky"),
         ("Khóa sổ & kiểm tra dữ liệu", "khoa-so"), ("Trả NPL & xuất bù", "tra-bu"), ("Nhập – xuất – tồn", "nxt") })
     {
         Go(screen); Pump();

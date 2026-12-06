@@ -12,48 +12,60 @@ using QuanLyNPL.Core;
 namespace QuanLyNPL.App;
 
 public sealed record NavItem(string Title, Func<Screen> Make);
-public sealed record Module(string Title, NavItem[] Items);
+public sealed record Module(string Title, NavItem[] Items, string Icon = "");
 
 public sealed class MainWindow : Window
 {
-    static readonly NavItem[] Declare =
-    {
-        new("Khách hàng", () => new CustomerScreen()), new("Nguyên phụ liệu", () => new MaterialScreen()), new("Lưới size", () => new GridScreen()),
-        new("Mã hàng", () => new ProductScreen()), new("Chủng loại", () => new VariantScreen()), new("BOM & định mức", () => new BomScreen())
-    };
-    static readonly NavItem Places = new("Nơi xuất / Nơi nhận", () => new PlaceScreen()), Config = new("Gói cấu hình mã hàng", () => new ConfigScreen());
-    static readonly NavItem[] AdminTools =
-    {
-        new("Sao lưu / Phục hồi", () => new BackupScreen()), new("Khóa sổ & kiểm tra dữ liệu", () => new ControlScreen()), new("Bảo mật & khóa PIN", () => new SecurityScreen()), new("Nhật ký thay đổi", () => new AuditScreen())
-    };
-    static readonly NavItem[] AdminTail =
-    {
-        new("Dọn dữ liệu", () => new PurgeScreen()), new("Trả NPL & xuất bù", () => new ReturnScreen()), new("Điều chuyển NPL dư", () => new SurplusScreen()), new("Cân đối cấp phát", () => new CarryScreen())
-    };
+    static NavItem R(string id) => new(ReportScreen.Kinds.First(k => k.Id == id).Title, () => new ReportScreen(id));
 
     /// <summary>
-    /// Phân hệ và mục. Bản Khách hàng: chỉ cài gói cấu hình + vận hành kho (đơn hàng, kho, báo cáo); danh mục khai báo gom vào "Cấu hình" (chỉ xem, nhận từ gói).
-    /// Tên mục giữ nguyên ở cả hai bản (Go/Open và kiểm thử tìm theo tên).
+    /// Kiến trúc menu theo phân hệ nghiệp vụ kho NPL (cùng cây cho hai bản; bản Khách hàng xem danh mục định mức, nhận từ gói cấu hình).
+    /// Mỗi chức năng chỉ có một mục; tên mục giữ nguyên để Go/Open và kiểm thử tìm theo tên.
     /// </summary>
     public static Module[] Modules => Edition.IsAdmin ? _admin ??= Build(true) : _cust ??= Build(false);
     static Module[]? _admin, _cust;
 
-    static Module[] Build(bool admin)
+    static Module[] Build(bool admin) => new[]
     {
-        var home = new Module("Trang chủ", new NavItem[] { new("Việc cần làm", () => new HomeScreen()), new("Tra cứu nhanh", () => new SearchScreen()) });
-        var orders = new Module("Đơn hàng", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new("Kiểm tra đáp ứng", () => new CheckScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()),
-            new("Quyết toán & đóng đơn", () => new SettleScreen()) });
-        NavItem[] stock = { new("Phiếu nhập", () => new ReceiptScreen()), new("Cấp phát cho tổ", () => new IssueScreen()), new("Cân đối tổ", () => new BalanceScreen()),
-            new("Xuất khác", () => new OtherOutScreen()), new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()), new("Chuyển NPL giữa khách hàng", () => new TransferScreen()) };
-        var reports = new Module("Báo cáo", ReportScreen.Kinds.Select(k => new NavItem(k.Title, () => new ReportScreen(k.Id))).ToArray());
-        if (admin)
-            return new[] { home, orders, new Module("Kho", stock), reports, new Module("Danh mục", Declare.Append(Places).ToArray()),
-                new Module("Quản trị", AdminTools.Append(Config).Concat(AdminTail).ToArray()) };
-        return new[] { home, orders, new Module("Kho", stock.Append(Places).ToArray()), reports, new Module("Cấu hình", Declare.Prepend(Config).ToArray()),
-            new Module("Quản trị", AdminTools.Concat(AdminTail).ToArray()) };
-    }
+        new Module("Tổng quan", new NavItem[] { new("Tổng quan kho", () => new DashboardScreen()), new("Việc cần làm", () => new HomeScreen()), new("Tra cứu nhanh", () => new SearchScreen()) }, "home"),
+        new Module("Danh mục", new NavItem[] { new("Nguyên phụ liệu", () => new MaterialScreen()), new("Nhà cung cấp", () => new SupplierScreen()),
+            new("Nơi xuất / Nơi nhận", () => new PlaceScreen()), new("Khách hàng", () => new CustomerScreen()) }, "catalog"),
+        new Module("Nhập kho", new NavItem[] { new("Phiếu nhập", () => new ReceiptScreen()), R("receipt") }, "in"),
+        new Module("Xuất kho", new NavItem[] { new("Cấp phát cho tổ", () => new IssueScreen()), new("Trả NPL & xuất bù", () => new ReturnScreen()), new("Xuất khác", () => new OtherOutScreen()),
+            new("Điều chuyển NPL dư", () => new SurplusScreen()), new("Chuyển NPL giữa khách hàng", () => new TransferScreen()), R("issue") }, "out"),
+        new Module("Nhập – xuất – tồn", new NavItem[] { R("stock"), R("inout"), R("card"), R("hist"), R("group") }, "chart"),
+        new Module("Kiểm kê & đối soát", new NavItem[] { new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()), new("Khóa sổ & kiểm tra dữ liệu", () => new ControlScreen()) }, "check"),
+        new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new("Kiểm tra đáp ứng", () => new CheckScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()),
+            new("Cân đối tổ", () => new BalanceScreen()), new("Quyết toán & đóng đơn", () => new SettleScreen()) }, "orders"),
+        new Module("Định mức NPL", new NavItem[] { new("BOM & định mức", () => new BomScreen()), R("norm"), R("demand"), R("max"), R("loss"),
+            new("Mã hàng", () => new ProductScreen()), new("Chủng loại", () => new VariantScreen()), new("Lưới size", () => new GridScreen()), new("Gói cấu hình mã hàng", () => new ConfigScreen()) }, "ruler"),
+        new Module("Báo cáo", new NavItem[] { R("low"), R("over"), R("slow"), R("supplier"), R("fulfil"), R("progress"), new("Cân đối cấp phát", () => new CarryScreen()), R("cfg") }, "report"),
+        new Module("Quản trị", new NavItem[] { new("Sao lưu / Phục hồi", () => new BackupScreen()), new("Bảo mật & khóa PIN", () => new SecurityScreen()),
+            new("Nhật ký thay đổi", () => new AuditScreen()), new("Dọn dữ liệu", () => new PurgeScreen()) }, "admin"),
+    };
 
-    readonly StackPanel _nav = new() { Spacing = 2, Margin = new Thickness(12, 6, 12, 12) };
+    /// <summary>Bộ icon nét (24×24) thống nhất cho menu.</summary>
+    static readonly Dictionary<string, string> Icons = new()
+    {
+        ["home"] = "M4,11 L12,4 L20,11 M6,9.5 V20 H18 V9.5 M10,20 V14 H14 V20",
+        ["catalog"] = "M9,6 H20 M9,12 H20 M9,18 H20 M4,5 H6 V7 H4 Z M4,11 H6 V13 H4 Z M4,17 H6 V19 H4 Z",
+        ["in"] = "M12,3 V14 M7.5,9.5 L12,14 L16.5,9.5 M4,16 V20 H20 V16",
+        ["out"] = "M12,14 V3 M7.5,7.5 L12,3 L16.5,7.5 M4,16 V20 H20 V16",
+        ["chart"] = "M4,20 H20 M7,17 V11 M12,17 V6 M17,17 V9",
+        ["check"] = "M6,4 H18 V20 H6 Z M9,10 L11,12 L15,8 M9,16 H15",
+        ["orders"] = "M7,5 H17 V21 H7 Z M10,3 H14 V6 H10 Z M10,11 H14 M10,15 H14",
+        ["ruler"] = "M3.5,16.5 L16.5,3.5 L20.5,7.5 L7.5,20.5 Z M8,12 L10,14 M11,9 L13,11 M14,6 L16,8",
+        ["report"] = "M6,3 H14 L18,7 V21 H6 Z M14,3 V7 H18 M9,12 H15 M9,16 H15",
+        ["admin"] = "M4,7 H13 M17,7 H20 M15,5 V9 M4,12 H7 M11,12 H20 M9,10 V14 M4,17 H15 M19,17 H20 M17,15 V19",
+    };
+
+    public static Control NavIcon(string key, IBrush brush, double size = 18) => new Avalonia.Controls.Shapes.Path
+    {
+        Data = Geometry.Parse(Icons.GetValueOrDefault(key, Icons["report"])), Stroke = brush, StrokeThickness = 1.8, Width = size, Height = size, Stretch = Stretch.Uniform,
+        StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round, VerticalAlignment = VerticalAlignment.Center
+    };
+
+    readonly StackPanel _nav = new() { Spacing = 2, Margin = new Thickness(10, 6, 10, 12) };
     readonly TextBlock _brandSub = new() { Foreground = Brush.Parse("#9FB3C8"), FontSize = 11.5 };
     readonly Border _chip = new() { CornerRadius = new CornerRadius(20), Padding = new Thickness(10, 3), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(18, 4, 0, 10),
         Child = new TextBlock { FontSize = 10.5, FontWeight = FontWeight.Bold } };
@@ -96,6 +108,11 @@ public sealed class MainWindow : Window
 
         // Thanh trên: vị trí hiện tại + tra cứu + khóa
         var lockBtn = Ui.Btn("🔒  Khóa ngay", Lock);
+        var toggle = new Button { Content = NavIcon("catalog", Ui.Navy, 18), Padding = new Thickness(8, 6), Margin = new Thickness(0, 0, 12, 0), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(toggle, "Thu gọn / mở rộng menu");
+        toggle.Click += (_, _) => { _collapsed = !_collapsed; ApplyScale(); Navigate(_mod, _item, _content.Content as Screen); };
+        _bell.Click += (_, _) => Go("Việc cần làm");
+        ToolTip.SetTip(_bell, "Phiếu nháp chờ xác nhận – mở Việc cần làm");
         var topbar = new Border
         {
             Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(24, 10),
@@ -104,9 +121,10 @@ public sealed class MainWindow : Window
                 Children =
                 {
                     Dock(lockBtn, Avalonia.Controls.Dock.Right),
+                    Dock(_bell, Avalonia.Controls.Dock.Right),
                     Dock(_search, Avalonia.Controls.Dock.Right),
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = {
-                        _crumbMod, new TextBlock { Text = "›", Foreground = Ui.Muted, VerticalAlignment = VerticalAlignment.Center }, _crumbItem } }
+                        toggle, _crumbMod, new TextBlock { Text = "›", Foreground = Ui.Muted, VerticalAlignment = VerticalAlignment.Center }, _crumbItem } }
                 }
             }
         };
@@ -130,6 +148,7 @@ public sealed class MainWindow : Window
             Text = "Dữ liệu: " + App.X.DbPath, Foreground = Brush.Parse("#7F95AE"), FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(18, 8, 12, 14)
         };
         ToolTip.SetTip(dataPath, App.X.DbPath);
+        _brandText = (Control)brand.Children[1]; _dataPath = dataPath; _brand = brand;
         var side = new DockPanel { Children = { Dock(brand, Avalonia.Controls.Dock.Top), Dock(chip, Avalonia.Controls.Dock.Top), Dock(dataPath, Avalonia.Controls.Dock.Bottom),
             new ScrollViewer { Content = _nav } } };
         var left = new Border { Width = 248, Background = Ui.Navy, Child = side };
@@ -167,6 +186,8 @@ public sealed class MainWindow : Window
 
         Status("Sẵn sàng.", "muted");
         RefreshMachineLock();
+        // Dữ liệu còn trống (mới cài) → mở Việc cần làm để thấy các bước thiết lập ban đầu; đã có NPL → mở Tổng quan kho
+        try { if (Convert.ToInt64(QuanLyNPL.Data.Db.Scalar(App.X.C, "SELECT COUNT(*) FROM material")) == 0) _item = 1; } catch (Exception ex) { Log.Error("Màn đầu", ex); }
         Navigate(_mod, _item);
         ShowLock();
     }
@@ -208,7 +229,24 @@ public sealed class MainWindow : Window
             : w < 1450 ? 1.0 : w < 1750 ? 1.1 : w < 2300 ? 1.2 : 1.4;
         _scaleHost.LayoutTransform = Math.Abs(Scale - 1) < 0.001 ? null : new ScaleTransform(Scale, Scale);
         var effective = w / Scale;
-        if (_left is not null) _left.Width = effective < 1200 ? 220 : effective >= 1600 ? 264 : 248;
+        if (_left is not null) _left.Width = _collapsed ? 64 : effective < 1200 ? 220 : effective >= 1600 ? 264 : 248;
+        if (_brandText is not null) _brandText.IsVisible = !_collapsed;
+        if (_dataPath is not null) _dataPath.IsVisible = !_collapsed;
+        if (_brand is not null) _brand.Margin = _collapsed ? new Thickness(13, 18, 8, 6) : new Thickness(18, 18, 12, 6);
+        _chip.IsVisible = !_collapsed;
+    }
+
+    bool _collapsed; Control? _brandText, _dataPath; StackPanel? _brand;
+    readonly Button _bell = new() { Padding = new Thickness(10, 6), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(16) };
+    public bool MenuCollapsed => _collapsed;
+
+    /// <summary>Số phiếu nháp chờ xác nhận (chuông thông báo trên thanh trên).</summary>
+    void RefreshBell()
+    {
+        var n = Convert.ToInt32(QuanLyNPL.Data.Db.Scalar(App.X.C, "SELECT COUNT(*) FROM stock_doc WHERE status='DRAFT'"));
+        _bell.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = {
+            new TextBlock { Text = "🔔", VerticalAlignment = VerticalAlignment.Center },
+            new Border { Background = n > 0 ? Ui.Warn : Ui.Line, CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 1), Child = new TextBlock { Text = n.ToString(), Foreground = n > 0 ? Brushes.White : Ui.Muted, FontSize = 12, FontWeight = FontWeight.SemiBold } } } };
     }
 
     /// <summary>Áp dụng thời gian tự khóa mới ngay (khi đang mở khóa).</summary>
@@ -233,22 +271,27 @@ public sealed class MainWindow : Window
         _mod = module; _item = item;
         RefreshBrand();
         _nav.Children.Clear();
-        _nav.Children.Add(new TextBlock { Text = "MENU", Foreground = Brush.Parse("#6F86A0"), FontSize = 10.5, FontWeight = FontWeight.Bold, Margin = new Thickness(10, 4, 0, 6) });
+        RefreshBell();
+        if (!_collapsed) _nav.Children.Add(new TextBlock { Text = "MENU", Foreground = Brush.Parse("#6F86A0"), FontSize = 10.5, FontWeight = FontWeight.Bold, Margin = new Thickness(10, 4, 0, 6) });
         for (var i = 0; i < Modules.Length; i++)
         {
             var mi = i; var open = i == module;
+            var icon = NavIcon(Modules[i].Icon, Brush.Parse(open ? "#5FE3D3" : "#B9C7D8"));
             var mb = new Button
             {
-                Content = new DockPanel { Children = {
+                Content = _collapsed ? icon : new DockPanel { Children = {
                     Dock(new TextBlock { Text = open ? "▾" : "▸", Foreground = Brush.Parse(open ? "#5FE3D3" : "#7F95AE"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center }, Avalonia.Controls.Dock.Right),
-                    new TextBlock { Text = Modules[i].Title, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center } } },
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 9), CornerRadius = new CornerRadius(8),
-                Margin = new Thickness(0, i == 0 ? 0 : 2, 0, 0)
+                    Dock(new Border { Width = 26, Child = icon }, Avalonia.Controls.Dock.Left),
+                    new TextBlock { Text = Modules[i].Title, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) } } },
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = _collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Stretch,
+                Padding = _collapsed ? new Thickness(0, 10) : new Thickness(10, 9), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, i == 0 ? 0 : 2, 0, 0)
             };
+            ToolTip.SetTip(mb, Modules[i].Title);
             mb.Classes.Add("nav"); mb.Classes.Add("mod");
+            if (open && _collapsed) mb.Classes.Add("active");
             mb.Click += (_, _) => Navigate(mi, 0);
             _nav.Children.Add(mb);
-            if (!open) continue;
+            if (!open || _collapsed) continue;
             var items = new StackPanel { Spacing = 1, Margin = new Thickness(6, 2, 0, 8) };
             for (var j = 0; j < Modules[i].Items.Length; j++)
             {

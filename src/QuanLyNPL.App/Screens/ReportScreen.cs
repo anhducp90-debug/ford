@@ -8,11 +8,12 @@ public sealed class ReportScreen : Screen
     public static readonly (string Id, string Title)[] Kinds =
     {
         ("stock", "Tồn hiện tại"), ("inout", "Nhập – xuất – tồn"), ("norm", "Định mức một bộ"), ("demand", "Nhu cầu theo đơn"),
-        ("short", "Cảnh báo thiếu"), ("max", "Số bộ tối đa sản xuất được"), ("settle", "Quyết toán NPL theo đơn"), ("progress", "Tiến độ cấp phát theo size"), ("loss", "Hao hụt vượt định mức"), ("fulfil", "Đáp ứng đơn hàng"), ("hist", "Lịch sử giao dịch"), ("card", "Thẻ kho"), ("cfg", "Lịch sử cấu hình")
+        ("short", "Cảnh báo thiếu"), ("max", "Số bộ tối đa sản xuất được"), ("settle", "Quyết toán NPL theo đơn"), ("progress", "Tiến độ cấp phát theo size"), ("loss", "Hao hụt vượt định mức"), ("fulfil", "Đáp ứng đơn hàng"), ("hist", "Lịch sử giao dịch"), ("card", "Thẻ kho"), ("cfg", "Lịch sử cấu hình"),
+        ("receipt", "Báo cáo nhập kho"), ("issue", "Báo cáo xuất kho"), ("group", "Tồn theo nhóm NPL"), ("low", "Hàng sắp hết"), ("over", "Tồn vượt tối đa"), ("slow", "Tồn lâu ngày"), ("supplier", "Theo nhà cung cấp")
     };
 
     readonly string _kind;
-    DateTime? _from, _to; long? _cust; long? _order; string? _mat; bool _onlyShort, _detail;
+    DateTime? _from, _to; long? _cust; long? _order; string? _mat; bool _onlyShort, _detail; string? _group; long? _supplier; int _slowDays = 90;
     public long? ProductId { get; set; }
     public long? OrderId { get => _order; set => _order = value; }
     public string? Material { get => _mat; set => _mat = value; }
@@ -21,14 +22,22 @@ public sealed class ReportScreen : Screen
     public ReportScreen(string kind)
     {
         _kind = kind;
-        if (kind is "inout" or "hist" or "card" or "loss") { _from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); _to = DateTime.Today; }
+        if (kind is "inout" or "hist" or "card" or "loss" or "receipt" or "issue" or "supplier") { _from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); _to = DateTime.Today; }
     }
 
     public override string Title => Kinds.First(k => k.Id == _kind).Title;
     public override string Subtitle => _kind switch
     {
         "norm" => "Lượng NPL cho 1 bộ theo từng size = Σ (SL chủng loại trong bộ × định mức × (1 + hao hụt)) + định mức BOM theo bộ. Chọn \"Chi tiết nguồn\" để xem từng chủng loại/BOM.",
-        "inout" => "Tồn cuối = tồn đầu + nhập − xuất + trả + điều chỉnh (gồm cả chuyển NPL giữa khách hàng).",
+        "inout" => "Tồn cuối kỳ = Tồn đầu kỳ + Nhập − Xuất cấp phát − Xuất khác + Trả về kho + Điều chỉnh (chỉ giao dịch đã xác nhận). Chờ nhập / Chờ xuất là phiếu nháp; Khả dụng hiện tại = Tồn hiện tại − Chờ xuất − Đã giữ cho đơn.",
+        "stock" => "Khả dụng = Tồn thực tế − Đã giữ (giữ kho cho đơn + phiếu xuất nháp). Mức tồn: khả dụng ≤ tồn tối thiểu → Sắp hết; tồn thực tế > tồn tối đa → Vượt tối đa. Đặt ngưỡng ở Danh mục › Nguyên phụ liệu.",
+        "receipt" => "Từng dòng phiếu nhập theo ngày chứng từ: số lượng theo chứng từ (hóa đơn / phiếu giao) so với thực nhập, chênh lệch và ghi chú kiểm nhận. Chỉ số thực nhập của phiếu đã xác nhận được ghi vào tồn.",
+        "issue" => "Từng dòng phiếu xuất theo ngày chứng từ: loại xuất, đơn hàng, mã hàng, nơi nhận, đề xuất theo định mức và thực xuất. Vượt đề xuất = thực xuất − đề xuất (khi lớn hơn).",
+        "group" => "Tồn theo nhóm NPL, tách theo đơn vị tính (không cộng lẫn m / cái / cuộn). Nhóm khai báo ở Danh mục › Nguyên phụ liệu.",
+        "low" => "Mã có tồn tối thiểu và khả dụng (tồn − chờ xuất − đã giữ) ≤ tối thiểu. Đề xuất nhập thêm = (tồn tối đa nếu có, không thì tối thiểu) − khả dụng − chờ nhập.",
+        "over" => "Mã có tồn thực tế lớn hơn tồn tối đa: cân nhắc dừng đặt hàng, điều chuyển hoặc dùng cho đơn khác.",
+        "slow" => "Mã còn tồn nhưng không có phiếu xuất đã xác nhận trong số ngày đã chọn (tính từ lần xuất gần nhất; chưa xuất bao giờ thì từ lần nhập đầu tiên).",
+        "supplier" => "Theo phiếu nhập đã xác nhận trong kỳ có ghi nhà cung cấp: số phiếu, số dòng, dòng giao thiếu / thừa so với chứng từ, tỷ lệ giao đủ (trên các dòng có số lượng chứng từ).",
         "hist" => "Mọi biến động tồn đã xác nhận (nhập, xuất cấp phát, xuất bù, trả, điều chỉnh kiểm kê, chuyển NPL) kèm khách hàng, đơn, phạm vi, nơi xuất, nơi nhận, ghi chú.",
         "card" => "Thẻ kho của một mã NPL: tồn đầu kỳ, từng phiếu nhập/xuất trong kỳ với tồn sau mỗi giao dịch, cộng phát sinh và tồn cuối kỳ.",
         "short" => "Cân đối = Đã cấp cho đơn + Tồn thực tế − Giữ cho đơn khác − Nhu cầu: dương là thừa, âm là thiếu. Các cột bên phải tự cân: Tồn thực tế = Thực nhập − Đã cấp cho đơn − Bù hao hụt − Xuất khác / điều chỉnh. Tồn khả dụng = Tồn thực tế − Giữ cho đơn (phiếu cấp nháp) − Giữ cho đơn khác.",
@@ -46,12 +55,12 @@ public sealed class ReportScreen : Screen
         DatePickerFilter();
         void DatePickerFilter()
         {
-            if (_kind is not ("inout" or "hist" or "fulfil" or "card" or "loss")) return;
+            if (_kind is not ("inout" or "hist" or "fulfil" or "card" or "loss" or "receipt" or "issue" or "supplier")) return;
             var f = Ui.DateBox(_from); f.SelectedDateChanged += (_, _) => { if (f.SelectedDate?.Date != _from?.Date) { _from = f.SelectedDate?.Date; Reload(); } };
             var t = Ui.DateBox(_to); t.SelectedDateChanged += (_, _) => { if (t.SelectedDate?.Date != _to?.Date) { _to = t.SelectedDate?.Date; Reload(); } };
             filters.Children.Add(F("Từ ngày", f)); filters.Children.Add(F("Đến ngày", t));
         }
-        if (_kind is "stock" or "inout" or "fulfil" or "hist" or "card" or "loss")
+        if (_kind is "stock" or "inout" or "fulfil" or "hist" or "card" or "loss" or "receipt" or "issue" or "group" or "low" or "over" or "slow" or "supplier")
             filters.Children.Add(F("Khách hàng", Ui.Combo(Opts.Customers(false, "Tất cả"), _cust, 220, v => { _cust = v; _mat = null; Reload(); })));
         if (_kind == "card")
         {
@@ -64,6 +73,18 @@ public sealed class ReportScreen : Screen
             var mats = Opts.Materials(_cust, false); mats.Insert(0, new Opt<string>("Tất cả NPL", ""));
             filters.Children.Add(F("Mã NPL", Ui.Combo(mats, _mat ?? "", 260, v => { _mat = v == "" ? null : v; Reload(); })));
         }
+        if (_kind is "stock" or "inout" or "receipt" or "issue" or "group" or "low" or "over" or "slow")
+        {
+            var groups = X.Wh.Groups().Select(g => new Opt<string>(g, g)).ToList(); groups.Insert(0, new Opt<string>("Tất cả nhóm", ""));
+            filters.Children.Add(F("Nhóm NPL", Ui.Combo(groups, _group ?? "", 180, v => { _group = v == "" ? null : v; Reload(); })));
+        }
+        if (_kind is "receipt" or "supplier" or "low")
+        {
+            var sups = X.Wh.Suppliers().Select(x => new Opt<long?>($"{x.Code} – {x.Name}", x.Id)).ToList(); sups.Insert(0, new Opt<long?>("Tất cả nhà cung cấp", null));
+            filters.Children.Add(F("Nhà cung cấp", Ui.Combo(sups, _supplier, 240, v => { _supplier = v; Reload(); })));
+        }
+        if (_kind == "slow")
+            filters.Children.Add(F("Không xuất từ (ngày)", Ui.Combo(new[] { 30, 60, 90, 180, 365 }.Select(d => new Opt<int>(d + " ngày", d)).ToList(), _slowDays, 140, v => { _slowDays = v; Reload(); })));
         if (_kind is "demand" or "short" or "cfg" or "hist" or "max" or "settle" or "progress" or "loss")
         {
             var orders = Opts.Orders(openOnly: false);
@@ -93,12 +114,19 @@ public sealed class ReportScreen : Screen
         }
 
         ReportTable? t = null; string? empty = null;
-        var f = new ReportFilter(_from, _to, _cust, null, _order, _mat, _onlyShort);
+        var f = new ReportFilter(_from, _to, _cust, null, _order, _mat, _onlyShort, _group, _supplier, _slowDays);
         switch (_kind)
         {
             case "stock": t = X.Reports.CurrentStock(f); break;
             case "inout": t = X.Reports.InOutStock(f); break;
             case "fulfil": t = X.Reports.Fulfillment(f with { OrderId = null }); break;
+            case "receipt": t = X.Reports.ReceiptReport(f); break;
+            case "issue": t = X.Reports.IssueReport(f with { OrderId = null }); break;
+            case "group": t = X.Reports.StockByGroup(f); break;
+            case "low": t = X.Reports.LowStock(f); break;
+            case "over": t = X.Reports.OverStock(f); break;
+            case "slow": t = X.Reports.SlowMoving(f); break;
+            case "supplier": t = X.Reports.SupplierReport(f); break;
             case "hist": t = X.Reports.TransactionHistory(f); break;
             case "settle": if (_order is long o5) t = X.Reports.SettlementReport(o5); else empty = "Chưa có đơn hàng."; break;
             case "progress": if (_order is long o6) t = X.Reports.IssueProgress(o6); else empty = "Chưa có đơn hàng."; break;

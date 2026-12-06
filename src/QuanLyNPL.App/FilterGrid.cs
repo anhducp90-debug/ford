@@ -25,6 +25,9 @@ public sealed class FilterState
     /// <summary>Lọc chữ "có chứa" theo cột.</summary>
     public readonly Dictionary<int, string> Contains = new();
     public int? SortCol; public bool SortDesc;
+    /// <summary>Phân trang (0 = tất cả) và cột đang ẩn – giữ theo bảng.</summary>
+    public int PageSize = 100, Page;
+    public readonly HashSet<int> Hidden = new();
 
     public bool ColumnActive(int c) => Excluded.ContainsKey(c) || Range.ContainsKey(c) || Contains.ContainsKey(c) || DateRange.ContainsKey(c);
     public bool Any => Search.Trim().Length > 0 || Excluded.Count + Range.Count + Contains.Count + DateRange.Count > 0;
@@ -59,6 +62,7 @@ public sealed class FilterGrid
     readonly List<Button> _filterBtns = new();
     readonly List<TextBlock> _headerTexts = new();
     readonly Func<object?, bool>? _isSelected;
+    readonly ComboBox _pageSize; readonly Button _prev, _next; readonly TextBlock _pageText = new() { Foreground = Ui.Muted, VerticalAlignment = VerticalAlignment.Center }; readonly Control _pager;
     public Control View { get; }
 
     public FilterGrid(string key, IReadOnlyList<string> headers, IEnumerable<GridRow> rows, ISet<int>? numeric = null, double maxHeight = 460,
@@ -82,22 +86,29 @@ public sealed class FilterGrid
             _dg.Columns.Add(new DataGridTemplateColumn
             {
                 Header = HeaderCell(idx),
-                CellTemplate = new FuncDataTemplate<GridRow>((_, _) => new TextBlock
+                CellTemplate = IsStatusHeader(headers[idx]) ? BadgeTemplate(idx) : new FuncDataTemplate<GridRow>((_, _) => new TextBlock
                 {
                     [!TextBlock.TextProperty] = new Binding($"C[{idx}]"),
                     HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
                     VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 3), TextWrapping = TextWrapping.NoWrap
-                })
+                }),
+                IsVisible = !_st.Hidden.Contains(idx)
             });
         }
+        _pageSize = Ui.Combo(new[] { 25, 50, 100, 200, 0 }.Select(n => new Opt<int>(n == 0 ? "Tất cả" : $"{n} dòng / trang", n)).ToList(), _st.PageSize, 150, v => { _st.PageSize = v; _st.Page = 0; Apply(); });
+        _prev = Ui.Btn("‹ Trước", () => { _st.Page--; Apply(); }); _next = Ui.Btn("Sau ›", () => { _st.Page++; Apply(); });
+        _pager = Ui.Row(_pageSize, _prev, _pageText, _next);
         if (onSelect is not null) _dg.SelectionChanged += (_, _) => onSelect((_dg.SelectedItem as GridRow)?.Tag);
 
         _search = Ui.Input(260, searchHint, _st.Search);
-        _search.TextChanged += (_, _) => { _st.Search = _search.Text ?? ""; Apply(); };
+        _search.TextChanged += (_, _) => { _st.Search = _search.Text ?? ""; _st.Page = 0; Apply(); };
         _clear = Ui.Btn("Xóa mọi bộ lọc", () => { _st.Clear(); _search.Text = ""; Apply(); });
         var exportBtn = _export is null ? null : Ui.BtnAsync("Xuất Excel (dòng đang lọc)", () => Ui.Export(_export(Visible()), false));
-        _toolbar = Ui.Row(_search, _count, _clear, exportBtn, _active);
-        View = Ui.Col(_toolbar, _dg, _totals ? _sum : null);
+        var colsBtn = Ui.Btn("Cột ▾", () => { });
+        colsBtn.Click += (_, _) => OpenColumns(colsBtn);
+        ToolTip.SetTip(colsBtn, "Ẩn / hiện cột");
+        _toolbar = Ui.Row(_search, _count, _clear, exportBtn, _headers.Count > 4 ? colsBtn : null, _active);
+        View = Ui.Col(_toolbar, _dg, _pager, _totals ? _sum : null);
         Apply();
     }
 
@@ -111,6 +122,12 @@ public sealed class FilterGrid
     /// <summary>Mở hộp lọc của cột (kiểm thử: đảm bảo dựng được giao diện lọc).</summary>
     public void OpenFilterForTest(int c) => OpenFilter(c, _filterBtns[c]);
     public static void ResetAll() => States.Clear();
+    /// <summary>Các dòng của trang đang hiện (kiểm thử phân trang).</summary>
+    public IReadOnlyList<GridRow> PageRows => (_dg.ItemsSource as IReadOnlyList<GridRow>) ?? Array.Empty<GridRow>();
+    public string PageText => _pageText.Text ?? "";
+    public bool ColumnVisible(int c) => _dg.Columns[c].IsVisible;
+    /// <summary>Mở hộp ẩn / hiện cột (kiểm thử).</summary>
+    public void OpenColumnsForTest() => OpenColumns(_toolbar);
 
     // ---------- Tiêu đề cột: chữ (bấm để sắp xếp) + nút lọc ----------
     Control HeaderCell(int c)
@@ -212,9 +229,20 @@ public sealed class FilterGrid
         }
         _visible = rows;
         var sel = _dg.SelectedItem as GridRow;
-        _dg.ItemsSource = rows;
-        var keep = _isSelected is not null ? rows.FindIndex(r => _isSelected(r.Tag)) : sel is null ? -1 : rows.IndexOf(sel);
+        // Phân trang: dòng đang chọn nằm ở trang khác thì chuyển tới trang đó
+        var size = _st.PageSize <= 0 ? Math.Max(1, rows.Count) : _st.PageSize;
+        var pages = Math.Max(1, (rows.Count + size - 1) / size);
+        var selIdx = _isSelected is not null ? rows.FindIndex(r => _isSelected(r.Tag)) : sel is null ? -1 : rows.IndexOf(sel);
+        if (_pendingJump && selIdx >= 0) _st.Page = selIdx / size;   // lần vẽ đầu: mở đúng trang của dòng đang chọn
+        _pendingJump = false;
+        _st.Page = Math.Clamp(_st.Page, 0, pages - 1);
+        var shown = pages == 1 ? rows : rows.Skip(_st.Page * size).Take(size).ToList();
+        _dg.ItemsSource = shown;
+        var keep = _isSelected is not null ? shown.FindIndex(r => _isSelected(r.Tag)) : sel is null ? -1 : shown.IndexOf(sel);
         if (keep >= 0) _dg.SelectedIndex = keep;
+        _pager.IsVisible = rows.Count > 25;
+        _prev.IsEnabled = _st.Page > 0; _next.IsEnabled = _st.Page < pages - 1;
+        _pageText.Text = pages == 1 ? $"{rows.Count} dòng" : $"Trang {_st.Page + 1} / {pages} · dòng {_st.Page * size + 1}–{Math.Min(rows.Count, (_st.Page + 1) * size)}";
         _count.Text = rows.Count == _all.Count ? $"{_all.Count} dòng" : $"{rows.Count} / {_all.Count} dòng";
         var act = Enumerable.Range(0, _headers.Count).Where(_st.ColumnActive).Select(c => _headers[c]).ToList();
         _active.Text = act.Count == 0 ? "" : "Đang lọc: " + string.Join(", ", act);
@@ -244,6 +272,55 @@ public sealed class FilterGrid
             _sum.IsVisible = _sum.Text.Length > 0;
         }
     }
+
+    bool _pendingJump = true;
+
+    // ---------- Ẩn / hiện cột ----------
+    void OpenColumns(Control anchor)
+    {
+        var list = new StackPanel { Spacing = 2 };
+        for (var c = 0; c < _headers.Count; c++)
+        {
+            var idx = c;
+            var cb = new CheckBox { Content = _headers[c], IsChecked = !_st.Hidden.Contains(c), IsEnabled = c > 0 };   // cột đầu (mã) luôn hiện
+            cb.IsCheckedChanged += (_, _) =>
+            {
+                if (cb.IsChecked == true) _st.Hidden.Remove(idx); else _st.Hidden.Add(idx);
+                _dg.Columns[idx].IsVisible = cb.IsChecked == true;
+            };
+            list.Children.Add(cb);
+        }
+        var reset = Ui.Btn("Hiện tất cả cột", () => { _st.Hidden.Clear(); for (var c = 0; c < _dg.Columns.Count; c++) _dg.Columns[c].IsVisible = true; foreach (var cb in list.Children.OfType<CheckBox>()) cb.IsChecked = true; });
+        var fl = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft, Content = new StackPanel { Spacing = 8, Width = 260, Children = {
+            Ui.Text("Ẩn / hiện cột", null, true), new ScrollViewer { MaxHeight = 360, Content = list }, reset } } };
+        fl.ShowAt(anchor);
+    }
+
+    // ---------- Ô trạng thái dạng nhãn màu ----------
+    static bool IsStatusHeader(string h) => h is "Trạng thái" or "Mức tồn" or "Tình trạng" or "Kết luận" || h.StartsWith("Trạng thái", StringComparison.Ordinal);
+
+    /// <summary>Loại trạng thái theo chữ: bad (thiếu / hết / hủy), warn (nháp / thừa / vượt), ok (đủ / đã xác nhận / bình thường), muted.</summary>
+    public static string StatusKind(string? t)
+    {
+        t = (t ?? "").Trim();
+        if (t.Length == 0) return "";
+        string[] bad = { "THIẾU", "Thiếu", "Hết hàng", "Cấp thiếu", "CHƯA ĐỦ", "Đã hủy", "Cần xử lý" };
+        string[] warn = { "Sắp hết", "Nháp", "THỪA", "Dư", "Vượt", "Cấp thừa", "Chờ", "Lưu ý", "Đang cấp" };
+        string[] ok = { "ĐỦ", "Đủ", "Đã xác nhận", "Bình thường", "Đang dùng", "Cân đối", "Hoàn thành", "Đã cấp đủ", "Sẵn sàng" };
+        return bad.Any(x => t.StartsWith(x, StringComparison.Ordinal)) ? "bad" : warn.Any(x => t.StartsWith(x, StringComparison.Ordinal)) ? "warn" : ok.Any(x => t.StartsWith(x, StringComparison.Ordinal)) ? "ok" : "muted";
+    }
+
+    static FuncDataTemplate<GridRow> BadgeTemplate(int idx) => new((_, _) =>
+    {
+        var conv = new Avalonia.Data.Converters.FuncValueConverter<string?, IBrush>(t => StatusKind(t) switch { "bad" => Ui.BadSoft, "warn" => Ui.WarnSoft, "ok" => Ui.OkSoft, "muted" => Ui.Surface2, _ => Brushes.Transparent });
+        var fg = new Avalonia.Data.Converters.FuncValueConverter<string?, IBrush>(t => StatusKind(t) switch { "bad" => Ui.Bad, "warn" => Ui.Warn, "ok" => Ui.Ok, _ => Ui.Muted });
+        return new Border
+        {
+            [!Border.BackgroundProperty] = new Binding($"C[{idx}]") { Converter = conv },
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 1), Margin = new Thickness(6, 3), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock { [!TextBlock.TextProperty] = new Binding($"C[{idx}]"), [!TextBlock.ForegroundProperty] = new Binding($"C[{idx}]") { Converter = fg }, FontSize = 12.5, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.NoWrap }
+        };
+    });
 
     // ---------- Hộp lọc của một cột ----------
     void OpenFilter(int c, Control anchor)

@@ -12,7 +12,7 @@ public static class AuditLog
     {
         ["customer"] = "Khách hàng", ["material"] = "Nguyên phụ liệu", ["size_grid"] = "Lưới size", ["product"] = "Mã hàng", ["variant"] = "Chủng loại",
         ["bom"] = "BOM", ["order"] = "Đơn hàng", ["stock_doc"] = "Phiếu kho", ["reservation"] = "Giữ kho", ["stock_count"] = "Kiểm kê",
-        ["material_transfer"] = "Chuyển NPL", ["place"] = "Nơi xuất / nhận", ["setting"] = "Cài đặt", ["security"] = "Bảo mật", ["backup"] = "Sao lưu / phục hồi",
+        ["material_transfer"] = "Chuyển NPL", ["place"] = "Nơi xuất / nhận", ["setting"] = "Cài đặt", ["security"] = "Bảo mật", ["backup"] = "Sao lưu / phục hồi", ["supplier"] = "Nhà cung cấp",
         // nhóm cũ (trước migration 8)
         ["stock_doc_draft"] = "Phiếu kho", ["stock_count_draft"] = "Kiểm kê", ["material_transfer_draft"] = "Chuyển NPL"
     };

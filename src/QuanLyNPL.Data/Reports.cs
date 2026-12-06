@@ -7,12 +7,12 @@ namespace QuanLyNPL.Data;
 public sealed record ReportTable(string Title, IReadOnlyList<string> Filters, IReadOnlyList<string> Headers, IReadOnlyList<object?[]> Rows);
 
 public sealed record ReportFilter(DateTime? From = null, DateTime? To = null, long? CustomerId = null, long? ProductId = null,
-    long? OrderId = null, string? MaterialCode = null, bool OnlyShortage = false);
+    long? OrderId = null, string? MaterialCode = null, bool OnlyShortage = false, string? Group = null, long? SupplierId = null, int SlowDays = 90);
 
 /// <summary>Kết quả tóm tắt số bộ tối đa theo cơ cấu size của đơn.</summary>
 public sealed record MaxSetsSummary(bool Complete, decimal OrderedSets, decimal MaxSets, decimal Ratio, IReadOnlyList<string> Limiting);
 
-public sealed class ReportService(SqliteConnection c, OrderService orders, StockService stock)
+public sealed partial class ReportService(SqliteConnection c, OrderService orders, StockService stock)
 {
     static string FDate(DateTime d) => d.ToString("dd/MM/yyyy");
 
@@ -25,36 +25,53 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
         if (f.OrderId is long oi) l.Add("Đơn hàng: " + Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$i", null, ("$i", oi)));
         if (f.MaterialCode is not null) l.Add("Mã NPL: " + f.MaterialCode);
         if (f.OnlyShortage) l.Add("Chỉ mã thiếu");
+        if (f.Group is not null) l.Add("Nhóm NPL: " + f.Group);
+        if (f.SupplierId is long si) l.Add("Nhà cung cấp: " + Db.Scalar(c, "SELECT code||' – '||name FROM supplier WHERE id=$i", null, ("$i", si)));
         return l;
     }
 
     // Ngày 'To' tính hết ngày đó.
     static DateTime? EndOfDay(DateTime? d) => d?.Date.AddDays(1);
 
-    /// <summary>Tồn hiện tại theo mã NPL (tồn thực tế, đã giữ, khả dụng).</summary>
+    /// <summary>
+    /// Tồn hiện tại theo mã NPL: tồn thực tế, đã giữ (giữ kho cho đơn + phiếu xuất nháp), khả dụng = tồn − đã giữ,
+    /// mức tồn so với tối thiểu (theo khả dụng) / tối đa (theo tồn thực tế), vị trí.
+    /// </summary>
     public ReportTable CurrentStock(ReportFilter? f = null)
     {
         f ??= new();
+        var onHand = OnHandAll(); var reserved = ReservedAll(); var (_, pout) = PendingAll();
         var rows = new List<object?[]>();
-        foreach (var m in Materials(f.MaterialCode, f.CustomerId))
+        foreach (var m in Mats(f))
         {
-            var onHand = stock.OnHand(m.code); var reserved = stock.ReservedForOthers(m.code, null);
-            rows.Add(new object?[] { m.code, m.name, m.cust, m.unit, onHand, reserved, onHand - reserved });
+            var oh = onHand.GetValueOrDefault(m.Code); var rs = reserved.GetValueOrDefault(m.Code) + pout.GetValueOrDefault(m.Code);
+            rows.Add(new object?[] { m.Code, m.Name, m.Group ?? "", m.Cust, m.Unit, oh, rs, oh - rs, m.Min, m.Max, Level(oh - rs, oh, m.Min, m.Max), m.Location ?? "" });
         }
-        return new("Tồn hiện tại", Describe(f), new[] { "Mã NPL", "Tên", "Khách hàng", "ĐVT", "Tồn thực tế", "Đã giữ", "Khả dụng" }, rows);
+        return new("Tồn hiện tại", Describe(f), new[] { "Mã NPL", "Tên", "Nhóm", "Khách hàng", "ĐVT", "Tồn thực tế", "Đã giữ", "Khả dụng", "Tồn tối thiểu", "Tồn tối đa", "Mức tồn", "Vị trí" }, rows);
     }
 
-    /// <summary>Nhập – xuất – tồn theo kỳ. Tồn cuối = đầu + nhập − xuất + trả + điều chỉnh.</summary>
+    /// <summary>
+    /// Mức tồn: khả dụng ≤ tối thiểu → "Sắp hết" ("Hết hàng" khi khả dụng ≤ 0); tồn thực tế > tối đa → "Vượt tối đa";
+    /// có ngưỡng mà không vi phạm → "Bình thường"; chưa đặt ngưỡng → để trống.
+    /// </summary>
+    public static string Level(decimal available, decimal onHand, decimal? min, decimal? max) =>
+        min is decimal mn && available <= mn ? (available <= 0 ? "Hết hàng" : "Sắp hết") : max is decimal mx && onHand > mx ? "Vượt tối đa" : min is null && max is null ? "" : "Bình thường";
+
+    /// <summary>
+    /// Nhập – xuất – tồn theo kỳ. Tồn cuối = đầu + nhập − xuất + trả + điều chỉnh.
+    /// Chờ nhập (phiếu nhập nháp), chờ xuất (phiếu xuất nháp) và khả dụng tính tại thời điểm hiện tại: Khả dụng = Tồn hiện tại − Chờ xuất − Đã giữ cho đơn.
+    /// </summary>
     public ReportTable InOutStock(ReportFilter f)
     {
         var from = f.From ?? DateTime.MinValue; var toEx = EndOfDay(f.To) ?? DateTime.MaxValue;
         var txns = Db.Query(c, "SELECT m.code,d.type,t.qty_signed,t.created_at,COALESCE(d.sub_kind,'') FROM stock_txn t JOIN material m ON m.id=t.material_id JOIN stock_doc d ON d.id=t.doc_id",
-            r => (code: r.GetString(0), type: r.GetString(1), q: Db.D(r.GetString(2)), at: Db.Date(r.GetString(3)), sub: r.GetString(4)));
+            r => (code: r.GetString(0), type: r.GetString(1), q: Db.D(r.GetString(2)), at: Db.Date(r.GetString(3)), sub: r.GetString(4))).ToLookup(t => t.code);
         var other = StockService.OtherOutKinds.Select(k => k.Code).ToHashSet();
+        var onHand = OnHandAll(); var reserved = ReservedAll(); var (pin, pout) = PendingAll();
         var rows = new List<object?[]>();
-        foreach (var m in Materials(f.MaterialCode, f.CustomerId))
+        foreach (var m in Mats(f))
         {
-            var mine = txns.Where(t => t.code == m.code).ToList();
+            var mine = txns[m.Code].ToList();
             var inP = mine.Where(t => t.at >= from && t.at < toEx).ToList();
             // Phiếu tồn đầu kỳ (khởi tạo) trong kỳ tính vào cột Tồn đầu kỳ, không tính là Nhập
             var open = mine.Where(t => t.at < from).Sum(t => t.q) + inP.Where(t => t.sub == StockService.OpeningKind).Sum(t => t.q);
@@ -63,9 +80,12 @@ public sealed class ReportService(SqliteConnection c, OrderService orders, Stock
             var xuatKhac = -inP.Where(t => t.type == "OUT" && other.Contains(t.sub)).Sum(t => t.q);
             var tra = inP.Where(t => t.type == "RETURN").Sum(t => t.q);
             var dc = inP.Where(t => t.type is "ADJUST_UP" or "ADJUST_DOWN").Sum(t => t.q);
-            rows.Add(new object?[] { m.code, m.name, m.cust, m.unit, open, nhap, xuat, xuatKhac, tra, dc, open + nhap - xuat - xuatKhac + tra + dc });
+            var po = pout.GetValueOrDefault(m.Code);
+            rows.Add(new object?[] { m.Code, m.Name, m.Group ?? "", m.Cust, m.Unit, open, nhap, xuat, xuatKhac, tra, dc, open + nhap - xuat - xuatKhac + tra + dc,
+                pin.GetValueOrDefault(m.Code), po, onHand.GetValueOrDefault(m.Code) - po - reserved.GetValueOrDefault(m.Code), m.Location ?? "" });
         }
-        return new("Nhập – xuất – tồn", Describe(f), new[] { "Mã NPL", "Tên", "Khách hàng", "ĐVT", "Tồn đầu kỳ", "Nhập", "Xuất cấp phát", "Xuất khác", "Trả về kho", "Điều chỉnh", "Tồn cuối kỳ" }, rows);
+        return new("Nhập – xuất – tồn", Describe(f), new[] { "Mã NPL", "Tên", "Nhóm", "Khách hàng", "ĐVT", "Tồn đầu kỳ", "Nhập", "Xuất cấp phát", "Xuất khác", "Trả về kho", "Điều chỉnh", "Tồn cuối kỳ",
+            "Chờ nhập", "Chờ xuất", "Khả dụng hiện tại", "Vị trí" }, rows);
     }
 
     /// <summary>Nhu cầu theo đơn: tổng hợp theo mã NPL.</summary>
