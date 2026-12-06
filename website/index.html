@@ -142,12 +142,21 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 video{width:100%;border-radius:14px;background:#000;box-shadow:var(--sh);aspect-ratio:16/9}
 
 /* quy trình */
+.card.pic{padding:0;overflow:hidden;display:flex;flex-direction:column}
+.card.pic h3,.card.pic p{padding:0 22px}.card.pic h3{margin-top:18px}.card.pic p{padding-bottom:22px}
+.thumb{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:left top;border-bottom:1px solid var(--line);background:#f1f5fa}
+.sthumb{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:left top;margin-top:auto;border-radius:10px;border:1px solid var(--line);box-shadow:var(--sh);background:#fff}
+.mshot{margin:18px 0 0}.mshot img{display:block;width:100%;height:auto}.mshot figcaption{color:var(--mut);font-size:14px;margin-top:10px}
+.zoom{cursor:zoom-in}
+.lb{position:fixed;inset:0;z-index:100;background:rgba(9,30,56,.86);display:none;place-items:center;padding:4vh 4vw;cursor:zoom-out}
+.lb.on{display:grid}.lb img{max-width:100%;max-height:84vh;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.4);background:#fff}
+.lb p{color:#dbe6f2;margin-top:12px;text-align:center;font-size:15px}
 .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;counter-reset:s;position:relative}
 .steps::before{content:"";position:absolute;left:12%;right:12%;top:28px;border-top:2px dashed var(--cyan);opacity:.6}
-.step{position:relative;text-align:left}
+.step{position:relative;text-align:left;display:flex;flex-direction:column}
 .step .n{width:56px;height:56px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:20px;border:4px solid var(--soft);position:relative}
 .step h3{margin-top:16px}
-.step p{color:var(--mut);font-size:15px;margin-top:6px}
+.step p{color:var(--mut);font-size:15px;margin-top:6px;margin-bottom:16px}
 
 /* giá trị */
 .val{display:grid;grid-template-columns:6fr 6fr;gap:44px;align-items:center}
@@ -362,12 +371,12 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
   <div class="wrap">
     <div class="head rv"><h2>Chủ xưởng nhận được gì</h2><p>Sản lượng và nguyên phụ liệu cùng nằm trong một sổ, cập nhật theo từng phiếu.</p></div>
     <div class="grid3">
-      <div class="card rv"><div class="ico"><svg width="24" height="24"><use href="#i-shield"/></svg></div><h3>Không cấp vượt đơn hàng</h3><p>Trần theo từng size chặn ngay khi lập phiếu; trường hợp đặc biệt cần PIN quản lý.</p></div>
-      <div class="card rv"><div class="ico"><svg width="24" height="24"><use href="#i-order"/></svg></div><h3>Biết tiến độ từng size bất cứ lúc nào</h3><p>Mã hàng nào, chủng loại nào, size nào đã cấp bao nhiêu, còn lại bao nhiêu.</p></div>
-      <div class="card rv"><div class="ico"><svg width="24" height="24"><use href="#i-grid"/></svg></div><h3>NPL cấp đúng định mức</h3><p>Định mức ma trận theo size, vóc, chiều cao; phiếu cắt in sẵn kích thước nhám, chun.</p></div>
-      <div class="card rv"><div class="ico"><svg width="24" height="24"><use href="#i-swap"/></svg></div><h3>Không thừa, không thiếu ở tổ</h3><p>Tự trừ dư phiếu cũ; cân đối từng tổ; thu hồi, chuyển đơn khác hoặc xuất bù.</p></div>
-      <div class="card rv"><div class="ico"><svg width="24" height="24"><use href="#i-cart"/></svg></div><h3>Chủ động nhập hàng</h3><p>Biết trước thiếu mã nào, thiếu bao nhiêu, tồn hiện có may được tối đa bao nhiêu bộ.</p></div>
-      <div class="card rv"><div class="ico"><svg width="24" height="24"><use href="#i-chart"/></svg></div><h3>Quyết toán rõ ràng với khách</h3><p>Đủ số liệu cấp, dùng, hao hụt, trả; xuất Excel, PDF để đối chiếu.</p></div>
+      <div class="card pic rv"><img class="thumb zoom" src="img/ld-tran.jpg?v=20261206" alt="Lập phiếu cấp: số bộ theo size, còn lại so với đơn, cấp vượt cần lý do và PIN" width="960" height="540" loading="lazy" decoding="async"><h3>Không cấp vượt đơn hàng</h3><p>Trần theo từng size chặn ngay khi lập phiếu; trường hợp đặc biệt cần PIN quản lý.</p></div>
+      <div class="card pic rv"><img class="thumb zoom" src="img/ld-tien-do.jpg?v=20261206" alt="Tiến độ cấp phát theo size: số lượng đơn, đã cấp, đang nháp, còn lại" width="960" height="540" loading="lazy" decoding="async"><h3>Biết tiến độ từng size bất cứ lúc nào</h3><p>Mã hàng nào, chủng loại nào, size nào đã cấp bao nhiêu, còn lại bao nhiêu.</p></div>
+      <div class="card pic rv"><img class="thumb zoom" src="img/ld-dinh-muc.jpg?v=20261206" alt="Phiếu xuất kho và phiếu cắt theo vị trí in từ phần mềm" width="960" height="540" loading="lazy" decoding="async"><h3>NPL cấp đúng định mức</h3><p>Định mức ma trận theo size, vóc, chiều cao; phiếu cắt in sẵn kích thước nhám, chun.</p></div>
+      <div class="card pic rv"><img class="thumb zoom" src="img/ld-can-doi.jpg?v=20261206" alt="Cân đối tổ: tổ đang thiếu, tổ đang dư và nút xử lý" width="960" height="540" loading="lazy" decoding="async"><h3>Không thừa, không thiếu ở tổ</h3><p>Tự trừ dư phiếu cũ; cân đối từng tổ; thu hồi, chuyển đơn khác hoặc xuất bù.</p></div>
+      <div class="card pic rv"><img class="thumb zoom" src="img/ld-nhap-hang.jpg?v=20261206" alt="Kiểm tra đáp ứng: mã thiếu, số bộ tối đa sản xuất được" width="960" height="540" loading="lazy" decoding="async"><h3>Chủ động nhập hàng</h3><p>Biết trước thiếu mã nào, thiếu bao nhiêu, tồn hiện có may được tối đa bao nhiêu bộ.</p></div>
+      <div class="card pic rv"><img class="thumb zoom" src="img/ld-quyet-toan.jpg?v=20261206" alt="Quyết toán NPL theo nơi nhận, xuất Excel, PDF" width="960" height="540" loading="lazy" decoding="async"><h3>Quyết toán rõ ràng với khách</h3><p>Đủ số liệu cấp, dùng, hao hụt, trả; xuất Excel, PDF để đối chiếu.</p></div>
     </div>
   </div>
 </section>
@@ -399,10 +408,10 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
   <div class="wrap">
     <div class="head rv"><h2>Quy trình hoạt động</h2><p>Bốn bước, đi từ đơn hàng tới nguyên phụ liệu.</p></div>
     <div class="steps">
-      <div class="step rv"><div class="n">1</div><h3>Nhận đơn, đặt trần</h3><p>Nhập số lượng theo ma trận size; đơn hàng trở thành giới hạn trần cho từng mã hàng, chủng loại, size.</p></div>
-      <div class="step rv"><div class="n">2</div><h3>Cấp phát trong trần</h3><p>Chọn tổ và số bộ theo size; NPL tự tính theo định mức, trừ dư phiếu cũ; in phiếu xuất, phiếu cắt.</p></div>
-      <div class="step rv"><div class="n">3</div><h3>Theo dõi tiến độ, cân đối</h3><p>Tiến độ theo size và công đoạn; tổ nào dư, tổ nào thiếu; tồn kho có đáp ứng phần còn lại không.</p></div>
-      <div class="step rv"><div class="n">4</div><h3>Quyết toán, đóng đơn</h3><p>Đối chiếu cấp, dùng, hao hụt, trả; xử lý dư thiếu; khóa sổ theo kỳ.</p></div>
+      <div class="step rv"><div class="n">1</div><h3>Nhận đơn, đặt trần</h3><p>Nhập số lượng theo ma trận size; đơn hàng trở thành giới hạn trần cho từng mã hàng, chủng loại, size.</p><img class="sthumb zoom" src="img/qt-don.jpg?v=20261206" alt="Lập đơn hàng: nhập số bộ theo ma trận vóc × chiều cao" width="960" height="540" loading="lazy" decoding="async"></div>
+      <div class="step rv"><div class="n">2</div><h3>Cấp phát trong trần</h3><p>Chọn tổ và số bộ theo size; NPL tự tính theo định mức, trừ dư phiếu cũ; in phiếu xuất, phiếu cắt.</p><img class="sthumb zoom" src="img/qt-cap.jpg?v=20261206" alt="Phiếu cấp: nhu cầu phiếu, dư thiếu phiếu cũ, đề xuất, thực cấp" width="960" height="540" loading="lazy" decoding="async"></div>
+      <div class="step rv"><div class="n">3</div><h3>Theo dõi tiến độ, cân đối</h3><p>Tiến độ theo size và công đoạn; tổ nào dư, tổ nào thiếu; tồn kho có đáp ứng phần còn lại không.</p><img class="sthumb zoom" src="img/qt-theo-doi.jpg?v=20261206" alt="Việc cần làm: phiếu chờ xác nhận, đơn thiếu NPL, nơi nhận đang thiếu / dư" width="960" height="540" loading="lazy" decoding="async"></div>
+      <div class="step rv"><div class="n">4</div><h3>Quyết toán, đóng đơn</h3><p>Đối chiếu cấp, dùng, hao hụt, trả; xử lý dư thiếu; khóa sổ theo kỳ.</p><img class="sthumb zoom" src="img/qt-nhat-ky.jpg?v=20261206" alt="Nhật ký thay đổi: mọi thao tác đều được ghi lại" width="960" height="540" loading="lazy" decoding="async"></div>
     </div>
   </div>
 </section>
@@ -415,12 +424,13 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
       <p class="mut" style="margin-top:12px">Gói Mở rộng được thương lượng riêng khi xưởng có nhu cầu.</p>
       <a class="btn pri" style="margin-top:22px" href="#dang-ky">Gửi yêu cầu cải tiến</a>
     </div>
-    <ol class="flow rv">
+    <div class="rv"><ol class="flow">
       <li><b>Gửi yêu cầu</b><span>Mô tả nghiệp vụ, mẫu phiếu hoặc báo cáo xưởng cần.</span></li>
       <li><b>Trao đổi, khảo sát</b><span>Làm rõ cách xưởng đang làm và kết quả mong muốn.</span></li>
       <li><b>Thương lượng</b><span>Phạm vi, thời gian và chi phí của gói Mở rộng.</span></li>
       <li><b>Bàn giao, hướng dẫn</b><span>Cập nhật phiên bản mới trên máy của xưởng.</span></li>
     </ol>
+    <figure class="mshot"><div class="shot"><div class="tb"><i></i><i></i><i></i></div><img class=" zoom" src="img/mr-bao-cao.jpg?v=20261206" alt="Báo cáo Nhập – xuất – tồn, xuất Excel, PDF" width="960" height="540" loading="lazy" decoding="async"></div><figcaption>Báo cáo, mẫu phiếu có thể bổ sung theo quy trình của xưởng; mọi báo cáo xuất được Excel, PDF.</figcaption></figure></div>
   </div>
 </section>
 
@@ -627,6 +637,20 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
   });
   f.addEventListener('input', e => { e.target.classList.remove('bad'); if (msg.className.includes('err')) say('', ''); });
 }
+
+// Bấm ảnh minh hoạ để xem lớn
+(() => {
+  const lb = document.createElement('div'); lb.className = 'lb'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-label', 'Ảnh phóng to');
+  lb.innerHTML = '<div><img alt=""><p></p></div>'; document.body.appendChild(lb);
+  const im = lb.querySelector('img'), cap = lb.querySelector('p');
+  const close = () => lb.classList.remove('on');
+  document.addEventListener('click', e => {
+    const t = e.target.closest('img.zoom');
+    if (t) { im.src = t.currentSrc || t.src; im.alt = t.alt; cap.textContent = t.alt; lb.classList.add('on'); return; }
+    if (e.target.closest('.lb')) close();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+})();
 </script>
 </body>
 </html>

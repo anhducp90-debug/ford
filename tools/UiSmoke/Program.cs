@@ -393,10 +393,24 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     var webDir = Path.Combine(outDir, "web"); Directory.CreateDirectory(webDir);
     foreach (var (screen, file) in new[] { ("Việc cần làm", "viec-can-lam"), ("Đơn hàng", "don-hang"), ("Định mức một bộ", "bom-ma-tran"), ("Cấp phát cho tổ", "cap-phat"),
         ("Cân đối tổ", "can-doi"), ("Tồn hiện tại", "ton-kho"), ("Số bộ tối đa sản xuất được", "so-bo-toi-da"), ("Quyết toán & đóng đơn", "quyet-toan"),
-        ("Tiến độ cấp phát theo size", "tien-do-cap"), ("Kiểm tra đáp ứng", "kiem-tra-dap-ung"), ("Gói cấu hình mã hàng", "goi-cau-hinh") })
+        ("Tiến độ cấp phát theo size", "tien-do-cap"), ("Kiểm tra đáp ứng", "kiem-tra-dap-ung"), ("Gói cấu hình mã hàng", "goi-cau-hinh"),
+        ("Phiếu nhập", "nhap-kho"), ("Cảnh báo thiếu", "canh-bao-thieu"), ("Đáp ứng đơn hàng", "dap-ung"), ("Nhật ký thay đổi", "nhat-ky"),
+        ("Khóa sổ & kiểm tra dữ liệu", "khoa-so"), ("Trả NPL & xuất bù", "tra-bu"), ("Nhập – xuất – tồn", "nxt") })
     {
         Go(screen); Pump();
         w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + ".png"));
+        if (screen == "Đơn hàng")
+        {   // minh hoạ nhập số bộ theo ma trận size (không lưu)
+            var cells = All<TextBox>().Where(t => t.Watermark as string == "0").ToList();
+            foreach (var (t, v) in cells.Zip(new[] { "40", "30", "30", "20" })) t.Text = v;
+            Pump(); w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + "-ma-tran.png"));
+        }
+        // Bản chụp thêm với đơn đã cấp một phần (DH-0412) để thấy tiến độ, dư/thiếu thật
+        if (screen != "Phiếu nhập" && All<ComboBox>().FirstOrDefault(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))) is { } ocb)
+        {
+            Pick(ocb, "DH-0412");
+            w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + "-0412.png"));
+        }
     }
     Console.WriteLine("ảnh website: " + webDir);
     Go("Việc cần làm"); Expect(x.Flow.Setup().Any(st => st.Title.StartsWith("Gửi Mã máy cho nhà cung cấp, cài gói cấu hình")), "bản Khách hàng: hướng dẫn bắt đầu = cài gói cấu hình");
