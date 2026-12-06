@@ -693,11 +693,13 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     /// Cấp ngay: lập phiếu, thực cấp = đề xuất, xác nhận trong một bước; nhớ hồ sơ nơi nhận.
     /// Không xác nhận được (vd. thiếu tồn) thì giữ phiếu nháp và báo lý do.
     /// </summary>
-    public long IssueNow(long orderId, long placeId, IReadOnlyList<string> types, IReadOnlyList<string> variants, IReadOnlyList<OrderLine> sets, string docNo, string? overReason = null)
-    {
+    public long IssueNow(long orderId, long placeId, IReadOnlyList<string> types, IReadOnlyList<string> variants, IReadOnlyList<OrderLine> sets, string docNo, string? overReason = null,
+        Action<long>? beforeConfirm = null)
+    {   // beforeConfirm: việc còn phải làm khi phiếu còn nháp (vd. ghi nơi xuất / nơi nhận) – sau xác nhận phiếu đã khóa
         var id = CreateIssueDraft(orderId, placeId, types, variants, sets, docNo, overReason);
         SaveProfile(placeId, types, variants);
         FillActualFromSuggested(id);
+        beforeConfirm?.Invoke(id);
         try { stock.Confirm(id); }
         catch (BusinessException ex) { throw new BusinessException($"Đã lập phiếu nháp {docNo} nhưng chưa xác nhận được: {ex.Message}\nSửa thực cấp trên phiếu nháp rồi xác nhận."); }
         return id;

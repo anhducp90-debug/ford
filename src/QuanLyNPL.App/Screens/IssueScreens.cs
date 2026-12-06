@@ -196,8 +196,8 @@ public sealed class IssueScreen : Screen
                     var no = X.Q.NextNo("PX");
                     try
                     {
-                        var id = X.Issue.IssueNow(o, place, types, chosen, Read(), no, over);
-                        X.Places.SetDocPlaces(id, X.Places.DefaultOutFrom == place ? null : X.Places.DefaultOutFrom, place);
+                        var id = X.Issue.IssueNow(o, place, types, chosen, Read(), no, over,
+                            d => X.Places.SetDocPlaces(d, X.Places.DefaultOutFrom == place ? null : X.Places.DefaultOutFrom, place));
                         _sel = X.Q.Docs("OUT", o).First(d => d.Id == id); App.Main.Status($"Đã cấp và xác nhận phiếu {no}.", "ok");
                     }
                     finally

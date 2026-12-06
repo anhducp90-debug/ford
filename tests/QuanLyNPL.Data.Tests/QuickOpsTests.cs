@@ -34,6 +34,21 @@ public class QuickOpsTests
     }
 
     [Fact]
+    public void IssueNow_SetsPlacesWhileDraft_ThenConfirms()
+    {   // "Cấp ngay": nơi xuất / nơi nhận phải ghi trước khi xác nhận (phiếu đã xác nhận khóa nơi xuất / nhận)
+        var (f, o) = Setup();
+        var places = new PlaceService(f.C);
+        var kho = places.Add("KHO", "Kho NPL", PlaceKind.CaHai);
+        var cat = f.Place("CAT");
+        var id = f.Iss.IssueNow(o, cat, T, new[] { "AO", "QUAN" }, S(4), "X1", null, d => places.SetDocPlaces(d, kho, cat));
+        var doc = new Queries(f.C).Docs("OUT").Single(d => d.Id == id);
+        Assert.Equal("CONFIRMED", doc.Status);
+        Assert.Equal(kho, doc.FromPlaceId);
+        Assert.Equal(cat, doc.ToPlaceId);
+        Assert.Throws<BusinessException>(() => places.SetDocPlaces(id, null, cat));
+    }
+
+    [Fact]
     public void ReturnSurplus_And_SupplementShortage_OneClick()
     {
         var (f, o) = Setup();
