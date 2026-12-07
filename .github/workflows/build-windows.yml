@@ -34,10 +34,7 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish src/QuanLyNPL.App -c Release -r win-x64 --self-contained true -p:DebugType=none -o publish
-          dotnet publish src/QuanLyNPL.App -c Release -r win-x64 --self-contained true -p:DebugType=none -p:Edition=Admin -o publish_admin
           Copy-Item src/QuanLyNPL.App/app.ico publish/
-          Copy-Item src/QuanLyNPL.App/app.ico publish_admin/
-          (Get-Content installer/HUONG_DAN.txt) | Set-Content -Encoding utf8 publish_admin/HUONG_DAN.txt
           (Get-Content installer/HUONG_DAN.txt) | Set-Content -Encoding utf8 publish/HUONG_DAN.txt
 
       - name: Build installer (NSIS)
@@ -45,11 +42,12 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           New-Item -ItemType Directory -Force dist | Out-Null
-          & "C:\Program Files (x86)\NSIS\makensis.exe" -V2 -DVERSION=2.12.2 "-DSRC=$PWD\publish" "-DOUT=$PWD\dist\GarmentStock_Setup_2.12.2.exe" installer\QuanLyNPL.nsi
-          & "C:\Program Files (x86)\NSIS\makensis.exe" -V2 -DADMIN -DVERSION=2.12.2 "-DSRC=$PWD\publish_admin" "-DOUT=$PWD\dist\GarmentStock_Admin_Setup_2.12.2.exe" installer\QuanLyNPL.nsi
+          # Phiên bản lấy từ csproj (không gõ tay, tránh lệch). CI chỉ dựng bản KHÁCH HÀNG: bản Quản trị (mở khóa khai báo) chỉ dựng ở máy chủ dự án, không đưa lên artifact của kho.
+          $v = (Select-String -Path src/QuanLyNPL.App/QuanLyNPL.App.csproj -Pattern '<Version>(.+)</Version>').Matches[0].Groups[1].Value
+          & "C:\Program Files (x86)\NSIS\makensis.exe" -V2 "-DVERSION=$v" "-DSRC=$PWD\publish" "-DOUT=$PWD\dist\GarmentStock_Setup_$v.exe" installer\QuanLyNPL.nsi
 
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
           name: QuanLyNPL_Setup
-          path: dist/*.exe
+          path: dist/GarmentStock_Setup_*.exe

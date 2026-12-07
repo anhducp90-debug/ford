@@ -52,17 +52,6 @@ bool Shows(string s) => w.GetTexts().Any(t => t.Contains(s));
 TextBox? QtyBox(string mat) => All<TextBox>().FirstOrDefault(t => t.Classes.Contains("rc-qty") && t.Tag as string == mat);
 int Row(string mat) => All<TextBox>().Where(t => t.Classes.Contains("rc-qty")).ToList().FindIndex(t => t.Tag as string == mat);
 void Qty(params (string mat, string qty)[] rows) { foreach (var (m, q) in rows) TypeBox(QtyBox(m)!, q); }
-void Lines(params (string mat, string qty)[] rows)
-{   // LinesEditor: chọn NPL + số lượng; thêm dòng khi cần
-    for (var i = 0; i < rows.Length; i++)
-    {
-        var matCbs = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList();
-        if (i >= matCbs.Count) { Click("+ Thêm dòng"); matCbs = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList(); }
-        Pick(matCbs[i], rows[i].mat);
-        var qtys = All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ToList();
-        TypeBox(qtys[i], rows[i].qty);
-    }
-}
 
 // ---------------- 0. Mở ứng dụng lần đầu ----------------
 Step("0. Mở ứng dụng lần đầu – tạo PIN");

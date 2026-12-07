@@ -23,7 +23,7 @@ public static class BomFlat
     {
         var bomId = Convert.ToInt64(Db.Scalar(c, "SELECT bom_id FROM bom_version WHERE id=$v", null, ("$v", versionId)));
         var sizeOrder = new BomRepository(c).Sizes(bomId).Select((z, i) => (z, i)).ToDictionary(x => x.z, x => x.i);
-        int Rank(string s) => s == "*" ? -3 : s.StartsWith("V:") ? -2 : s.StartsWith("C:") ? -1 : sizeOrder.GetValueOrDefault(s, int.MaxValue);
+        int Rank(string s) => s == "*" ? -3 : s.StartsWith("V:", StringComparison.Ordinal) ? -2 : s.StartsWith("C:", StringComparison.Ordinal) ? -1 : sizeOrder.GetValueOrDefault(s, int.MaxValue);
         var lines = Db.Query(c, "SELECT m.code,l.size_code,l.usage,l.waste_percent,l.part,l.qty,l.dim,l.dim_unit FROM bom_line l JOIN material m ON m.id=l.material_id WHERE l.bom_version_id=$v ORDER BY l.id",
             r => (mat: r.GetString(0), size: r.GetString(1), usage: Db.D(r.GetString(2)), waste: Db.D(r.GetString(3)), part: r.GetString(4),
                   qty: r.IsDBNull(5) ? (decimal?)null : Db.D(r.GetString(5)), dim: r.IsDBNull(6) ? (decimal?)null : Db.D(r.GetString(6)), unit: r.IsDBNull(7) ? null : r.GetString(7)),

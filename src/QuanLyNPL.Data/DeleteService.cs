@@ -256,6 +256,23 @@ public sealed class DeleteService(SqliteConnection c)
         Db.Exec(c, $"DELETE FROM stock_doc WHERE id IN ({ids})", tx);
     }
 
+    /// <summary>
+    /// Bản Khách hàng không xóa vật lý chứng từ ĐÃ XÁC NHẬN (nguyên tắc 2.4.5: chứng từ đã xác nhận là khóa, sửa bằng phiếu đảo có lịch sử).
+    /// Bản Quản trị vẫn xóa được (dọn dữ liệu chạy thử, lý do + PIN + sao lưu như cũ). Phiếu nháp luôn xóa được.
+    /// </summary>
+    void RequireCanDeleteConfirmed(int confirmed, string what)
+    {
+        if (confirmed > 0 && MasterData.Locked)
+            throw new BusinessException($"Bản Khách hàng không xóa {what} đã xác nhận ({confirmed} phiếu): chứng từ đã xác nhận là khóa. " +
+                "Dùng \"Hủy phiếu đã xác nhận\" (phiếu đảo, có lịch sử); muốn xóa hẳn dữ liệu chạy thử, dùng bản Quản trị.");
+    }
+
+    int ConfirmedAmong(IEnumerable<long> ids)
+    {
+        var l = ids.ToList();
+        return l.Count == 0 ? 0 : Db.Query(c, $"SELECT COUNT(*) FROM stock_doc WHERE id IN ({string.Join(",", l)}) AND status='CONFIRMED'", r => r.GetInt32(0)).Single();
+    }
+
     public sealed record OrderDeleteInfo(string OrderNo, int Confirmed, int Drafts, List<string> Blocks);
 
     /// <summary>Đơn có gì: số phiếu xuất / trả đã xác nhận, phiếu nháp, và lý do chặn (điều chuyển dư với đơn khác, tồn âm).</summary>
@@ -288,6 +305,7 @@ public sealed class DeleteService(SqliteConnection c)
     {
         var info = OrderInfo(orderId, alsoDeleting);
         if (info.Blocks.Count > 0) throw InUse($"đơn hàng {info.OrderNo}", info.Blocks);
+        RequireCanDeleteConfirmed(info.Confirmed, $"đơn hàng {info.OrderNo} (kèm phiếu)");
         if (info.Confirmed > 0 && !withConfirmedDocs)
             throw new ConfirmedDocsException($"Đơn hàng {info.OrderNo} đã có {info.Confirmed} phiếu xuất / trả đã xác nhận. Xóa đơn sẽ xóa kèm các phiếu này và hoàn lại tồn kho.", info.Confirmed);
         var docs = OrderDocs(orderId);
@@ -316,6 +334,7 @@ public sealed class DeleteService(SqliteConnection c)
         if (d == default) throw new BusinessException("Phiếu không tồn tại.");
         if (d.order is not null && d.type is "OUT" or "RETURN")
             throw new BusinessException($"Phiếu {d.no} thuộc đơn hàng: dùng \"Hủy phiếu đã xác nhận\" (lập phiếu đảo) hoặc xóa cả đơn hàng.");
+        RequireCanDeleteConfirmed(d.status == "CONFIRMED" ? 1 : 0, $"phiếu {d.no}");
         var docs = new List<long> { docId };
         var transfer = Db.Query(c, "SELECT id, out_doc_id, in_doc_id FROM material_transfer WHERE out_doc_id=$i OR in_doc_id=$i", r => (id: r.GetInt64(0), o: r.GetInt64(1), i: r.GetInt64(2)), null, ("$i", docId)).SingleOrDefault();
         if (transfer != default) docs = new() { transfer.o, transfer.i };
@@ -373,6 +392,7 @@ public sealed class DeleteService(SqliteConnection c)
         using var _unlock = MasterData.Unlock();   // dọn dữ liệu: được xóa cả dữ liệu khai báo
         var info = CustomerPurgeInfo(customerId);
         if (info.Blocks.Count > 0) throw InUse(info.Title, info.Blocks);
+        RequireCanDeleteConfirmed(ConfirmedAmong(Db.Query(c, "SELECT id FROM \"order\" WHERE customer_id=$k", r => r.GetInt64(0), null, ("$k", customerId)).SelectMany(OrderDocs).Concat(CustomerOtherDocs(customerId))), info.Title);
         var orders = Db.Query(c, "SELECT id FROM \"order\" WHERE customer_id=$k", r => r.GetInt64(0), null, ("$k", customerId));
         foreach (var o in orders)
         {
@@ -413,6 +433,7 @@ public sealed class DeleteService(SqliteConnection c)
         using var _unlock = MasterData.Unlock();   // dọn dữ liệu: được xóa cả dữ liệu khai báo
         var info = ProductPurgeInfo(productId);
         if (info.Blocks.Count > 0) throw InUse(info.Title, info.Blocks);
+        RequireCanDeleteConfirmed(ConfirmedAmong(Db.Query(c, "SELECT id FROM \"order\" WHERE product_id=$p", r => r.GetInt64(0), null, ("$p", productId)).SelectMany(OrderDocs)), info.Title);
         var orders = Db.Query(c, "SELECT id FROM \"order\" WHERE product_id=$p", r => r.GetInt64(0), null, ("$p", productId));
         foreach (var o in orders) DeleteOrder(o, true, reason, orders);
         DeleteProduct(productId);

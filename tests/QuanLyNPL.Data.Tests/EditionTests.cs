@@ -40,4 +40,30 @@ public class EditionTests
         }
         finally { MasterData.Locked = false; }
     }
+
+    [Fact]
+    public void Locked_CustomerEdition_CannotPhysicallyDeleteConfirmedDocs_ButDraftsAndAdminCan()
+    {
+        using var f = new Fixture();
+        f.BomAll(new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", DateTime.Today, new[] { new OrderLine("110/56", 5) });
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 100m) }));
+        var inDoc = Convert.ToInt64(Db.Scalar(f.C, "SELECT id FROM stock_doc WHERE doc_no='N1'"));
+        var d = f.IssueDraft(o, "X1"); f.Iss.FillActualFromSuggested(d); f.Stock.Confirm(d);
+        var del = new DeleteService(f.C);
+        MasterData.Locked = true;
+        try
+        {
+            Assert.Contains("đã xác nhận", Assert.Throws<BusinessException>(() => del.DeleteOrder(o, true, "thử")).Message);
+            Assert.Contains("đã xác nhận", Assert.Throws<BusinessException>(() => del.DeleteDoc(inDoc, "thử")).Message);
+            Assert.Throws<BusinessException>(() => del.PurgeProduct(f.Prod, "thử"));
+            Assert.Equal(90m, f.Stock.OnHand("VAI"));                                   // không mất gì
+            var draft = f.Stock.CreateDraft("IN", "N2", new[] { ("VAI", 5m) });
+            del.DeleteDoc(draft, "nháp");                                               // phiếu nháp vẫn xóa được
+            f.Stock.Reverse(d, "Cấp nhầm", "H1");                                       // cách đúng: hủy bằng phiếu đảo
+            Assert.Equal(100m, f.Stock.OnHand("VAI"));
+        }
+        finally { MasterData.Locked = false; }
+        del.DeleteOrder(o, true, "Dữ liệu chạy thử");                                   // bản Quản trị: vẫn dọn được
+    }
 }

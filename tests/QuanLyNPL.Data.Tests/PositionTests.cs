@@ -108,6 +108,6 @@ public class PositionTests
         var bom = q.Boms(q.Products().Single().Id).Single();
         var l = q.BomLines(q.BomVersions(bom.Id).First().Id).Single();
         Assert.Equal((2m, 29m, "cm", 0.58m), (l.Qty!.Value, l.Dim!.Value, l.DimUnit, l.Usage));
-        Assert.True(svc.Preview(file, new[] { key.publicPem }).Unchanged.Any(u => u.Contains("BOM")));
+        Assert.Contains(svc.Preview(file, new[] { key.publicPem }).Unchanged, u => u.Contains("BOM"));
     }
 }

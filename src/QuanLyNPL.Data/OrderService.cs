@@ -138,13 +138,16 @@ public sealed class OrderService(SqliteConnection c)
     /// Size nào thiếu dữ liệu BOM (tính riêng từng size, 1 bộ): size → các thông báo. Size không thiếu không có trong kết quả.
     /// Dùng để cảnh báo ngay khi nhập số lượng ở size đó (đơn hàng), không cảnh báo size không đặt.
     /// </summary>
+    /// <summary>Đầu thông báo BOM không có phiên bản hiệu lực – tạo ở GlobalBomIssues, lọc ở MissingBySize.</summary>
+    const string GlobalBomPrefix = "BOM '";
+
     public static Dictionary<string, List<string>> MissingBySize(OrderSnapshot snap, IEnumerable<string> sizes)
     {
         var res = new Dictionary<string, List<string>>();
         foreach (var s in sizes.Distinct())
         {
             var iss = Calculate(snap, new[] { new OrderLine(s, 1m) }).Issues.Where(i => i.Kind != IssueKind.InvalidData)
-                .Select(i => i.Message).Where(m => !m.StartsWith("BOM '")).Distinct().ToList();
+                .Select(i => i.Message).Where(m => !m.StartsWith(GlobalBomPrefix, StringComparison.Ordinal)).Distinct().ToList();
             if (iss.Count > 0) res[s] = Trim(iss);
         }
         return res;
@@ -152,9 +155,9 @@ public sealed class OrderService(SqliteConnection c)
 
     /// <summary>Bỏ thông báo chung "Chưa có định mức cho chủng loại …" khi đã có thông báo cụ thể theo BOM.</summary>
     public static List<string> Trim(List<string> msgs) =>
-        msgs.Count > 1 && msgs.Any(m => !m.StartsWith("Chưa có định mức cho chủng loại")) ? msgs.Where(m => !m.StartsWith("Chưa có định mức cho chủng loại")).ToList() : msgs;
+        msgs.Count > 1 && msgs.Any(m => !m.StartsWith(DemandCalculator.VariantGapPrefix, StringComparison.Ordinal)) ? msgs.Where(m => !m.StartsWith(DemandCalculator.VariantGapPrefix, StringComparison.Ordinal)).ToList() : msgs;
 
     /// <summary>Thông báo BOM không theo size (vd. BOM Sản xuất chưa có phiên bản hiệu lực).</summary>
     public static List<string> GlobalBomIssues(OrderSnapshot snap) =>
-        snap.Boms.Where(b => b.VersionId is null && !IssueScopes.Optional(b.Type)).Select(b => $"BOM '{b.Name}' chưa có phiên bản hiệu lực tại ngày lập đơn").ToList();
+        snap.Boms.Where(b => b.VersionId is null && !IssueScopes.Optional(b.Type)).Select(b => $"{GlobalBomPrefix}{b.Name}' chưa có phiên bản hiệu lực tại ngày lập đơn").ToList();
 }

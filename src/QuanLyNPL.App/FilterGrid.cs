@@ -65,6 +65,9 @@ public sealed class FilterGrid
     readonly ComboBox _pageSize; readonly Button _prev, _next; readonly TextBlock _pageText = new() { Foreground = Ui.Muted, VerticalAlignment = VerticalAlignment.Center }; readonly Control _pager;
     public Control View { get; }
 
+    /// <summary>Cột phụ ẩn sẵn ở bảng nhiều cột (bật lại ở "Cột ▾", vẫn có trong Excel / PDF) để cột kết quả không bị đẩy ra ngoài, không phải cuộn ngang.</summary>
+    static readonly HashSet<string> DefaultHiddenHeaders = new(StringComparer.Ordinal) { "Giữ cho đơn", "Chờ nhập", "Chờ xuất", "Vị trí" };
+
     public FilterGrid(string key, IReadOnlyList<string> headers, IEnumerable<GridRow> rows, ISet<int>? numeric = null, double maxHeight = 460,
         Action<object?>? onSelect = null, Func<object?, bool>? isSelected = null, Func<List<GridRow>, ReportTable>? export = null, bool totals = false,
         bool alwaysToolbar = false, string searchHint = "Tìm (mã, tên, số phiếu…)", bool pdf = false)
@@ -77,7 +80,7 @@ public sealed class FilterGrid
             // Bảng nhiều cột: cột trống hoàn toàn (vd. Nhóm, Vị trí chưa khai báo) ẩn sẵn để cột kết quả không bị đẩy ra ngoài; bật lại ở "Cột ▾"
             if (headers.Count > 6 && _all.Count > 0)
                 for (var i = 1; i < headers.Count; i++)
-                    if (_all.All(r => i >= r.C.Length || string.IsNullOrWhiteSpace(r.C[i]))) st.Hidden.Add(i);
+                    if (_all.All(r => i >= r.C.Length || string.IsNullOrWhiteSpace(r.C[i])) || DefaultHiddenHeaders.Contains(headers[i])) st.Hidden.Add(i);
         }
         _st = st;
         _dg = new DataGrid

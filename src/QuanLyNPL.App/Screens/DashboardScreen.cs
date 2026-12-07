@@ -260,9 +260,9 @@ public sealed class DashboardScreen : Screen
             lines = lines.OrderBy(l => Array.IndexOf(OrderStages.Order, OrderStages.Earliest(byMat, new[] { l.MaterialCode }) ?? "")).ThenByDescending(l => l.Shortage).ToList();
             var body = Ui.Col(
                 Stats(new[] { Stat("Số bộ đơn", Ui.N(o.OrderedSets)) }.Concat(StageStats(o)).Append(Stat("Đã cấp", Ui.N(o.IssuedPct) + "%")).Append(Stat("Mã thiếu", Ui.N(lines.Count), Ui.Bad)).ToArray()),
-                Plain(new[] { "Mã NPL", "Tên", "ĐVT", "Khâu", "Còn phải cấp", "Tồn khả dụng", "Thiếu" },
+                Plain(new[] { "Mã NPL", "Tên", "ĐVT", "Khâu", "Còn phải cấp", "Tồn dùng được cho đơn", "Thiếu" },
                     lines.Select(l => new[] { l.MaterialCode, mats.GetValueOrDefault(l.MaterialCode).name ?? "", mats.GetValueOrDefault(l.MaterialCode).unit ?? "", OrderStages.Text(byMat, l.MaterialCode),
-                        Ui.N(Math.Max(0, l.Demand - l.Issued)), Ui.N(Math.Max(0, l.Available)), Ui.N(l.Shortage) }), new HashSet<int> { 4, 5, 6 }, 6));
+                        Ui.N(Math.Max(0, l.Demand - l.Issued)), Ui.N(Math.Max(0, l.Demand - l.Issued - l.Shortage)), Ui.N(l.Shortage) }), new HashSet<int> { 4, 5, 6 }, 6));   // Thiếu = Còn phải cấp − Tồn dùng được (tồn thực tế − giữ cho đơn khác; phiếu nháp của chính đơn không trừ)
             return new Detail($"Đơn {o.No}", $"{o.Product} · khách {o.Customer}" + (o.Due is DateTime d ? $" · hạn giao {Ui.D(d)}" : ""), body,
                 Act("Mở Kiểm tra đáp ứng", () => App.Main.Open("Kiểm tra đáp ứng", new CheckScreen(o.Id))),
                 Act("Lập phiếu nhập phần thiếu", () => App.Main.Open("Phiếu nhập", new ReceiptScreen(shortForOrder: o.Id)), true));

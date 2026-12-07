@@ -33,6 +33,8 @@ public static class BomScope
 public static class DemandCalculator
 {
     public const int Decimals = 2;
+    /// <summary>Đầu thông báo "chưa có định mức cho chủng loại …" – dùng chung nơi tạo và nơi lọc thông báo (không gõ lại chuỗi).</summary>
+    public const string VariantGapPrefix = "Chưa có định mức cho chủng loại";
 
     public static decimal Round(decimal v) => Math.Round(v, Decimals, MidpointRounding.AwayFromZero);
 
@@ -142,7 +144,7 @@ public static class DemandCalculator
                     issues.Add(new(IssueKind.MissingBom, $"BOM {bom.Label} chưa có định mức cho size {r.VariantSize}"));
             }
             if (!any && !coveredBySet.Contains((r.Variant, r.VariantSize)))
-                issues.Add(new(IssueKind.MissingBom, $"Chưa có định mức cho chủng loại {r.Variant} size {r.VariantSize}"));
+                issues.Add(new(IssueKind.MissingBom, $"{VariantGapPrefix} {r.Variant} size {r.VariantSize}"));
         }
 
         var totals = sources.GroupBy(s => s.MaterialCode)

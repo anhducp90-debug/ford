@@ -372,6 +372,7 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
             r => (r.GetString(0), r.GetString(1), r.GetString(2)), null, ("$c", materialCode)).SingleOrDefault();
         var filters = new List<string> { $"Mã NPL: {materialCode} – {m.Item1} · ĐVT: {m.Item2} · Khách hàng: {m.Item3}" };
         filters.AddRange(Describe(new ReportFilter(fromDate, toDate)));
+        filters.Add("Cột Nhập / Xuất gộp mọi biến động tăng / giảm tồn (kể cả trả về kho, điều chỉnh, phiếu hủy); báo cáo Nhập – xuất – tồn tách riêng từng loại, tồn cuối hai báo cáo bằng nhau.");
         return new("Thẻ kho", filters, new[] { "Ngày", "Số phiếu", "Diễn giải", "Nhập", "Xuất", "Tồn", "Đơn", "Nơi xuất", "Nơi nhận", "Ghi chú" }, rows);
         static string Ui(DateTime d) => d.ToString("dd/MM/yyyy");
     }
@@ -380,7 +381,8 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     public ReportTable SettlementReport(long orderId)
     {
         var iss = new IssueService(c, orders, stock);
-        var rows = iss.Settlement(orderId).Select(s => new object?[] { s.Scope == IssueScopes.Place ? s.Place : $"{s.Place} ({IssueScopes.Label(s.Scope)})", s.Material, s.MaterialName, s.Unit,
+        var settle = iss.Settlement(orderId);
+        var rows = settle.Select(s => new object?[] { s.Scope == IssueScopes.Place ? s.Place : $"{s.Place} ({IssueScopes.Label(s.Scope)})", s.Material, s.MaterialName, s.Unit,
             s.Demand, s.Issued, s.Loss, s.Returned, s.Balance, s.Conclusion }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId));
         // Số lượng chưa cấp / cấp vượt đơn theo loại BOM, đối tượng, size
@@ -391,7 +393,7 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         static string Brief(List<string> xs) => xs.Count <= 6 ? string.Join(" · ", xs) : $"{xs.Count} dòng size/chủng loại – xem chi tiết ở Tiến độ cấp theo size";
         if (notIssued.Count > 0) filters.Add("Chưa cấp – " + Brief(notIssued));
         if (over.Count > 0) filters.Add("Cấp vượt đơn – " + Brief(over) + ". NPL của phần vượt (không có lý do cấp vượt) đã tính là dư của nơi nhận");
-        var dư = rows.Count(r => ((string)r[9]!).StartsWith("Dư")); var thiếu = rows.Count(r => (string)r[9]! == "Thiếu");
+        var dư = settle.Count(s => s.Due > 0); var thiếu = settle.Count(s => s.Due < 0);   // theo số dư, không đọc lại chữ trong cột Kết luận
         filters.Add(dư == 0 && thiếu == 0 ? (notIssued.Count > 0 ? "Kết luận: NPL các nơi nhận đã cân đối; đơn còn chưa cấp hết số lượng (xem dòng \"Chưa cấp\")" : "Kết luận: đã cân đối đủ") : $"Kết luận: {dư} dòng dư (phải trả kho / điều chuyển trước khi đóng), {thiếu} dòng thiếu");
         return new("Quyết toán NPL theo đơn", filters,
             new[] { "Nơi nhận", "Mã NPL", "Tên", "ĐVT", "Nhu cầu phần đã cấp", "Đã cấp", "Bù hao hụt", "Trả / chuyển đi", "Số dư", "Kết luận" }, rows);

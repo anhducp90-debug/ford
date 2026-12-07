@@ -90,7 +90,7 @@ public class ConfigTests
         Assert.Equal("Vải chính kaki", q.Materials().Single(m => m.Code == "VAI").Name);
         var quanBom = q.Boms(prod.Id).Single(b => b.VariantCode == "QUAN");
         Assert.Equal(2, q.BomVersions(quanBom.Id).Count);                              // giữ phiên bản cũ
-        Assert.Equal(1, q.BomVersions(q.Boms(prod.Id).Single(b => b.VariantCode == "AO").Id).Count);   // không đổi → không thêm phiên bản
+        Assert.Single(q.BomVersions(q.Boms(prod.Id).Single(b => b.VariantCode == "AO").Id));   // không đổi → không thêm phiên bản
         Assert.Equal(3, prod.VariantCount);
         Assert.Equal(new[] { 2, 1 }, svc.Installed().Select(i => i.Version));
     }
