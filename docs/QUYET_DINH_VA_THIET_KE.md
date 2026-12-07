@@ -16,11 +16,11 @@
 
 ## 2. Kiến trúc
 
-- .NET 8, WPF, SQLite (Microsoft.Data.Sqlite + Dapper), ClosedXML, QuestPDF, xUnit.
+- .NET 8, Avalonia 11 (giao diện), SQLite (Microsoft.Data.Sqlite, truy vấn ADO thuần), ClosedXML, QuestPDF, xUnit.
 - Giải pháp 3 dự án:
   - `QuanLyNPL.Core` – thuần logic (phân rã, BOM, nhu cầu, tồn, carry). Không phụ thuộc UI/DB. Unit test chính ở đây.
   - `QuanLyNPL.Data` – schema, migration, repository, transaction.
-  - `QuanLyNPL.App` – WPF (MVVM), màn hình khóa PIN, các màn hình nghiệp vụ.
+  - `QuanLyNPL.App` – Avalonia, màn hình khóa PIN, các màn hình nghiệp vụ.
 - DB: `%LOCALAPPDATA%\QuanLyNPL\data.db`, `PRAGMA foreign_keys=ON`, `journal_mode=WAL`, `busy_timeout`.
 - Số lượng: lưu `TEXT` decimal hoặc `INTEGER` đơn vị nhỏ nhất (đề xuất nhân 10^4) để tránh sai số float của SQLite.
 
@@ -416,3 +416,15 @@ Ba loại BOM ứng với ba khâu: **Cắt** (BOM Tổ cắt), **Sản xuất**
   - Cột **Khâu**.
   - Dòng tóm tắt thiếu NPL theo từng khâu.
 - Một mã dùng ở nhiều khâu thì thuộc mọi khâu đó. Tồn kho tính chung cho cả đơn, như trước.
+
+## 40. Sửa theo audit độc lập (12/2026)
+
+Đã sửa (đều có test):
+- **Kiểm tra khả năng đáp ứng:** thứ tự cột đọc từ trái sang phải: Nhu cầu → Đã nhập → Cân đối → Trạng thái → các cột cấu thành (Đã cấp cho đơn, Bù hao hụt, Xuất khác / điều chỉnh, Tồn thực tế, Giữ cho đơn, Giữ cho đơn khác, Tồn khả dụng). Cột "Thực nhập" đổi tên "Đã nhập".
+- **NT-01:** không hủy được phiếu cấp khi phần dư của nơi nhận đã điều chuyển sang đơn / nơi nhận khác (số dư sau hủy sẽ âm). Phải điều chuyển ngược phần dư về rồi mới hủy.
+- **C-03:** mở tệp dữ liệu cũ cần nâng cấp cấu trúc thì tự chép bản gốc sang `backups/TruocNangCap_v<phiên bản cũ>_<ngày giờ>.db` (giữ 5 bản). Không sao lưu được thì không nâng cấp.
+- **C-04:** Nhập – xuất – tồn tính phiếu chuyển sang khách hàng khác vào "Xuất khác" (như Kiểm tra đáp ứng); phía nhận vẫn là "Nhập" (= "Đã nhập"). Chưa thêm cột mới.
+- **TB-03:** cột Quyết toán đổi tên "Nhu cầu phần đã cấp". **T-04:** câu kết luận không ghi "đã cân đối đủ" khi đơn còn chưa cấp hết.
+- **T-08:** `Fulfillment` chỉ coi lỗi nghiệp vụ là "chưa đủ dữ liệu". **T-09:** sao lưu ghi tệp tạm, kiểm tra rồi mới đổi tên. **TB-01 (một phần):** bỏ dữ liệu biểu đồ không dùng khỏi `DashData`. **T-10:** sửa mô tả kiến trúc (Avalonia, không Dapper).
+
+Chưa làm vì cần chủ dự án quyết (xem báo cáo audit mục 6): TB-04 xóa vật lý chứng từ, TB-05 thêm "khách đã giao" vào Quyết toán, TB-06 ngưỡng dung sai dư, TB-07 giãn thời gian nhập sai PIN, TB-08 website, cắt gọn tính năng (mục 4 báo cáo), C-01 / C-02 (cấu hình GitHub: kho Private, bỏ bản Admin khỏi artifact).
