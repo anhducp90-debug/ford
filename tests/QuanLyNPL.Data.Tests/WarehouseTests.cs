@@ -45,27 +45,6 @@ public class WarehouseTests
     }
 
     [Fact]
-    public void Receipt_PartiesAndChecks_DiffNeedsNote_ReportShowsDiff()
-    {
-        using var f = new Fixture(); var w = new WarehouseInfoService(f.C);
-        var sup = w.AddSupplier(Sup("NCC1", "Dệt A"));
-        var d = f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 98m), ("CHI", 10m) }, customerId: f.Cust);
-        w.SetReceiptParties(d, sup, "Tài xế B", "Thủ kho C");
-        Assert.Throws<BusinessException>(() => w.SetLineChecks(d, new[] { new LineCheck("VAI", 100m, null) }));   // lệch mà không ghi chú
-        w.SetLineChecks(d, new[] { new LineCheck("VAI", 100m, "Thiếu 2 m, đầu cây lỗi"), new LineCheck("CHI", 10m, null) });
-        f.Stock.Confirm(d);
-        Assert.Throws<BusinessException>(() => w.SetReceiptParties(d, null, null, null));
-        Assert.Equal(98m, f.Stock.OnHand("VAI"));                                 // ghi sổ theo thực nhập
-        var doc = new Queries(f.C).Docs("IN").Single();
-        Assert.Equal(("NCC1 – Dệt A", "Tài xế B", "Thủ kho C"), (doc.Supplier, doc.Deliverer, doc.Receiver));
-        var rows = Rep(f).ReceiptReport(new ReportFilter(DateTime.Today, DateTime.Today)).Rows;
-        var vai = rows.Single(r => (string)r[6]! == "VAI");   // báo cáo theo phiếu nhập tối giản: số thực nhận
-        Assert.Equal((98m, "Đã xác nhận", "Nhập kho"), ((decimal)vai[9]!, (string)vai[10]!, (string)vai[5]!));
-        var sr = Rep(f).SupplierReport(new ReportFilter()).Rows.Single();
-        Assert.Equal((1, 2, 1, 0, 50.0m), ((int)sr[3]!, (int)sr[4]!, (int)sr[5]!, (int)sr[6]!, (decimal?)sr[7]));
-    }
-
-    [Fact]
     public void Thresholds_LowOverAndPendingColumns()
     {
         using var f = new Fixture(); var w = new WarehouseInfoService(f.C);

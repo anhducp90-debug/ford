@@ -48,6 +48,7 @@ for (var m = 0; m < MainWindow.Modules.Length; m++)
         Console.WriteLine("ok " + name);
     }
 // ---------- Thao tác thật trên giao diện ----------
+Environment.SetEnvironmentVariable("QLNPL_UITEST", "1");   // bật hook kiểm thử (bản chạy thật không có)
 Dialog.AutoAnswer = true;
 void Go(string title) { for (var m = 0; m < MainWindow.Modules.Length; m++) for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++) if (MainWindow.Modules[m].Items[i].Title == title) { w.Navigate(m, i); Pump(); return; } throw new Exception("Không có màn " + title); }
 IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<T>();

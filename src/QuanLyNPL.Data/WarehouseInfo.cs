@@ -9,7 +9,6 @@ public sealed record MaterialInfo(string? Group = null, string? Color = null, st
     decimal? MinQty = null, decimal? MaxQty = null, string? Location = null);
 
 /// <summary>Kết quả kiểm nhận một dòng phiếu nhập: số lượng theo chứng từ (hóa đơn / phiếu giao) và ghi chú lỗi / thiếu / thừa.</summary>
-public sealed record LineCheck(string Material, decimal? DocQty, string? Note);
 
 /// <summary>
 /// Danh mục vận hành kho: nhà cung cấp, thuộc tính NPL (nhóm, màu, quy cách, NCC, tồn tối thiểu / tối đa, vị trí),
@@ -102,56 +101,8 @@ public sealed class WarehouseInfoService(SqliteConnection c)
     /// <summary>Danh sách nhóm NPL đã dùng (gợi ý khi khai báo, lọc báo cáo).</summary>
     public List<string> Groups() => Db.Query(c, "SELECT DISTINCT grp FROM material WHERE grp IS NOT NULL ORDER BY grp", r => r.GetString(0));
 
-    // ---------------- Phiếu nhập: giao nhận + kiểm nhận ----------------
-
-    /// <summary>Nhà cung cấp, người giao, người nhận của phiếu nhập (khi còn nháp).</summary>
-    public void SetReceiptParties(long docId, long? supplierId, string? deliverer, string? receiver)
-    {
-        RequireDraftIn(docId);
-        if (supplierId is long sid && Db.Scalar(c, "SELECT 1 FROM supplier WHERE id=$i", null, ("$i", sid)) is null) throw new BusinessException("Nhà cung cấp không tồn tại.");
-        Db.Exec(c, "UPDATE stock_doc SET supplier_id=$s,deliverer=$d,receiver=$r WHERE id=$i", null, ("$s", supplierId), ("$d", T(deliverer)), ("$r", T(receiver)), ("$i", docId));
-    }
-
-    /// <summary>
-    /// Ghi kết quả kiểm nhận từng dòng (khi còn nháp): số lượng theo chứng từ và ghi chú. Số lượng thực nhập (ghi sổ) là cột số lượng của dòng;
-    /// dòng nhập theo đơn vị phụ (vd. kg) thì số chứng từ so với số nhập theo đơn vị phụ.
-    /// Dòng chênh lệch (thực nhập ≠ chứng từ) phải có ghi chú nguyên nhân (thiếu, thừa, hàng lỗi…).
-    /// </summary>
-    public void SetLineChecks(long docId, IReadOnlyList<LineCheck> checks)
-    {
-        RequireDraftIn(docId);
-        var lines = Db.Query(c, "SELECT l.id,m.code,COALESCE(l.entry_qty,l.qty) FROM stock_doc_line l JOIN material m ON m.id=l.material_id WHERE l.doc_id=$d AND l.subst_of IS NULL", r => (id: r.GetInt64(0), code: r.GetString(1), qty: Db.D(r.GetString(2))), null, ("$d", docId));
-        var errs = new List<string>();
-        foreach (var k in checks)
-        {
-            if (k.DocQty is < 0) errs.Add($"{k.Material}: số lượng chứng từ không âm.");
-            var l = lines.FirstOrDefault(x => x.code == k.Material);
-            if (l.code is null) continue;
-            if (k.DocQty is decimal dq && dq != l.qty && T(k.Note) is null) errs.Add($"{k.Material}: thực nhập {AuditLog.N(l.qty)} khác chứng từ {AuditLog.N(dq)} – ghi chú nguyên nhân (thiếu / thừa / hàng lỗi…).");
-        }
-        if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
-        using var tx = Db.Begin(c);
-        foreach (var k in checks)
-        {
-            var l = lines.FirstOrDefault(x => x.code == k.Material);
-            if (l.code is null) continue;
-            Db.Exec(c, "UPDATE stock_doc_line SET doc_qty=$q,line_note=$n WHERE id=$i", tx, ("$q", k.DocQty is decimal q ? Db.D(q) : null), ("$n", T(k.Note)), ("$i", l.id));
-        }
-        tx.Commit();
-    }
-
-    void RequireDraftIn(long docId)
-    {
-        var d = Db.Query(c, "SELECT type,status FROM stock_doc WHERE id=$i", r => (type: r.GetString(0), st: r.GetString(1)), null, ("$i", docId)).SingleOrDefault();
-        if (d.type is null) throw new BusinessException("Phiếu không tồn tại.");
-        if (d.type != "IN") throw new BusinessException("Chỉ phiếu nhập có nhà cung cấp / kiểm nhận.");
-        if (d.st != "DRAFT") throw new BusinessException("Phiếu đã xác nhận, không sửa thông tin giao nhận / kiểm nhận.");
-    }
+    // ---------------- Phiếu nhập: giao nhận (chỉ đọc dữ liệu cũ) ----------------
 
     public (long? supplierId, string? deliverer, string? receiver) ReceiptParties(long docId) =>
         Db.Query(c, "SELECT supplier_id,deliverer,receiver FROM stock_doc WHERE id=$i", r => (r.IsDBNull(0) ? (long?)null : r.GetInt64(0), S(r, 1), S(r, 2)), null, ("$i", docId)).Single();
-
-    public List<LineCheck> LineChecks(long docId) =>
-        Db.Query(c, "SELECT m.code,l.doc_qty,l.line_note FROM stock_doc_line l JOIN material m ON m.id=l.material_id WHERE l.doc_id=$d AND l.subst_of IS NULL ORDER BY l.id",
-            r => new LineCheck(r.GetString(0), r.IsDBNull(1) ? null : Db.D(r.GetString(1)), S(r, 2)), null, ("$d", docId));
 }

@@ -187,7 +187,7 @@ public static class Ui
     public static T? Sel<T>(ComboBox cb) => cb.SelectedItem is Opt<T> o ? o.Value : default;
 
     public static CalendarDatePicker DateBox(DateTime? value = null) =>
-        new() { SelectedDate = value, Width = 150, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center };
+        new() { SelectedDate = value, Width = 176, MinWidth = 176, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center };
 
     // ---------- Bảng (lọc kiểu Excel: xem FilterGrid) ----------
     public static Control Table(IReadOnlyList<string> headers, IEnumerable<GridRow> rows, ISet<int>? numeric = null, double maxHeight = 460, Action<object?>? onSelect = null,
@@ -289,8 +289,16 @@ public static class Ui
 /// <summary>Hộp thoại xác nhận / thông báo (modal).</summary>
 public static class Dialog
 {
-    /// <summary>Chỉ dùng cho kiểm thử tự động: trả lời sẵn thay vì hiện hộp thoại.</summary>
-    public static bool? AutoAnswer { get; set; }
+    /// <summary>
+    /// Chỉ dùng cho kiểm thử tự động: trả lời sẵn thay vì hiện hộp thoại (bỏ qua cả PIN quản lý).
+    /// Chỉ có hiệu lực khi công cụ kiểm thử đặt biến môi trường QLNPL_UITEST=1; bản chạy thật không có biến này nên không bật được.
+    /// </summary>
+    public static bool? AutoAnswer
+    {
+        get => _auto;
+        set => _auto = Environment.GetEnvironmentVariable("QLNPL_UITEST") == "1" ? value : null;
+    }
+    static bool? _auto;
     public static string? LastMessage { get; private set; }
 
     /// <summary>Nút xóa: hỏi xác nhận (nút đỏ), xóa, báo kết quả; lỗi (đang được dùng) hiện rõ lý do.</summary>

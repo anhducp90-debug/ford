@@ -17,6 +17,7 @@ AppBuilder.Configure<App>().UseSkia().WithInterFont().UseHeadless(new AvaloniaHe
 var x = new Ctx(dataDir); App.X = x;
 var w = new MainWindow { Width = 1366, Height = 900 }; App.Main = w;
 w.Show(); Pump();
+Environment.SetEnvironmentVariable("QLNPL_UITEST", "1");   // bật hook kiểm thử (bản chạy thật không có)
 Dialog.AutoAnswer = true;
 x.Pin.SetPin("2468"); w.TryUnlock("2468"); Pump();
 var shot = 0;

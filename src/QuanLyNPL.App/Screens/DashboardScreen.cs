@@ -83,7 +83,12 @@ public sealed class DashboardScreen : Screen
             foreach (var x in g) wrap.Children.Add(Tile(x));
             col.Children.Add(wrap);
         }
-        if (ok.Count > 0) col.Children.Add(Ui.Hint("Đã kiểm tra, không có vấn đề: " + string.Join(" · ", ok)));
+        if (ok.Count > 0)
+        {   // gọn một dòng; danh sách đầy đủ ở tooltip
+            var okHint = Ui.Hint($"{ok.Count} mục khác đã kiểm tra, không có vấn đề.");
+            ToolTip.SetTip(okHint, string.Join(" · ", ok));
+            col.Children.Add(okHint);
+        }
         return col;
     }
 
