@@ -58,8 +58,6 @@ public sealed class DashboardScreen : Screen
         Add(p.OverIssues > 0, "Tổ / chuyền", "warn", "Cấp vượt số lượng đơn", Ui.N(p.OverIssues), "phiếu trong kỳ (có PIN)", () => ModalOver(p));
         Add(ready.Count > 0, "Đơn hàng", "ok", "Đơn chờ quyết toán", Ui.N(ready.Count), "cấp đủ, tổ cân đối xong", () => ModalReady(ready));
         Add(w.Low + w.Out > 0, "Kho", w.Out > 0 ? "bad" : "warn", "NPL sắp hết / hết hàng", $"{w.Low} / {w.Out}", "khả dụng ≤ tồn tối thiểu", () => ModalReport("Hàng sắp hết", X.Reports.LowStock(new ReportFilter(CustomerId: _cust)), "low"));
-        Add(w.Over > 0, "Kho", "warn", "Tồn vượt tối đa", Ui.N(w.Over), "tồn thực tế > tối đa", () => ModalReport("Tồn vượt tối đa", X.Reports.OverStock(new ReportFilter(CustomerId: _cust)), "over"));
-        Add(w.Slow > 0, "Kho", "warn", "Tồn lâu ngày", Ui.N(w.Slow), "≥ 90 ngày chưa xuất", () => ModalReport("Tồn lâu ngày", X.Reports.SlowMoving(new ReportFilter(CustomerId: _cust)), "slow"));
         Add(drafts.Count > 0, "Kho", drafts.Any(d => (DateTime.Now - d.CreatedAt).TotalDays >= 2) ? "warn" : "info", "Phiếu nháp chờ xác nhận", Ui.N(drafts.Count), "chưa ghi sổ – đang giữ chỗ", () => ModalDrafts(drafts));
 
         // An toàn dữ liệu (chỉ xem, lỗi số liệu, sao lưu) – trước nằm riêng ở Việc cần làm
