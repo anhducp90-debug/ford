@@ -36,6 +36,7 @@ public class StageTests
 
         var row = pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today).Orders.Single();
         Assert.Equal("Thiếu NPL khâu Đóng gói", row.Status);
+        Assert.Equal("warn", row.Severity);                                  // thiếu NPL đóng gói: cảnh báo vàng
         Assert.Equal("Đóng gói", row.ShortStage);
         Assert.Equal("Đóng gói", row.LimitStage);
         Assert.StartsWith("Đóng gói: KHOA 10", row.ShortText);
@@ -58,7 +59,8 @@ public class StageTests
         Assert.Equal("Đóng gói", m.Binding!.Name);                           // khâu quyết định số bộ hoàn chỉnh (0 bộ)
         Assert.Equal("khâu Cắt (VAI), khâu Đóng gói (KHOA)", m.ShortStagesText);
         var row = pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today).Orders.Single();
-        Assert.Equal("Thiếu NPL khâu Cắt", row.Status);
+        Assert.Equal("Thiếu NPL khâu Cắt (cắt được 50%)", row.Status);
+        Assert.Equal("bad", row.Severity);                                   // cắt được 5 / 10 bộ (< 80%): đỏ
         Assert.Equal("Đóng gói", row.LimitStage);
         Assert.Equal("KHOA", row.Limiting);
         Assert.Equal("Cắt: VAI 10 · Đóng gói: KHOA 10", row.ShortText);
@@ -73,7 +75,24 @@ public class StageTests
         Assert.Equal(5m, m.MaxSets);
         Assert.Equal("Sản xuất", m.Bottleneck!.Name);
         Assert.Equal(new[] { ("Cắt", 10m), ("Sản xuất", 5m), ("Đóng gói", 5m) }, m.Stages!.Select(s => (s.Name, s.Done)));
-        Assert.Equal("Thiếu NPL khâu Sản xuất", pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today).Orders.Single().Status);
+        var row = pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today).Orders.Single();
+        Assert.Equal("Thiếu NPL khâu Sản xuất (đồng bộ 50%)", row.Status);
+        Assert.Equal("bad", row.Severity);
+    }
+
+    [Theory]
+    [InlineData(18, 2, 10, "Thiếu NPL khâu Cắt (cắt được 90%)", "warn")]          // cắt được 9 / 10 bộ ≥ 80%: vàng
+    [InlineData(20, 1.8, 10, "Thiếu NPL khâu Sản xuất (đồng bộ 90%)", "warn")]   // đồng bộ 9 / 10 bộ: vàng
+    [InlineData(18, 1, 10, "Thiếu NPL khâu Cắt (cắt được 90%)", "bad")]           // cắt 90% nhưng đồng bộ 5 / 10: cả đơn đỏ
+    [InlineData(18, 2, 0, "Thiếu NPL khâu Cắt (cắt được 90%)", "warn")]           // cắt 90% + thiếu đóng gói: vàng
+    [InlineData(14, 2, 10, "Thiếu NPL khâu Cắt (cắt được 70%)", "bad")]           // cắt được 7 / 10 bộ: đỏ
+    public void ShortSeverity_ByStagePercentOfOrder(decimal vai, decimal chi, decimal khoa, string status, string sev)
+    {
+        var (f, o, rep, pulse) = Setup(vai, chi, khoa);
+        var row = pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today).Orders.Single();
+        Assert.Equal(status, row.Status);
+        Assert.Equal(sev, row.Severity);
+        Assert.Equal(sev, rep.MaxSets(o).Summary.Severity);
     }
 
     [Fact]

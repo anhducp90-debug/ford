@@ -49,8 +49,8 @@ public sealed class DashboardScreen : Screen
         var drafts = X.Q.Docs(status: "DRAFT");
 
         Add(incomplete.Count > 0, "Đơn hàng", "bad", "Đơn thiếu dữ liệu BOM", Ui.N(incomplete.Count), "chưa tính được nhu cầu NPL", () => ModalIncomplete(incomplete));
-        Add(ordersShort.Count > 0, "Đơn hàng", "bad", "Đơn đang thiếu NPL", $"{ordersShort.Count} / {p.OpenOrders}", ShortSub(ordersShort, p), () => ModalShort(ordersShort, p));
-        Add(cannot.Count > 0, "Đơn hàng", "bad", "Không đủ NPL làm hết đơn", Ui.N(cannot.Count), CannotSub(cannot), () => ModalCannot(cannot));
+        Add(ordersShort.Count > 0, "Đơn hàng", ordersShort.Any(o => o.ShortSeverity != "warn") ? "bad" : "warn", "Đơn đang thiếu NPL", $"{ordersShort.Count} / {p.OpenOrders}", ShortSub(ordersShort, p), () => ModalShort(ordersShort, p));
+        Add(cannot.Count > 0, "Đơn hàng", cannot.Any(o => o.Max?.Severity != "warn") ? "bad" : "warn", "Không đủ NPL làm hết đơn", Ui.N(cannot.Count), CannotSub(cannot), () => ModalCannot(cannot));
         Add(p.PlacesShort > 0, "Tổ / chuyền", "bad", "Tổ đang thiếu NPL", Ui.N(p.PlacesShort), "chuyền chờ NPL – cần xuất bù", () => ModalPlaces(p, true));
         Add(late.Count > 0, "Đơn hàng", p.Overdue > 0 ? "bad" : "warn", "Quá hạn / sắp hạn giao", $"{p.Overdue} / {late.Count - p.Overdue}", $"chưa cấp đủ · {OrderPulseService.DueSoonDays} ngày tới", () => ModalLate(late));
         Add(p.PlacesSurplus > 0, "Tổ / chuyền", "warn", "Tổ đang dư NPL", Ui.N(p.PlacesSurplus), "thu hồi / chuyển đơn khác", () => ModalPlaces(p, false));
@@ -244,22 +244,25 @@ public sealed class DashboardScreen : Screen
         string.Join(" · ", stages.Where(s => s.Length > 0).GroupBy(s => s).OrderBy(g => Array.IndexOf(new[] { "Cắt", "Sản xuất", "Đóng gói" }, g.Key)).Select(g => $"{g.Count()} {verb} {g.Key}"));
     static string ShortSub(List<OrderPulseRow> rows, OrderPulse p) { var s = ByStage(rows.Select(o => o.ShortStage), "thiếu khâu"); return s.Length > 0 ? s : $"{p.ShortMaterials.Count} mã NPL thiếu"; }
     static string CannotSub(List<OrderPulseRow> rows) { var s = ByStage(rows.Select(o => o.LimitStage), "kẹt khâu"); return s.Length > 0 ? s : $"hụt {Ui.N(rows.Sum(o => o.OrderedSets - (o.MaxSets ?? 0)))} bộ"; }
-    /// <summary>Ô số liệu từng khâu: "Cắt được 400 bộ" … khâu không đủ cho cả đơn tô đỏ.</summary>
+    /// <summary>
+    /// Ô số liệu từng khâu: "Cắt được 400 bộ". Khâu thiếu NPL tô màu theo mức: Đóng gói vàng; Cắt / Sản xuất theo % số bộ làm được / đơn
+    /// (≥ ngưỡng vàng, dưới đỏ). Khâu đủ NPL nhưng ít bộ vì khâu trước kẹt thì không tô.
+    /// </summary>
     static Control[] StageStats(OrderPulseRow o) => o.Max?.Stages is { Count: > 0 } st
-        ? st.Select(s => Stat($"{s.Name} được", Ui.N(s.Done) + " bộ", s.Done < o.OrderedSets ? Ui.Bad : null)).ToArray()
+        ? st.Select(s => Stat($"{s.Name} được", Ui.N(s.Done) + " bộ", s.Own < o.OrderedSets ? (OrderStages.Severity(s.Type, o.Max) == "bad" ? Ui.Bad : Ui.Warn) : null)).ToArray()
         : new[] { Stat("May được tối đa", Sets(o.MaxSets) + " bộ", o.MaxSets < o.OrderedSets ? Ui.Bad : null) };
 
     // ---------- Từng cảnh báo ----------
     void ModalShort(List<OrderPulseRow> rows, OrderPulse p)
     {
         var mats = Mats();
-        var items = rows.Select(o => new Item($"{o.No} · {o.Product}", o.ShortStage.Length > 0 ? $"Thiếu NPL khâu {o.ShortStage} · {o.StageText}" : $"May được {Sets(o.MaxSets)} / {Ui.N(o.OrderedSets)} bộ", $"thiếu {o.ShortMaterials} mã", "bad", () =>
+        var items = rows.Select(o => new Item($"{o.No} · {o.Product}", o.ShortStage.Length > 0 ? $"{o.ShortStatus} · {o.StageText}" : $"May được {Sets(o.MaxSets)} / {Ui.N(o.OrderedSets)} bộ", $"thiếu {o.ShortMaterials} mã", o.ShortSeverity is "warn" ? "warn" : "bad", () =>
         {
             var lines = X.Stock.CheckOrder(o.Id, X.Orders).Lines.Where(l => !l.Incomplete && l.Shortage > 0).OrderByDescending(l => l.Shortage).ToList();
             var byMat = X.Reports.StagesByMaterial(o.Id);
             lines = lines.OrderBy(l => Array.IndexOf(OrderStages.Order, OrderStages.Earliest(byMat, new[] { l.MaterialCode }) ?? "")).ThenByDescending(l => l.Shortage).ToList();
             var body = Ui.Col(
-                Stats(new[] { Stat("Số bộ đơn", Ui.N(o.OrderedSets)) }.Concat(StageStats(o)).Append(Stat("Đã cấp", Ui.N(o.IssuedPct) + "%")).Append(Stat("Mã thiếu", Ui.N(lines.Count), Ui.Bad)).ToArray()),
+                Stats(new[] { Stat("Số bộ đơn", Ui.N(o.OrderedSets)) }.Concat(StageStats(o)).Append(Stat("Đã cấp", Ui.N(o.IssuedPct) + "%")).Append(Stat("Mã thiếu", Ui.N(lines.Count), o.ShortSeverity is "warn" ? Ui.Warn : Ui.Bad)).ToArray()),
                 Plain(new[] { "Mã NPL", "Tên", "ĐVT", "Khâu", "Còn phải cấp", "Tồn dùng được cho đơn", "Thiếu" },
                     lines.Select(l => new[] { l.MaterialCode, mats.GetValueOrDefault(l.MaterialCode).name ?? "", mats.GetValueOrDefault(l.MaterialCode).unit ?? "", OrderStages.Text(byMat, l.MaterialCode),
                         Ui.N(Math.Max(0, l.Demand - l.Issued)), Ui.N(Math.Max(0, l.Demand - l.Issued - l.Shortage)), Ui.N(l.Shortage) }), new HashSet<int> { 4, 5, 6 }, 6));   // Thiếu = Còn phải cấp − Tồn dùng được (tồn thực tế − giữ cho đơn khác; phiếu nháp của chính đơn không trừ)
@@ -278,12 +281,12 @@ public sealed class DashboardScreen : Screen
     void ModalCannot(List<OrderPulseRow> rows) =>
         MasterDetail("Không đủ NPL làm hết đơn", "Số bộ làm được theo từng khâu (Cắt → Sản xuất → Đóng gói), tính theo cơ cấu size của đơn, từ phần đã cấp và tồn khả dụng.", rows.Select(o =>
             new Item($"{o.No} · {o.Product}",
-                $"Hụt {Ui.N(o.OrderedSets - (o.MaxSets ?? 0))} bộ · giới hạn bởi {o.Limiting}" + (o.LimitStage.Length > 0 ? $" (khâu {o.LimitStage})" : ""), $"{Sets(o.MaxSets)}/{Ui.N(o.OrderedSets)}", "bad", () =>
+                $"Hụt {Ui.N(o.OrderedSets - (o.MaxSets ?? 0))} bộ · giới hạn bởi {o.Limiting}" + (o.LimitStage.Length > 0 ? $" (khâu {o.LimitStage})" : ""), $"{Sets(o.MaxSets)}/{Ui.N(o.OrderedSets)}", o.Max?.Severity is "warn" ? "warn" : "bad", () =>
             {
                 var t = X.Reports.MaxSets(o.Id).ByOrderMix;
                 var lim = t.Rows.Where(r => r[6] is decimal pct && pct < 100).OrderBy(r => r[7] as decimal? ?? 0m);   // mã giới hạn số bộ nhiều nhất lên đầu
                 var body = Ui.Col(
-                    Stats(new[] { Stat("Số bộ đơn", Ui.N(o.OrderedSets)) }.Concat(StageStats(o)).Append(Stat("Hụt", Ui.N(o.OrderedSets - (o.MaxSets ?? 0)) + " bộ", Ui.Bad)).ToArray()),
+                    Stats(new[] { Stat("Số bộ đơn", Ui.N(o.OrderedSets)) }.Concat(StageStats(o)).Append(Stat("Hụt", Ui.N(o.OrderedSets - (o.MaxSets ?? 0)) + " bộ", o.Max?.Severity is "warn" ? Ui.Warn : Ui.Bad)).ToArray()),
                     Plain(new[] { "Mã NPL", "Tên", "ĐVT", "Khâu", "Nhu cầu cả đơn", "Đã cấp + tồn", "Đáp ứng", "Đủ làm (bộ)" },
                         lim.Select(r => new[] { Ui.Cell(r[0]), Ui.Cell(r[1]), Ui.Cell(r[2]), Ui.Cell(r[3]), Ui.Cell(r[4]), Ui.Cell(r[5]), Ui.Cell(r[6]) + "%", Ui.Cell(r[7]) }), new HashSet<int> { 4, 5, 6, 7 }, 7));
                 return new Detail($"Đơn {o.No}", $"{o.Product} · " + (o.Max?.ShortStagesText is { Length: > 0 } st ? $"thiếu NPL {st}" : "các mã NPL không đủ cho cả đơn"), body,

@@ -455,11 +455,12 @@ public sealed class CountScreen : Screen
 public sealed class CheckScreen : Screen
 {
     /// <summary>"THIẾU NPL khâu Cắt: VAI thiếu 242,6 m · khâu Đóng gói: THE thiếu 400 cái" – thiếu NPL của BOM khâu nào báo đúng khâu đó.</summary>
-    static string ShortBanner(List<AvailabilityLine> shortL, IReadOnlyDictionary<string, List<string>> byMat, Func<string, string> unit)
+    static string ShortBanner(List<AvailabilityLine> shortL, IReadOnlyDictionary<string, List<string>> byMat, Func<string, string> unit, MaxSetsSummary? max)
     {
         string Item(AvailabilityLine l) => $"{l.MaterialCode} thiếu {Ui.N(-l.Balance)} {unit(l.MaterialCode)}".TrimEnd();
+        string Pct(string t) => OrderStages.PctText(t, max) is { Length: > 0 } p ? $" ({p})" : "";
         var parts = OrderStages.Order.Select(t => (t, ls: shortL.Where(l => byMat.TryGetValue(l.MaterialCode, out var st) && st.Contains(t)).ToList()))
-            .Where(x => x.ls.Count > 0).Select(x => $"khâu {OrderStages.Name(x.t)}: {string.Join("; ", x.ls.Select(Item))}").ToList();
+            .Where(x => x.ls.Count > 0).Select(x => $"khâu {OrderStages.Name(x.t)}{Pct(x.t)}: {string.Join("; ", x.ls.Select(Item))}").ToList();
         return $"THIẾU NPL – {shortL.Count} mã thiếu" + (parts.Count > 0 ? " · " + string.Join(" · ", parts) : ": " + string.Join("; ", shortL.Select(Item)));
     }
 
@@ -483,13 +484,17 @@ public sealed class CheckScreen : Screen
         only.IsCheckedChanged += (_, _) => { _onlyShort = only.IsChecked == true; Reload(); };
         var shortL = r.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList();
         var incL = r.Lines.Where(l => l.Incomplete).ToList();
+        var max = X.Reports.MaxSets(o).Summary;
+        var byMat = X.Reports.StagesByMaterial(o);
+        // Màu: thiếu NPL đóng gói vàng; Cắt / Sản xuất theo % số bộ làm được / tổng đơn (OrderStages.Severity)
+        var shortTypes = shortL.SelectMany(l => byMat.TryGetValue(l.MaterialCode, out var st) ? st : new List<string>()).Distinct().ToList();
+        var shortSev = max.Complete && shortTypes.Count > 0 ? max.SeverityOf(shortTypes) : "bad";
         var banner = Ui.Col(
             !d.OrderComplete ? Ui.Banner("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Where(i => i.Material is null).Select(i => i.Message).Distinct()), "warn") : null,
-            d.OrderComplete && shortL.Count > 0 ? Ui.Banner(ShortBanner(shortL, X.Reports.StagesByMaterial(o), m => table.Rows.FirstOrDefault(rw => (string?)rw[0] == m)?[2] as string ?? ""), "bad") : null,
+            d.OrderComplete && shortL.Count > 0 ? Ui.Banner(ShortBanner(shortL, byMat, m => table.Rows.FirstOrDefault(rw => (string?)rw[0] == m)?[2] as string ?? "", max.Complete ? max : null), shortSev) : null,
             d.OrderComplete && incL.Count > 0 ? Ui.Banner($"CHƯA ĐỦ DỮ LIỆU cho {incL.Count} mã NPL (thiếu định mức ở size có trong đơn – nhu cầu chỉ tạm tính): " +
                 string.Join("; ", d.Issues.Where(i => i.Material is not null).Select(i => i.Message).Distinct()), "warn") : null,
             r.Status == FulfillStatus.Enough ? Ui.Banner("ĐỦ NPL – tồn khả dụng đáp ứng toàn bộ nhu cầu.", "ok") : null);
-        var max = X.Reports.MaxSets(o).Summary;
         var maxLine = max.Complete
             ? Ui.Banner(max.Stages is { Count: > 0 }
                 ? $"Theo cơ cấu size của đơn: {max.StageText}" + (max.ShortStagesText.Length > 0 ? $" – thiếu NPL {max.ShortStagesText}." : " – đủ NPL mọi khâu.")

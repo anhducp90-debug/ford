@@ -31,6 +31,16 @@ public sealed record MaxSetsSummary(bool Complete, decimal OrderedSets, decimal 
     /// <summary>"Cắt được 400 · Sản xuất được 400 · Đóng gói được 0 / 400 bộ".</summary>
     public string StageText => Stages is not { Count: > 0 } ? "" :
         string.Join(" · ", Stages.Select(s => $"{s.Name} được {AuditLog.N(s.Done)}")) + $" / {AuditLog.N(OrderedSets)} bộ";
+
+    public StageMax? Stage(string? type) => Stages?.FirstOrDefault(s => s.Type == type);
+    /// <summary>Màu cảnh báo khi thiếu NPL ở các khâu cho trước (xem <see cref="OrderStages.Severity"/>): có khâu "bad" thì "bad".</summary>
+    public string SeverityOf(IEnumerable<string> types)
+    {
+        var sev = types.Distinct().Select(t => OrderStages.Severity(t, this)).ToList();
+        return sev.Count == 0 ? "ok" : sev.Contains("bad") ? "bad" : "warn";
+    }
+    /// <summary>Màu cảnh báo theo các khâu không đủ NPL cho cả đơn ("ok" khi mọi khâu đủ).</summary>
+    public string Severity => Stages is { Count: > 0 } ? SeverityOf(Stages.Where(s => s.Own < OrderedSets).Select(s => s.Type)) : MaxSets < OrderedSets ? "bad" : "ok";
 }
 
 /// <summary>Khâu sản xuất theo loại BOM: Cắt (BOM Tổ cắt), Sản xuất, Đóng gói. Thiếu NPL của BOM khâu nào thì báo đúng khâu đó.</summary>
@@ -43,6 +53,28 @@ public static class OrderStages
     public static Dictionary<string, List<string>> ByMaterial(DemandResult d, IReadOnlyDictionary<string, string?> bomTypes) =>
         d.Sources.Where(x => x.Qty > 0).GroupBy(x => x.MaterialCode, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => Order.Where(t => g.Any(x => bomTypes.GetValueOrDefault(x.BomId) == t)).ToList(), StringComparer.Ordinal);
+
+    /// <summary>
+    /// Thiếu NPL khâu này tô màu gì. Đóng gói: luôn vàng (đã may xong, chỉ chờ phụ liệu đóng gói).
+    /// Cắt: theo % số bộ cắt được / tổng đơn. Sản xuất: theo % số bộ đồng bộ (cắt được và đủ NPL sản xuất) / tổng đơn.
+    /// Từ <see cref="WarnFromPct"/>% trở lên: vàng ("warn"); dưới: đỏ ("bad"). Không tính được số bộ thì đỏ.
+    /// </summary>
+    public static string Severity(string? type, MaxSetsSummary? m)
+    {
+        if (type == IssueScopes.DongGoi) return "warn";
+        return Pct(type, m) is decimal p && p >= WarnFromPct ? "warn" : "bad";
+    }
+
+    /// <summary>Ngưỡng % (số bộ khâu làm được / tổng đơn) từ đó thiếu NPL khâu Cắt / Sản xuất chỉ cảnh báo vàng.</summary>
+    public const decimal WarnFromPct = 80m;
+
+    /// <summary>% số bộ khâu làm được so với tổng đơn (Cắt: cắt được; Sản xuất: đồng bộ). null khi chưa tính được.</summary>
+    public static decimal? Pct(string? type, MaxSetsSummary? m) =>
+        m is { Complete: true, OrderedSets: > 0 } && m.Stage(type) is StageMax s ? Math.Round(s.Done / m.OrderedSets * 100, 1) : null;
+
+    /// <summary>"cắt được 94%" / "đồng bộ 67%" / "" (Đóng gói hoặc chưa tính được).</summary>
+    public static string PctText(string? type, MaxSetsSummary? m) =>
+        type == IssueScopes.DongGoi || Pct(type, m) is not decimal p ? "" : (type == IssueScopes.ToCat ? "cắt được " : "đồng bộ ") + AuditLog.N(p) + "%";
 
     /// <summary>Tên các khâu của một mã ("Cắt", "Sản xuất, Đóng gói"…).</summary>
     public static string Text(IReadOnlyDictionary<string, List<string>> byMat, string material) =>

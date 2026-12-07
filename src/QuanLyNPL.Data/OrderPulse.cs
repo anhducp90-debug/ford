@@ -8,7 +8,7 @@ public sealed record OrderPulseRow(long Id, string No, string Customer, string P
     decimal IssuedPct, int SizesOpen, string SizesText, decimal? MaxSets, string Limiting,
     int ShortMaterials, string ShortText, int PlacesShort, int PlacesSurplus, string PlaceText,
     int LossLines, decimal LossQtyMaxPct, int OverIssues, bool Incomplete, string Status, string Severity, int Risk,
-    string ShortStage = "", MaxSetsSummary? Max = null)
+    string ShortStage = "", MaxSetsSummary? Max = null, string ShortSeverity = "", string ShortStatus = "")
 {
     /// <summary>Khâu quyết định số bộ làm hết được ("" = đủ mọi khâu hoặc chưa tính được).</summary>
     public string LimitStage => Max?.Binding?.Name ?? "";
@@ -103,7 +103,14 @@ public sealed class OrderPulseService(SqliteConnection c, OrderService orders, S
                 if (m.Complete) { maxSets = m.MaxSets; max = m; limiting = string.Join(", ", m.Limiting.Take(3)); }
             }
             // Thiếu NPL của BOM khâu nào thì báo khâu đó; nhiều khâu cùng thiếu thì báo khâu sớm nhất (thiếu NPL cắt là chưa bắt đầu được)
-            var shortStage = OrderStages.Name(OrderStages.Earliest(byMat, shortLines.Select(l => l.MaterialCode)));
+            var shortType = OrderStages.Earliest(byMat, shortLines.Select(l => l.MaterialCode));
+            var shortStage = OrderStages.Name(shortType);
+            // Màu: Đóng gói vàng; Cắt / Sản xuất theo % số bộ làm được / tổng đơn – khâu nào thiếu đỏ thì cả đơn đỏ
+            var shortTypes = shortLines.SelectMany(l => byMat.TryGetValue(l.MaterialCode, out var st) ? st : new List<string>()).Distinct().ToList();
+            var shortSev = shortLines.Count == 0 ? "ok" : max is null || shortTypes.Count == 0 ? "bad" : max.SeverityOf(shortTypes);
+            var shortPct = OrderStages.PctText(shortType, max);
+            var shortStatus = shortStage.Length > 0 ? $"Thiếu NPL khâu {shortStage}" + (shortPct.Length > 0 ? $" ({shortPct})" : "") : "Thiếu NPL";
+            var stageRank = shortStage switch { "Cắt" => 2, "Sản xuất" => 1, _ => 0 };
 
             // Tiến độ cấp theo size (như Tiến độ cấp phát theo size)
             var prog = issue.Progress(o.Id);
@@ -132,8 +139,9 @@ public sealed class OrderPulseService(SqliteConnection c, OrderService orders, S
             var (status, sev, risk) =
                 incomplete ? ("Thiếu dữ liệu BOM", "bad", 90) :
                 late ? ("Quá hạn giao, chưa cấp đủ", "bad", 85) :
-                shortLines.Count > 0 ? (shortStage.Length > 0 ? $"Thiếu NPL khâu {shortStage}" : "Thiếu NPL", "bad", shortStage switch { "Cắt" => 82, "Sản xuất" => 81, _ => 80 }) :
+                shortLines.Count > 0 && shortSev == "bad" ? (shortStatus, "bad", 80 + stageRank) :
                 pShort > 0 ? ("Tổ đang thiếu NPL", "bad", 70) :
+                shortLines.Count > 0 ? (shortStatus, "warn", 62 + stageRank) :
                 soon ? ("Sắp đến hạn, chưa cấp đủ", "warn", 60) :
                 pSurplus > 0 ? ("Tổ đang dư NPL", "warn", 50) :
                 lossN > 0 || overN > 0 ? ("Có hao hụt / cấp vượt", "warn", 40) :
@@ -143,7 +151,8 @@ public sealed class OrderPulseService(SqliteConnection c, OrderService orders, S
             rows.Add(new(o.Id, o.No, o.CustomerCode, o.ProductCode, o.DueDate, o.TotalSets, pct, open.Select(p => p.P.Size).Distinct().Count(), sizesText,
                 maxSets, limiting, shortLines.Count,
                 ShortByStage(byMat, shortLines),
-                pShort, pSurplus, placeText, lossN, lossPct, overN, incomplete, status, sev, risk + (cannotFinish ? 5 : 0), shortStage, max));
+                pShort, pSurplus, placeText, lossN, lossPct, overN, incomplete, status, sev, risk + (cannotFinish ? 5 : 0), shortStage, max,
+                shortLines.Count > 0 ? shortSev : "", shortLines.Count > 0 ? shortStatus : ""));
         }
 
         var mats = Db.Query(c, "SELECT code,name,unit FROM material", r => (code: r.GetString(0), name: r.GetString(1), unit: r.GetString(2)))

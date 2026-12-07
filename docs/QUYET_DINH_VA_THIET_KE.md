@@ -446,3 +446,14 @@ Chưa làm: C-01 (chuyển kho sang Private: thao tác trên GitHub của chủ 
 - Đóng đơn theo dung sai: ghi lại các dòng dư được chấp nhận (`app_setting` `close_tolerated:{đơn}`); kiểm tra toàn vẹn không còn báo mãi "đã đóng nhưng còn dư" cho các dòng này, nhưng dư tăng thêm sau khi đóng vẫn báo.
 - Sao lưu trước nâng cấp giữ 5 bản **mới nhất theo thời gian tệp** (trước xếp theo tên nên "v9" đứng trên "v14", xóa nhầm bản mới).
 - Bộ đếm mở khóa `MasterData` / `MachineLock` dùng `Interlocked`; nhóm test "MasterData" không chạy song song với test khác (trước có test lỗi ngẫu nhiên do trạng thái tĩnh dùng chung).
+
+## 42. Màu cảnh báo thiếu NPL theo khâu (12/2026)
+
+Chủ dự án chốt:
+- **Thiếu NPL khâu Đóng gói: cảnh báo vàng** (áo đã cắt, may xong, chỉ chờ phụ liệu đóng gói).
+- **Thiếu NPL khâu Cắt:** màu theo **% số bộ cắt được / tổng đơn**.
+- **Thiếu NPL khâu Sản xuất:** màu theo **% số bộ đồng bộ / tổng đơn** (bộ đồng bộ = cắt được và đủ NPL sản xuất; khâu Cắt kẹt thì số bộ đồng bộ cũng giảm).
+- Ngưỡng: từ **80%** trở lên vàng, dưới 80% đỏ (`OrderStages.WarnFromPct`). Đơn thiếu ở nhiều khâu: có một khâu đỏ thì cả đơn đỏ.
+- Áp dụng: trạng thái đơn ở Tổng quan ("Thiếu NPL khâu Cắt (cắt được 90%)"), thẻ "Đơn đang thiếu NPL" / "Không đủ NPL làm hết đơn" (vàng khi mọi đơn chỉ thiếu mức vàng), modal chi tiết (ô số bộ từng khâu), dải cảnh báo của màn Kiểm tra đáp ứng (kèm % từng khâu). Đơn thiếu mức vàng xếp sau "Tổ đang thiếu NPL".
+- Nhãn "THIẾU" từng mã NPL trong bảng vẫn đỏ: đó là sự thật của mã đó, màu mức độ nằm ở cấp đơn.
+
