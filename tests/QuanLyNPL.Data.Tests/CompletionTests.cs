@@ -164,7 +164,7 @@ public class MaxSetsTests
         Assert.Equal(15m, sum.MaxSets);                   // 75% × 20 bộ
         Assert.Equal(new[] { "VAI" }, sum.Limiting);
         Assert.Equal("VAI", mix.Rows[0][0]);
-        Assert.Equal("m", mix.Rows[0][2]); Assert.Equal(75m, mix.Rows[0][5]);
+        Assert.Equal("m", mix.Rows[0][2]); Assert.Equal(75m, mix.Rows[0][6]);
         // Riêng từng size: 110/56 cần VAI 2 + KHOA 1/bộ → min(30/2, 100/1)=15 ; 120/60 → min(15, 100/2=50)=15
         Assert.Equal(15m, size.Rows.Single(r => (string)r[0]! == "110/56")[2]);
         f.Stock.Confirm(f.Stock.CreateDraft("IN", "N2", new[] { ("VAI", 100m) }));   // dư thừa → không vượt số bộ đặt
@@ -307,7 +307,7 @@ public class IssuedCountsTowardsDemandTests
         Assert.Equal((0m, 0m), (l.LossIssued, l.OtherOut));
         Assert.Equal(l.OnHand, l.Received - l.Issued - l.LossIssued - l.OtherOut);
         var row = new ReportService(f.C, f.Orders, f.Stock).OrderAvailability(o1).Rows.Single();
-        Assert.Equal(4m, row[4]); Assert.Equal("THỪA", row[5]);
+        Assert.Equal(4m, row[5]); Assert.Equal("THỪA", row[6]);
 
         f.Stock.Confirm(d1);                                                     // xác nhận: rời "giữ" sang "đã cấp"
         l = f.Stock.CheckOrder(o1, f.Orders).Lines.Single();

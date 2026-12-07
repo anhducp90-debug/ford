@@ -116,6 +116,10 @@ public sealed class OrderService(SqliteConnection c)
     /// <summary>Tính nhu cầu hoàn toàn từ snapshot: đổi BOM/cấu hình về sau không ảnh hưởng đơn cũ.</summary>
     public DemandResult CalculateDemand(long orderId) => Calculate(LoadSnapshot(orderId), LoadLines(orderId));
 
+    /// <summary>Loại BOM (TO_CAT / SAN_XUAT / DONG_GOI) của từng BOM trong cấu hình đơn; cấu hình chụp từ bản cũ chưa ghi loại thì đọc từ danh mục BOM.</summary>
+    public Dictionary<string, string?> BomTypes(OrderSnapshot snap) => snap.Boms.GroupBy(b => b.Id).ToDictionary(g => g.Key, g => g.First().Type ??
+        Db.Scalar(c, "SELECT type FROM bom WHERE id=$i", null, ("$i", long.TryParse(g.Key, out var id) ? id : 0)) as string);
+
     public static DemandResult Calculate(OrderSnapshot snap, IReadOnlyList<OrderLine> lines)
     {
         // BOM Tổ cắt / Đóng gói không bắt buộc: chưa có phiên bản hiệu lực = không dùng

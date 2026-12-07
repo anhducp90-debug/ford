@@ -400,7 +400,7 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
     Expect(pu.PlacesShort == shortPlaces, $"tổng quan: tổ thiếu = {pu.PlacesShort} khớp Cân đối tổ ({shortPlaces})");
     Expect(pu.Orders.Zip(pu.Orders.Skip(1)).All(z => z.First.Risk >= z.Second.Risk), "tổng quan: đơn rủi ro nhất xếp trên cùng");
     var dash = All<QuanLyNPL.App.Screens.DashboardScreen>().First();
-    Expect(dash.AlertTitles.Contains("Đơn đang thiếu NPL") && dash.AlertTitles.Contains("Không đủ NPL may hết đơn") && dash.AlertTitles.Contains("Tổ đang thiếu NPL") && dash.AlertTitles.Contains("Tổ đang dư NPL"),
+    Expect(dash.AlertTitles.Contains("Đơn đang thiếu NPL") && dash.AlertTitles.Contains("Không đủ NPL làm hết đơn") && dash.AlertTitles.Contains("Tổ đang thiếu NPL") && dash.AlertTitles.Contains("Tổ đang dư NPL"),
         "tổng quan: chỉ hiện cảnh báo đang có (" + string.Join(", ", dash.AlertTitles) + ")");
     Expect(!dash.AlertTitles.Contains("Cấp vượt số lượng đơn") && HasTextAny("Đã kiểm tra, không có vấn đề"), "tổng quan: cảnh báo không phát sinh thì không hiện thẻ, chỉ ghi dòng đã kiểm tra");
     Expect(!All<DataGrid>().Any(), "tổng quan: không hiện bảng chi tiết trên màn chính");
@@ -511,8 +511,8 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
         "kiểm tra đáp ứng: bảng có cột ĐVT, không cộng lẫn m / cái / cuộn");
     {   // mỗi dòng phải cân: Tồn = Thực nhập − Đã cấp − Bù hao hụt − Xuất khác; Cân đối = Đã cấp + Tồn − Giữ đơn khác − Nhu cầu
         var av = x.Reports.OrderAvailability(x.Q.Orders().First(o => o.No == "DH-0412").Id);
-        Expect(av.Headers[4].StartsWith("Cân đối") && av.Rows.All(r => (decimal)r[6]! - (decimal)r[7]! - (decimal)r[8]! - (decimal)r[9]! == (decimal)r[10]!
-            && (decimal)r[7]! + (decimal)r[10]! - (decimal)r[12]! - (decimal)r[3]! == (decimal)r[4]!), "kiểm tra đáp ứng: mọi dòng tự cân, có cột Cân đối (+ thừa / − thiếu)");
+        Expect(av.Headers[3] == "Khâu" && av.Headers[5].StartsWith("Cân đối") && av.Rows.All(r => (decimal)r[7]! - (decimal)r[8]! - (decimal)r[9]! - (decimal)r[10]! == (decimal)r[11]!
+            && (decimal)r[8]! + (decimal)r[11]! - (decimal)r[13]! - (decimal)r[4]! == (decimal)r[5]!), "kiểm tra đáp ứng: mọi dòng tự cân, có cột Khâu và Cân đối (+ thừa / − thiếu)");
         foreach (var r in av.Rows) Console.WriteLine("  ĐÁP ỨNG " + string.Join(" | ", r));
     }
     Go("Số bộ tối đa sản xuất được"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))), "DH-0412");

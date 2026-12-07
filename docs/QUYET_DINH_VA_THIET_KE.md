@@ -397,3 +397,22 @@ PDF trộn trang dọc và trang ngang thì máy in áp chiều trang đầu cho
   - Đường dẫn tệp dữ liệu chỉ hiện ở màn Sao lưu.
   - Lưu phiếu nhập và ghi danh mục + nhật ký chạy trong một giao dịch.
   - Kiểm tra tồn âm khi xóa phiếu cộng bằng decimal.
+
+## 39. Cảnh báo thiếu NPL theo khâu (12/2026)
+
+Ba loại BOM ứng với ba khâu: **Cắt** (BOM Tổ cắt), **Sản xuất**, **Đóng gói**. Thiếu NPL của BOM khâu nào thì cảnh báo đúng khâu đó. Ví dụ: thiếu thẻ bài đóng gói không có nghĩa là chưa cắt hay may được.
+
+- **Số bộ theo khâu**:
+  - Mỗi khâu chỉ xét NPL thuộc BOM của khâu đó.
+  - "Làm được tới hết khâu" không vượt khâu trước: không may quá số đã cắt, không đóng gói quá số đã may.
+  - Ví dụ: "Cắt được 400 · Sản xuất được 400 · Đóng gói được 0 / 400 bộ".
+  - Số bộ tối đa của đơn (bộ hoàn chỉnh) vẫn theo công thức cũ, bằng số của khâu cuối.
+  - Khâu không có BOM (Cắt / Đóng gói không bắt buộc) thì không hiện.
+- **Trạng thái đơn**: "Thiếu NPL khâu Cắt / Sản xuất / Đóng gói".
+  - Nhiều khâu cùng thiếu thì báo khâu sớm nhất (thiếu NPL cắt là chưa bắt đầu được).
+  - Danh sách mã thiếu ghi theo khâu, vd "Cắt: VAI 242,6 · Đóng gói: THE 400".
+- **"Không đủ NPL làm hết đơn"** (trước là "… may hết đơn"): "hụt N bộ, giới hạn bởi …" ghi khâu quyết định số bộ, tức là khâu làm được ít bộ nhất.
+- Kiểm tra đáp ứng, Cảnh báo thiếu và Số bộ tối đa có thêm:
+  - Cột **Khâu**.
+  - Dòng tóm tắt thiếu NPL theo từng khâu.
+- Một mã dùng ở nhiều khâu thì thuộc mọi khâu đó. Tồn kho tính chung cho cả đơn, như trước.

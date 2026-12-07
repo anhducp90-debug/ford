@@ -179,7 +179,7 @@ public class ReportTests
         Assert.Equal(2, all.Rows.Count);
         Assert.Contains("THIẾU NPL", all.Filters[0]);
         var short1 = rep.OrderAvailability(o, onlyShortage: true).Rows.Single();
-        Assert.Equal("CHI", short1[0]); Assert.Equal("cuộn", short1[2]); Assert.Equal(-3.5m, short1[4]); Assert.Equal("THIẾU", short1[5]);
+        Assert.Equal("CHI", short1[0]); Assert.Equal("cuộn", short1[2]); Assert.Equal(-3.5m, short1[5]); Assert.Equal("THIẾU", short1[6]);
     }
 
     [Fact]

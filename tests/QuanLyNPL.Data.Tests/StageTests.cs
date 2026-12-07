@@ -1,0 +1,90 @@
+using QuanLyNPL.Core;
+using QuanLyNPL.Data;
+using Xunit;
+
+/// <summary>
+/// Ba loại BOM ứng với ba khâu: Cắt (BOM Tổ cắt), Sản xuất, Đóng gói.
+/// Thiếu NPL của BOM khâu nào thì cảnh báo đúng khâu đó: thiếu bao bì đóng gói không có nghĩa là chưa cắt / may được.
+/// </summary>
+public class StageTests
+{
+    // 1 bộ = áo + quần. Cắt: VAI 1 m / chủng loại → 2 m/bộ. Sản xuất: CHI 0,1 / chủng loại → 0,2/bộ. Đóng gói (theo bộ): KHOA 1/bộ.
+    static (Fixture f, long o, ReportService rep, OrderPulseService pulse) Setup(decimal vai, decimal chi, decimal khoa)
+    {
+        var f = new Fixture();
+        var d0 = new DateTime(2026, 1, 1);
+        f.BomAll(d0, new[] { new BomLineInput("VAI", "*", 1m) });
+        foreach (var v in new[] { f.VAo, f.VQuan }) f.Bom.AddVersion(f.Bom.CreateBom(v, BomType.SanXuat), d0, new[] { new BomLineInput("CHI", "*", 0.1m) });
+        f.Bom.AddVersion(f.Bom.CreateSetBom(f.Prod, BomType.DongGoi), d0, new[] { new BomLineInput("KHOA", "*", 1m) });
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 10) });
+        var lines = new[] { ("VAI", vai), ("CHI", chi), ("KHOA", khoa) }.Where(x => x.Item2 > 0).ToList();
+        if (lines.Count > 0) f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", lines));
+        var rep = new ReportService(f.C, f.Orders, f.Stock);
+        return (f, o, rep, new OrderPulseService(f.C, f.Orders, f.Stock, f.Iss, rep));
+    }
+
+    [Fact]
+    public void PackagingShort_CutAndSewStillFull_WarnsPackagingStage()
+    {
+        var (f, o, rep, pulse) = Setup(vai: 20, chi: 2, khoa: 0);
+        var m = rep.MaxSets(o).Summary;
+        Assert.Equal(0m, m.MaxSets);                                         // hết đơn cần cả đóng gói → 0 bộ hoàn chỉnh
+        Assert.Equal(new[] { ("Cắt", 10m), ("Sản xuất", 10m), ("Đóng gói", 0m) }, m.Stages!.Select(s => (s.Name, s.Done)));
+        Assert.Equal("Đóng gói", m.Bottleneck!.Name);
+        Assert.Equal(new[] { "KHOA" }, m.Bottleneck.Limiting);
+        Assert.Equal("Cắt được 10 · Sản xuất được 10 · Đóng gói được 0 / 10 bộ", m.StageText);
+
+        var row = pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today).Orders.Single();
+        Assert.Equal("Thiếu NPL khâu Đóng gói", row.Status);
+        Assert.Equal("Đóng gói", row.ShortStage);
+        Assert.Equal("Đóng gói", row.LimitStage);
+        Assert.StartsWith("Đóng gói: KHOA 10", row.ShortText);
+
+        var av = rep.OrderAvailability(o);
+        Assert.Equal("Khâu", av.Headers[3]);
+        Assert.Equal("Đóng gói", av.Rows.Single(r => (string)r[0]! == "KHOA")[3]);
+        Assert.Equal("Cắt", av.Rows.Single(r => (string)r[0]! == "VAI")[3]);
+        Assert.Contains(av.Filters, x => x == "Thiếu NPL khâu Đóng gói: KHOA");
+        Assert.Contains(rep.MaxSets(o).ByOrderMix.Filters, x => x.EndsWith("– thiếu NPL khâu Đóng gói (KHOA)"));
+    }
+
+    [Fact]
+    public void CutShort_WarnsCutStage_LaterStagesCappedByCut()
+    {
+        var (f, o, rep, pulse) = Setup(vai: 10, chi: 2, khoa: 0);           // vải đủ 5 bộ, thiếu cả bao bì
+        var m = rep.MaxSets(o).Summary;
+        Assert.Equal(new[] { ("Cắt", 5m, 5m), ("Sản xuất", 10m, 5m), ("Đóng gói", 0m, 0m) }, m.Stages!.Select(s => (s.Name, s.Own, s.Done)));
+        Assert.Equal("Cắt", m.Bottleneck!.Name);                             // khâu đầu tiên bị kẹt → trạng thái
+        Assert.Equal("Đóng gói", m.Binding!.Name);                           // khâu quyết định số bộ hoàn chỉnh (0 bộ)
+        Assert.Equal("khâu Cắt (VAI), khâu Đóng gói (KHOA)", m.ShortStagesText);
+        var row = pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today).Orders.Single();
+        Assert.Equal("Thiếu NPL khâu Cắt", row.Status);
+        Assert.Equal("Đóng gói", row.LimitStage);
+        Assert.Equal("KHOA", row.Limiting);
+        Assert.Equal("Cắt: VAI 10 · Đóng gói: KHOA 10", row.ShortText);
+        Assert.Contains(rep.OrderAvailability(o).Filters, x => x == "Thiếu NPL khâu Cắt: VAI · khâu Đóng gói: KHOA");
+    }
+
+    [Fact]
+    public void SewingShort_WarnsProductionStage()
+    {
+        var (f, o, rep, pulse) = Setup(vai: 20, chi: 1, khoa: 10);
+        var m = rep.MaxSets(o).Summary;
+        Assert.Equal(5m, m.MaxSets);
+        Assert.Equal("Sản xuất", m.Bottleneck!.Name);
+        Assert.Equal(new[] { ("Cắt", 10m), ("Sản xuất", 5m), ("Đóng gói", 5m) }, m.Stages!.Select(s => (s.Name, s.Done)));
+        Assert.Equal("Thiếu NPL khâu Sản xuất", pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today).Orders.Single().Status);
+    }
+
+    [Fact]
+    public void AllEnough_NoBottleneck()
+    {
+        var (f, o, rep, pulse) = Setup(vai: 20, chi: 2, khoa: 10);
+        var m = rep.MaxSets(o).Summary;
+        Assert.Equal(10m, m.MaxSets);
+        Assert.Null(m.Bottleneck);
+        var row = pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today).Orders.Single();
+        Assert.Equal(0, row.ShortMaterials);
+        Assert.Equal("", row.LimitStage);
+    }
+}

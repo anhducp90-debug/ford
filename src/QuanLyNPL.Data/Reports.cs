@@ -9,8 +9,52 @@ public sealed record ReportTable(string Title, IReadOnlyList<string> Filters, IR
 public sealed record ReportFilter(DateTime? From = null, DateTime? To = null, long? CustomerId = null, long? ProductId = null,
     long? OrderId = null, string? MaterialCode = null, bool OnlyShortage = false, string? Group = null, long? SupplierId = null, int SlowDays = 90);
 
+/// <summary>
+/// Số bộ làm được ở một khâu (Cắt → Sản xuất → Đóng gói). Own: chỉ xét NPL của BOM khâu đó.
+/// Done: làm được tới hết khâu này = min(Own của khâu này và các khâu trước) – không may quá số đã cắt, không đóng gói quá số đã may.
+/// </summary>
+public sealed record StageMax(string Type, decimal Own, decimal Done, IReadOnlyList<string> Limiting)
+{
+    public string Name => OrderStages.Name(Type);
+}
+
 /// <summary>Kết quả tóm tắt số bộ tối đa theo cơ cấu size của đơn.</summary>
-public sealed record MaxSetsSummary(bool Complete, decimal OrderedSets, decimal MaxSets, decimal Ratio, IReadOnlyList<string> Limiting);
+public sealed record MaxSetsSummary(bool Complete, decimal OrderedSets, decimal MaxSets, decimal Ratio, IReadOnlyList<string> Limiting, IReadOnlyList<StageMax>? Stages = null)
+{
+    /// <summary>Khâu đầu tiên không đủ NPL cho cả đơn (null = mọi khâu đủ) – dùng cho trạng thái: thiếu NPL cắt thì chưa bắt đầu được.</summary>
+    public StageMax? Bottleneck => Stages?.FirstOrDefault(s => s.Own < OrderedSets);
+    /// <summary>Khâu quyết định số bộ làm hết được (ít bộ nhất; bằng nhau thì khâu trước) – dùng cho "hụt N bộ, giới hạn bởi …".</summary>
+    public StageMax? Binding => Stages?.Where(s => s.Own < OrderedSets).OrderBy(s => s.Own).FirstOrDefault();
+    /// <summary>"khâu Cắt (VAI_XANH), khâu Sản xuất (NUT)" – mọi khâu không đủ NPL cho cả đơn.</summary>
+    public string ShortStagesText => Stages is null ? "" :
+        string.Join(", ", Stages.Where(s => s.Own < OrderedSets).Select(s => $"khâu {s.Name} ({string.Join(", ", s.Limiting)})"));
+    /// <summary>"Cắt được 400 · Sản xuất được 400 · Đóng gói được 0 / 400 bộ".</summary>
+    public string StageText => Stages is not { Count: > 0 } ? "" :
+        string.Join(" · ", Stages.Select(s => $"{s.Name} được {AuditLog.N(s.Done)}")) + $" / {AuditLog.N(OrderedSets)} bộ";
+}
+
+/// <summary>Khâu sản xuất theo loại BOM: Cắt (BOM Tổ cắt), Sản xuất, Đóng gói. Thiếu NPL của BOM khâu nào thì báo đúng khâu đó.</summary>
+public static class OrderStages
+{
+    public static readonly string[] Order = IssueScopes.Types;
+    public static string Name(string? type) => type switch { IssueScopes.ToCat => "Cắt", IssueScopes.SanXuat => "Sản xuất", IssueScopes.DongGoi => "Đóng gói", _ => "" };
+
+    /// <summary>Các khâu dùng từng mã NPL (theo thứ tự Cắt, Sản xuất, Đóng gói). Một mã có thể thuộc nhiều khâu.</summary>
+    public static Dictionary<string, List<string>> ByMaterial(DemandResult d, IReadOnlyDictionary<string, string?> bomTypes) =>
+        d.Sources.Where(x => x.Qty > 0).GroupBy(x => x.MaterialCode, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => Order.Where(t => g.Any(x => bomTypes.GetValueOrDefault(x.BomId) == t)).ToList(), StringComparer.Ordinal);
+
+    /// <summary>Tên các khâu của một mã ("Cắt", "Sản xuất, Đóng gói"…).</summary>
+    public static string Text(IReadOnlyDictionary<string, List<string>> byMat, string material) =>
+        byMat.TryGetValue(material, out var l) ? string.Join(", ", l.Select(Name)) : "";
+
+    /// <summary>Khâu sớm nhất trong các mã đang thiếu (thiếu NPL cắt thì chưa bắt đầu được – báo trước).</summary>
+    public static string? Earliest(IReadOnlyDictionary<string, List<string>> byMat, IEnumerable<string> materials)
+    {
+        var set = materials.SelectMany(m => byMat.TryGetValue(m, out var l) ? l : new List<string>()).ToHashSet();
+        return Order.FirstOrDefault(set.Contains);
+    }
+}
 
 public sealed partial class ReportService(SqliteConnection c, OrderService orders, StockService stock)
 {
@@ -165,14 +209,22 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         var maxMix = Math.Floor(k * total);
         var limiting = mixRows.Where(x => x.ratio == mixRows[0].ratio).Select(x => x.mat).ToList();
 
+        var byMat = OrderStages.ByMaterial(d, orders.BomTypes(snap));
+        var stages = StagesOf(mixRows, byMat, total);
+
         var filters = Describe(new ReportFilter(OrderId: orderId));
         var incomplete = !d.IsComplete;
         if (incomplete) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()) + " – không kết luận số bộ tối đa.");
-        else filters.Add($"Theo cơ cấu size của đơn: tối đa {maxMix:#,##0} / {total:#,##0} bộ ({k * 100:0.#}%), giới hạn bởi: {string.Join(", ", limiting)}");
+        else
+        {
+            filters.Add($"Theo cơ cấu size của đơn: tối đa {maxMix:#,##0} / {total:#,##0} bộ ({k * 100:0.#}%), giới hạn bởi: {string.Join(", ", limiting)}");
+            var sum = new MaxSetsSummary(true, total, maxMix, k, limiting, stages);
+            if (stages.Count > 0) filters.Add("Theo khâu: " + sum.StageText + (sum.ShortStagesText.Length > 0 ? " – thiếu NPL " + sum.ShortStagesText : " – đủ NPL mọi khâu"));
+        }
 
         var byMix = new ReportTable("Số bộ tối đa – theo cơ cấu size của đơn", filters,
-            new[] { "Mã NPL", "Tên", "ĐVT", "Nhu cầu cả đơn", "Đã cấp + tồn khả dụng", "Đáp ứng %", "Số bộ tối đa theo mã" },
-            mixRows.Select(x => new object?[] { x.mat, MatName(x.mat), MatUnit(x.mat), Math.Round(x.need, 2), x.avail, Math.Round(Math.Min(x.ratio, 9.99m) * 100, 1), Math.Floor(Math.Min(x.ratio, 1m) * total) }).ToList());
+            new[] { "Mã NPL", "Tên", "ĐVT", "Khâu", "Nhu cầu cả đơn", "Đã cấp + tồn khả dụng", "Đáp ứng %", "Số bộ tối đa theo mã" },
+            mixRows.Select(x => new object?[] { x.mat, MatName(x.mat), MatUnit(x.mat), OrderStages.Text(byMat, x.mat), Math.Round(x.need, 2), x.avail, Math.Round(Math.Min(x.ratio, 9.99m) * 100, 1), Math.Floor(Math.Min(x.ratio, 1m) * total) }).ToList());
 
         var sizeRows = new List<object?[]>();
         foreach (var l in lines)
@@ -185,7 +237,7 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         }
         var bySize = new ReportTable("Số bộ tối đa – riêng từng size", filters,
             new[] { "Size", "Số bộ đặt", "Tối đa nếu chỉ sản xuất size này", "NPL giới hạn" }, sizeRows);
-        return (byMix, bySize, new MaxSetsSummary(!incomplete, total, incomplete ? 0 : maxMix, incomplete ? 0 : k, limiting));
+        return (byMix, bySize, new MaxSetsSummary(!incomplete, total, incomplete ? 0 : maxMix, incomplete ? 0 : k, limiting, incomplete ? null : stages));
     }
 
     /// <summary>Năng lực của một mã cho đơn = phần đã cấp cho đơn + tồn khả dụng (tồn thực tế − giữ cho đơn khác).</summary>
@@ -197,12 +249,29 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
             .OrderBy(x => x.ratio).ThenBy(x => x.mat, StringComparer.Ordinal).ToList();
 
     /// <summary>Chỉ phần tóm tắt của Số bộ tối đa (cho Tổng quan) – cùng công thức, dùng nhu cầu và vị thế kho đã tính sẵn.</summary>
-    public static MaxSetsSummary MaxSetsSummaryOf(DemandResult d, decimal total, IReadOnlyDictionary<string, StockPosition> pos)
+    public static MaxSetsSummary MaxSetsSummaryOf(DemandResult d, decimal total, IReadOnlyDictionary<string, StockPosition> pos, IReadOnlyDictionary<string, List<string>>? byMat = null)
     {
         if (!d.IsComplete) return new(false, total, 0, 0, Array.Empty<string>());
         var mix = MixRows(d, pos);
         var k = mix.Count == 0 ? 0m : Math.Min(1m, mix.Min(x => x.ratio));
-        return new(true, total, Math.Floor(k * total), k, mix.Where(x => x.ratio == mix[0].ratio).Select(x => x.mat).ToList());
+        return new(true, total, Math.Floor(k * total), k, mix.Where(x => x.ratio == mix[0].ratio).Select(x => x.mat).ToList(),
+            byMat is null ? null : StagesOf(mix, byMat, total));
+    }
+
+    /// <summary>Số bộ làm được theo từng khâu có BOM: mỗi khâu chỉ xét NPL của khâu đó; "làm được tới hết khâu" không vượt khâu trước.</summary>
+    static List<StageMax> StagesOf(List<(string mat, decimal need, decimal avail, decimal ratio)> mix, IReadOnlyDictionary<string, List<string>> byMat, decimal total)
+    {
+        var res = new List<StageMax>(); var done = total;
+        foreach (var t in OrderStages.Order)
+        {
+            var rows = mix.Where(x => byMat.TryGetValue(x.mat, out var l) && l.Contains(t)).ToList();
+            if (rows.Count == 0) continue;   // khâu không có BOM (Cắt / Đóng gói không bắt buộc)
+            var min = rows.Min(x => x.ratio);
+            var own = Math.Floor(Math.Min(1m, min) * total);
+            done = Math.Min(done, own);
+            res.Add(new StageMax(t, own, done, own < total ? rows.Where(x => x.ratio == min).Select(x => x.mat).ToList() : new List<string>()));
+        }
+        return res;
     }
 
     string MatUnit(string code) => (string)Db.Scalar(c, "SELECT unit FROM material WHERE code=$c", null, ("$c", code))!;
@@ -211,19 +280,38 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     public ReportTable OrderAvailability(long orderId, bool onlyShortage = false)
     {
         var r = stock.CheckOrder(orderId, orders);
+        var byMat = StagesByMaterial(orderId);
         // Mỗi dòng cân: Tồn thực tế = Thực nhập − Đã cấp cho đơn − Bù hao hụt − Xuất khác / điều chỉnh.
         // Cân đối = Đã cấp + Tồn thực tế − Giữ cho đơn khác − Nhu cầu (dương = thừa, âm = thiếu). Tồn khả dụng không âm; âm = phiếu nháp vượt tồn.
         var rows = r.Lines.Where(l => !onlyShortage || l.Shortage > 0)
             // Kết quả (Cân đối, Trạng thái) đứng ngay sau Nhu cầu để luôn thấy không cần cuộn; bên phải là các cột cấu thành
-            .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), MatUnit(l.MaterialCode), l.Demand, l.Balance,
+            .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), MatUnit(l.MaterialCode), OrderStages.Text(byMat, l.MaterialCode), l.Demand, l.Balance,
                 l.Incomplete ? "CHƯA ĐỦ DỮ LIỆU" : (l.Balance < 0 ? "THIẾU" : l.Balance > 0 ? "THỪA" : "ĐỦ") + (l.OverCommitted ? $" · nháp vượt tồn {AuditLog.N(-l.Available)}" : ""),
                 l.Received, l.Issued, l.LossIssued, l.OtherOut, l.OnHand, l.Held, l.Reserved, Math.Max(0m, l.Available) }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId, OnlyShortage: onlyShortage));
         filters.Insert(0, "Trạng thái đơn: " + StatusText(r.Status));
+        var shortByStage = StageShortText(byMat, r.Lines.Where(l => !l.Incomplete && l.Shortage > 0).Select(l => l.MaterialCode));
+        if (shortByStage.Length > 0) filters.Insert(1, shortByStage);
         var d = orders.CalculateDemand(orderId);
         if (d.Issues.Count > 0) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()) +
             (d.OrderComplete ? " – nhu cầu các dòng này chỉ tạm tính phần size đã có định mức." : ""));
-        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Cân đối (+ thừa / − thiếu)", "Trạng thái", "Thực nhập", "Đã cấp cho đơn", "Bù hao hụt", "Xuất khác / điều chỉnh", "Tồn thực tế", "Giữ cho đơn", "Giữ cho đơn khác", "Tồn khả dụng" }, rows);
+        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Khâu", "Nhu cầu", "Cân đối (+ thừa / − thiếu)", "Trạng thái", "Thực nhập", "Đã cấp cho đơn", "Bù hao hụt", "Xuất khác / điều chỉnh", "Tồn thực tế", "Giữ cho đơn", "Giữ cho đơn khác", "Tồn khả dụng" }, rows);
+    }
+
+    /// <summary>Các khâu (Cắt / Sản xuất / Đóng gói) dùng từng mã NPL của đơn, theo cấu hình BOM đã chụp của đơn.</summary>
+    public Dictionary<string, List<string>> StagesByMaterial(long orderId)
+    {
+        var snap = orders.LoadSnapshot(orderId);
+        return OrderStages.ByMaterial(OrderService.Calculate(snap, orders.LoadLines(orderId)), orders.BomTypes(snap));
+    }
+
+    /// <summary>"Thiếu NPL khâu Cắt: VAI · khâu Đóng gói: THE" – mỗi mã thiếu báo ở mọi khâu dùng nó.</summary>
+    public static string StageShortText(IReadOnlyDictionary<string, List<string>> byMat, IEnumerable<string> shortMaterials)
+    {
+        var list = shortMaterials.ToList();
+        var parts = OrderStages.Order.Select(t => (t, mats: list.Where(m => byMat.TryGetValue(m, out var l) && l.Contains(t)).ToList()))
+            .Where(x => x.mats.Count > 0).Select(x => $"khâu {OrderStages.Name(x.t)}: {string.Join(", ", x.mats)}").ToList();
+        return parts.Count == 0 ? "" : "Thiếu NPL " + string.Join(" · ", parts);
     }
 
     /// <summary>Đáp ứng đơn hàng: mỗi đơn mở một dòng, kèm danh sách mã thiếu.</summary>
