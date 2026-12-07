@@ -428,3 +428,21 @@ Ba loại BOM ứng với ba khâu: **Cắt** (BOM Tổ cắt), **Sản xuất**
 - **T-08:** `Fulfillment` chỉ coi lỗi nghiệp vụ là "chưa đủ dữ liệu". **T-09:** sao lưu ghi tệp tạm, kiểm tra rồi mới đổi tên. **TB-01 (một phần):** bỏ dữ liệu biểu đồ không dùng khỏi `DashData`. **T-10:** sửa mô tả kiến trúc (Avalonia, không Dapper).
 
 Chưa làm vì cần chủ dự án quyết (xem báo cáo audit mục 6): TB-04 xóa vật lý chứng từ, TB-05 thêm "khách đã giao" vào Quyết toán, TB-06 ngưỡng dung sai dư, TB-07 giãn thời gian nhập sai PIN, TB-08 website, cắt gọn tính năng (mục 4 báo cáo), C-01 / C-02 (cấu hình GitHub: kho Private, bỏ bản Admin khỏi artifact).
+
+## 41. Sửa tiếp theo audit: các mục cần quyết định, làm theo đề xuất (12/2026)
+
+Chủ dự án yêu cầu làm nốt theo đề xuất của báo cáo audit. Đã làm (đều có test):
+- **TB-04 (xem lại mục 24):** bản Khách hàng không xóa vật lý chứng từ đã xác nhận (xóa đơn kèm phiếu, xóa phiếu đã xác nhận, dọn dữ liệu khách hàng / mã hàng có phiếu đã xác nhận); dùng "Hủy phiếu đã xác nhận" (phiếu đảo). Phiếu nháp vẫn xóa được. Bản Quản trị giữ nguyên (lý do + PIN + sao lưu) để dọn dữ liệu chạy thử.
+- **TB-05:** Quyết toán (màn hình, PDF, Excel) thêm dòng "Khách đã giao (tổng nhập kho của khách hàng) · tồn kho còn" theo từng mã NPL của đơn. Không đổi mô hình nhập kho theo khách hàng.
+- **TB-06 (xem lại mục 29):** dung sai đóng đơn cấu hình ở Danh mục › Nơi xuất / Nơi nhận › "Mặc định khi lập phiếu" (0–5 % nhu cầu của dòng quyết toán; **mặc định 0 = tắt**, hành vi cũ). Dòng dư nhỏ hơn ngưỡng không chặn đóng đơn; đơn đóng ghi nhật ký "Đóng đơn – dư coi là hao hụt".
+- **TB-07:** giới hạn thử PIN ở tầng dữ liệu, dùng chung PIN đăng nhập và PIN quản lý (cả hộp thoại PIN quản lý và đổi PIN): sai 5 lần khóa 30 giây, 10 lần 60 giây, 15 lần 2 phút… tối đa 15 phút; nhập đúng thì xóa bộ đếm. PIN chỉ khóa giao diện, **không mã hóa tệp dữ liệu**: ai có tệp `data.db` đều đọc được.
+- **TB-02:** bảng nhiều cột ẩn sẵn các cột phụ "Giữ cho đơn", "Chờ nhập", "Chờ xuất", "Vị trí" (bật lại ở "Cột ▾", vẫn có trong Excel / PDF).
+- **Gọn menu (mục 4 báo cáo):** Mã hàng, Chủng loại, Lưới size, Gói cấu hình chuyển từ "Định mức NPL" sang "Danh mục"; xóa mã chết `SetReceiptParties`, `SetLineChecks`, `LineChecks`, biến `missing` của `DemandCalculator`. Giữ lại màn Nhà cung cấp và thông tin NPL vì còn đường vào ở giao diện.
+- **T-02, T-03, T-05, T-07, T-11, T-10:** Tổng quan còn một dòng "n mục khác đã kiểm tra" (chi tiết ở tooltip); Thẻ kho ghi chú cách gộp cột Nhập / Xuất; hook kiểm thử `Dialog.AutoAnswer` chỉ bật được khi có biến môi trường `QLNPL_UITEST=1` (bản chạy thật không có); thông báo thiếu định mức dùng hằng chung thay vì gõ lại chuỗi, so sánh `Ordinal`; cột thẻ "Đơn đang thiếu NPL" đổi thành "Tồn dùng được cho đơn" (Còn phải cấp − Tồn dùng được = Thiếu); CI chỉ dựng bản Khách hàng, lấy phiên bản từ csproj; build không còn cảnh báo.
+
+Chưa làm: C-01 (chuyển kho sang Private: thao tác trên GitHub của chủ dự án), TB-08 (website nằm ở nhánh `website`, ngoài nhánh làm việc của phiên này), menu giữ nguyên các mục Nhà cung cấp / thông tin NPL.
+
+**Gộp chọn lọc vào nhánh làm việc (12/2026).** Chủ dự án yêu cầu chỉ lấy thay đổi cải tiến / củng cố luồng vận hành. **Không lấy** phần cắt bớt tính năng: vẫn giữ thẻ Tổng quan "Tồn vượt tối đa", "Tồn lâu ngày" và mục menu "Tồn hiện tại", "Lịch sử cấu hình". Sửa thêm khi gộp:
+- Đóng đơn theo dung sai: ghi lại các dòng dư được chấp nhận (`app_setting` `close_tolerated:{đơn}`); kiểm tra toàn vẹn không còn báo mãi "đã đóng nhưng còn dư" cho các dòng này, nhưng dư tăng thêm sau khi đóng vẫn báo.
+- Sao lưu trước nâng cấp giữ 5 bản **mới nhất theo thời gian tệp** (trước xếp theo tên nên "v9" đứng trên "v14", xóa nhầm bản mới).
+- Bộ đếm mở khóa `MasterData` / `MachineLock` dùng `Interlocked`; nhóm test "MasterData" không chạy song song với test khác (trước có test lỗi ngẫu nhiên do trạng thái tĩnh dùng chung).

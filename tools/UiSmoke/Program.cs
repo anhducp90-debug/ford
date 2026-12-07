@@ -403,7 +403,7 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
     var dash = All<QuanLyNPL.App.Screens.DashboardScreen>().First();
     Expect(dash.AlertTitles.Contains("Đơn đang thiếu NPL") && dash.AlertTitles.Contains("Không đủ NPL làm hết đơn") && dash.AlertTitles.Contains("Tổ đang thiếu NPL") && dash.AlertTitles.Contains("Tổ đang dư NPL"),
         "tổng quan: chỉ hiện cảnh báo đang có (" + string.Join(", ", dash.AlertTitles) + ")");
-    Expect(!dash.AlertTitles.Contains("Cấp vượt số lượng đơn") && HasTextAny("Đã kiểm tra, không có vấn đề"), "tổng quan: cảnh báo không phát sinh thì không hiện thẻ, chỉ ghi dòng đã kiểm tra");
+    Expect(!dash.AlertTitles.Contains("Cấp vượt số lượng đơn") && HasTextAny("đã kiểm tra, không có vấn đề"), "tổng quan: cảnh báo không phát sinh thì không hiện thẻ, chỉ ghi dòng đã kiểm tra");
     Expect(!All<DataGrid>().Any(), "tổng quan: không hiện bảng chi tiết trên màn chính");
     var safety = x.Flow.Safety().Select(t => t.Title).ToHashSet();
     Expect(safety.All(dash.AlertTitles.Contains), $"tổng quan: hiện cảnh báo an toàn dữ liệu ({safety.Count}) – trước nằm riêng ở Việc cần làm");
@@ -467,8 +467,8 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Go("Khách hàng"); Expect(!HasBtn("Lưu khách hàng") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: màn Khách hàng chỉ xem");
     Go("Nguyên phụ liệu"); Expect(!HasBtn("Lưu NPL mới") && !HasBtn("Nhập từ Excel") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: danh mục NPL chỉ xem");
     Expect(!HasBtn("Lưu quy đổi"), "bản Khách hàng: quy đổi đơn vị NPL nhận từ gói, không sửa");
-    Expect(MainWindow.Modules.Any(m => m.Title == "Định mức NPL" && m.Items.Any(i => i.Title == "Gói cấu hình mã hàng")) && MainWindow.Modules.Select(m => m.Title).SequenceEqual(MainWindow.Modules.Select(m => m.Title).Distinct()),
-        "bản Khách hàng: cùng cây menu theo phân hệ, có Gói cấu hình mã hàng trong Định mức NPL");
+    Expect(MainWindow.Modules.Any(m => m.Title == "Danh mục" && m.Items.Any(i => i.Title == "Gói cấu hình mã hàng") && m.Items.Any(i => i.Title == "Mã hàng")) && MainWindow.Modules.Select(m => m.Title).SequenceEqual(MainWindow.Modules.Select(m => m.Title).Distinct()),
+        "bản Khách hàng: cùng cây menu theo phân hệ, có Gói cấu hình mã hàng và Mã hàng trong Danh mục");
     Go("Lưới size"); Expect(!HasBtn("Lưu lưới mới"), "bản Khách hàng: lưới size chỉ xem");
     Go("Mã hàng"); Expect(!HasBtn("Lưu mã hàng") && HasBtn("Cài gói cấu hình mã hàng (.qlnpl)…"), "bản Khách hàng: mã hàng chỉ xem, có nút cài gói");
     Go("Chủng loại"); Expect(!HasBtn("Lưu chủng loại"), "bản Khách hàng: chủng loại chỉ xem");

@@ -267,6 +267,20 @@ public class PlaceBalanceTests
     }
 
     [Fact]
+    public void CloseOrder_WithinTolerance_NoPermanentIntegrityWarning_ButLaterSurplusStillWarns()
+    {
+        var (f, iss, o) = Setup(quanSx: true);
+        Issue(f, iss, f.Issue(o, "X1", "XN", AZ, null, (Z, 10)), ("VAI", 20.2m), ("CHI", 8m), ("KHOA", 10m));
+        new CompanyInfo(f.C).CloseTolerancePct = 1m;
+        iss.CloseOrder(o);
+        Assert.DoesNotContain(IntegrityService.Refresh(f.C), i => i.Message.Contains("đã đóng nhưng"));       // dư đã chấp nhận theo dung sai
+        var tol = iss.ToleratedOnClose(o);
+        var line = iss.Settlement(o).Single(x => x.Material == "VAI");
+        Assert.True(iss.ToleratedAtClose(line, tol));
+        Assert.False(iss.ToleratedAtClose(line with { Balance = line.Balance + 1 }, tol));                  // dư tăng sau khi đóng thì vẫn cảnh báo
+    }
+
+    [Fact]
     public void Settlement_ShowsUnissuedQuantities_CloseNeedsConfirmation()
     {
         var (f, iss, o) = Setup();

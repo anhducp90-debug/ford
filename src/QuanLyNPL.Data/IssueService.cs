@@ -748,6 +748,26 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     /// </summary>
     static string Where(SettlementLine x) => x.Scope == IssueScopes.Place ? $"{x.Place} / " : $"{x.Place} / {IssueScopes.Label(x.Scope)} / ";
 
+    static string ToleratedKey(long orderId) => $"close_tolerated:{orderId}";
+    static string ToleratedLine(SettlementLine x) => $"{x.PlaceId}|{x.Scope}|{x.Material}";
+
+    /// <summary>Dòng dư được chấp nhận theo dung sai khi đóng đơn: (nơi nhận|phạm vi|mã NPL) → số dư lúc đóng.</summary>
+    public Dictionary<string, decimal> ToleratedOnClose(long orderId)
+    {
+        var v = Db.Scalar(c, "SELECT value FROM app_setting WHERE key=$k", null, ("$k", ToleratedKey(orderId))) as string;
+        var d = new Dictionary<string, decimal>();
+        foreach (var l in (v ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var p = l.Split('\t');
+            if (p.Length == 2 && decimal.TryParse(p[1], System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var q)) d[p[0]] = q;
+        }
+        return d;
+    }
+
+    /// <summary>Dòng dư này đã được chấp nhận (dung sai) khi đóng đơn và không tăng thêm sau đó.</summary>
+    public bool ToleratedAtClose(SettlementLine x, Dictionary<string, decimal> tolerated) =>
+        tolerated.TryGetValue(ToleratedLine(x), out var q) && x.Due <= q + 0.0001m;
+
     public void CloseOrder(long orderId, bool allowShortage = false)
     {
         ReconcileOverOrder(orderId);
@@ -766,6 +786,9 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             .Select(p => $"  {IssueScopes.Label(p.Type)} / {p.Obj.Label} size {p.P.Size}: chưa cấp {AuditLog.N(p.P.Ordered - p.P.Issued)} / {AuditLog.N(p.P.Ordered)}"));
         if (msgs.Count > 0 && !allowShortage) throw new ShortageOnCloseException("Đơn còn chưa cấp đủ:\n" + string.Join("\n", msgs));
         orders.SetStatus(orderId, false);
+        // Nhớ các dòng dư đã chấp nhận theo dung sai để kiểm tra toàn vẹn không báo "đã đóng nhưng còn dư" mãi
+        Db.Exec(c, "INSERT INTO app_setting(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v", null,
+            ("$k", ToleratedKey(orderId)), ("$v", string.Join("\n", tolerated.Select(x => ToleratedLine(x) + "\t" + x.Due.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
         if (tolerated.Count > 0)
             AuditLog.Write(c, "order", "Đóng đơn – dư coi là hao hụt", Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$o", null, ("$o", orderId)) as string ?? "", null,
                 string.Join("; ", tolerated.Select(x => $"{Where(x)}{x.Material}: {AuditLog.N(x.Due)} {x.Unit}")), $"Dung sai {tolPct}% nhu cầu", orderId);

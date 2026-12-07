@@ -29,8 +29,9 @@ public sealed class MainWindow : Window
     static Module[] Build(bool admin) => new[]
     {
         new Module("Tổng quan", new NavItem[] { new("Tổng quan đơn hàng & NPL", () => new DashboardScreen()), new("Việc cần làm", () => new HomeScreen(), true), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home"),
-        new Module("Danh mục", new NavItem[] { new("Nguyên phụ liệu", () => new MaterialScreen()), new("Nhà cung cấp", () => new SupplierScreen(), true),
-            new("Nơi xuất / Nơi nhận", () => new PlaceScreen()), new("Khách hàng", () => new CustomerScreen()) }, "catalog"),
+        new Module("Danh mục", new NavItem[] { new("Khách hàng", () => new CustomerScreen()), new("Nguyên phụ liệu", () => new MaterialScreen()), new("Nhà cung cấp", () => new SupplierScreen(), true),
+            new("Mã hàng", () => new ProductScreen()), new("Chủng loại", () => new VariantScreen()), new("Lưới size", () => new GridScreen()), new("Gói cấu hình mã hàng", () => new ConfigScreen()),
+            new("Nơi xuất / Nơi nhận", () => new PlaceScreen()) }, "catalog"),
         new Module("Nhập kho", new NavItem[] { new("Phiếu nhập", () => new ReceiptScreen()), R("receipt") }, "in"),
         new Module("Xuất kho", new NavItem[] { new("Cấp phát cho tổ", () => new IssueScreen()), new("Trả NPL & xuất bù", () => new ReturnScreen()), new("Xuất khác", () => new OtherOutScreen()),
             new("Điều chuyển NPL dư", () => new SurplusScreen()), new("Chuyển NPL giữa khách hàng", () => new TransferScreen()), R("issue") }, "out"),
@@ -38,8 +39,7 @@ public sealed class MainWindow : Window
         new Module("Kiểm kê & đối soát", new NavItem[] { new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()), new("Khóa sổ & kiểm tra dữ liệu", () => new ControlScreen()) }, "check"),
         new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new("Kiểm tra đáp ứng", () => new CheckScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()),
             new("Cân đối tổ", () => new BalanceScreen()), new("Quyết toán & đóng đơn", () => new SettleScreen()) }, "orders"),
-        new Module("Định mức NPL", new NavItem[] { new("BOM & định mức", () => new BomScreen()), R("norm"), R("demand", true), R("max", true), R("loss"),
-            new("Mã hàng", () => new ProductScreen()), new("Chủng loại", () => new VariantScreen()), new("Lưới size", () => new GridScreen()), new("Gói cấu hình mã hàng", () => new ConfigScreen()) }, "ruler"),
+        new Module("Định mức NPL", new NavItem[] { new("BOM & định mức", () => new BomScreen()), R("norm"), R("demand", true), R("max", true), R("loss") }, "ruler"),
         new Module("Báo cáo", new NavItem[] { R("low"), R("over", true), R("slow", true), R("supplier", true), R("fulfil", true), R("progress"), new("Cân đối cấp phát", () => new CarryScreen(), true), R("cfg") }, "report"),
         new Module("Quản trị", new NavItem[] { new("Sao lưu / Phục hồi", () => new BackupScreen()), new("Bảo mật & khóa PIN", () => new SecurityScreen()),
             new("Nhật ký thay đổi", () => new AuditScreen()), new("Dọn dữ liệu", () => new PurgeScreen()) }, "admin"),

@@ -67,7 +67,8 @@ public static class Db
             {
                 dest.Open(); c.BackupDatabase(dest);
             }
-            foreach (var old in Directory.GetFiles(dir, "TruocNangCap_*.db").OrderByDescending(f => f).Skip(5)) File.Delete(old);
+            foreach (var old in Directory.GetFiles(dir, "TruocNangCap_*.db")
+                .OrderByDescending(File.GetLastWriteTimeUtc).ThenByDescending(f => f, StringComparer.Ordinal).Skip(5)) File.Delete(old);
         }
         catch (Exception ex)
         {

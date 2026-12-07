@@ -8,7 +8,7 @@ namespace QuanLyNPL.Data;
 public static class MasterData
 {
     public static bool Locked { get; set; }
-    static int _open;
+    static int _open;   // đếm bằng Interlocked: nhiều luồng có thể mở / đóng cùng lúc
 
     public static void Require(string what)
     {
@@ -18,6 +18,6 @@ public static class MasterData
     }
 
     /// <summary>Mở khóa tạm (cài gói cấu hình đã xác thực chữ ký, dọn dữ liệu).</summary>
-    public static IDisposable Unlock() { _open++; return new Scope(); }
-    sealed class Scope : IDisposable { bool _done; public void Dispose() { if (!_done) { _done = true; _open--; } } }
+    public static IDisposable Unlock() { Interlocked.Increment(ref _open); return new Scope(); }
+    sealed class Scope : IDisposable { bool _done; public void Dispose() { if (!_done) { _done = true; Interlocked.Decrement(ref _open); } } }
 }

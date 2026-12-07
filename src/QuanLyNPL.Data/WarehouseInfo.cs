@@ -8,11 +8,9 @@ public sealed record SupplierRow(long Id, string Code, string Name, string? Cont
 public sealed record MaterialInfo(string? Group = null, string? Color = null, string? Spec = null, long? SupplierId = null,
     decimal? MinQty = null, decimal? MaxQty = null, string? Location = null);
 
-/// <summary>Kết quả kiểm nhận một dòng phiếu nhập: số lượng theo chứng từ (hóa đơn / phiếu giao) và ghi chú lỗi / thiếu / thừa.</summary>
-
 /// <summary>
 /// Danh mục vận hành kho: nhà cung cấp, thuộc tính NPL (nhóm, màu, quy cách, NCC, tồn tối thiểu / tối đa, vị trí),
-/// thông tin giao nhận + kiểm nhận của phiếu nhập. Đây là dữ liệu của kho (không phải định mức) nên bản Khách hàng sửa được.
+/// thông tin giao nhận của phiếu nhập. Đây là dữ liệu của kho (không phải định mức) nên bản Khách hàng sửa được.
 /// </summary>
 public sealed class WarehouseInfoService(SqliteConnection c)
 {

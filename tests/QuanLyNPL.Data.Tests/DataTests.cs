@@ -110,6 +110,37 @@ public class DataTests : IClassFixture<Fixture>
     }
 
     [Fact]
+    public void Open_UpgradeBackups_KeepNewestFive_ByTime_NotByName()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qlnpl_up_" + Guid.NewGuid().ToString("N"));
+        var bdir = Path.Combine(dir, "backups"); Directory.CreateDirectory(bdir);
+        var path = Path.Combine(dir, "data.db");
+        try
+        {
+            // bản cũ: v8..v14 (v14 mới nhất). Xếp theo tên thì "v9" > "v14" – giữ nhầm bản cũ.
+            var t0 = DateTime.UtcNow.AddDays(-10);
+            for (var v = 8; v <= 14; v++)
+            {
+                var fp = Path.Combine(bdir, $"TruocNangCap_v{v}_2026-01-01_000000.db"); File.WriteAllText(fp, "x");
+                File.SetLastWriteTimeUtc(fp, t0.AddDays(v - 8));
+            }
+            using (var old = new SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                old.Open();
+                for (var i = 0; i < 15; i++) Db.Exec(old, Schema.Migrations[i]);
+                Db.Exec(old, "PRAGMA user_version=15;");
+            }
+            using (var c = Db.Open(path)) { }
+            var kept = Directory.GetFiles(bdir, "TruocNangCap_*.db").Select(Path.GetFileName).ToList();
+            Assert.Equal(5, kept.Count);
+            Assert.Contains(kept, n => n!.StartsWith("TruocNangCap_v15_"));                              // bản vừa sao lưu
+            foreach (var v in new[] { 14, 13, 12, 11 }) Assert.Contains($"TruocNangCap_v{v}_2026-01-01_000000.db", kept);
+            Assert.DoesNotContain("TruocNangCap_v9_2026-01-01_000000.db", kept);
+        }
+        finally { SqliteConnection.ClearAllPools(); try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
     public void Migration_SetsUserVersion_AndIsIdempotent()
     {
         using var c = Db.Open(":memory:");

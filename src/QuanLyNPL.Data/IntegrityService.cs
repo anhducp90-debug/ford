@@ -123,7 +123,8 @@ public sealed class IntegrityService(SqliteConnection c)
             }
             if (o.Status == "CLOSED")
             {
-                foreach (var s in iss.Settlement(o.Id).Where(s => s.Due > 0))
+                var tol = iss.ToleratedOnClose(o.Id);
+                foreach (var s in iss.Settlement(o.Id).Where(s => s.Due > 0 && !iss.ToleratedAtClose(s, tol)))
                     Warn("Đơn hàng", $"Đơn {o.No} đã đóng nhưng {s.Place} còn dư {AuditLog.N(s.Due)} {s.Unit} {s.Material}.", o.No);
                 if (Db.Scalar(c, "SELECT COUNT(*) FROM reservation WHERE order_id=$o AND active=1", null, ("$o", o.Id)) is long rn && rn > 0)
                     Warn("Giữ kho", $"Đơn {o.No} đã đóng nhưng còn {rn} dòng giữ kho – nhả giữ để NPL dùng cho đơn khác.", o.No);

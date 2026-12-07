@@ -17,7 +17,7 @@ public static class MachineLock
     public static string? Reason { get; private set; }
     /// <summary>Gói cần xin lại cho máy này.</summary>
     public static List<string> Missing { get; private set; } = new();
-    static int _open;
+    static int _open;   // đếm bằng Interlocked: nhiều luồng có thể mở / đóng cùng lúc
 
     public static string Token(string configId, int version, string fp) => $"QLNPL-LIC|{configId}|{version}|{fp}";
 
@@ -64,8 +64,8 @@ public static class MachineLock
     public static void Reset() { ViewOnly = false; Reason = null; Missing = new(); }
 
     /// <summary>Mở tạm khi cài gói cấu hình (cài gói cấp cho máy này là cách thoát chế độ chỉ xem).</summary>
-    public static IDisposable Unlock() { _open++; return new Scope(); }
-    sealed class Scope : IDisposable { bool _done; public void Dispose() { if (!_done) { _done = true; _open--; } } }
+    public static IDisposable Unlock() { Interlocked.Increment(ref _open); return new Scope(); }
+    sealed class Scope : IDisposable { bool _done; public void Dispose() { if (!_done) { _done = true; Interlocked.Decrement(ref _open); } } }
 
     /// <summary>Chặn câu lệnh ghi khi chỉ xem (trừ thiết lập giao diện trong app_setting, PRAGMA, VACUUM sao lưu).</summary>
     internal static void Guard(string sql)
