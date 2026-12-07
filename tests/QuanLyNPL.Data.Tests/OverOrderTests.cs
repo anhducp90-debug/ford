@@ -107,6 +107,7 @@ public class OverOrderTests
         Assert.Equal(8m, s.Demand);
         Assert.Equal(0m, s.Balance);
         var rep = new ReportService(f.C, f.Orders, f.Stock).SettlementReport(o);
+        Assert.Contains(rep.Filters, x => x.StartsWith("Khách đã giao") && x.Contains("VAI"));   // quyết toán có tổng khách đã giao + tồn còn
         Assert.Contains(rep.Filters, x => x.StartsWith("Kết luận: NPL các nơi nhận đã cân đối") && x.Contains("chưa cấp hết"));   // đơn còn chưa cấp hết → không ghi "đã cân đối đủ"
     }
 }

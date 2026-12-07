@@ -63,6 +63,28 @@ public class DataTests : IClassFixture<Fixture>
     public DataTests(Fixture fx) => f = fx;
 
     [Fact]
+    public void Pin_WrongAttempts_BlockWithGrowingDelay_ForLoginAndManagerPin()
+    {
+        using var c = Db.Open(":memory:");
+        var now = new DateTime(2026, 1, 1, 8, 0, 0);
+        var p = new PinService(c) { Now = () => now };
+        p.SetPin("1234"); p.SetManagerPin("9999");
+        for (var i = 0; i < 4; i++) Assert.False(p.Verify("0000"));
+        Assert.Equal(0, p.BlockedSeconds);
+        Assert.False(p.VerifyManager("0000"));                                   // lần sai thứ 5 (đếm chung) → khóa 30 giây
+        Assert.Equal(30, p.BlockedSeconds);
+        Assert.Throws<BusinessException>(() => p.Verify("1234"));                // đang khóa: kể cả PIN đúng cũng không thử được
+        Assert.Throws<BusinessException>(() => p.VerifyManager("9999"));
+        now = now.AddSeconds(31);
+        for (var i = 0; i < 5; i++) Assert.False(p.Verify("0000"));               // 10 lần → 60 giây
+        Assert.Equal(60, p.BlockedSeconds);
+        now = now.AddSeconds(61);
+        Assert.True(p.Verify("1234"));                                           // đúng: xóa bộ đếm
+        for (var i = 0; i < 4; i++) Assert.False(p.Verify("0000"));
+        Assert.Equal(0, p.BlockedSeconds);
+    }
+
+    [Fact]
     public void Open_OldFileWithData_BacksUpOriginalBeforeUpgrade()
     {
         var dir = Path.Combine(Path.GetTempPath(), "qlnpl_up_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);

@@ -149,6 +149,7 @@ public sealed class PlaceScreen : Screen
         if (_sel is not null) { code.Text = _sel.Code; code.IsEnabled = false; name.Text = _sel.Name; addr.Text = _sel.Address; kind.SelectedItem = Kinds.First(k => PlaceService.Code(k.Value) == _sel.Kind); }
         var inTo = Ui.Combo(DocText.PlaceOpts(false), X.Places.DefaultInTo, 260);
         var outFrom = Ui.Combo(DocText.PlaceOpts(true), X.Places.DefaultOutFrom, 260);
+        var tol = Ui.Input(80, null, X.Company.CloseTolerancePct.ToString(System.Globalization.CultureInfo.CurrentCulture));
         var cName = Ui.Input(320, "Tên đơn vị", X.Company.Name); var cAddr = Ui.Input(420, "Địa chỉ", X.Company.Address);
         return Ui.Col(
             Ui.Card(_sel is null ? "Khai báo nơi xuất / nơi nhận" : $"Sửa {_sel.Code}",
@@ -167,8 +168,10 @@ public sealed class PlaceScreen : Screen
             }, p => { if (p is not null && p.Id != _sel?.Id) { _sel = p; Reload(); } }, 300, p => p.Id == _sel?.Id),
             Ui.Card("Mặc định khi lập phiếu",
                 Ui.Row(Ui.Label("Nơi nhận của phiếu nhập / phiếu trả"), inTo),
-                Ui.Row(Ui.Label("Nơi xuất của phiếu xuất / cấp phát"), outFrom,
-                    Ui.Btn("Lưu mặc định", () => Ui.Try(() => { X.Places.DefaultInTo = Ui.Sel<long?>(inTo); X.Places.DefaultOutFrom = Ui.Sel<long?>(outFrom); }, "Đã lưu mặc định."), primary: true))),
+                Ui.Row(Ui.Label("Nơi xuất của phiếu xuất / cấp phát"), outFrom),
+                Ui.Row(Ui.Label("Dư nhỏ khi đóng đơn coi là hao hụt, tới"), tol, Ui.Label("% nhu cầu (0 = tắt)"),
+                    Ui.Btn("Lưu mặc định", () => Ui.Try(() => { X.Places.DefaultInTo = Ui.Sel<long?>(inTo); X.Places.DefaultOutFrom = Ui.Sel<long?>(outFrom); X.Company.CloseTolerancePct = Ui.Dec(tol.Text, "dung sai"); }, "Đã lưu mặc định."), primary: true)),
+                Ui.Hint("Dung sai: dòng dư nhỏ hơn mức này không chặn đóng đơn (vd. 0,5 → dư 0,4 m trên 100 m nhu cầu). Đơn đóng sẽ ghi nhật ký các dòng dư được bỏ qua.")),
             Ui.Card("Thông tin đơn vị (in trên đầu chứng từ)",
                 Ui.Row(Ui.Label("Tên đơn vị"), cName), Ui.Row(Ui.Label("Địa chỉ"), cAddr,
                     Ui.Btn("Lưu", () => Ui.Try(() => { X.Company.Name = cName.Text ?? ""; X.Company.Address = cAddr.Text ?? ""; }, "Đã lưu thông tin đơn vị."), primary: true))));

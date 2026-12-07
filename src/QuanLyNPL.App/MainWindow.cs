@@ -372,7 +372,6 @@ public sealed class MainWindow : Window
     // ---------- Khóa PIN ----------
     void Lock() => ShowLock();
 
-    int _wrong; DateTime _blockedUntil;
 
     void ShowLock()
     {
@@ -385,17 +384,16 @@ public sealed class MainWindow : Window
         var pin2 = new TextBox { PasswordChar = '•', Width = 220, FontSize = 20, HorizontalContentAlignment = HorizontalAlignment.Center, Watermark = "Nhập lại PIN", IsVisible = !hasPin };
         void Submit()
         {
-            if (DateTime.Now < _blockedUntil) { msg.Text = $"Nhập sai nhiều lần. Thử lại sau {(int)(_blockedUntil - DateTime.Now).TotalSeconds + 1} giây."; return; }
+            if (hasPin && App.X.Pin.BlockedSeconds > 0) { msg.Text = $"Nhập sai nhiều lần. Thử lại sau {App.X.Pin.BlockedSeconds} giây."; return; }
             if (!hasPin)
             {
                 if (pin.Text != pin2.Text) { msg.Text = "Hai lần nhập PIN không khớp."; return; }
                 try { App.X.Pin.SetPin(pin.Text ?? ""); } catch (Exception ex) { msg.Text = ex.Message; return; }
                 Unlock(); Status("Đã tạo mã PIN.", "ok"); return;
             }
-            if (App.X.Pin.Verify(pin.Text ?? "")) { _wrong = 0; Unlock(); return; }
+            if (App.X.Pin.Verify(pin.Text ?? "")) { Unlock(); return; }
             pin.Text = "";
-            if (++_wrong >= 5) { _blockedUntil = DateTime.Now.AddSeconds(30); _wrong = 0; msg.Text = "Nhập sai 5 lần. Tạm khóa 30 giây."; }
-            else msg.Text = "Mã PIN không đúng.";
+            msg.Text = App.X.Pin.BlockedSeconds > 0 ? $"Nhập sai nhiều lần. Tạm khóa {App.X.Pin.BlockedSeconds} giây." : "Mã PIN không đúng.";
         }
         pin.KeyDown += (_, e) => { if (e.Key == Key.Enter) { if (hasPin) Submit(); else pin2.Focus(); } };
         pin2.KeyDown += (_, e) => { if (e.Key == Key.Enter) Submit(); };

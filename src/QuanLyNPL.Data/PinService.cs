@@ -8,6 +8,25 @@ public sealed class PinService(SqliteConnection c)
 {
     const int Iter = 100_000;
 
+    // Giới hạn thử PIN (PIN đăng nhập và PIN quản lý dùng chung bộ đếm): sai 5 lần khóa 30 giây, 10 lần 60 giây, 15 lần 2 phút… tối đa 15 phút; nhập đúng thì xóa bộ đếm.
+    int _fails; DateTime _blockedUntil;
+    /// <summary>Đồng hồ (thay được khi kiểm thử).</summary>
+    public Func<DateTime> Now { get; set; } = () => DateTime.Now;
+    /// <summary>Số giây còn bị khóa do nhập sai nhiều lần (0 = không khóa).</summary>
+    public int BlockedSeconds => Now() < _blockedUntil ? (int)Math.Ceiling((_blockedUntil - Now()).TotalSeconds) : 0;
+
+    void Guard()
+    {
+        if (BlockedSeconds > 0) throw new BusinessException($"Nhập sai PIN nhiều lần. Thử lại sau {BlockedSeconds} giây.");
+    }
+
+    bool Track(bool ok)
+    {
+        if (ok) { _fails = 0; return true; }
+        if (++_fails % 5 == 0) _blockedUntil = Now().AddSeconds(Math.Min(900, 30 * (1 << Math.Min(5, _fails / 5 - 1))));
+        return false;
+    }
+
     public bool HasPin => Db.Scalar(c, "SELECT 1 FROM app_setting WHERE key='pin_hash'") is not null;
 
     public void SetPin(string pin)
@@ -35,16 +54,18 @@ public sealed class PinService(SqliteConnection c)
     public bool VerifyManager(string pin)
     {
         if (!HasManagerPin) return Verify(pin);
+        Guard();
         var test = Rfc2898DeriveBytes.Pbkdf2(pin, Convert.FromBase64String(Get("mgr_pin_salt")!), Iter, HashAlgorithmName.SHA256, 32);
-        return CryptographicOperations.FixedTimeEquals(test, Convert.FromBase64String(Get("mgr_pin_hash")!));
+        return Track(CryptographicOperations.FixedTimeEquals(test, Convert.FromBase64String(Get("mgr_pin_hash")!)));
     }
 
     public bool Verify(string pin)
     {
         var s = Get("pin_salt"); var h = Get("pin_hash");
         if (s is null || h is null) return false;
+        Guard();
         var test = Rfc2898DeriveBytes.Pbkdf2(pin, Convert.FromBase64String(s), Iter, HashAlgorithmName.SHA256, 32);
-        return CryptographicOperations.FixedTimeEquals(test, Convert.FromBase64String(h));
+        return Track(CryptographicOperations.FixedTimeEquals(test, Convert.FromBase64String(h)));
     }
 
     public int IdleMinutes

@@ -357,7 +357,8 @@ public static class Dialog
         var ok = Ui.Btn("Đồng ý", () =>
         {
             if (string.IsNullOrWhiteSpace(reason.Text)) { err.Text = "Chưa nhập lý do."; return; }
-            if (!App.X.Pin.VerifyManager(pin.Text ?? "")) { err.Text = "PIN quản lý không đúng."; pin.Text = ""; return; }
+            try { if (!App.X.Pin.VerifyManager(pin.Text ?? "")) { err.Text = App.X.Pin.BlockedSeconds > 0 ? $"Nhập sai nhiều lần. Tạm khóa {App.X.Pin.BlockedSeconds} giây." : "PIN quản lý không đúng."; pin.Text = ""; return; } }
+            catch (BusinessException ex) { err.Text = ex.Message; pin.Text = ""; return; }
             result = reason.Text!.Trim(); w.Close();
         }, primary: true);
         var panel = (StackPanel)w.Content!;

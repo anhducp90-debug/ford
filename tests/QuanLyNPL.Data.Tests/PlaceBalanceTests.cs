@@ -251,6 +251,22 @@ public class PlaceBalanceTests
     }
 
     [Fact]
+    public void CloseOrder_SmallSurplusWithinTolerance_Closes_AndIsLogged_BiggerStillBlocks()
+    {
+        var (f, iss, o) = Setup(quanSx: true);
+        Issue(f, iss, f.Issue(o, "X1", "XN", AZ, null, (Z, 10)), ("VAI", 20.2m), ("CHI", 8m), ("KHOA", 10m));   // VAI dư 0,2 trên nhu cầu 20 (1%)
+        Assert.Contains("VAI", Assert.Throws<BusinessException>(() => iss.CloseOrder(o)).Message);              // mặc định tắt dung sai
+        var co = new CompanyInfo(f.C);
+        Assert.Throws<BusinessException>(() => co.CloseTolerancePct = 9m);                                      // tối đa 5%
+        co.CloseTolerancePct = 0.5m;
+        Assert.Contains("VAI", Assert.Throws<BusinessException>(() => iss.CloseOrder(o)).Message);              // 1% > 0,5%
+        co.CloseTolerancePct = 1m;
+        iss.CloseOrder(o);
+        Assert.Equal("CLOSED", Db.Scalar(f.C, "SELECT status FROM \"order\" WHERE id=" + o));
+        Assert.Equal(1L, Db.Scalar(f.C, "SELECT COUNT(*) FROM audit_log WHERE action='Đóng đơn – dư coi là hao hụt' AND after_json LIKE '%VAI%'"));
+    }
+
+    [Fact]
     public void Settlement_ShowsUnissuedQuantities_CloseNeedsConfirmation()
     {
         var (f, iss, o) = Setup();

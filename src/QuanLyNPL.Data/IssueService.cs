@@ -752,7 +752,11 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     {
         ReconcileOverOrder(orderId);
         var s = Settlement(orderId);
-        var surplus = s.Where(x => x.Due > 0).ToList();
+        // Dung sai (cấu hình, mặc định tắt): dư nhỏ ≤ x% nhu cầu của dòng được coi là hao hụt tự nhiên, không chặn đóng đơn
+        var tolPct = new CompanyInfo(c).CloseTolerancePct;
+        bool Tolerated(SettlementLine x) => tolPct > 0 && x.Demand > 0 && x.Due <= x.Demand * tolPct / 100m;
+        var tolerated = s.Where(x => x.Due > 0 && Tolerated(x)).ToList();
+        var surplus = s.Where(x => x.Due > 0 && !Tolerated(x)).ToList();
         if (surplus.Count > 0)
             throw new BusinessException("Còn NPL dư, cần trả kho hoặc điều chuyển trước khi đóng đơn:\n" +
                 string.Join("\n", surplus.Select(x => $"  {Where(x)}{x.Material}: dư {AuditLog.N(x.Due)} {x.Unit}")));
@@ -762,6 +766,9 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             .Select(p => $"  {IssueScopes.Label(p.Type)} / {p.Obj.Label} size {p.P.Size}: chưa cấp {AuditLog.N(p.P.Ordered - p.P.Issued)} / {AuditLog.N(p.P.Ordered)}"));
         if (msgs.Count > 0 && !allowShortage) throw new ShortageOnCloseException("Đơn còn chưa cấp đủ:\n" + string.Join("\n", msgs));
         orders.SetStatus(orderId, false);
+        if (tolerated.Count > 0)
+            AuditLog.Write(c, "order", "Đóng đơn – dư coi là hao hụt", Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$o", null, ("$o", orderId)) as string ?? "", null,
+                string.Join("; ", tolerated.Select(x => $"{Where(x)}{x.Material}: {AuditLog.N(x.Due)} {x.Unit}")), $"Dung sai {tolPct}% nhu cầu", orderId);
     }
 
     // ---------------- Thao tác nhanh ----------------

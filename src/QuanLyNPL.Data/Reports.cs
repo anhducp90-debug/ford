@@ -393,6 +393,13 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         static string Brief(List<string> xs) => xs.Count <= 6 ? string.Join(" · ", xs) : $"{xs.Count} dòng size/chủng loại – xem chi tiết ở Tiến độ cấp theo size";
         if (notIssued.Count > 0) filters.Add("Chưa cấp – " + Brief(notIssued));
         if (over.Count > 0) filters.Add("Cấp vượt đơn – " + Brief(over) + ". NPL của phần vượt (không có lý do cấp vượt) đã tính là dư của nơi nhận");
+        // Khách đã giao bao nhiêu (NPL nhập theo khách hàng, không theo đơn nên ghi tổng của cả khách hàng) và kho còn bao nhiêu – đủ để quyết toán với khách
+        var mats = settle.Select(s => s.Material).Distinct().OrderBy(m => m, StringComparer.Ordinal).ToList();
+        if (mats.Count > 0)
+        {
+            var pos = stock.Positions(orderId, mats);
+            filters.Add("Khách đã giao (tổng nhập kho của khách hàng) · tồn kho còn: " + string.Join("; ", pos.Take(8).Select(p => $"{p.MaterialCode} {AuditLog.N(p.Received)} {MatUnit(p.MaterialCode)} · còn {AuditLog.N(p.OnHand)}")) + (pos.Count > 8 ? " …" : ""));
+        }
         var dư = settle.Count(s => s.Due > 0); var thiếu = settle.Count(s => s.Due < 0);   // theo số dư, không đọc lại chữ trong cột Kết luận
         filters.Add(dư == 0 && thiếu == 0 ? (notIssued.Count > 0 ? "Kết luận: NPL các nơi nhận đã cân đối; đơn còn chưa cấp hết số lượng (xem dòng \"Chưa cấp\")" : "Kết luận: đã cân đối đủ") : $"Kết luận: {dư} dòng dư (phải trả kho / điều chuyển trước khi đóng), {thiếu} dòng thiếu");
         return new("Quyết toán NPL theo đơn", filters,

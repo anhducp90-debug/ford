@@ -84,6 +84,19 @@ public sealed class CompanyInfo(SqliteConnection c)
     public string Address { get => Get("company_address") ?? ""; set => Set("company_address", value); }
     /// <summary>Tỉ lệ hiển thị giao diện: "auto" (theo kích thước màn hình) hoặc phần trăm, vd. "110".</summary>
     public string UiScale { get => Get("ui_scale") ?? "auto"; set => Set("ui_scale", value); }
+    /// <summary>
+    /// Dung sai khi đóng đơn (% nhu cầu của dòng quyết toán; 0 = tắt, mặc định). Số dư nhỏ hơn ngưỡng được coi là hao hụt tự nhiên:
+    /// không chặn đóng đơn, đơn đóng ghi nhật ký từng dòng dư được bỏ qua.
+    /// </summary>
+    public decimal CloseTolerancePct
+    {
+        get => decimal.TryParse(Get("close_tolerance_pct"), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0m;
+        set
+        {
+            if (value < 0 || value > 5) throw new BusinessException("Dung sai đóng đơn từ 0 đến 5 (% nhu cầu).");
+            Set("close_tolerance_pct", value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
     /// <summary>Thư mục sao lưu ra ngoài (USB / ổ mạng / OneDrive…) – khác ổ chứa dữ liệu.</summary>
     public string ExternalBackupDir { get => Get("backup_external_dir") ?? ""; set => Set("backup_external_dir", value); }
     /// <summary>Lần sao lưu ra ngoài gần nhất (null = chưa có).</summary>
