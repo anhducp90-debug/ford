@@ -318,19 +318,43 @@ public sealed class StockService(SqliteConnection c)
     /// <summary>Kiểm tra khả năng đáp ứng của đơn: nhu cầu từ snapshot so với tồn khả dụng (trừ phiếu cấp nháp của đơn và lượng giữ cho đơn khác).</summary>
     public AvailabilityResult CheckOrder(long orderId, OrderService orders) => CheckOrder(orderId, orders.CalculateDemand(orderId));
 
-    Dictionary<string, decimal>? _onHandCache;
+    /// <summary>Số liệu kho đọc một lần cho cả phạm vi: mỗi đơn chỉ còn tra từ điển, không quét lại toàn bộ giao dịch.</summary>
+    sealed class ReadCache
+    {
+        public Dictionary<string, decimal> OnHand = new(StringComparer.Ordinal), Received = new(StringComparer.Ordinal), NonIn = new(StringComparer.Ordinal), Reserved = new(StringComparer.Ordinal);
+        public Dictionary<(long order, string code), decimal> OrderOutRet = new(), ReservedOwn = new();
+        public List<(string code, decimal q, long? order)> Drafts = new();
+        public Dictionary<long, List<(string code, decimal i, decimal l)>> Ledger = new();
+    }
+    ReadCache? _cache;
 
     /// <summary>
-    /// Phạm vi chỉ đọc khi duyệt nhiều đơn (Việc cần làm, báo cáo đáp ứng): tồn thực tế mọi NPL tính một lần rồi dùng lại.
+    /// Phạm vi chỉ đọc khi duyệt nhiều đơn (Tổng quan, Việc cần làm, báo cáo đáp ứng): số liệu kho tính một lần rồi dùng lại.
     /// Không ghi dữ liệu kho trong phạm vi này.
     /// </summary>
     public IDisposable ReadScope()
     {
-        if (_onHandCache is not null) return new Scope(null);
-        _onHandCache = Db.Query(c, "SELECT m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id",
-                r => (code: r.GetString(0), q: Db.D(r.GetString(1))))
-            .GroupBy(x => x.code).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
-        return new Scope(() => _onHandCache = null);
+        if (_cache is not null) return new Scope(null);
+        var k = new ReadCache();
+        static void Add<TK>(Dictionary<TK, decimal> d, TK key, decimal q) where TK : notnull => d[key] = d.GetValueOrDefault(key) + q;
+        foreach (var t in Db.Query(c, "SELECT m.code,t.qty_signed,d.type,d.order_id FROM stock_txn t JOIN stock_doc d ON d.id=t.doc_id JOIN material m ON m.id=t.material_id",
+                     r => (code: r.GetString(0), q: Db.D(r.GetString(1)), type: r.GetString(2), order: r.IsDBNull(3) ? (long?)null : r.GetInt64(3))))
+        {
+            Add(k.OnHand, t.code, t.q);
+            if (t.type == "IN") { Add(k.Received, t.code, t.q); continue; }
+            Add(k.NonIn, t.code, t.q);
+            if (t.type is "OUT" or "RETURN" && t.order is long o) Add(k.OrderOutRet, (o, t.code), t.q);
+        }
+        foreach (var r in Db.Query(c, "SELECT m.code,r.qty,r.order_id FROM reservation r JOIN material m ON m.id=r.material_id WHERE r.active=1",
+                     r => (code: r.GetString(0), q: Db.D(r.GetString(1)), order: r.GetInt64(2))))
+        { Add(k.Reserved, r.code, r.q); Add(k.ReservedOwn, (r.order, r.code), r.q); }
+        k.Drafts = Db.Query(c, $@"SELECT m.code,{HeldQty},d.order_id FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id JOIN material m ON m.id=l.material_id
+                                  WHERE d.type='OUT' AND d.status='DRAFT'", r => (r.GetString(0), Db.D(r.GetString(1)), r.IsDBNull(2) ? (long?)null : r.GetInt64(2)));
+        foreach (var g in Db.Query(c, "SELECT l.order_id,m.code,l.issued,l.loss FROM carry_ledger l JOIN material m ON m.id=l.material_id",
+                     r => (o: r.GetInt64(0), code: r.GetString(1), i: Db.D(r.GetString(2)), l: Db.D(r.GetString(3)))).GroupBy(x => x.o))
+            k.Ledger[g.Key] = g.Select(x => (x.code, x.i, x.l)).ToList();
+        _cache = k;
+        return new Scope(() => _cache = null);
     }
     sealed class Scope(Action? end) : IDisposable { public void Dispose() => end?.Invoke(); }
 
@@ -343,12 +367,22 @@ public sealed class StockService(SqliteConnection c)
     public List<StockPosition> Positions(long orderId, IEnumerable<string> materials)
     {
         var mats = materials.ToList();
+        if (_cache is ReadCache k)
+        {
+            var mine = k.Drafts.Where(x => x.order == orderId).GroupBy(x => x.code).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+            var all = k.Drafts.GroupBy(x => x.code).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+            var led = k.Ledger.GetValueOrDefault(orderId) ?? new();
+            return mats.Select(m => new StockPosition(m, k.OnHand.GetValueOrDefault(m),
+                k.Reserved.GetValueOrDefault(m) - k.ReservedOwn.GetValueOrDefault((orderId, m)) + all.GetValueOrDefault(m) - mine.GetValueOrDefault(m),
+                led.Where(x => x.code == m).Sum(x => x.i - x.l), k.Received.GetValueOrDefault(m), mine.GetValueOrDefault(m),
+                led.Where(x => x.code == m).Sum(x => x.l), -(k.NonIn.GetValueOrDefault(m) - k.OrderOutRet.GetValueOrDefault((orderId, m))))).ToList();
+        }
         var codes = System.Text.Json.JsonSerializer.Serialize(mats);
         Dictionary<string, decimal> Sum(string sql) =>
             Db.Query(c, sql, r => (code: r.GetString(0), q: Db.D(r.GetString(1))), null, ("$codes", codes), ("$o", orderId))
               .GroupBy(x => x.code).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
         const string In = "m.code IN (SELECT value FROM json_each($codes))";
-        var onHand = _onHandCache ?? Sum($"SELECT m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id WHERE {In}");
+        var onHand = Sum($"SELECT m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id WHERE {In}");
         var received = Sum($"SELECT m.code,t.qty_signed FROM stock_txn t JOIN stock_doc d ON d.id=t.doc_id JOIN material m ON m.id=t.material_id WHERE d.type='IN' AND {In}");
         var reserved = Sum($"SELECT m.code,r.qty FROM reservation r JOIN material m ON m.id=r.material_id WHERE {In} AND r.active=1 AND r.order_id<>$o");
         var drafts = Db.Query(c, $@"SELECT m.code,{HeldQty},d.order_id IS NOT NULL AND d.order_id=$o FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id JOIN material m ON m.id=l.material_id
@@ -453,6 +487,8 @@ public sealed class StockService(SqliteConnection c)
         Db.Exec(c, "UPDATE stock_doc SET cancelled_by=$r WHERE id=$i", tx, ("$r", id), ("$i", docId));
         AuditLog.Write(c, "stock_doc", "Hủy phiếu đã xác nhận", d.no, "Đã xác nhận", $"Hủy bằng phiếu {reversalNo}", reason.Trim(), docId, tx);
         tx.Commit();
+        // Hủy phiếu cấp của đơn đã giảm: phần cấp vượt đơn thay đổi → ghi lại dư của nơi nhận cho khớp
+        if (d.order is long ord && ledger.Count > 0) { var os = new OrderService(c); new IssueService(c, os, this).ReconcileOverOrder(ord); }
         return id;
     }
 }

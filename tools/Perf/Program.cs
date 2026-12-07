@@ -64,6 +64,10 @@ if (Environment.GetEnvironmentVariable("PERF_PARTS") == "1")
     T("CheckOrder", id => x.Stock.CheckOrder(id, x.Orders));
     T("Settlement", id => x.Issue.Settlement(id));
     T("Progress", id => x.Issue.Progress(id));
+    T("MaxSets", id => x.Reports.MaxSets(id));
+    T("CheckOrder (trong ReadScope)", id => { using var _ = x.Stock.ReadScope(); x.Stock.CheckOrder(id, x.Orders); });
+    var t1 = Stopwatch.StartNew(); x.Pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today); Console.WriteLine($"{t1.ElapsedMilliseconds,6} ms  Pulse.Load");
+    var t2 = Stopwatch.StartNew(); x.Dash.Load(new DashFilter(DateTime.Today.AddDays(-30), DateTime.Today), x.Orders); Console.WriteLine($"{t2.ElapsedMilliseconds,6} ms  Dash.Load");
     var t0 = Stopwatch.StartNew(); x.Flow.Todos(); Console.WriteLine($"{t0.ElapsedMilliseconds,6} ms  Todos");
     return;
 }

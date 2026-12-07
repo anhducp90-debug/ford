@@ -130,7 +130,6 @@ public sealed class AuditScreen : Screen
             Ui.Row(F("Từ ngày", from), F("Đến ngày", to), F("Nhóm", Ui.Combo(groups, _group ?? "", 200, v => { _group = v == "" ? null : v; Reload(); })),
                 F("Tìm", kw), F(" ", Ui.Btn("Lọc", () => { _kw = kw.Text ?? ""; Reload(); }, primary: true)),
                 F(" ", Ui.Btn("Xóa lọc", () => { _from = null; _to = null; _group = null; _kw = ""; Reload(); }))),
-            Ui.Row(Ui.BtnAsync("Xuất Excel", () => Ui.Export(t, false)), Ui.BtnAsync("Xuất PDF", () => Ui.Export(t, true)), Ui.Text($"{t.Rows.Count:#,##0} dòng", Ui.Muted)),
             t.Rows.Count == 0 ? Ui.Hint("Không có dòng nào phù hợp.") : Ui.Table(t, maxHeight: 640));
     }
 }

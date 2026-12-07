@@ -366,3 +366,22 @@ PDF trộn trang dọc và trang ngang thì máy in áp chiều trang đầu cho
 - **Chỉ xem** (`MachineLock`): khi mở phần mềm / phục hồi dữ liệu / sau khi cài gói, với mỗi gói đã cài (phiên bản mới nhất) kiểm tra dấu máy = máy đang chạy và `MachineSig` đúng khóa nhà cung cấp; có dữ liệu mã hàng mà không có gói nào cũng tính là sai. Sai → `ViewOnly`: `Db.Exec` chặn mọi câu lệnh ghi (trừ `app_setting`, PRAGMA, nâng cấp cấu trúc); thanh đỏ CHỈ XEM trên đầu, mục Việc cần làm, danh sách gói cần xin lại. Cài gói cấp cho máy này (mở tạm `MachineLock.Unlock`) → kiểm tra lại → dùng bình thường. Sửa tay cột `machine` trong SQLite không qua được vì chữ ký.
 - **Truy vết**: chân trang mọi phiếu / báo cáo PDF in "Máy XXXX-XXXX".
 - Giới hạn: chống chia sẻ tệp thông thường; không chống được người dịch ngược / sửa chương trình – phần đó dựa vào hợp đồng và dấu máy trên tài liệu.
+
+## 38. Sửa theo audit toàn diện (12/2026)
+
+- **Giảm đơn sau khi đã cấp** (chủ dự án duyệt phương án a): phần đã cấp vượt số lượng đơn mà KHÔNG có lý do cấp vượt được tính cho các phiếu cấp sau cùng. Nhu cầu NPL của phần vượt được trừ khỏi nhu cầu của nơi nhận bằng dòng sổ cân đối `order_adjust = 1`, nên phần đó thành **dư** của tổ. Cân đối tổ, Tổng quan ("Tổ đang dư"), Trả hết phần dư và điều chuyển đều thấy phần dư này. Đóng đơn bị chặn đến khi trả kho hoặc điều chuyển xong.
+  - Hệ thống tự ghi lại phần dư khi: điều chỉnh đơn, hủy phiếu cấp, đóng đơn, và một lần khi nâng cấp (cho các đơn đang mở đã giảm từ trước).
+  - Phần vượt nằm trên phiếu có lý do cấp vượt (đã nhập PIN) là hợp lệ, không tính là dư.
+  - Kết luận quyết toán: "Dư (vượt đơn)".
+- **Quyết toán khi có phiếu hủy**: bỏ cả cặp phiếu gốc và phiếu đảo, nên cột "Đã cấp" và "Trả / chuyển đi" chỉ gồm nghiệp vụ thật. Số dư không đổi.
+- **Kiểm tra toàn vẹn**: đơn đã điều chỉnh mà đã cấp nhiều hơn số lượng đơn thì báo "Cảnh báo" kèm việc cần làm (trả kho hoặc điều chuyển), không báo "Lỗi".
+- **Tốc độ**: phạm vi đọc (`StockService.ReadScope`) đọc toàn bộ số liệu kho một lần (tồn, nhập, xuất khác, giữ kho, phiếu nháp, sổ cân đối). Tổng quan dùng chung một lần tính vị thế kho cho Kiểm tra đáp ứng và Số bộ tối đa.
+  - Với 150 đơn đang mở: Tổng quan từ 14 s còn 1,2 s.
+  - Với 500 đơn đang mở: từ 75 s còn 3,9 s.
+- **Bảng**:
+  - Một thanh công cụ duy nhất: Tìm · số dòng · Xuất Excel · Xuất PDF · Cột.
+  - Cột trống hoàn toàn được ẩn sẵn; bật lại ở "Cột ▾".
+  - Cột số rộng vừa nội dung; tiêu đề xuống dòng theo từ.
+  - Không chừa chỗ cho biểu tượng sắp xếp.
+  - Thanh cuộn ngang nằm riêng, không đè lên dòng cuối.
+  - Lưới size chữ có trên 12 size thì xuống dòng mỗi 10 size.

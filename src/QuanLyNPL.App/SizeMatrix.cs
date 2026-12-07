@@ -22,65 +22,92 @@ public static class SizeMatrix
         var cols = matrix ? items.Select(i => i.Cao!).Distinct().OrderBy(Num).ThenBy(x => x).ToList() : items.Select(i => i.Code).ToList();
         string? CodeAt(string r, string c) => matrix ? items.FirstOrDefault(i => i.Voc == r && i.Cao == c)?.Code : c;
 
+        // Size chữ nhiều (vd. 20 size): xuống dòng mỗi 10 size để không phải cuộn ngang, tổng luôn nhìn thấy
+        var wrapN = !matrix && cols.Count > 12 ? 10 : int.MaxValue;
+        var chunks = wrapN == int.MaxValue ? new List<List<string>> { cols } : cols.Chunk(wrapN).Select(x => x.ToList()).ToList();
+        var width = chunks.Max(x => x.Count);
+
         var g = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
         g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-        foreach (var _ in cols) g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        for (var i = 0; i < width; i++) g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-        for (var i = 0; i < rows.Count + 2; i++) g.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        void Put(Control c, int r, int col) { c.Margin = new Thickness(0, 2, 8, 2); Grid.SetRow(c, r); Grid.SetColumn(c, col); g.Children.Add(c); }
+        void Put(Control c, int r, int col)
+        {
+            c.Margin = new Thickness(0, 2, 8, 2);
+            while (g.RowDefinitions.Count <= r) g.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            Grid.SetRow(c, r); Grid.SetColumn(c, col); g.Children.Add(c);
+        }
         TextBlock Head(string t, bool right = false) => new() { Text = t, Foreground = Ui.Muted, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left };
 
-        Put(Head(matrix ? "Vóc \\ Cao" : "Size"), 0, 0);
-        for (var c = 0; c < cols.Count; c++) { var h = Head(cols[c]); h.HorizontalAlignment = HorizontalAlignment.Center; Put(h, 0, c + 1); }
-        if (totals) Put(Head("Cộng", true), 0, cols.Count + 1);
-
-        var rowTotals = new List<TextBlock>(); var colTotals = new List<TextBlock>();
+        var rowTotals = new List<TextBlock>(); var colTotals = new Dictionary<string, TextBlock>();
         var boxes = new Dictionary<string, TextBox>();
         var grand = new TextBlock { FontWeight = FontWeight.Bold, Foreground = Ui.Ink, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         decimal V(string? code) { if (code is null) return 0; try { var t = values.GetValueOrDefault(code, ""); return string.IsNullOrWhiteSpace(t) ? 0 : Ui.Dec(t, "số lượng"); } catch (BusinessException) { return 0; } }
         void Totals()
         {
-            for (var r = 0; r < rows.Count; r++) rowTotals[r].Text = Ui.N(cols.Sum(c => V(CodeAt(rows[r], c))));
-            for (var c = 0; c < cols.Count; c++) colTotals[c].Text = Ui.N(rows.Sum(r => V(CodeAt(r, cols[c]))));
+            for (var r = 0; r < rowTotals.Count; r++) rowTotals[r].Text = Ui.N(cols.Sum(c => V(CodeAt(rows[r], c))));
+            foreach (var (c, t) in colTotals) t.Text = Ui.N(rows.Sum(r => V(CodeAt(r, c))));
             grand.Text = Ui.N(items.Sum(i => V(i.Code))) + " " + unit;
         }
-        for (var r = 0; r < rows.Count; r++)
+        Control Cell(string code)
         {
-            Put(matrix ? Head(rows[r]) : Head(unit == "bộ" ? "Số bộ" : "Số lượng"), r + 1, 0);
-            for (var c = 0; c < cols.Count; c++)
-            {
-                var code = CodeAt(rows[r], cols[c]);
-                if (code is null) { Put(new TextBlock { Text = "—", Foreground = Ui.Line, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, r + 1, c + 1); continue; }
-                var tb = Ui.Input(80, watermark, values.GetValueOrDefault(code, "")); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
-                ToolTip.SetTip(tb, "Size " + code);
-                tb.TextChanged += (_, _) => { values[code] = tb.Text ?? ""; if (totals) Totals(); changed?.Invoke(); };
-                boxes[code] = tb;
-                var start = code;
-                Paste.Hook(tb, text =>
-                {   // dán vùng ô từ Excel: phân bổ theo lưới từ ô này (hoặc theo cột mã size nếu dán 2 cột "size | số")
-                    var n = ApplyPaste(items, values, start, text);
-                    foreach (var (k, b) in boxes) if (b.Text != values.GetValueOrDefault(k, "")) b.Text = values.GetValueOrDefault(k, "");
-                    App.Main?.Status($"Đã dán {n} ô từ Excel.", "ok");
-                    return true;
-                });
-                var cell = new StackPanel { Children = { tb } };
-                if (hint?.Invoke(code) is string h) cell.Children.Add(new TextBlock { Text = h, FontSize = 11.5, Foreground = bad?.Invoke(code) == true ? Ui.Bad : Ui.Muted });
-                Put(cell, r + 1, c + 1);
-            }
-            var rt = new TextBlock { FontWeight = FontWeight.SemiBold, Foreground = Ui.Ink, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-            rowTotals.Add(rt); if (totals) Put(rt, r + 1, cols.Count + 1);
+            var tb = Ui.Input(80, watermark, values.GetValueOrDefault(code, "")); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
+            ToolTip.SetTip(tb, "Size " + code);
+            tb.TextChanged += (_, _) => { values[code] = tb.Text ?? ""; if (totals) Totals(); changed?.Invoke(); };
+            boxes[code] = tb;
+            Paste.Hook(tb, text =>
+            {   // dán vùng ô từ Excel: phân bổ theo lưới từ ô này (hoặc theo cột mã size nếu dán 2 cột "size | số")
+                var n = ApplyPaste(items, values, code, text);
+                foreach (var (k, b) in boxes) if (b.Text != values.GetValueOrDefault(k, "")) b.Text = values.GetValueOrDefault(k, "");
+                App.Main?.Status($"Đã dán {n} ô từ Excel.", "ok");
+                return true;
+            });
+            var cell = new StackPanel { Children = { tb } };
+            if (hint?.Invoke(code) is string h) cell.Children.Add(new TextBlock { Text = h, FontSize = 11.5, Foreground = bad?.Invoke(code) == true ? Ui.Bad : Ui.Muted });
+            return cell;
         }
-        if (totals)
+        TextBlock Total(bool bold = false) => new() { FontWeight = bold ? FontWeight.Bold : FontWeight.SemiBold, Foreground = Ui.Ink, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+
+        if (matrix || chunks.Count == 1)
         {
-            Put(Head("Cộng"), rows.Count + 1, 0);
-            for (var c = 0; c < cols.Count; c++)
+            Put(Head(matrix ? "Vóc \\ Cao" : "Size"), 0, 0);
+            for (var c = 0; c < cols.Count; c++) { var h = Head(cols[c]); h.HorizontalAlignment = HorizontalAlignment.Center; Put(h, 0, c + 1); }
+            if (totals) Put(Head("Cộng", true), 0, cols.Count + 1);
+            for (var r = 0; r < rows.Count; r++)
             {
-                var ct = new TextBlock { FontWeight = FontWeight.SemiBold, Foreground = Ui.Ink, HorizontalAlignment = HorizontalAlignment.Right };
-                colTotals.Add(ct); Put(ct, rows.Count + 1, c + 1);
+                Put(matrix ? Head(rows[r]) : Head(unit == "bộ" ? "Số bộ" : "Số lượng"), r + 1, 0);
+                for (var c = 0; c < cols.Count; c++)
+                {
+                    var code = CodeAt(rows[r], cols[c]);
+                    if (code is null) { Put(new TextBlock { Text = "—", Foreground = Ui.Line, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, r + 1, c + 1); continue; }
+                    Put(Cell(code), r + 1, c + 1);
+                }
+                var rt = Total(); rowTotals.Add(rt); if (totals) Put(rt, r + 1, cols.Count + 1);
             }
-            Put(grand, rows.Count + 1, cols.Count + 1);
-            Totals();
+            if (totals)
+            {
+                Put(Head("Cộng"), rows.Count + 1, 0);
+                for (var c = 0; c < cols.Count; c++) { var ct = Total(); colTotals[cols[c]] = ct; Put(ct, rows.Count + 1, c + 1); }
+                Put(grand, rows.Count + 1, cols.Count + 1);
+            }
         }
+        else
+        {   // nhiều dòng size: mỗi khối = tiêu đề size / ô nhập; tổng chung ở cuối khối cuối
+            var r0 = 0;
+            foreach (var ch in chunks)
+            {
+                Put(Head("Size"), r0, 0);
+                Put(Head(unit == "bộ" ? "Số bộ" : "Số lượng"), r0 + 1, 0);
+                for (var c = 0; c < ch.Count; c++)
+                {
+                    var h = Head(ch[c]); h.HorizontalAlignment = HorizontalAlignment.Center; Put(h, r0, c + 1);
+                    Put(Cell(ch[c]), r0 + 1, c + 1);
+                }
+                r0 += 2;
+            }
+            if (totals) { var lbl = Head("Tổng cộng"); Put(lbl, r0, 0); Grid.SetColumnSpan(grand, 2); grand.HorizontalAlignment = HorizontalAlignment.Left; Put(grand, r0, 1); }
+        }
+        if (totals) Totals();
         return new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = g };
     }
 

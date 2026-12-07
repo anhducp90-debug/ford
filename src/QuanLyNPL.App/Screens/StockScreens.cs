@@ -487,7 +487,7 @@ public sealed class CheckScreen : Screen
         ReservationRow? selRes = null;
         var resQty = Ui.Input(100, "Số lượng", _resQty); resQty.TextChanged += (_, _) => _resQty = resQty.Text ?? "";
         return Ui.Col(
-            Ui.Row(Ui.Label("Đơn hàng"), orderCb, only, Ui.BtnAsync("Xuất Excel", () => Ui.Export(table, false)), Ui.BtnAsync("Xuất PDF", () => Ui.Export(table, true)),
+            Ui.Row(Ui.Label("Đơn hàng"), orderCb, only,
                 Ui.Btn("Tạo phiếu xuất", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(o)))),
             banner, maxLine,
             Ui.Row(Ui.Btn("Xem số bộ tối đa theo từng size", () => App.Main.Open("Số bộ tối đa sản xuất được", new ReportScreen("max") { OrderId = o }))),

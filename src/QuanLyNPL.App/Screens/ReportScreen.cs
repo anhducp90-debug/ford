@@ -144,8 +144,6 @@ public sealed class ReportScreen : Screen
         if (t is null) return Ui.Col(filters, Ui.Banner(empty ?? "Không có dữ liệu.", "warn"));
         var notes = t.Filters.Where(x => x.StartsWith("CHƯA ĐỦ") || x.StartsWith("Trạng thái") || x.StartsWith("Theo cơ cấu") || x.StartsWith("Kết luận") || x.StartsWith("Chưa giao")).ToList();
         return Ui.Col(filters,
-            Ui.Row(Ui.BtnAsync("Xuất Excel", () => Ui.Export(t, false), primary: true), Ui.BtnAsync("Xuất PDF", () => Ui.Export(t, true)),
-                Ui.Text($"{t.Rows.Count} dòng", Ui.Muted)),
             notes.Count > 0 ? Ui.Banner(string.Join("\n", notes), notes.Any(n => n.Contains("THIẾU") || n.StartsWith("CHƯA")) ? "warn" : "muted") : null,
             t.Rows.Count == 0 ? Ui.Hint("Không có dòng nào.") : Ui.Table(t, maxHeight: 600));
     }

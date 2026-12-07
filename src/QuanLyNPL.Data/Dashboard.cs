@@ -66,7 +66,8 @@ public sealed class DashboardService(SqliteConnection c, StockService stock)
         {
             using var scope = stock.ReadScope();
             foreach (var o in openOrders)
-                try { if (stock.CheckOrder(o, orders).Lines.Any(l => !l.Incomplete && l.Shortage > 0)) ordersShort++; } catch (BusinessException) { }
+                try { if (stock.CheckOrder(o, orders).Lines.Any(l => !l.Incomplete && l.Shortage > 0)) ordersShort++; }
+                catch (BusinessException) { ordersShort++; }   // không tính được nhu cầu (thiếu cấu hình) cũng là đơn cần xem, không bỏ qua im lặng
         }
 
         // Biểu đồ (theo ĐVT đang chọn)

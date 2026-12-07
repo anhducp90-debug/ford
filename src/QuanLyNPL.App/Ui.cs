@@ -191,9 +191,9 @@ public static class Ui
 
     // ---------- Bảng (lọc kiểu Excel: xem FilterGrid) ----------
     public static Control Table(IReadOnlyList<string> headers, IEnumerable<GridRow> rows, ISet<int>? numeric = null, double maxHeight = 460, Action<object?>? onSelect = null,
-        Func<object?, bool>? isSelected = null, string? key = null, Func<List<GridRow>, ReportTable>? export = null, bool totals = false, bool alwaysToolbar = false) =>
+        Func<object?, bool>? isSelected = null, string? key = null, Func<List<GridRow>, ReportTable>? export = null, bool totals = false, bool alwaysToolbar = false, bool pdf = false) =>
         new FilterGrid(key ?? "t|" + string.Join("|", headers), headers, rows, numeric, maxHeight, onSelect, isSelected,
-            export ?? (vis => new ReportTable("Danh sách", Array.Empty<string>(), headers, vis.Select(r => r.C.Cast<object?>().ToArray()).ToList())), totals, alwaysToolbar).View;
+            export ?? (vis => new ReportTable("Danh sách", Array.Empty<string>(), headers, vis.Select(r => r.C.Cast<object?>().ToArray()).ToList())), totals, alwaysToolbar, pdf: pdf).View;
 
     /// <summary>Bảng báo cáo: lọc kiểu Excel, dòng tổng các cột số theo dòng đang lọc, xuất Excel đúng các dòng đang lọc (giữ kiểu số).</summary>
     public static Control Table(ReportTable t, Action<object?[]?>? onSelect = null, double maxHeight = 460)
@@ -204,7 +204,7 @@ public static class Ui
             onSelect is null ? null : o => onSelect(o as object?[]), key: "r|" + t.Title + "|" + string.Join("|", t.Headers),
             export: vis => new ReportTable(t.Title, t.Filters.Concat(vis.Count == t.Rows.Count ? Array.Empty<string>() : new[] { $"Đang lọc: {vis.Count}/{t.Rows.Count} dòng" }).ToList(),
                 t.Headers, vis.Select(r => (object?[])r.Tag!).ToList()),
-            totals: true);
+            totals: true, alwaysToolbar: true, pdf: true);
     }
 
     /// <param name="isSelected">Dòng được chọn sẵn (giữ lựa chọn khi màn hình vẽ lại).</param>

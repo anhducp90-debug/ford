@@ -20,6 +20,7 @@ public sealed class App : Application
         RequestedThemeVariant = ThemeVariant.Light;
         Styles.Add(new FluentTheme());
         Styles.Add(new StyleInclude(new Uri("avares://QuanLyNPL")) { Source = new Uri("avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml") });
+        Resources["DataGridSortIconMinWidth"] = 0.0;   // biểu tượng sắp xếp đã ẩn: không chừa 32 px mỗi tiêu đề cột
         Resources["SystemAccentColor"] = Color.Parse("#0A7FA0");   // viền ô đang nhập, ô đánh dấu, dòng chọn (teal–cyan)
         Theme.Add(Styles);
     }
@@ -34,6 +35,7 @@ public sealed class App : Application
                 X = new Ctx(Ctx.DefaultDataDir());
                 QuanLyNPL.Data.MachineLock.Check(X.C);   // bản Khách hàng: dữ liệu của máy khác → chỉ xem
                 X.AutoBackup();
+                try { X.Issue.ReconcileAllOnce(); } catch (Exception ex) { Log.Error("ReconcileOverOrder", ex); }
                 try { QuanLyNPL.Data.IntegrityService.Refresh(X.C); } catch (Exception ex) { Log.Error("Integrity", ex); }
                 Main = new MainWindow();
                 desktop.MainWindow = Main;
@@ -75,6 +77,10 @@ static class Theme
             (ContentPresenter.BackgroundProperty, B("#00A594")), (ContentPresenter.ForegroundProperty, navy)));
         styles.Add(S<Button>(x => x.OfType<Button>().Class("primary").Class(":disabled").Template().OfType<ContentPresenter>(),
             (ContentPresenter.BackgroundProperty, B("#BFE9E4")), (ContentPresenter.ForegroundProperty, B("#5B6B82"))));
+
+        // Thanh cuộn trong bảng: luôn hiện đủ dày, chiếm chỗ riêng (không vẽ đè lên dòng cuối)
+        styles.Add(S<ScrollBar>(x => x.OfType<DataGrid>().Template().OfType<ScrollBar>(), (ScrollBar.AllowAutoHideProperty, false)));
+        styles.Add(S<DataGridRowsPresenter>(x => x.OfType<DataGrid>().Template().OfType<DataGridRowsPresenter>(), (Grid.RowSpanProperty, 1)));
 
         // Nút phụ: nền trắng, viền mảnh
         styles.Add(S<Button>(x => x.OfType<Button>().Class("sec"), (Button.BackgroundProperty, Brushes.White), (Button.ForegroundProperty, navy),

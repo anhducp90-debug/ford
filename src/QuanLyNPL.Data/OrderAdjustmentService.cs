@@ -45,7 +45,7 @@ public sealed class OrderAdjustmentService(SqliteConnection c, OrderService orde
             var k = ob.Code == IssueScopes.SetObject ? 1m : snapNow.Variants.FirstOrDefault(v => v.Code == ob.Code)?.QtyPerSet ?? 1m;
             var newQty = newSets.GetValueOrDefault(p.Size) * k;
             if (p.Issued + p.Draft > newQty)
-                warnings.Add($"{IssueScopes.Label(type)} / {ob.Label} size {p.Size}: đã đưa vào phiếu cấp {AuditLog.N(p.Issued + p.Draft)} > số lượng mới {AuditLog.N(newQty)}. NPL của phần vượt cần trả kho, giữ lại hoặc điều chuyển.");
+                warnings.Add($"{IssueScopes.Label(type)} / {ob.Label} size {p.Size}: đã đưa vào phiếu cấp {AuditLog.N(p.Issued + p.Draft)} > số lượng mới {AuditLog.N(newQty)}. NPL của phần vượt sẽ tính là DƯ của nơi nhận, phải trả kho hoặc điều chuyển trước khi đóng đơn.");
         }
         issues = issues.DistinctBy(i => i.Message).ToList();
         if (drafts > 0) issues.Add(new(IssueKind.InvalidData, "Đơn có phiếu xuất nháp chưa xác nhận: xác nhận hoặc hủy phiếu nháp trước khi điều chỉnh."));
@@ -72,6 +72,8 @@ public sealed class OrderAdjustmentService(SqliteConnection c, OrderService orde
             Sets(newLines) + (rebindBom ? " · áp dụng BOM mới" : "") + " · chênh lệch: " + string.Join("; ", preview.Deltas.Where(d => d.Diff != 0).Select(d => $"{d.Material} {AuditLog.Signed(d.Diff)}")),
             reason, orderId, tx);
         tx.Commit();
+        // Giảm dưới số đã cấp: NPL của phần vượt thành dư của nơi nhận (phải trả kho / điều chuyển trước khi đóng đơn)
+        new IssueService(c, orders, stock).ReconcileOverOrder(orderId);
     }
 
     /// <summary>Lịch sử cấu hình của đơn: mỗi lần lập/điều chỉnh là một phiên bản với tóm tắt BOM đã dùng.</summary>

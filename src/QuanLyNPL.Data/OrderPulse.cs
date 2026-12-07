@@ -56,9 +56,10 @@ public sealed class OrderPulseService(SqliteConnection c, OrderService orders, S
 
             // Thiếu NPL để cấp (như Kiểm tra đáp ứng)
             var shortLines = new List<AvailabilityLine>();
+            var pos = stock.Positions(o.Id, demand.TotalByMaterial.Keys.Union(demand.Sources.Select(x => x.MaterialCode)).Distinct()).ToDictionary(p => p.MaterialCode);
             if (demand.OrderComplete)
             {
-                var chk = stock.CheckOrder(o.Id, demand);
+                var chk = Stock.Check(demand, demand.TotalByMaterial.Keys.Select(k => pos[k]).ToList());
                 shortLines = chk.Lines.Where(l => !l.Incomplete && l.Shortage > 0).OrderByDescending(l => l.Shortage).ToList();
                 foreach (var l in chk.Lines.Where(l => !l.Incomplete))
                 {
@@ -75,8 +76,8 @@ public sealed class OrderPulseService(SqliteConnection c, OrderService orders, S
             decimal? maxSets = null; var limiting = "";
             if (!incomplete)
             {
-                try { var m = reports.MaxSets(o.Id).Summary; if (m.Complete) { maxSets = m.MaxSets; limiting = string.Join(", ", m.Limiting.Take(3)); } }
-                catch (BusinessException) { }
+                var m = ReportService.MaxSetsSummaryOf(demand, o.TotalSets, pos);
+                if (m.Complete) { maxSets = m.MaxSets; limiting = string.Join(", ", m.Limiting.Take(3)); }
             }
 
             // Tiến độ cấp theo size (như Tiến độ cấp phát theo size)

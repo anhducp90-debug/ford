@@ -242,6 +242,10 @@ ALTER TABLE stock_doc ADD COLUMN receiver TEXT;
 ALTER TABLE stock_doc_line ADD COLUMN doc_qty TEXT;
 ALTER TABLE stock_doc_line ADD COLUMN line_note TEXT;
 CREATE INDEX IF NOT EXISTS ix_stock_doc_supplier ON stock_doc(supplier_id);
+",
+@"
+-- Giảm đơn sau khi đã cấp: dòng sổ cân đối trừ nhu cầu của phần cấp vượt đơn (order_adjust=1) → thành dư của nơi nhận.
+ALTER TABLE carry_ledger ADD COLUMN order_adjust INTEGER;
 "
     };
 }

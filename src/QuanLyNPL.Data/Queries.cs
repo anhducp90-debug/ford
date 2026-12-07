@@ -168,7 +168,7 @@ public sealed class Queries(SqliteConnection c)
     }
 
     public List<CarryRow> Carry(long? orderId = null, long? placeId = null) =>
-        Db.Query(c, @"SELECT o.order_no,m.code,l.scope,l.opening,l.issued,l.demand,l.closing,COALESCE(d.doc_no,st.doc_no,''),l.created_at,COALESCE(p.name,''),l.loss FROM carry_ledger l
+        Db.Query(c, @"SELECT o.order_no,m.code,l.scope,l.opening,l.issued,l.demand,l.closing,COALESCE(d.doc_no,st.doc_no,CASE WHEN l.order_adjust=1 THEN 'Giảm đơn' END,''),l.created_at,COALESCE(p.name,''),l.loss FROM carry_ledger l
                       JOIN ""order"" o ON o.id=l.order_id JOIN material m ON m.id=l.material_id LEFT JOIN stock_doc d ON d.id=l.doc_id
                       LEFT JOIN surplus_transfer st ON st.id=l.surplus_transfer_id LEFT JOIN place p ON p.id=l.place_id
                       WHERE ($o IS NULL OR l.order_id=$o) AND ($p IS NULL OR l.place_id=$p) ORDER BY l.id DESC",

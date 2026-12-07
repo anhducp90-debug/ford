@@ -497,10 +497,9 @@ public sealed class SettleScreen : Screen
         if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Chưa có đơn hàng.", "warn"));
         var o = X.Q.Orders().First(x => x.Id == _order);
         var t = X.Reports.SettlementReport(o.Id);
-        var dư = t.Rows.Count(r => (string)r[9]! == "Dư"); var thiếu = t.Rows.Count(r => (string)r[9]! == "Thiếu");
+        var dư = t.Rows.Count(r => ((string)r[9]!).StartsWith("Dư")); var thiếu = t.Rows.Count(r => (string)r[9]! == "Thiếu");
         return Ui.Col(
-            Ui.Row(Ui.Label("Đơn hàng"), orderCb, Ui.Chip(o.Status == "OPEN" ? "Đang mở" : "Đã đóng", o.Status == "OPEN" ? "ok" : "muted"),
-                Ui.BtnAsync("Xuất Excel", () => Ui.Export(t, false)), Ui.BtnAsync("Xuất PDF", () => Ui.Export(t, true))),
+            Ui.Row(Ui.Label("Đơn hàng"), orderCb, Ui.Chip(o.Status == "OPEN" ? "Đang mở" : "Đã đóng", o.Status == "OPEN" ? "ok" : "muted")),
             Ui.Banner(string.Join("\n", t.Filters.Where(f => f.StartsWith("Kết luận") || f.StartsWith("Chưa cấp") || f.StartsWith("Cấp vượt"))), dư > 0 ? "bad" : thiếu > 0 ? "warn" : "ok"),
             t.Rows.Count == 0 ? Ui.Hint("Đơn chưa cấp phát.") : Ui.Table(t, maxHeight: 520),
             Ui.Card("Tiến độ cấp theo size", Ui.Table(X.Reports.IssueProgress(o.Id), maxHeight: 360)),

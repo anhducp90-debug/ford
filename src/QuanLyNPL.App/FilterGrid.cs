@@ -67,11 +67,18 @@ public sealed class FilterGrid
 
     public FilterGrid(string key, IReadOnlyList<string> headers, IEnumerable<GridRow> rows, ISet<int>? numeric = null, double maxHeight = 460,
         Action<object?>? onSelect = null, Func<object?, bool>? isSelected = null, Func<List<GridRow>, ReportTable>? export = null, bool totals = false,
-        bool alwaysToolbar = false, string searchHint = "Tìm (mã, tên, số phiếu…)")
+        bool alwaysToolbar = false, string searchHint = "Tìm (mã, tên, số phiếu…)", bool pdf = false)
     {
         _headers = headers; _all = rows.ToList(); _numeric = numeric ?? new HashSet<int>(); _export = export; _totals = totals; _isSelected = isSelected;
         _alwaysToolbar = alwaysToolbar;
-        if (!States.TryGetValue(key, out var st)) States[key] = st = new FilterState();
+        if (!States.TryGetValue(key, out var st))
+        {
+            States[key] = st = new FilterState();
+            // Bảng nhiều cột: cột trống hoàn toàn (vd. Nhóm, Vị trí chưa khai báo) ẩn sẵn để cột kết quả không bị đẩy ra ngoài; bật lại ở "Cột ▾"
+            if (headers.Count > 6 && _all.Count > 0)
+                for (var i = 1; i < headers.Count; i++)
+                    if (_all.All(r => i >= r.C.Length || string.IsNullOrWhiteSpace(r.C[i]))) st.Hidden.Add(i);
+        }
         _st = st;
         _dg = new DataGrid
         {
@@ -80,19 +87,29 @@ public sealed class FilterGrid
             MaxHeight = maxHeight, MinHeight = 60, SelectionMode = DataGridSelectionMode.Single, BorderBrush = Ui.Line, BorderThickness = new Thickness(1),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalGridLinesBrush = Ui.Line, VerticalGridLinesBrush = Ui.Line
         };
+        ScrollViewer.SetAllowAutoHide(_dg, false);   // thanh cuộn ngang chiếm chỗ riêng, không vẽ đè lên dòng cuối
         for (var i = 0; i < headers.Count; i++)
         {
             var idx = i; var right = _numeric.Contains(i);
             _dg.Columns.Add(new DataGridTemplateColumn
             {
                 Header = HeaderCell(idx),
-                CellTemplate = IsStatusHeader(headers[idx]) ? BadgeTemplate(idx) : new FuncDataTemplate<GridRow>((_, _) => new TextBlock
+                CellTemplate = IsStatusHeader(headers[idx]) ? BadgeTemplate(idx) : new FuncDataTemplate<GridRow>((_, _) =>
                 {
-                    [!TextBlock.TextProperty] = new Binding($"C[{idx}]"),
-                    HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 3), TextWrapping = TextWrapping.NoWrap
+                    var tb = new TextBlock
+                    {
+                        [!TextBlock.TextProperty] = new Binding($"C[{idx}]"),
+                        HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 3), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis
+                    };
+                    if (IsLongText(headers[idx])) tb[!ToolTip.TipProperty] = new Binding($"C[{idx}]");
+                    return tb;
                 }),
-                IsVisible = !_st.Hidden.Contains(idx)
+                IsVisible = !_st.Hidden.Contains(idx),
+                // Cột số: rộng vừa số dài nhất (tiêu đề đã xuống dòng) – bảng nhiều cột (NXT) vừa màn hình 1366 px
+                Width = right ? new DataGridLength(NumWidth(idx)) : DataGridLength.Auto,
+                // Cột tên / diễn giải dài không chiếm hết bề ngang (kéo rộng được); chữ dài xem ở tooltip / xuất Excel
+                MaxWidth = IsLongText(headers[idx]) ? 240 : double.PositiveInfinity
             });
         }
         _pageSize = Ui.Combo(new[] { 25, 50, 100, 200, 0 }.Select(n => new Opt<int>(n == 0 ? "Tất cả" : $"{n} dòng / trang", n)).ToList(), _st.PageSize, 150, v => { _st.PageSize = v; _st.Page = 0; Apply(); });
@@ -103,14 +120,27 @@ public sealed class FilterGrid
         _search = Ui.Input(260, searchHint, _st.Search);
         _search.TextChanged += (_, _) => { _st.Search = _search.Text ?? ""; _st.Page = 0; Apply(); };
         _clear = Ui.Btn("Xóa mọi bộ lọc", () => { _st.Clear(); _search.Text = ""; Apply(); });
-        var exportBtn = _export is null ? null : Ui.BtnAsync("Xuất Excel (dòng đang lọc)", () => Ui.Export(_export(Visible()), false));
+        // Một thanh công cụ duy nhất cho bảng: Tìm · số dòng · Xuất Excel · Xuất PDF (bảng báo cáo) · Cột – xuất đúng các dòng đang lọc
+        var exportBtn = _export is null ? null : Ui.BtnAsync("Xuất Excel", () => Ui.Export(_export(Visible()), false), primary: pdf);
+        var pdfBtn = _export is null || !pdf ? null : Ui.BtnAsync("Xuất PDF", () => Ui.Export(_export(Visible()), true));
+        if (exportBtn is not null) ToolTip.SetTip(exportBtn, "Xuất đúng các dòng đang hiện (theo bộ lọc)");
         var colsBtn = Ui.Btn("Cột ▾", () => { });
         colsBtn.Click += (_, _) => OpenColumns(colsBtn);
         ToolTip.SetTip(colsBtn, "Ẩn / hiện cột");
-        _toolbar = Ui.Row(_search, _count, _clear, exportBtn, _headers.Count > 4 ? colsBtn : null, _active);
+        _toolbar = Ui.Row(_search, _count, _clear, exportBtn, pdfBtn, _headers.Count > 4 ? colsBtn : null, _active);
         View = Ui.Col(_toolbar, _dg, _pager, _totals ? _sum : null);
         Apply();
     }
+
+    /// <summary>Độ rộng cột số: vừa số dài nhất và từ dài nhất của tiêu đề (tiêu đề xuống dòng theo từ).</summary>
+    double NumWidth(int c)
+    {
+        var cell = _all.Select(r => c < r.C.Length ? (r.C[c] ?? "").Length : 0).DefaultIfEmpty(0).Max();
+        var word = _headers[c].Split(' ').Max(w => w.Length);
+        return Math.Max(76, Math.Max(26 + 8.4 * cell, 40 + 9.5 * word));   // tiêu đề: chữ đậm ~9,5 px + nút lọc / lề ~40 px
+    }
+
+    static bool IsLongText(string h) => h is "Tên" or "Tên NPL" or "Ghi chú" or "Diễn giải" or "Lý do" or "Lý do / ghi chú" or "Mã NPL thiếu" or "Trước" or "Sau";
 
     List<GridRow> _visible = new();
     List<GridRow> Visible() => _visible;
@@ -133,9 +163,10 @@ public sealed class FilterGrid
     Control HeaderCell(int c)
     {
         // Tiêu đề dài (từ 2 chữ trở lên, > 9 ký tự) xuống dòng để bảng nhiều cột bớt phải cuộn ngang
-        var wrap = _headers[c].Length > 9 && _headers[c].Contains(' ');
+        var wrap = _headers[c].Length > 6 && _headers[c].Contains(' ');
+        var maxW = _numeric.Contains(c) ? NumWidth(c) - 36 : 64;
         var text = new TextBlock { Text = _headers[c], FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center,
-            TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, MaxWidth = wrap ? 70 : double.PositiveInfinity };
+            TextWrapping = wrap ? TextWrapping.WrapWithOverflow : TextWrapping.NoWrap, MaxWidth = wrap ? maxW : double.PositiveInfinity };
         _headerTexts.Add(text);
         var btn = new Button
         {
@@ -318,7 +349,8 @@ public sealed class FilterGrid
         {
             [!Border.BackgroundProperty] = new Binding($"C[{idx}]") { Converter = conv },
             CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 1), Margin = new Thickness(6, 3), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { [!TextBlock.TextProperty] = new Binding($"C[{idx}]"), [!TextBlock.ForegroundProperty] = new Binding($"C[{idx}]") { Converter = fg }, FontSize = 12.5, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.NoWrap }
+            [!ToolTip.TipProperty] = new Binding($"C[{idx}]"),
+            Child = new TextBlock { [!TextBlock.TextProperty] = new Binding($"C[{idx}]"), [!TextBlock.ForegroundProperty] = new Binding($"C[{idx}]") { Converter = fg }, FontSize = 12.5, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis }
         };
     });
 

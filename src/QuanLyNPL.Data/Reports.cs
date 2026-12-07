@@ -159,12 +159,8 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         // Năng lực của mỗi mã = phần đã cấp cho đơn + tồn khả dụng hiện tại.
         // Lượng dùng được cho đơn = tồn thực tế − giữ cho đơn khác (phiếu nháp của chính đơn vẫn dành cho đơn) + đã cấp
         var pos = stock.Positions(orderId, d.Sources.Select(x => x.MaterialCode).Distinct()).ToDictionary(p => p.MaterialCode);
-        decimal Avail(string m) => pos.TryGetValue(m, out var p) ? Math.Max(0m, p.OnHand - p.ReservedForOthers) + Math.Max(0m, p.IssuedToOrder) : 0m;
-        var need = d.Sources.GroupBy(x => x.MaterialCode).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
-
-        var mixRows = need.Where(kv => kv.Value > 0)
-            .Select(kv => (mat: kv.Key, need: kv.Value, avail: Avail(kv.Key), ratio: Avail(kv.Key) / kv.Value))
-            .OrderBy(x => x.ratio).ThenBy(x => x.mat, StringComparer.Ordinal).ToList();
+        decimal Avail(string m) => pos.TryGetValue(m, out var p) ? MaxSetsAvail(p) : 0m;
+        var mixRows = MixRows(d, pos);
         var k = mixRows.Count == 0 ? 0m : Math.Min(1m, mixRows.Min(x => x.ratio));
         var maxMix = Math.Floor(k * total);
         var limiting = mixRows.Where(x => x.ratio == mixRows[0].ratio).Select(x => x.mat).ToList();
@@ -192,6 +188,23 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         return (byMix, bySize, new MaxSetsSummary(!incomplete, total, incomplete ? 0 : maxMix, incomplete ? 0 : k, limiting));
     }
 
+    /// <summary>Năng lực của một mã cho đơn = phần đã cấp cho đơn + tồn khả dụng (tồn thực tế − giữ cho đơn khác).</summary>
+    static decimal MaxSetsAvail(StockPosition p) => Math.Max(0m, p.OnHand - p.ReservedForOthers) + Math.Max(0m, p.IssuedToOrder);
+
+    static List<(string mat, decimal need, decimal avail, decimal ratio)> MixRows(DemandResult d, IReadOnlyDictionary<string, StockPosition> pos) =>
+        d.Sources.GroupBy(x => x.MaterialCode).Select(g => (mat: g.Key, need: g.Sum(x => x.Qty))).Where(x => x.need > 0)
+            .Select(x => { var a = pos.TryGetValue(x.mat, out var p) ? MaxSetsAvail(p) : 0m; return (x.mat, x.need, avail: a, ratio: a / x.need); })
+            .OrderBy(x => x.ratio).ThenBy(x => x.mat, StringComparer.Ordinal).ToList();
+
+    /// <summary>Chỉ phần tóm tắt của Số bộ tối đa (cho Tổng quan) – cùng công thức, dùng nhu cầu và vị thế kho đã tính sẵn.</summary>
+    public static MaxSetsSummary MaxSetsSummaryOf(DemandResult d, decimal total, IReadOnlyDictionary<string, StockPosition> pos)
+    {
+        if (!d.IsComplete) return new(false, total, 0, 0, Array.Empty<string>());
+        var mix = MixRows(d, pos);
+        var k = mix.Count == 0 ? 0m : Math.Min(1m, mix.Min(x => x.ratio));
+        return new(true, total, Math.Floor(k * total), k, mix.Where(x => x.ratio == mix[0].ratio).Select(x => x.mat).ToList());
+    }
+
     string MatUnit(string code) => (string)Db.Scalar(c, "SELECT unit FROM material WHERE code=$c", null, ("$c", code))!;
 
     /// <summary>Khả năng đáp ứng một đơn: từng mã NPL kèm trạng thái.</summary>
@@ -210,7 +223,7 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         var d = orders.CalculateDemand(orderId);
         if (d.Issues.Count > 0) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()) +
             (d.OrderComplete ? " – nhu cầu các dòng này chỉ tạm tính phần size đã có định mức." : ""));
-        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Cân đối +thừa/−thiếu", "Trạng thái", "Thực nhập", "Đã cấp cho đơn", "Bù hao hụt", "Xuất khác / điều chỉnh", "Tồn thực tế", "Giữ cho đơn", "Giữ cho đơn khác", "Tồn khả dụng" }, rows);
+        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Cân đối (+ thừa / − thiếu)", "Trạng thái", "Thực nhập", "Đã cấp cho đơn", "Bù hao hụt", "Xuất khác / điều chỉnh", "Tồn thực tế", "Giữ cho đơn", "Giữ cho đơn khác", "Tồn khả dụng" }, rows);
     }
 
     /// <summary>Đáp ứng đơn hàng: mỗi đơn mở một dòng, kèm danh sách mã thiếu.</summary>
@@ -284,9 +297,11 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         var prog = iss.Progress(orderId);
         var notIssued = prog.Where(p => p.P.Ordered - p.P.Issued > 0).Select(p => $"{IssueScopes.Label(p.Type)} {p.Obj.Label} {p.P.Size}: {AuditLog.N(p.P.Ordered - p.P.Issued)}").ToList();
         var over = prog.Where(p => p.P.Issued > p.P.Ordered).Select(p => $"{IssueScopes.Label(p.Type)} {p.Obj.Label} {p.P.Size}: vượt {AuditLog.N(p.P.Issued - p.P.Ordered)}").ToList();
-        if (notIssued.Count > 0) filters.Add("Chưa cấp – " + string.Join(" · ", notIssued));
-        if (over.Count > 0) filters.Add("Cấp vượt đơn (sau khi giảm đơn) – " + string.Join(" · ", over));
-        var dư = rows.Count(r => (string)r[9]! == "Dư"); var thiếu = rows.Count(r => (string)r[9]! == "Thiếu");
+        // Nhiều dòng thì chỉ tóm tắt (chi tiết ở Tiến độ cấp theo size), không liệt kê thành khối chữ dài.
+        static string Brief(List<string> xs) => xs.Count <= 6 ? string.Join(" · ", xs) : $"{xs.Count} dòng size/chủng loại – xem chi tiết ở Tiến độ cấp theo size";
+        if (notIssued.Count > 0) filters.Add("Chưa cấp – " + Brief(notIssued));
+        if (over.Count > 0) filters.Add("Cấp vượt đơn – " + Brief(over) + ". NPL của phần vượt (không có lý do cấp vượt) đã tính là dư của nơi nhận");
+        var dư = rows.Count(r => ((string)r[9]!).StartsWith("Dư")); var thiếu = rows.Count(r => (string)r[9]! == "Thiếu");
         filters.Add(dư == 0 && thiếu == 0 ? "Kết luận: đã cân đối đủ" : $"Kết luận: {dư} dòng dư (phải trả kho / điều chuyển trước khi đóng), {thiếu} dòng thiếu");
         return new("Quyết toán NPL theo đơn", filters,
             new[] { "Nơi nhận", "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Đã cấp", "Bù hao hụt", "Trả / chuyển đi", "Số dư", "Kết luận" }, rows);

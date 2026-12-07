@@ -31,11 +31,12 @@ public sealed record SizeProgress(string Size, decimal Ordered, decimal Issued, 
 public sealed record IssuableObject(string Code, string Label, IReadOnlyList<SizeProgress> Sizes);
 
 public sealed record SettlementLine(string Place, long? PlaceId, string Scope, string Material, string MaterialName, string Unit,
-    decimal Demand, decimal Issued, decimal Loss, decimal Returned, decimal Balance)
+    decimal Demand, decimal Issued, decimal Loss, decimal Returned, decimal Balance, decimal OverOrder = 0)
 {
     /// <summary>Số dư cần xử lý (trả / bù): ĐVT đếm được thì bỏ dư lẻ &lt; 1 và làm tròn thiếu lên.</summary>
     public decimal Due => NplUnits.Due(Balance, Unit);
-    public string Conclusion => Due > 0 ? "Dư" : Due < 0 ? "Thiếu" : Balance != 0 ? "Đủ (dư lẻ do cấp nguyên " + Unit + ")" : "Đủ";
+    /// <summary>OverOrder: nhu cầu của phần đã cấp vượt số lượng đơn (giảm đơn sau khi cấp) – đã trừ khỏi Demand.</summary>
+    public string Conclusion => Due > 0 ? (OverOrder > 0 ? "Dư (vượt đơn)" : "Dư") : Due < 0 ? "Thiếu" : Balance != 0 ? "Đủ (dư lẻ)" : "Đủ";   // dư lẻ < 1 do cấp nguyên đơn vị đếm được
 }
 
 public sealed record SurplusLine(string Material, decimal Qty);
@@ -632,19 +633,113 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     /// </summary>
     public List<SettlementLine> Settlement(long orderId)
     {
-        var rows = Db.Query(c, @"SELECT l.place_id,COALESCE(p.name,'(chưa có nơi nhận)'),l.scope,m.code,m.name,m.unit,l.issued,l.loss,l.demand
-                                 FROM carry_ledger l JOIN material m ON m.id=l.material_id LEFT JOIN place p ON p.id=l.place_id WHERE l.order_id=$o",
+        // Phiếu đã hủy và phiếu đảo của nó triệt tiêu nhau: bỏ cả cặp để "Đã cấp" / "Trả" chỉ gồm nghiệp vụ thật.
+        var rows = Db.Query(c, @"SELECT l.place_id,COALESCE(p.name,'(chưa có nơi nhận)'),l.scope,m.code,m.name,m.unit,l.issued,l.loss,l.demand,COALESCE(l.order_adjust,0)
+                                 FROM carry_ledger l JOIN material m ON m.id=l.material_id LEFT JOIN place p ON p.id=l.place_id LEFT JOIN stock_doc d ON d.id=l.doc_id
+                                 WHERE l.order_id=$o AND (d.id IS NULL OR (d.cancelled_by IS NULL AND d.reversal_of IS NULL))",
             r => (pid: r.IsDBNull(0) ? (long?)null : r.GetInt64(0), place: r.GetString(1), scope: r.GetString(2), mat: r.GetString(3), name: r.GetString(4), unit: r.GetString(5),
-                  issued: Db.D(r.GetString(6)), loss: Db.D(r.GetString(7)), demand: Db.D(r.GetString(8))), null, ("$o", orderId));
+                  issued: Db.D(r.GetString(6)), loss: Db.D(r.GetString(7)), demand: Db.D(r.GetString(8)), adj: r.GetInt64(9) == 1), null, ("$o", orderId));
         return rows.GroupBy(r => (r.pid, r.place, r.scope, r.mat, r.name, r.unit))
             .Select(g =>
             {
                 var issued = g.Where(r => r.issued > 0).Sum(r => r.issued);
                 var returned = -g.Where(r => r.issued < 0).Sum(r => r.issued);
                 var loss = g.Sum(r => r.loss); var demand = g.Sum(r => r.demand);
-                return new SettlementLine(g.Key.place, g.Key.pid, g.Key.scope, g.Key.mat, g.Key.name, g.Key.unit, demand, issued - loss, loss, returned, issued - loss - returned - demand);
+                var over = -g.Where(r => r.adj).Sum(r => r.demand);
+                return new SettlementLine(g.Key.place, g.Key.pid, g.Key.scope, g.Key.mat, g.Key.name, g.Key.unit, demand, issued - loss, loss, returned, issued - loss - returned - demand, over);
             })
             .OrderBy(r => r.Place).ThenBy(r => r.Scope).ThenBy(r => r.Material, StringComparer.Ordinal).ToList();
+    }
+
+    // ---------------- Giảm đơn sau khi đã cấp ----------------
+
+    /// <summary>
+    /// Nhu cầu NPL của phần đã cấp VƯỢT số lượng đơn mà không có lý do cấp vượt (thường do giảm đơn sau khi đã cấp),
+    /// theo nơi nhận / mã NPL. Phần vượt được tính cho phiếu cấp sau cùng (lũy kế theo thứ tự phiếu vượt quá số lượng đơn);
+    /// phần vượt nằm trên phiếu có lý do cấp vượt (đã nhập PIN) là hợp lệ, không tính.
+    /// </summary>
+    public Dictionary<(long place, string material), decimal> OverOrderDemand(long orderId)
+    {
+        var snap = orders.LoadSnapshot(orderId); var lines = orders.LoadLines(orderId); var bt = BomTypes(snap);
+        var raw = new Dictionary<(long, string), decimal>();
+        foreach (var t in IssueScopes.Types)
+        {
+            List<IssuableObject> objs;
+            try { objs = Objects(orderId, t, snap, lines, new()); } catch (BusinessException) { continue; }
+            var ordered = objs.SelectMany(o => o.Sizes.Select(s => (k: (o.Code, s.Size), s.Ordered))).ToDictionary(x => x.k, x => x.Ordered);
+            var rows = Db.Query(c, @"SELECT d.issue_place_id,d.over_reason IS NOT NULL,q.object,q.size_code,q.qty FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
+                                     WHERE d.order_id=$o AND q.bom_type=$t AND d.type='OUT' AND d.status='CONFIRMED' AND d.ref_doc_id IS NULL AND d.cancelled_by IS NULL
+                                     ORDER BY d.id,q.id",
+                r => (place: r.IsDBNull(0) ? (long?)null : r.GetInt64(0), reasoned: r.GetInt64(1) == 1, obj: r.GetString(2), size: r.GetString(3), q: Db.D(r.GetString(4))),
+                null, ("$o", orderId), ("$t", t));
+            var perPlace = new Dictionary<long, List<IssueQty>>();
+            foreach (var g in rows.GroupBy(r => (r.obj, r.size)))
+            {
+                var ord = ordered.GetValueOrDefault(g.Key);
+                decimal cum = 0;
+                foreach (var r in g)
+                {
+                    var before = cum; cum += r.q;
+                    var excess = cum - Math.Max(ord, before);
+                    if (excess <= 0 || r.reasoned || r.place is not long p) continue;
+                    if (!perPlace.TryGetValue(p, out var list)) perPlace[p] = list = new();
+                    list.Add(new IssueQty(r.obj, r.size, excess));
+                }
+            }
+            foreach (var (p, qs) in perPlace)
+                foreach (var kv in DemandFor(snap, bt, t, qs).demand) raw[(p, kv.Key)] = raw.GetValueOrDefault((p, kv.Key)) + kv.Value;
+        }
+        return raw.ToDictionary(kv => kv.Key, kv => DemandCalculator.Round(kv.Value));
+    }
+
+    /// <summary>
+    /// Ghi sổ cân đối cho phần cấp vượt đơn (giảm đơn sau khi đã cấp / hủy phiếu sau khi đã giảm đơn):
+    /// nhu cầu của phần vượt được trừ khỏi nhu cầu của nơi nhận → thành DƯ phải trả kho hoặc điều chuyển trước khi đóng đơn.
+    /// Chỉ ghi phần chênh lệch so với các lần đã ghi (gọi lại nhiều lần không ghi trùng).
+    /// </summary>
+    public void ReconcileOverOrder(long orderId)
+    {
+        var target = OverOrderDemand(orderId);
+        const string L = IssueScopes.Place;
+        var ledger = Db.Query(c, @"SELECT l.place_id,m.code,l.material_id,l.demand,COALESCE(l.order_adjust,0) FROM carry_ledger l JOIN material m ON m.id=l.material_id
+                                   WHERE l.order_id=$o AND l.scope=$s AND l.place_id IS NOT NULL",
+            r => (p: r.GetInt64(0), code: r.GetString(1), mid: r.GetInt64(2), dm: Db.D(r.GetString(3)), adj: r.GetInt64(4) == 1), null, ("$o", orderId), ("$s", L));
+        var posted = ledger.Where(x => x.adj).GroupBy(x => (x.p, x.code)).ToDictionary(g => g.Key, g => -g.Sum(x => x.dm));
+        // Không trừ quá nhu cầu nơi nhận đã nhận (BOM điều chỉnh sau có thể làm nhu cầu phần vượt lớn hơn lúc cấp).
+        var recorded = ledger.Where(x => !x.adj).GroupBy(x => (x.p, x.code)).ToDictionary(g => g.Key, g => (g.Sum(x => x.dm), g.First().mid));
+        var changes = new List<(long p, string code, long mid, decimal delta)>();
+        foreach (var k in target.Keys.Union(posted.Keys))
+        {
+            if (!recorded.TryGetValue(k, out var rec)) continue;
+            var want = Math.Min(Math.Max(0m, target.GetValueOrDefault(k)), Math.Max(0m, rec.Item1));
+            var delta = want - posted.GetValueOrDefault(k);
+            if (delta != 0) changes.Add((k.Item1, k.Item2, rec.mid, delta));
+        }
+        if (changes.Count == 0) return;
+        var now = Db.Date(DateTime.Now);
+        using var tx = Db.Begin(c, deferred: false);
+        foreach (var x in changes)
+        {
+            var opening = stock.CarryClosing(orderId, x.mid, L, x.p, tx);
+            Db.Exec(c, @"INSERT INTO carry_ledger(order_id,material_id,scope,place_id,opening,issued,demand,loss,closing,order_adjust,created_at)
+                         VALUES($o,$m,$s,$p,$op,'0',$dm,'0',$cl,1,$t)", tx,
+                ("$o", orderId), ("$m", x.mid), ("$s", L), ("$p", x.p), ("$op", Db.D(opening)), ("$dm", Db.D(-x.delta)), ("$cl", Db.D(opening + x.delta)), ("$t", now));
+        }
+        var no = Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$o", tx, ("$o", orderId)) as string;
+        AuditLog.Write(c, "order", "Cấp vượt đơn → dư nơi nhận", no, null,
+            string.Join("; ", changes.Select(x => $"{Db.Scalar(c, "SELECT name FROM place WHERE id=$p", tx, ("$p", x.p))} / {x.code}: dư {AuditLog.Signed(x.delta)}")),
+            "Số lượng đơn nhỏ hơn số đã cấp: NPL của phần vượt phải trả kho hoặc điều chuyển", orderId, tx);
+        tx.Commit();
+    }
+
+    /// <summary>Một lần sau khi nâng cấp: ghi dư nơi nhận cho các đơn đang mở đã giảm dưới số đã cấp từ trước.</summary>
+    public void ReconcileAllOnce()
+    {
+        const string key = "reconcile_over_order_v1";
+        if (Db.Scalar(c, "SELECT value FROM app_setting WHERE key=$k", null, ("$k", key)) is not null) return;
+        var ids = Db.Query(c, @"SELECT DISTINCT o.id FROM ""order"" o JOIN audit_log a ON a.entity='order' AND a.entity_id=o.id AND a.action='Điều chỉnh' WHERE o.status='OPEN'", r => r.GetInt64(0));
+        foreach (var id in ids) { try { ReconcileOverOrder(id); } catch (BusinessException) { } }
+        Db.Exec(c, "INSERT INTO app_setting(key,value) VALUES($k,'1')", null, ("$k", key));
     }
 
     /// <summary>
@@ -655,6 +750,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
 
     public void CloseOrder(long orderId, bool allowShortage = false)
     {
+        ReconcileOverOrder(orderId);
         var s = Settlement(orderId);
         var surplus = s.Where(x => x.Due > 0).ToList();
         if (surplus.Count > 0)

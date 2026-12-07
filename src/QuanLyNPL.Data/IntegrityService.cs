@@ -113,9 +113,14 @@ public sealed class IntegrityService(SqliteConnection c)
             List<(string Type, IssuableObject Obj, SizeProgress P)> prog;
             try { prog = iss.Progress(o.Id); } catch (Exception ex) { Err("Đơn hàng", $"Đơn {o.No}: không tính được tiến độ cấp ({ex.Message}).", o.No); continue; }
             var overReason = Db.Scalar(c, "SELECT COUNT(*) FROM stock_doc WHERE order_id=$o AND over_reason IS NOT NULL AND cancelled_by IS NULL", null, ("$o", o.Id)) is long n && n > 0;
+            var adjusted = Db.Scalar(c, "SELECT COUNT(*) FROM audit_log WHERE entity='order' AND entity_id=$o AND action='Điều chỉnh'", null, ("$o", o.Id)) is long an && an > 0;
             foreach (var p in prog.Where(p => p.P.Issued > p.P.Ordered + Eps))
-                if (!overReason) Err("Đơn hàng", $"Đơn {o.No}: {IssueScopes.Label(p.Type)} / {p.Obj.Label} size {p.P.Size} đã cấp {AuditLog.N(p.P.Issued)} > đơn {AuditLog.N(p.P.Ordered)} mà không có lý do cấp vượt.", o.No);
-                else Warn("Đơn hàng", $"Đơn {o.No}: {IssueScopes.Label(p.Type)} / {p.Obj.Label} size {p.P.Size} cấp vượt đơn (có lý do).", o.No);
+            {
+                var what = $"Đơn {o.No}: {IssueScopes.Label(p.Type)} / {p.Obj.Label} size {p.P.Size} đã cấp {AuditLog.N(p.P.Issued)} > đơn {AuditLog.N(p.P.Ordered)}";
+                if (overReason) Warn("Đơn hàng", what + " (cấp vượt có lý do).", o.No);
+                else if (adjusted) { if (o.Status == "OPEN") Warn("Đơn hàng", what + " do giảm đơn sau khi cấp – NPL của phần vượt đã tính là dư của nơi nhận: trả kho hoặc điều chuyển.", o.No); }
+                else Err("Đơn hàng", what + " mà không có lý do cấp vượt.", o.No);
+            }
             if (o.Status == "CLOSED")
             {
                 foreach (var s in iss.Settlement(o.Id).Where(s => s.Due > 0))
