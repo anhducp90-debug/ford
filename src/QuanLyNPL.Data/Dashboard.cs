@@ -3,8 +3,6 @@ using Microsoft.Data.Sqlite;
 namespace QuanLyNPL.Data;
 
 public sealed record DashFilter(DateTime From, DateTime To, long? CustomerId = null, string? Group = null, string? Unit = null, bool ByMonth = false, int SlowDays = 90);
-public sealed record DashPoint(string Label, decimal In, decimal Out);
-public sealed record DashBar(string Label, decimal Value, string? Note = null);
 
 /// <summary>Số liệu Tổng quan kho. Số lượng chỉ cộng trong một ĐVT (Unit) – không cộng lẫn m / cái / cuộn.</summary>
 public sealed record DashData(
@@ -12,7 +10,7 @@ public sealed record DashData(
     int ReceiptsToday, int IssuesToday, int ReceiptsInPeriod, int IssuesInPeriod, decimal InQty, decimal OutQty,
     int Low, int Out, int Over, int Slow, int NoThreshold,
     int DraftIn, int DraftOut, int DraftOther, int OpenOrders, int OrdersShort,
-    string Unit, IReadOnlyList<string> Units, IReadOnlyList<DashPoint> Trend, IReadOnlyList<DashBar> ByGroup, IReadOnlyList<DashBar> TopIssued, IReadOnlyList<DashBar> TopStock);
+    string Unit, IReadOnlyList<string> Units);
 
 public sealed class DashboardService(SqliteConnection c, StockService stock)
 {
@@ -70,30 +68,10 @@ public sealed class DashboardService(SqliteConnection c, StockService stock)
                 catch (BusinessException) { ordersShort++; }   // không tính được nhu cầu (thiếu cấu hình) cũng là đơn cần xem, không bỏ qua im lặng
         }
 
-        // Biểu đồ (theo ĐVT đang chọn)
-        var trend = new List<DashPoint>();
-        if (f.ByMonth)
-            for (var d = new DateTime(from.Year, from.Month, 1); d < toEx; d = d.AddMonths(1))
-            {
-                var e = d.AddMonths(1);
-                trend.Add(new(d.ToString("MM/yy"), inTx.Where(t => t.at >= d && t.at < e && unitIds.Contains(t.mid)).Sum(t => t.q), -outTx.Where(t => t.at >= d && t.at < e && unitIds.Contains(t.mid)).Sum(t => t.q)));
-            }
-        else
-            for (var d = from; d < toEx; d = d.AddDays(1))
-            {
-                var e = d.AddDays(1);
-                trend.Add(new(d.ToString("dd/MM"), inTx.Where(t => t.at >= d && t.at < e && unitIds.Contains(t.mid)).Sum(t => t.q), -outTx.Where(t => t.at >= d && t.at < e && unitIds.Contains(t.mid)).Sum(t => t.q)));
-            }
-        var um = mats.Where(m => m.unit == unit).ToList();
-        var byGroup = um.GroupBy(m => m.grp).Select(g => new DashBar(g.Key, g.Sum(m => OH(m.id)), $"{g.Count()} mã")).Where(b => b.Value != 0).OrderByDescending(b => b.Value).ToList();
-        var issued = outTx.Where(t => t.at >= from && t.at < toEx).GroupBy(t => t.mid).ToDictionary(g => g.Key, g => -g.Sum(t => t.q));
-        var topIssued = um.Select(m => new DashBar(m.code, issued.GetValueOrDefault(m.id), m.name)).Where(b => b.Value > 0).OrderByDescending(b => b.Value).Take(10).ToList();
-        var topStock = um.Select(m => new DashBar(m.code, OH(m.id), m.name)).Where(b => b.Value > 0).OrderByDescending(b => b.Value).Take(10).ToList();
-
         return new DashData(mats.Count, mats.Count(m => OH(m.id) > 0), stockByUnit,
             Docs(inTx, today, today.AddDays(1)), Docs(outTx, today, today.AddDays(1)), Docs(inTx, from, toEx), Docs(outTx, from, toEx), inP, outP,
             low, outOfStock, over, slow, none,
             drafts.Where(d => d.t == "IN").Sum(d => d.n), drafts.Where(d => d.t == "OUT").Sum(d => d.n), drafts.Where(d => d.t is not ("IN" or "OUT")).Sum(d => d.n),
-            openOrders.Count, ordersShort, unit, units, trend, byGroup, topIssued, topStock);
+            openOrders.Count, ordersShort, unit, units);
     }
 }

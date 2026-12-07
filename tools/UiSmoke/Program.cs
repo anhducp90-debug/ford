@@ -509,10 +509,11 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Go("Kiểm tra đáp ứng"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))), "DH-0412");
     Expect(HasText("ĐVT khác nhau") && !All<TextBlock>().Any(t => (t.Text ?? "").StartsWith("Tổng ") && (t.Text ?? "").Contains("Nhu cầu:")),
         "kiểm tra đáp ứng: bảng có cột ĐVT, không cộng lẫn m / cái / cuộn");
-    {   // mỗi dòng phải cân: Tồn = Thực nhập − Đã cấp − Bù hao hụt − Xuất khác; Cân đối = Đã cấp + Tồn − Giữ đơn khác − Nhu cầu
+    {   // mỗi dòng phải cân: Tồn = Đã nhập − Đã cấp − Bù hao hụt − Xuất khác; Cân đối = Đã cấp + Tồn − Giữ đơn khác − Nhu cầu
         var av = x.Reports.OrderAvailability(x.Q.Orders().First(o => o.No == "DH-0412").Id);
-        Expect(av.Headers[3] == "Khâu" && av.Headers[5].StartsWith("Cân đối") && av.Rows.All(r => (decimal)r[7]! - (decimal)r[8]! - (decimal)r[9]! - (decimal)r[10]! == (decimal)r[11]!
-            && (decimal)r[8]! + (decimal)r[11]! - (decimal)r[13]! - (decimal)r[4]! == (decimal)r[5]!), "kiểm tra đáp ứng: mọi dòng tự cân, có cột Khâu và Cân đối (+ thừa / − thiếu)");
+        Expect(av.Headers[3] == "Khâu" && av.Headers[4] == "Nhu cầu" && av.Headers[5] == "Đã nhập" && av.Headers[6].StartsWith("Cân đối") && av.Headers[7] == "Trạng thái"
+            && av.Rows.All(r => (decimal)r[5]! - (decimal)r[8]! - (decimal)r[9]! - (decimal)r[10]! == (decimal)r[11]!
+            && (decimal)r[8]! + (decimal)r[11]! - (decimal)r[13]! - (decimal)r[4]! == (decimal)r[6]!), "kiểm tra đáp ứng: thứ tự cột Nhu cầu → Đã nhập → Cân đối → Trạng thái; mọi dòng tự cân");
         foreach (var r in av.Rows) Console.WriteLine("  ĐÁP ỨNG " + string.Join(" | ", r));
     }
     Go("Số bộ tối đa sản xuất được"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))), "DH-0412");

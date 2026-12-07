@@ -108,8 +108,8 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     public ReportTable InOutStock(ReportFilter f)
     {
         var from = f.From ?? DateTime.MinValue; var toEx = EndOfDay(f.To) ?? DateTime.MaxValue;
-        var txns = Db.Query(c, "SELECT m.code,d.type,t.qty_signed,t.created_at,COALESCE(d.sub_kind,'') FROM stock_txn t JOIN material m ON m.id=t.material_id JOIN stock_doc d ON d.id=t.doc_id",
-            r => (code: r.GetString(0), type: r.GetString(1), q: Db.D(r.GetString(2)), at: Db.Date(r.GetString(3)), sub: r.GetString(4))).ToLookup(t => t.code);
+        var txns = Db.Query(c, "SELECT m.code,d.type,t.qty_signed,t.created_at,COALESCE(d.sub_kind,''),COALESCE(d.kind,'') FROM stock_txn t JOIN material m ON m.id=t.material_id JOIN stock_doc d ON d.id=t.doc_id",
+            r => (code: r.GetString(0), type: r.GetString(1), q: Db.D(r.GetString(2)), at: Db.Date(r.GetString(3)), sub: r.GetString(4), kind: r.GetString(5))).ToLookup(t => t.code);
         var other = StockService.OtherOutKinds.Select(k => k.Code).ToHashSet();
         var onHand = OnHandAll(); var reserved = ReservedAll(); var (pin, pout) = PendingAll();
         var rows = new List<object?[]>();
@@ -120,8 +120,10 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
             // Phiếu tồn đầu kỳ (khởi tạo) trong kỳ tính vào cột Tồn đầu kỳ, không tính là Nhập
             var open = mine.Where(t => t.at < from).Sum(t => t.q) + inP.Where(t => t.sub == StockService.OpeningKind).Sum(t => t.q);
             var nhap = inP.Where(t => t.type == "IN" && t.sub != StockService.OpeningKind).Sum(t => t.q);
-            var xuat = -inP.Where(t => t.type == "OUT" && !other.Contains(t.sub)).Sum(t => t.q);
-            var xuatKhac = -inP.Where(t => t.type == "OUT" && other.Contains(t.sub)).Sum(t => t.q);
+            // Chuyển sang khách hàng khác là "xuất khác" (cùng cách tính với Kiểm tra đáp ứng), không phải xuất cấp phát cho đơn; phía nhận tính vào Nhập (= "Đã nhập")
+            bool khac(string sub, string kind) => other.Contains(sub) || kind == TransferService.Kind;
+            var xuat = -inP.Where(t => t.type == "OUT" && !khac(t.sub, t.kind)).Sum(t => t.q);
+            var xuatKhac = -inP.Where(t => t.type == "OUT" && khac(t.sub, t.kind)).Sum(t => t.q);
             var tra = inP.Where(t => t.type == "RETURN").Sum(t => t.q);
             var dc = inP.Where(t => t.type is "ADJUST_UP" or "ADJUST_DOWN").Sum(t => t.q);
             var po = pout.GetValueOrDefault(m.Code);
@@ -281,13 +283,13 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     {
         var r = stock.CheckOrder(orderId, orders);
         var byMat = StagesByMaterial(orderId);
-        // Mỗi dòng cân: Tồn thực tế = Thực nhập − Đã cấp cho đơn − Bù hao hụt − Xuất khác / điều chỉnh.
+        // Mỗi dòng cân: Tồn thực tế = Đã nhập − Đã cấp cho đơn − Bù hao hụt − Xuất khác / điều chỉnh.
         // Cân đối = Đã cấp + Tồn thực tế − Giữ cho đơn khác − Nhu cầu (dương = thừa, âm = thiếu). Tồn khả dụng không âm; âm = phiếu nháp vượt tồn.
         var rows = r.Lines.Where(l => !onlyShortage || l.Shortage > 0)
-            // Kết quả (Cân đối, Trạng thái) đứng ngay sau Nhu cầu để luôn thấy không cần cuộn; bên phải là các cột cấu thành
-            .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), MatUnit(l.MaterialCode), OrderStages.Text(byMat, l.MaterialCode), l.Demand, l.Balance,
+            // Thứ tự đọc: Nhu cầu → Đã nhập → Cân đối → Trạng thái, rồi tới các cột cấu thành (đã cấp, bù, xuất khác, tồn, giữ, khả dụng)
+            .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), MatUnit(l.MaterialCode), OrderStages.Text(byMat, l.MaterialCode), l.Demand, l.Received, l.Balance,
                 l.Incomplete ? "CHƯA ĐỦ DỮ LIỆU" : (l.Balance < 0 ? "THIẾU" : l.Balance > 0 ? "THỪA" : "ĐỦ") + (l.OverCommitted ? $" · nháp vượt tồn {AuditLog.N(-l.Available)}" : ""),
-                l.Received, l.Issued, l.LossIssued, l.OtherOut, l.OnHand, l.Held, l.Reserved, Math.Max(0m, l.Available) }).ToList();
+                l.Issued, l.LossIssued, l.OtherOut, l.OnHand, l.Held, l.Reserved, Math.Max(0m, l.Available) }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId, OnlyShortage: onlyShortage));
         filters.Insert(0, "Trạng thái đơn: " + StatusText(r.Status));
         var shortByStage = StageShortText(byMat, r.Lines.Where(l => !l.Incomplete && l.Shortage > 0).Select(l => l.MaterialCode));
@@ -295,7 +297,7 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         var d = orders.CalculateDemand(orderId);
         if (d.Issues.Count > 0) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()) +
             (d.OrderComplete ? " – nhu cầu các dòng này chỉ tạm tính phần size đã có định mức." : ""));
-        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Khâu", "Nhu cầu", "Cân đối (+ thừa / − thiếu)", "Trạng thái", "Thực nhập", "Đã cấp cho đơn", "Bù hao hụt", "Xuất khác / điều chỉnh", "Tồn thực tế", "Giữ cho đơn", "Giữ cho đơn khác", "Tồn khả dụng" }, rows);
+        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Khâu", "Nhu cầu", "Đã nhập", "Cân đối (+ thừa / − thiếu)", "Trạng thái", "Đã cấp cho đơn", "Bù hao hụt", "Xuất khác / điều chỉnh", "Tồn thực tế", "Giữ cho đơn", "Giữ cho đơn khác", "Tồn khả dụng" }, rows);
     }
 
     /// <summary>Các khâu (Cắt / Sản xuất / Đóng gói) dùng từng mã NPL của đơn, theo cấu hình BOM đã chụp của đơn.</summary>
@@ -330,7 +332,7 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
                 missing = string.Join(", ", r.Lines.Where(l => !l.Incomplete && l.Shortage > 0).Select(l => l.MaterialCode))
                     + (r.Lines.Any(l => l.Incomplete) ? (r.Lines.Any(l => !l.Incomplete && l.Shortage > 0) ? " · " : "") + "chưa đủ dữ liệu: " + string.Join(", ", r.Lines.Where(l => l.Incomplete).Select(l => l.MaterialCode)) : "");
             }
-            catch (Exception) { status = StatusText(FulfillStatus.Incomplete); }
+            catch (BusinessException) { status = StatusText(FulfillStatus.Incomplete); }   // chỉ lỗi nghiệp vụ (thiếu BOM…) mới thành "chưa đủ dữ liệu"; lỗi hệ thống không bị che
             if (f.OnlyShortage && status != "THIẾU NPL") continue;
             rows.Add(new object?[] { o.no, o.cust, o.prod, FDate(o.date), status, missing });
         }
@@ -390,9 +392,9 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         if (notIssued.Count > 0) filters.Add("Chưa cấp – " + Brief(notIssued));
         if (over.Count > 0) filters.Add("Cấp vượt đơn – " + Brief(over) + ". NPL của phần vượt (không có lý do cấp vượt) đã tính là dư của nơi nhận");
         var dư = rows.Count(r => ((string)r[9]!).StartsWith("Dư")); var thiếu = rows.Count(r => (string)r[9]! == "Thiếu");
-        filters.Add(dư == 0 && thiếu == 0 ? "Kết luận: đã cân đối đủ" : $"Kết luận: {dư} dòng dư (phải trả kho / điều chuyển trước khi đóng), {thiếu} dòng thiếu");
+        filters.Add(dư == 0 && thiếu == 0 ? (notIssued.Count > 0 ? "Kết luận: NPL các nơi nhận đã cân đối; đơn còn chưa cấp hết số lượng (xem dòng \"Chưa cấp\")" : "Kết luận: đã cân đối đủ") : $"Kết luận: {dư} dòng dư (phải trả kho / điều chuyển trước khi đóng), {thiếu} dòng thiếu");
         return new("Quyết toán NPL theo đơn", filters,
-            new[] { "Nơi nhận", "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Đã cấp", "Bù hao hụt", "Trả / chuyển đi", "Số dư", "Kết luận" }, rows);
+            new[] { "Nơi nhận", "Mã NPL", "Tên", "ĐVT", "Nhu cầu phần đã cấp", "Đã cấp", "Bù hao hụt", "Trả / chuyển đi", "Số dư", "Kết luận" }, rows);
     }
 
     /// <summary>Tiến độ cấp phát theo size: số lượng đơn hàng / đã cấp / đang nháp / còn lại cho từng loại BOM và chủng loại (hoặc bộ).</summary>

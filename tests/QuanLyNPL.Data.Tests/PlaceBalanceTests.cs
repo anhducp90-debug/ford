@@ -217,6 +217,23 @@ public class PlaceBalanceTests
     }
 
     [Fact]
+    public void Reverse_IssueDoc_BlockedAfterSurplusTransferred_UntilTransferredBack()
+    {
+        var (f, iss, o) = Setup();
+        var o2 = f.Orders.CreateOrder(f.Prod, "DH2", new DateTime(2026, 2, 1), S(5));
+        var d1 = Cut(f, o, "X1", "TO1", 10); Issue(f, iss, d1, ("VAI", 24m));            // dư 4
+        iss.TransferSurplus("DC1", o, f.Place("TO1"), o2, f.Place("TO1"), new[] { new SurplusLine("VAI", 4m) });
+        var onHand = f.Stock.OnHand("VAI");
+        var ex = Assert.Throws<BusinessException>(() => f.Stock.Reverse(d1, "Nhập nhầm", "H1"));
+        Assert.Contains("điều chuyển", ex.Message);
+        Assert.Equal(onHand, f.Stock.OnHand("VAI"));                                     // chưa đổi gì
+        iss.TransferSurplus("DC2", o2, f.Place("TO1"), o, f.Place("TO1"), new[] { new SurplusLine("VAI", 4m) });   // điều chuyển ngược
+        f.Stock.Reverse(d1, "Nhập nhầm", "H1");                                          // giờ hủy được
+        Assert.Equal(0m, f.Closing(o, "VAI", "TO1"));
+        Assert.Equal(0m, f.Closing(o2, "VAI", "TO1"));
+    }
+
+    [Fact]
     public void CloseOrder_SurplusBlocks_ShortageNeedsConfirmation_BalancedCloses()
     {
         var (f, iss, o) = Setup(quanSx: true);

@@ -208,6 +208,17 @@ public class TransferTests
     }
 
     [Fact]
+    public void Transfer_InOutStock_CountsAsOtherOut_NotIssue_AndMatchesAvailabilityColumns()
+    {
+        var (f, t, kh2) = Setup();
+        t.Confirm(t.Create("CH1", f.Cust, kh2, new[] { new TransferLine("VAI", "VAI2", 30m) }, "Mượn vải"));
+        var nxt = new ReportService(f.C, f.Orders, f.Stock).InOutStock(new ReportFilter()).Rows;
+        var a = nxt.Single(r => (string)r[0]! == "VAI"); var b = nxt.Single(r => (string)r[0]! == "VAI2");
+        Assert.Equal((100m, 0m, 30m, 70m), ((decimal)a[6]!, (decimal)a[7]!, (decimal)a[8]!, (decimal)a[11]!));   // Nhập, Xuất cấp phát, Xuất khác, Tồn cuối
+        Assert.Equal((30m, 0m, 0m, 30m), ((decimal)b[6]!, (decimal)b[7]!, (decimal)b[8]!, (decimal)b[11]!));
+    }
+
+    [Fact]
     public void Transfer_Validation_CustomersCodesUnits()
     {
         var (f, t, kh2) = Setup();

@@ -110,9 +110,6 @@ public class WarehouseTests
         var dash = new DashboardService(f.C, f.Stock).Load(new DashFilter(DateTime.Today.AddDays(-6), DateTime.Today, Unit: "m"), f.Orders);
         Assert.Equal((3, 2, 1, 1, 1, 1), (dash.Materials, dash.MaterialsInStock, dash.ReceiptsToday, dash.IssuesToday, dash.Low, dash.DraftIn));
         Assert.Equal(("m", 40m, 10m), (dash.Unit, dash.InQty, dash.OutQty));      // chỉ cộng trong ĐVT m
-        Assert.Equal(7, dash.Trend.Count);
-        Assert.Equal((40m, 10m), (dash.Trend[^1].In, dash.Trend[^1].Out));
-        Assert.Equal(("VAI", 30m), (dash.TopStock.Single().Label, dash.TopStock.Single().Value));
         Assert.Equal(30m, dash.StockByUnit.Single(u => u.Unit == "m").Qty);
     }
 }

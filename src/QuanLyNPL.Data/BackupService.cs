@@ -9,11 +9,22 @@ public sealed class BackupService(SqliteConnection c)
 
     public void Backup(string destinationPath)
     {
-        if (File.Exists(destinationPath)) File.Delete(destinationPath);
         AuditLog.Write(c, "backup", "Sao lưu", Path.GetFileName(destinationPath), null, destinationPath);
-        using var dest = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = destinationPath, Pooling = false }.ToString());
-        dest.Open();
-        c.BackupDatabase(dest);
+        // Ghi ra tệp tạm rồi mới đổi tên: rút USB / hết ổ đĩa giữa chừng không làm hỏng bản sao lưu cũ cùng tên
+        var tmp = destinationPath + ".tmp";
+        if (File.Exists(tmp)) File.Delete(tmp);
+        try
+        {
+            using (var dest = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = tmp, Pooling = false }.ToString()))
+            {
+                dest.Open();
+                c.BackupDatabase(dest);
+            }
+            SqliteConnection.ClearAllPools();
+            Validate(tmp);
+            File.Move(tmp, destinationPath, overwrite: true);
+        }
+        catch { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } throw; }
     }
 
     /// <summary>Kiểm tra tệp có phải dữ liệu QuanLyNPL không (có bảng chính và phiên bản cấu trúc hợp lệ).</summary>

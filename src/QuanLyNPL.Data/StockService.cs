@@ -466,6 +466,19 @@ public sealed class StockService(SqliteConnection c)
             var avail = OnHand(g.Key) - ReservedForOthers(g.Key, d.order);
             if (g.Sum(x => x.q) > avail) throw new BusinessException($"Không hủy được: {g.Key} đã dùng một phần (cần đảo {AuditLog.N(g.Sum(x => x.q))}, tồn khả dụng {AuditLog.N(avail)}).");
         }
+        var ledger = Db.Query(c, "SELECT order_id,material_id,scope,place_id,issued,demand,loss FROM carry_ledger WHERE doc_id=$d ORDER BY id",
+            r => (o: r.GetInt64(0), m: r.GetInt64(1), s: r.GetString(2), p: r.IsDBNull(3) ? (long?)null : r.GetInt64(3), i: Db.D(r.GetString(4)), dm: Db.D(r.GetString(5)), l: Db.D(r.GetString(6))), null, ("$d", docId));
+        // Đã điều chuyển dư đi nơi khác: hủy phiếu này làm số dư của nơi nhận âm trong khi NPL dư đã sang đơn khác (tồn sổ sách phình) → bắt điều chuyển ngược trước.
+        foreach (var g in ledger.GroupBy(l => (l.o, l.m, l.s, l.p)))
+        {
+            var after = CarryClosing(g.Key.o, g.Key.m, g.Key.s, g.Key.p) - g.Sum(l => l.i) + g.Sum(l => l.dm) + g.Sum(l => l.l);
+            if (after >= 0 || after >= CarryClosing(g.Key.o, g.Key.m, g.Key.s, g.Key.p)) continue;
+            var moved = Db.Scalar(c, @"SELECT COUNT(*) FROM surplus_transfer t JOIN surplus_transfer_line tl ON tl.transfer_id=t.id
+                                       WHERE t.from_order_id=$o AND tl.material_id=$m AND (t.from_place_id=$p OR ($p IS NULL AND t.from_place_id IS NULL))", null,
+                ("$o", g.Key.o), ("$m", g.Key.m), ("$p", g.Key.p));
+            if (Convert.ToInt64(moved) > 0)
+                throw new BusinessException($"Không hủy được phiếu {d.no}: phần NPL dư của nơi nhận đã được điều chuyển sang đơn / nơi nhận khác (hủy xong số dư còn {AuditLog.N(after)}). Điều chuyển ngược phần dư về nơi cũ trước, rồi hủy phiếu.");
+        }
         PeriodLockService.EnsureOpen(c, DateTime.Now, "hủy phiếu");
         var now = Db.Date(DateTime.Now);
         using var tx = Db.Begin(c, deferred: false);
@@ -475,8 +488,6 @@ public sealed class StockService(SqliteConnection c)
         Db.Exec(c, "INSERT INTO stock_doc_line(doc_id,material_id,qty,entered) SELECT $r,material_id,qty,1 FROM stock_doc_line WHERE doc_id=$i", tx, ("$r", id), ("$i", docId));
         foreach (var t in txns)
             Db.Exec(c, "INSERT INTO stock_txn(doc_id,material_id,qty_signed,created_at) VALUES($d,$m,$q,$t)", tx, ("$d", id), ("$m", t.mid), ("$q", Db.D(-t.q)), ("$t", now));
-        var ledger = Db.Query(c, "SELECT order_id,material_id,scope,place_id,issued,demand,loss FROM carry_ledger WHERE doc_id=$d ORDER BY id",
-            r => (o: r.GetInt64(0), m: r.GetInt64(1), s: r.GetString(2), p: r.IsDBNull(3) ? (long?)null : r.GetInt64(3), i: Db.D(r.GetString(4)), dm: Db.D(r.GetString(5)), l: Db.D(r.GetString(6))), tx, ("$d", docId));
         foreach (var l in ledger)
         {
             var opening = CarryClosing(l.o, l.m, l.s, l.p, tx);

@@ -307,7 +307,7 @@ public class IssuedCountsTowardsDemandTests
         Assert.Equal((0m, 0m), (l.LossIssued, l.OtherOut));
         Assert.Equal(l.OnHand, l.Received - l.Issued - l.LossIssued - l.OtherOut);
         var row = new ReportService(f.C, f.Orders, f.Stock).OrderAvailability(o1).Rows.Single();
-        Assert.Equal(4m, row[5]); Assert.Equal("THỪA", row[6]);
+        Assert.Equal(4m, row[6]); Assert.Equal("THỪA", row[7]);
 
         f.Stock.Confirm(d1);                                                     // xác nhận: rời "giữ" sang "đã cấp"
         l = f.Stock.CheckOrder(o1, f.Orders).Lines.Single();

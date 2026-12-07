@@ -45,8 +45,35 @@ public static class Db
         c.Open();
         Exec(c, "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;");
         if (path != ":memory:") Exec(c, "PRAGMA journal_mode=WAL;");
+        if (path != ":memory:") BackupBeforeUpgrade(c, path);
         Migrate(c);
         return c;
+    }
+
+    /// <summary>
+    /// Trước khi nâng cấp cấu trúc dữ liệu của tệp ĐÃ CÓ dữ liệu: chép nguyên bản cũ sang backups/TruocNangCap_v{phiên bản cũ}_{ngày}.db
+    /// (nâng cấp có thể tính lại sổ cân đối, không đảo ngược được). Không sao lưu được thì dừng, không nâng cấp. Giữ 5 bản gần nhất.
+    /// </summary>
+    static void BackupBeforeUpgrade(SqliteConnection c, string path)
+    {
+        var v = Convert.ToInt32(Scalar(c, "PRAGMA user_version;"));
+        if (v < 1 || v >= Schema.Migrations.Length) return;   // tệp mới (chưa có dữ liệu) hoặc đã ở bản mới nhất
+        try
+        {
+            var dir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "backups");
+            Directory.CreateDirectory(dir);
+            var file = Path.Combine(dir, $"TruocNangCap_v{v}_{DateTime.Now:yyyy-MM-dd_HHmmss}.db");
+            using (var dest = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString()))
+            {
+                dest.Open(); c.BackupDatabase(dest);
+            }
+            foreach (var old in Directory.GetFiles(dir, "TruocNangCap_*.db").OrderByDescending(f => f).Skip(5)) File.Delete(old);
+        }
+        catch (Exception ex)
+        {
+            c.Dispose();
+            throw new BusinessException($"Không sao lưu được dữ liệu trước khi nâng cấp phần mềm nên chưa nâng cấp (dữ liệu giữ nguyên). Kiểm tra dung lượng ổ đĩa rồi mở lại. Chi tiết: {ex.Message}");
+        }
     }
 
     public static void Migrate(SqliteConnection c)

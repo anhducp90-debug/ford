@@ -63,6 +63,31 @@ public class DataTests : IClassFixture<Fixture>
     public DataTests(Fixture fx) => f = fx;
 
     [Fact]
+    public void Open_OldFileWithData_BacksUpOriginalBeforeUpgrade()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qlnpl_up_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "data.db");
+        try
+        {
+            using (var old = new SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                old.Open();
+                for (var i = 0; i < 8; i++) Db.Exec(old, Schema.Migrations[i]);
+                Db.Exec(old, "INSERT INTO customer(code,name) VALUES('KH1','Khách thử')");
+                Db.Exec(old, "PRAGMA user_version=8;");
+            }
+            using (var c = Db.Open(path)) Assert.Equal((long)Schema.Migrations.Length, Db.Scalar(c, "PRAGMA user_version"));
+            var bak = Assert.Single(Directory.GetFiles(Path.Combine(dir, "backups"), "TruocNangCap_v8_*.db"));
+            using var b = new SqliteConnection($"Data Source={bak};Mode=ReadOnly;Pooling=False"); b.Open();
+            Assert.Equal(8L, Db.Scalar(b, "PRAGMA user_version"));                      // bản gốc, chưa nâng cấp
+            Assert.Equal("Khách thử", Db.Scalar(b, "SELECT name FROM customer WHERE code='KH1'"));
+            using (var c2 = Db.Open(path)) { }                                          // mở lại khi đã mới nhất: không sao lưu thêm
+            Assert.Single(Directory.GetFiles(Path.Combine(dir, "backups"), "*.db"));
+        }
+        finally { SqliteConnection.ClearAllPools(); try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
     public void Migration_SetsUserVersion_AndIsIdempotent()
     {
         using var c = Db.Open(":memory:");
