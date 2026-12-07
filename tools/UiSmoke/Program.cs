@@ -404,7 +404,9 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
         "tổng quan: chỉ hiện cảnh báo đang có (" + string.Join(", ", dash.AlertTitles) + ")");
     Expect(!dash.AlertTitles.Contains("Cấp vượt số lượng đơn") && HasTextAny("Đã kiểm tra, không có vấn đề"), "tổng quan: cảnh báo không phát sinh thì không hiện thẻ, chỉ ghi dòng đã kiểm tra");
     Expect(!All<DataGrid>().Any(), "tổng quan: không hiện bảng chi tiết trên màn chính");
-    foreach (var t in dash.AlertTitles.ToList())
+    var safety = x.Flow.Safety().Select(t => t.Title).ToHashSet();
+    Expect(safety.All(dash.AlertTitles.Contains), $"tổng quan: hiện cảnh báo an toàn dữ liệu ({safety.Count}) – trước nằm riêng ở Việc cần làm");
+    foreach (var t in dash.AlertTitles.Where(t => !safety.Contains(t)).ToList())
     {
         dash.OpenAlert(t); Pump();
         Expect(w.ModalOpen && w.ModalTitle == t && !All<DataGrid>().Any() && All<TextBlock>().Count(b => b.Text is "Mã NPL" or "Phiếu" or "Loại BOM" or "Nơi nhận" or "Tổ / nơi nhận") + (HasTextAny("•  ") ? 1 : 0) > 0,

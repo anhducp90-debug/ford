@@ -385,3 +385,15 @@ PDF trộn trang dọc và trang ngang thì máy in áp chiều trang đầu cho
   - Không chừa chỗ cho biểu tượng sắp xếp.
   - Thanh cuộn ngang nằm riêng, không đè lên dòng cuối.
   - Lưới size chữ có trên 12 size thì xuống dòng mỗi 10 size.
+- **Menu gọn** (đợt 3): ẩn 11 mục trùng thông tin khỏi thanh bên: Việc cần làm, Tra cứu nhanh, Nhà cung cấp, Tồn theo nhóm, Nhu cầu theo đơn, Số bộ tối đa, Vượt tối đa, Tồn lâu ngày, Theo nhà cung cấp, Đáp ứng đơn hàng, Cân đối cấp phát. Các màn này **vẫn còn**: mở từ Tổng quan, chuông thông báo, ô tra cứu và các nút liên quan. Khi đang mở, mục đó hiện lại trên menu.
+- **Tổng quan** nhận thêm:
+  - Nhóm "An toàn dữ liệu" (chế độ chỉ xem, lỗi số liệu, sao lưu), xếp trên cùng.
+  - Hướng dẫn thiết lập ban đầu khi máy chưa thiết lập xong.
+- **Báo cáo nhập kho** theo phiếu nhập mới: Ngày CT, Số phiếu, Khách hàng, Bên giao, Bên nhận, Lý do nhập, NPL, SL thực nhập, Trạng thái. Bỏ các cột SL chứng từ / chênh lệch / ghi chú kiểm nhận (phiếu mới không còn nhập).
+- **In ấn**:
+  - Phiếu nhập không lặp dòng Khách hàng khi bên giao là khách hàng, và không in dòng Đơn hàng trống.
+  - Báo cáo PDF canh phải cột số.
+- **Khác**:
+  - Đường dẫn tệp dữ liệu chỉ hiện ở màn Sao lưu.
+  - Lưu phiếu nhập và ghi danh mục + nhật ký chạy trong một giao dịch.
+  - Kiểm tra tồn âm khi xóa phiếu cộng bằng decimal.

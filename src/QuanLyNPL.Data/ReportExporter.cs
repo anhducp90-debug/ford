@@ -49,12 +49,17 @@ public static class ReportExporter
             });
             p.Content().PaddingTop(8).Table(tb =>
             {
+                // cột số canh phải (cả tiêu đề) để dễ so hàng đơn vị
+                var num = t.Headers.Select((_, i) => t.Rows.Any(r => i < r.Length && r[i] is decimal or int or long or double)).ToArray();
                 tb.ColumnsDefinition(cd => { foreach (var _ in t.Headers) cd.RelativeColumn(); });
-                tb.Header(h => { foreach (var x in t.Headers) h.Cell().Background(Colors.Grey.Lighten2).Padding(3).Text(x).Bold(); });
+                tb.Header(h => { for (var i = 0; i < t.Headers.Count; i++) { var hc = h.Cell().Background(Colors.Grey.Lighten2).Padding(3); (num[i] ? hc.AlignRight() : hc).Text(t.Headers[i]).Bold(); } });
                 foreach (var row in t.Rows)
-                    foreach (var v in row)
-                        tb.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(3)
-                          .Text(v is decimal d ? AuditLog.N(d) : v?.ToString() ?? "");
+                    for (var i = 0; i < row.Length; i++)
+                    {
+                        var v = row[i];
+                        var cell = tb.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(3);
+                        (i < num.Length && num[i] ? cell.AlignRight() : cell).Text(v switch { decimal d => AuditLog.N(d), double db => AuditLog.N((decimal)db), _ => v?.ToString() ?? "" });
+                    }
             });
             p.Footer().Row(fr => { fr.RelativeItem().Text(MachineIdentity.Stamp).FontSize(7).FontColor(Colors.Grey.Medium); fr.RelativeItem().AlignRight().Text(x => { x.Span("Trang "); x.CurrentPageNumber(); x.Span(" / "); x.TotalPages(); }); });
         })).GeneratePdf(output);

@@ -62,11 +62,21 @@ public sealed class DashboardScreen : Screen
         Add(w.Slow > 0, "Kho", "warn", "Tồn lâu ngày", Ui.N(w.Slow), "≥ 90 ngày chưa xuất", () => ModalReport("Tồn lâu ngày", X.Reports.SlowMoving(new ReportFilter(CustomerId: _cust)), "slow"));
         Add(drafts.Count > 0, "Kho", drafts.Any(d => (DateTime.Now - d.CreatedAt).TotalDays >= 2) ? "warn" : "info", "Phiếu nháp chờ xác nhận", Ui.N(drafts.Count), "chưa ghi sổ – đang giữ chỗ", () => ModalDrafts(drafts));
 
+        // An toàn dữ liệu (chỉ xem, lỗi số liệu, sao lưu) – trước nằm riêng ở Việc cần làm
+        foreach (var t in X.Flow.Safety()) a.Add(new("An toàn dữ liệu", t.Severity, t.Title, t.Action, t.Detail, () => HomeScreen.Open(t)));
+
         _alerts = a; AlertTitles.Clear(); AlertTitles.AddRange(a.Select(x => x.Title));
         var col = Ui.Col(filters);
+        var setup = X.Flow.Setup();
+        if (setup.Any(st => !st.Done))
+        {   // máy mới: hướng dẫn thiết lập ban đầu ngay trên màn hình đầu tiên
+            var next = setup.First(st => !st.Done);
+            col.Children.Add(Ui.Banner($"Thiết lập ban đầu: còn {setup.Count(st => !st.Done)} / {setup.Count} bước. Bước tiếp theo: {next.Title}.", "warn"));
+            col.Children.Add(Ui.Row(Ui.Btn("Mở " + next.Hint, () => App.Main.Go(next.Screen), primary: true), Ui.Btn("Xem mọi bước", () => App.Main.Go("Việc cần làm"))));
+        }
         if (a.Count(x => x.Severity != "ok" && x.Severity != "info") == 0)
             col.Children.Add(Ui.Banner(p.OpenOrders == 0 ? "Không có cảnh báo. Chưa có đơn hàng đang mở." : "Không có cảnh báo: mọi đơn đủ NPL, tổ đã cân đối, không hao hụt vượt hay cấp vượt đơn.", "ok"));
-        foreach (var g in a.OrderBy(x => x.Severity switch { "bad" => 0, "warn" => 1, "info" => 2, _ => 3 }).GroupBy(x => x.Group).OrderBy(g => g.Key switch { "Đơn hàng" => 0, "Tổ / chuyền" => 1, _ => 2 }))
+        foreach (var g in a.OrderBy(x => x.Severity switch { "bad" => 0, "warn" => 1, "info" => 2, _ => 3 }).GroupBy(x => x.Group).OrderBy(g => g.Key switch { "An toàn dữ liệu" => -1, "Đơn hàng" => 0, "Tổ / chuyền" => 1, _ => 2 }))
         {
             col.Children.Add(Ui.Text(g.Key.ToUpperInvariant(), Ui.Muted, true));
             var wrap = new WrapPanel();

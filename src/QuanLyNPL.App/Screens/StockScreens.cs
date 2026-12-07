@@ -360,6 +360,7 @@ public sealed class ReceiptScreen : Screen
         var lines = rows.Select(r => (r.mat, r.unit is null ? r.qty : Math.Round(r.qty * r.factor!.Value, 2, MidpointRounding.AwayFromZero))).ToList();
         var entries = rows.Where(r => r.unit is not null).Select(r => (r.mat, r.qty, r.unit!, r.factor!.Value)).ToList();
         long id;
+        using var tx = Db.Begin(X.C);   // tạo nháp + nơi nhận + lý do + ngày + quy đổi: một giao dịch, lỗi giữa chừng không để phiếu lưu dở
         if (_sel is { Status: "DRAFT", Kind: null } d) { X.Stock.ReplaceDraftLines(d.Id, lines); id = d.Id; }
         else
         {
@@ -370,6 +371,7 @@ public sealed class ReceiptScreen : Screen
         if (!Opening) X.Stock.SetNote(id, reason);
         X.Stock.SetDocDate(id, _date);
         X.Stock.ApplyEntries(id, entries);
+        tx.Commit();
         _sel = X.Q.Docs("IN").First(x => x.Id == id);
         return id;
     }

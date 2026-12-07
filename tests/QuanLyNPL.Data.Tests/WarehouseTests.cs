@@ -59,8 +59,8 @@ public class WarehouseTests
         var doc = new Queries(f.C).Docs("IN").Single();
         Assert.Equal(("NCC1 – Dệt A", "Tài xế B", "Thủ kho C"), (doc.Supplier, doc.Deliverer, doc.Receiver));
         var rows = Rep(f).ReceiptReport(new ReportFilter(DateTime.Today, DateTime.Today)).Rows;
-        var vai = rows.Single(r => (string)r[5]! == "VAI");
-        Assert.Equal((100m, 98m, -2m, "Thiếu 2 m, đầu cây lỗi", "Đã xác nhận"), ((decimal?)vai[9], (decimal)vai[10]!, (decimal?)vai[11], (string)vai[12]!, (string)vai[16]!));
+        var vai = rows.Single(r => (string)r[6]! == "VAI");   // báo cáo theo phiếu nhập tối giản: số thực nhận
+        Assert.Equal((98m, "Đã xác nhận", "Nhập kho"), ((decimal)vai[9]!, (string)vai[10]!, (string)vai[5]!));
         var sr = Rep(f).SupplierReport(new ReportFilter()).Rows.Single();
         Assert.Equal((1, 2, 1, 0, 50.0m), ((int)sr[3]!, (int)sr[4]!, (int)sr[5]!, (int)sr[6]!, (decimal?)sr[7]));
     }

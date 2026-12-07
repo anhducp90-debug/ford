@@ -7,8 +7,10 @@ public sealed class CatalogRepository(SqliteConnection c)
     public long AddCustomer(string code, string name)
     {
         MasterData.Require("thêm khách hàng");
+        using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         var id = Db.Insert(c, "INSERT INTO customer(code,name) VALUES($c,$n)", null, ("$c", code), ("$n", name));
         AuditLog.Write(c, "customer", "Thêm", code, null, name, entityId: id);
+        tx.Commit();
         return id;
     }
 
@@ -17,9 +19,11 @@ public sealed class CatalogRepository(SqliteConnection c)
     {
         MasterData.Require("thêm NPL");
         RequireActiveCustomer(customerId);
+        using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         var id = Db.Insert(c, "INSERT INTO material(code,name,unit,customer_id,note) VALUES($c,$n,$u,$k,$t)", null,
             ("$c", code), ("$n", name), ("$u", unit), ("$k", customerId), ("$t", note));
         AuditLog.Write(c, "material", "Thêm", code, null, $"{name} ({unit}) · KH {Db.Scalar(c, "SELECT code FROM customer WHERE id=$k", null, ("$k", customerId))}", note, id);
+        tx.Commit();
         return id;
     }
 
@@ -74,9 +78,11 @@ public sealed class CatalogRepository(SqliteConnection c)
     void SetActive(string table, long id, bool active)
     {
         MasterData.Require(active ? "dùng lại mục khai báo" : "ngừng sử dụng mục khai báo");
+        using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         if (Db.Exec(c, $"UPDATE {table} SET active=$a WHERE id=$i", null, ("$a", active ? 1 : 0), ("$i", id)) == 0)
             throw new BusinessException("Không tìm thấy đối tượng.");
         AuditLog.Write(c, table, active ? "Dùng lại" : "Ngừng sử dụng", Db.Scalar(c, $"SELECT code FROM {table} WHERE id=$i", null, ("$i", id)) as string, entityId: id);
+        tx.Commit();
     }
 
     public void UpdateMaterial(string code, string name, string unit, string? note)
@@ -87,8 +93,10 @@ public sealed class CatalogRepository(SqliteConnection c)
         var oldUnit = (string?)Db.Scalar(c, "SELECT unit FROM material WHERE code=$c", null, ("$c", code)) ?? throw new BusinessException($"Mã NPL không tồn tại: {code}");
         if (used > 0 && oldUnit != unit) throw new BusinessException("NPL đã phát sinh giao dịch, không đổi đơn vị tính.");
         var old = Db.Query(c, "SELECT name,unit,COALESCE(note,'') FROM material WHERE code=$c", r => $"{r.GetString(0)} ({r.GetString(1)}) {r.GetString(2)}".Trim(), null, ("$c", code)).Single();
+        using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         Db.Exec(c, "UPDATE material SET name=$n, unit=$u, note=$t WHERE code=$c", null, ("$n", name), ("$u", unit), ("$t", note), ("$c", code));
         AuditLog.Write(c, "material", "Sửa", code, old, $"{name} ({unit}) {note}".Trim());
+        tx.Commit();
     }
 
     public long? MaterialCustomerId(string code)
@@ -109,10 +117,12 @@ public sealed class CatalogRepository(SqliteConnection c)
                 "SELECT (SELECT COUNT(*) FROM bom_line l JOIN material m ON m.id=l.material_id WHERE m.code=$c)+(SELECT COUNT(*) FROM stock_doc_line l JOIN material m ON m.id=l.material_id WHERE m.code=$c)", null, ("$c", code)));
             if (used > 0) throw new BusinessException($"NPL {code} đã được sử dụng, không đổi khách hàng.");
         }
+        using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         MaterialId(code);   // kiểm tra tồn tại
         Db.Exec(c, "UPDATE material SET customer_id=$k WHERE code=$c", null, ("$k", customerId), ("$c", code));
         AuditLog.Write(c, "material", "Gán khách hàng", code, current is long cur ? Db.Scalar(c, "SELECT code FROM customer WHERE id=$k", null, ("$k", cur)) as string : "(chưa gán)",
             Db.Scalar(c, "SELECT code FROM customer WHERE id=$k", null, ("$k", customerId)) as string);
+        tx.Commit();
     }
 
     /// <summary>NPL cũ (trước khi có khai báo theo khách hàng) chưa gán khách hàng.</summary>
@@ -175,8 +185,10 @@ public sealed class CatalogRepository(SqliteConnection c)
         if (IsGridUsed(gridId)) throw new BusinessException("Lưới size đã được sử dụng, không sửa cấu trúc. Hãy tạo lưới mới.");
         var item = SizeRules.ParseList(size).SingleOrDefault() ?? throw new BusinessException("Mã size không hợp lệ.");
         SizeRules.Validate(GridItems(gridId).Append(item).ToList());
+        using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         Db.Exec(c, "INSERT INTO size_grid_item(grid_id,size_code,voc,chieu_cao) VALUES($g,$s,$v,$h)", null, ("$g", gridId), ("$s", item.Code), ("$v", item.Voc), ("$h", item.Cao));
         AuditLog.Write(c, "size_grid", "Thêm size", Db.Scalar(c, "SELECT code FROM size_grid WHERE id=$g", null, ("$g", gridId)) as string, null, size, entityId: gridId);
+        tx.Commit();
     }
 
     public long CopyGrid(long gridId, string newCode, string newName)
@@ -202,10 +214,12 @@ public sealed class CatalogRepository(SqliteConnection c)
     {
         MasterData.Require("thêm mã hàng");
         RequireActiveCustomer(customerId);
+        using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         var id = Db.Insert(c, "INSERT INTO product(customer_id,code,name,default_grid_id) VALUES($c,$k,$n,$g)", null,
             ("$c", customerId), ("$k", code), ("$n", name), ("$g", defaultGridId));
         AuditLog.Write(c, "product", "Thêm", code, null,
             $"{name} · KH {Db.Scalar(c, "SELECT code FROM customer WHERE id=$k", null, ("$k", customerId))} · lưới {Db.Scalar(c, "SELECT code FROM size_grid WHERE id=$g", null, ("$g", defaultGridId))}", entityId: id);
+        tx.Commit();
         return id;
     }
 
@@ -228,9 +242,11 @@ public sealed class CatalogRepository(SqliteConnection c)
         var pActive = Db.Scalar(c, "SELECT active FROM product WHERE id=$p", null, ("$p", productId)) ?? throw new BusinessException("Mã hàng không tồn tại.");
         if (Convert.ToInt32(pActive) != 1) throw new BusinessException("Mã hàng đã ngừng sử dụng.");
         var grid = Convert.ToInt64(Db.Scalar(c, "SELECT default_grid_id FROM product WHERE id=$p", null, ("$p", productId)));
+        using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         var id = Db.Insert(c, "INSERT INTO variant(product_id,code,name,group_name,qty_per_set,grid_id) VALUES($p,$k,$n,$g,$q,$gr)", null,
             ("$p", productId), ("$k", code), ("$n", name), ("$g", group), ("$q", Db.D(qtyPerSet)), ("$gr", grid));
         AuditLog.Write(c, "variant", "Thêm", $"{Db.Scalar(c, "SELECT code FROM product WHERE id=$p", null, ("$p", productId))} / {code}", null, $"{name} · {group} · SL/bộ {AuditLog.N(qtyPerSet)}", entityId: id);
+        tx.Commit();
         return id;
     }
 
@@ -290,8 +306,10 @@ public sealed class CatalogRepository(SqliteConnection c)
         MasterData.Require("sửa khách hàng");
         if (string.IsNullOrWhiteSpace(name)) throw new BusinessException("Chưa nhập tên khách hàng.");
         var old = Db.Scalar(c, "SELECT name FROM customer WHERE id=$i", null, ("$i", id)) as string ?? throw new BusinessException("Khách hàng không tồn tại.");
+        using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         Db.Exec(c, "UPDATE customer SET name=$n WHERE id=$i", null, ("$n", name.Trim()), ("$i", id));
         AuditLog.Write(c, "customer", "Sửa", Db.Scalar(c, "SELECT code FROM customer WHERE id=$i", null, ("$i", id)) as string, old, name.Trim(), entityId: id);
+        tx.Commit();
     }
 
     public void UpdateProduct(long id, string name)
@@ -299,8 +317,10 @@ public sealed class CatalogRepository(SqliteConnection c)
         MasterData.Require("sửa mã hàng");
         if (string.IsNullOrWhiteSpace(name)) throw new BusinessException("Chưa nhập tên mã hàng.");
         var old = Db.Scalar(c, "SELECT name FROM product WHERE id=$i", null, ("$i", id)) as string ?? throw new BusinessException("Mã hàng không tồn tại.");
+        using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         Db.Exec(c, "UPDATE product SET name=$n WHERE id=$i", null, ("$n", name.Trim()), ("$i", id));
         AuditLog.Write(c, "product", "Sửa", Db.Scalar(c, "SELECT code FROM product WHERE id=$i", null, ("$i", id)) as string, old, name.Trim(), entityId: id);
+        tx.Commit();
     }
 
     /// <summary>Sửa chủng loại. SL/bộ chỉ đổi được khi mã hàng chưa có đơn (đơn đã lập giữ cấu hình đã chụp).</summary>
@@ -314,8 +334,10 @@ public sealed class CatalogRepository(SqliteConnection c)
         if (old == default) throw new BusinessException("Chủng loại không tồn tại.");
         if (old.qty != qtyPerSet && Convert.ToInt32(Db.Scalar(c, "SELECT COUNT(*) FROM \"order\" WHERE product_id=$p", null, ("$p", old.prod))) > 0)
             throw new BusinessException("Mã hàng đã có đơn hàng: không đổi SL/bộ (khai báo chủng loại mới nếu cấu thành bộ thay đổi).");
+        using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         Db.Exec(c, "UPDATE variant SET name=$n, group_name=$g, qty_per_set=$q WHERE id=$i", null, ("$n", name.Trim()), ("$g", group), ("$q", Db.D(qtyPerSet)), ("$i", id));
         AuditLog.Write(c, "variant", "Sửa", $"{old.pcode} / {old.code}", $"{old.name} · {old.group} · SL/bộ {AuditLog.N(old.qty)}", $"{name.Trim()} · {group} · SL/bộ {AuditLog.N(qtyPerSet)}", entityId: id);
+        tx.Commit();
     }
 
     // ---------------- Quy đổi đơn vị nhập ----------------
@@ -335,8 +357,10 @@ public sealed class CatalogRepository(SqliteConnection c)
             if (factor is not > 0) throw new BusinessException($"Hệ số quy đổi phải lớn hơn 0 ({unit}/{altUnit}).");
         }
         var old = Db.Query(c, "SELECT alt_unit,alt_factor FROM material WHERE code=$c", r => r.IsDBNull(0) ? "" : $"1 {r.GetString(0)} = {(r.IsDBNull(1) ? "" : AuditLog.N(Db.D(r.GetString(1))))} {unit}", null, ("$c", code)).Single();
+        using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         Db.Exec(c, "UPDATE material SET alt_unit=$a, alt_factor=$f WHERE code=$c", null, ("$a", altUnit), ("$f", altUnit is null ? null : Db.D(factor!.Value)), ("$c", code));
         AuditLog.Write(c, "material", "Quy đổi đơn vị", code, old, altUnit is null ? "(bỏ quy đổi)" : $"1 {altUnit} = {AuditLog.N(factor!.Value)} {unit}");
+        tx.Commit();
     }
 
     /// <summary>Số mét vải trong 1 kg từ định lượng (g/m²) và khổ (cm): m/kg = 1000 / (GSM × khổ m). Làm tròn 4 số lẻ.</summary>

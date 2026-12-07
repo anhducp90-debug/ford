@@ -11,12 +11,13 @@ using QuanLyNPL.Core;
 
 namespace QuanLyNPL.App;
 
-public sealed record NavItem(string Title, Func<Screen> Make);
+/// <param name="Hidden">Không hiện ở menu trái (vẫn mở được từ cảnh báo / nút / tra cứu); hiện tạm khi đang mở.</param>
+public sealed record NavItem(string Title, Func<Screen> Make, bool Hidden = false);
 public sealed record Module(string Title, NavItem[] Items, string Icon = "");
 
 public sealed class MainWindow : Window
 {
-    static NavItem R(string id) => new(ReportScreen.Kinds.First(k => k.Id == id).Title, () => new ReportScreen(id));
+    static NavItem R(string id, bool hidden = false) => new(ReportScreen.Kinds.First(k => k.Id == id).Title, () => new ReportScreen(id), hidden);
 
     /// <summary>
     /// Kiến trúc menu theo phân hệ nghiệp vụ kho NPL (cùng cây cho hai bản; bản Khách hàng xem danh mục định mức, nhận từ gói cấu hình).
@@ -27,19 +28,19 @@ public sealed class MainWindow : Window
 
     static Module[] Build(bool admin) => new[]
     {
-        new Module("Tổng quan", new NavItem[] { new("Tổng quan đơn hàng & NPL", () => new DashboardScreen()), new("Việc cần làm", () => new HomeScreen()), new("Tra cứu nhanh", () => new SearchScreen()) }, "home"),
-        new Module("Danh mục", new NavItem[] { new("Nguyên phụ liệu", () => new MaterialScreen()), new("Nhà cung cấp", () => new SupplierScreen()),
+        new Module("Tổng quan", new NavItem[] { new("Tổng quan đơn hàng & NPL", () => new DashboardScreen()), new("Việc cần làm", () => new HomeScreen(), true), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home"),
+        new Module("Danh mục", new NavItem[] { new("Nguyên phụ liệu", () => new MaterialScreen()), new("Nhà cung cấp", () => new SupplierScreen(), true),
             new("Nơi xuất / Nơi nhận", () => new PlaceScreen()), new("Khách hàng", () => new CustomerScreen()) }, "catalog"),
         new Module("Nhập kho", new NavItem[] { new("Phiếu nhập", () => new ReceiptScreen()), R("receipt") }, "in"),
         new Module("Xuất kho", new NavItem[] { new("Cấp phát cho tổ", () => new IssueScreen()), new("Trả NPL & xuất bù", () => new ReturnScreen()), new("Xuất khác", () => new OtherOutScreen()),
             new("Điều chuyển NPL dư", () => new SurplusScreen()), new("Chuyển NPL giữa khách hàng", () => new TransferScreen()), R("issue") }, "out"),
-        new Module("Nhập – xuất – tồn", new NavItem[] { R("stock"), R("inout"), R("card"), R("hist"), R("group") }, "chart"),
+        new Module("Nhập – xuất – tồn", new NavItem[] { R("stock"), R("inout"), R("card"), R("hist"), R("group", true) }, "chart"),
         new Module("Kiểm kê & đối soát", new NavItem[] { new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()), new("Khóa sổ & kiểm tra dữ liệu", () => new ControlScreen()) }, "check"),
         new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new("Kiểm tra đáp ứng", () => new CheckScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()),
             new("Cân đối tổ", () => new BalanceScreen()), new("Quyết toán & đóng đơn", () => new SettleScreen()) }, "orders"),
-        new Module("Định mức NPL", new NavItem[] { new("BOM & định mức", () => new BomScreen()), R("norm"), R("demand"), R("max"), R("loss"),
+        new Module("Định mức NPL", new NavItem[] { new("BOM & định mức", () => new BomScreen()), R("norm"), R("demand", true), R("max", true), R("loss"),
             new("Mã hàng", () => new ProductScreen()), new("Chủng loại", () => new VariantScreen()), new("Lưới size", () => new GridScreen()), new("Gói cấu hình mã hàng", () => new ConfigScreen()) }, "ruler"),
-        new Module("Báo cáo", new NavItem[] { R("low"), R("over"), R("slow"), R("supplier"), R("fulfil"), R("progress"), new("Cân đối cấp phát", () => new CarryScreen()), R("cfg") }, "report"),
+        new Module("Báo cáo", new NavItem[] { R("low"), R("over", true), R("slow", true), R("supplier", true), R("fulfil", true), R("progress"), new("Cân đối cấp phát", () => new CarryScreen(), true), R("cfg") }, "report"),
         new Module("Quản trị", new NavItem[] { new("Sao lưu / Phục hồi", () => new BackupScreen()), new("Bảo mật & khóa PIN", () => new SecurityScreen()),
             new("Nhật ký thay đổi", () => new AuditScreen()), new("Dọn dữ liệu", () => new PurgeScreen()) }, "admin"),
     };
@@ -143,13 +144,9 @@ public sealed class MainWindow : Window
                     new Avalonia.Controls.Documents.Run("Stock") { Foreground = Ui.Teal } }, FontSize = 18, FontWeight = FontWeight.Bold },
                 _brandSub } } } };
         var chip = _chip;
-        var dataPath = new TextBlock
-        {
-            Text = "Dữ liệu: " + App.X.DbPath, Foreground = Brush.Parse("#7F95AE"), FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(18, 8, 12, 14)
-        };
-        ToolTip.SetTip(dataPath, App.X.DbPath);
-        _brandText = (Control)brand.Children[1]; _dataPath = dataPath; _brand = brand;
-        var side = new DockPanel { Children = { Dock(brand, Avalonia.Controls.Dock.Top), Dock(chip, Avalonia.Controls.Dock.Top), Dock(dataPath, Avalonia.Controls.Dock.Bottom),
+        // Đường dẫn tệp dữ liệu chỉ hiện ở màn Sao lưu – không để lộ ở thanh bên
+        _brandText = (Control)brand.Children[1]; _brand = brand;
+        var side = new DockPanel { Children = { Dock(brand, Avalonia.Controls.Dock.Top), Dock(chip, Avalonia.Controls.Dock.Top),
             new ScrollViewer { Content = _nav } } };
         var left = new Border { Width = 248, Background = Ui.Navy, Child = side };
         _left = left;
@@ -233,12 +230,11 @@ public sealed class MainWindow : Window
         var effective = w / Scale;
         if (_left is not null) _left.Width = _collapsed ? 64 : effective < 1200 ? 220 : effective >= 1600 ? 264 : 248;
         if (_brandText is not null) _brandText.IsVisible = !_collapsed;
-        if (_dataPath is not null) _dataPath.IsVisible = !_collapsed;
         if (_brand is not null) _brand.Margin = _collapsed ? new Thickness(13, 18, 8, 6) : new Thickness(18, 18, 12, 6);
         _chip.IsVisible = !_collapsed;
     }
 
-    bool _collapsed; Control? _brandText, _dataPath; StackPanel? _brand;
+    bool _collapsed; Control? _brandText; StackPanel? _brand;
     readonly Button _bell = new() { Padding = new Thickness(10, 6), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(16) };
     public bool MenuCollapsed => _collapsed;
 
@@ -334,7 +330,8 @@ public sealed class MainWindow : Window
             var items = new StackPanel { Spacing = 1, Margin = new Thickness(6, 2, 0, 8) };
             for (var j = 0; j < Modules[i].Items.Length; j++)
             {
-                var idx = j; var active = j == item;
+                var idx = j; var active = j == item && i == module;
+                if (Modules[i].Items[j].Hidden && !active) continue;   // màn trùng nội dung: ẩn khỏi menu (theo audit), vẫn mở được từ Tổng quan / nút liên quan
                 var b = new Button
                 {
                     Content = new TextBlock { Text = Modules[i].Items[j].Title, TextWrapping = TextWrapping.Wrap },

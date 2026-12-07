@@ -40,6 +40,28 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
         new("Lập đơn hàng", Count("SELECT COUNT(*) FROM \"order\"") > 0, "Đơn hàng", "Đơn hàng > Đơn hàng"),
     };
 
+    /// <summary>Việc về an toàn dữ liệu (chỉ xem, lỗi số liệu, sao lưu) – nhẹ, dùng cả cho Tổng quan.</summary>
+    public List<TodoItem> Safety()
+    {
+        var items = new List<TodoItem>();
+        var now = DateTime.Now;
+        string Age(DateTime t) { var d = (int)(now - t).TotalDays; return d <= 0 ? "hôm nay" : $"{d} ngày trước"; }
+        if (MachineLock.ViewOnly)
+            items.Add(new("An toàn dữ liệu", "bad", "Chỉ xem: dữ liệu có gói cấu hình không cấp cho máy này", MachineLock.Reason ?? "", "Mở", Target: "config"));
+        if (IntegrityService.LastResult is { } ir && ir.Any(i => i.Level == "Lỗi"))
+            items.Add(new("An toàn dữ liệu", "bad", $"Kiểm tra dữ liệu phát hiện {ir.Count(i => i.Level == "Lỗi")} lỗi số liệu",
+                string.Join("; ", ir.Where(i => i.Level == "Lỗi").Select(i => i.Message).Take(2)) + (ir.Count(i => i.Level == "Lỗi") > 2 ? " …" : ""), "Xem", Target: "control"));
+        var co = new CompanyInfo(c);
+        if (Count("SELECT COUNT(*) FROM stock_doc") > 0)
+        {
+            if (co.ExternalBackupDir.Length == 0)
+                items.Add(new("An toàn dữ liệu", "warn", "Chưa chọn nơi sao lưu ra ngoài (USB / ổ mạng / OneDrive)", "Bản sao lưu tự động đang nằm cùng ổ đĩa với dữ liệu.", "Sao lưu", Target: "backup"));
+            else if (co.ExternalBackupAt is not DateTime last || (now - last).TotalDays >= 1)
+                items.Add(new("An toàn dữ liệu", "warn", "Quá 1 ngày chưa sao lưu ra ngoài", co.ExternalBackupAt is DateTime l ? "Lần gần nhất " + Age(l) : "Chưa sao lưu lần nào – cắm USB / kết nối ổ mạng rồi sao lưu.", "Sao lưu", Target: "backup"));
+        }
+        return items;
+    }
+
     /// <summary>Việc cần làm: phiếu nháp chờ xác nhận, đơn thiếu dữ liệu / thiếu NPL, nơi nhận đang dư / thiếu, đơn sẵn sàng đóng.</summary>
     public List<TodoItem> Todos()
     {
@@ -55,19 +77,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
                 (d.Scope is not null && d.RefDocId is null && d.Type == "OUT" ? " · đang giữ chỗ số lượng cấp" : ""),
                 "Mở phiếu", d.OrderId, d.IssuePlaceId, d.Id, target));
         }
-        if (MachineLock.ViewOnly)
-            items.Add(new("An toàn dữ liệu", "bad", "Chỉ xem: dữ liệu có gói cấu hình không cấp cho máy này", MachineLock.Reason ?? "", "Mở", Target: "config"));
-        if (IntegrityService.LastResult is { } ir && ir.Any(i => i.Level == "Lỗi"))
-            items.Add(new("An toàn dữ liệu", "bad", $"Kiểm tra dữ liệu phát hiện {ir.Count(i => i.Level == "Lỗi")} lỗi số liệu",
-                string.Join("; ", ir.Where(i => i.Level == "Lỗi").Select(i => i.Message).Take(2)) + (ir.Count(i => i.Level == "Lỗi") > 2 ? " …" : ""), "Xem", Target: "control"));
-        var co = new CompanyInfo(c);
-        if (Count("SELECT COUNT(*) FROM stock_doc") > 0)
-        {
-            if (co.ExternalBackupDir.Length == 0)
-                items.Add(new("An toàn dữ liệu", "warn", "Chưa chọn nơi sao lưu ra ngoài (USB / ổ mạng / OneDrive)", "Bản sao lưu tự động đang nằm cùng ổ đĩa với dữ liệu.", "Sao lưu", Target: "backup"));
-            else if (co.ExternalBackupAt is not DateTime last || (now - last).TotalDays >= 1)
-                items.Add(new("An toàn dữ liệu", "warn", "Quá 1 ngày chưa sao lưu ra ngoài", co.ExternalBackupAt is DateTime l ? "Lần gần nhất " + Age(l) : "Chưa sao lưu lần nào – cắm USB / kết nối ổ mạng rồi sao lưu.", "Sao lưu", Target: "backup"));
-        }
+        items.AddRange(Safety());
         foreach (var k in new Queries(c).Counts().Where(k => k.Status == "DRAFT"))
             items.Add(new("Phiếu nháp chờ xác nhận", "info", $"Phiếu kiểm kê {k.DocNo}", $"{k.CustomerCode} · lập {Age(k.CreatedAt)}", "Mở phiếu", Target: "count"));
         foreach (var t in new Queries(c).Transfers().Where(t => t.Status == "DRAFT"))

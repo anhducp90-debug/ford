@@ -229,11 +229,13 @@ public sealed class DeleteService(SqliteConnection c)
     {
         if (docIds.Count == 0) return new();
         var ids = string.Join(",", docIds);
-        return Db.Query(c, $@"SELECT m.code, SUM(CAST(t.qty_signed AS REAL)) - SUM(CASE WHEN t.doc_id IN ({ids}) THEN CAST(t.qty_signed AS REAL) ELSE 0 END)
-                              FROM stock_txn t JOIN material m ON m.id=t.material_id
-                              WHERE t.material_id IN (SELECT material_id FROM stock_txn WHERE doc_id IN ({ids})) GROUP BY m.code",
-                r => (code: r.GetString(0), after: r.GetDouble(1)))
-            .Where(x => x.after < -0.0001).Select(x => $"{x.code}: tồn còn {AuditLog.N((decimal)x.after)}").ToList();
+        // cộng bằng decimal (như tồn kho) – không dùng SUM(REAL) để tránh sai số dấu phẩy động
+        var set = docIds.ToHashSet();
+        return Db.Query(c, $@"SELECT m.code,t.doc_id,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id
+                              WHERE t.material_id IN (SELECT material_id FROM stock_txn WHERE doc_id IN ({ids}))",
+                r => (code: r.GetString(0), doc: r.GetInt64(1), q: Db.D(r.GetString(2))))
+            .GroupBy(x => x.code).Select(g => (code: g.Key, after: g.Where(x => !set.Contains(x.doc)).Sum(x => x.q)))
+            .Where(x => x.after < 0).OrderBy(x => x.code).Select(x => $"{x.code}: tồn còn {AuditLog.N(x.after)}").ToList();
     }
 
     void DeleteDocRows(IReadOnlyCollection<long> docIds, SqliteTransaction tx)

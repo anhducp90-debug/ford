@@ -31,7 +31,7 @@ public sealed class ReportScreen : Screen
         "norm" => "Lượng NPL cho 1 bộ theo từng size = Σ (SL chủng loại trong bộ × định mức × (1 + hao hụt)) + định mức BOM theo bộ. Chọn \"Chi tiết nguồn\" để xem từng chủng loại/BOM.",
         "inout" => "Tồn cuối kỳ = Tồn đầu kỳ + Nhập − Xuất cấp phát − Xuất khác + Trả về kho + Điều chỉnh (chỉ giao dịch đã xác nhận). Chờ nhập / Chờ xuất là phiếu nháp; Khả dụng hiện tại = Tồn hiện tại − Chờ xuất − Đã giữ cho đơn.",
         "stock" => "Khả dụng = Tồn thực tế − Đã giữ (giữ kho cho đơn + phiếu xuất nháp). Mức tồn: khả dụng ≤ tồn tối thiểu → Sắp hết; tồn thực tế > tồn tối đa → Vượt tối đa. Đặt ngưỡng ở Danh mục › Nguyên phụ liệu.",
-        "receipt" => "Từng dòng phiếu nhập theo ngày chứng từ: số lượng theo chứng từ (hóa đơn / phiếu giao) so với thực nhập, chênh lệch và ghi chú kiểm nhận. Chỉ số thực nhập của phiếu đã xác nhận được ghi vào tồn.",
+        "receipt" => "Từng dòng phiếu nhập theo ngày chứng từ: bên giao, bên nhận, lý do nhập và số lượng thực nhập. Chỉ phiếu đã xác nhận mới được ghi vào tồn.",
         "issue" => "Từng dòng phiếu xuất theo ngày chứng từ: loại xuất, đơn hàng, mã hàng, nơi nhận, đề xuất theo định mức và thực xuất. Vượt đề xuất = thực xuất − đề xuất (khi lớn hơn).",
         "group" => "Tồn theo nhóm NPL, tách theo đơn vị tính (không cộng lẫn m / cái / cuộn). Nhóm khai báo ở Danh mục › Nguyên phụ liệu.",
         "low" => "Mã có tồn tối thiểu và khả dụng (tồn − chờ xuất − đã giữ) ≤ tối thiểu. Đề xuất nhập thêm = (tồn tối đa nếu có, không thì tối thiểu) − khả dụng − chờ nhập.",
@@ -78,7 +78,7 @@ public sealed class ReportScreen : Screen
             var groups = X.Wh.Groups().Select(g => new Opt<string>(g, g)).ToList(); groups.Insert(0, new Opt<string>("Tất cả nhóm", ""));
             filters.Children.Add(F("Nhóm NPL", Ui.Combo(groups, _group ?? "", 180, v => { _group = v == "" ? null : v; Reload(); })));
         }
-        if (_kind is "receipt" or "supplier" or "low")
+        if (_kind is "supplier" or "low")
         {
             var sups = X.Wh.Suppliers().Select(x => new Opt<long?>($"{x.Code} – {x.Name}", x.Id)).ToList(); sups.Insert(0, new Opt<long?>("Tất cả nhà cung cấp", null));
             filters.Children.Add(F("Nhà cung cấp", Ui.Combo(sups, _supplier, 240, v => { _supplier = v; Reload(); })));

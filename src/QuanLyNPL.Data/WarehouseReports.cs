@@ -32,24 +32,23 @@ public sealed partial class ReportService
     /// số lượng thực nhập, chênh lệch, ghi chú kiểm nhận, trạng thái. Không gồm phiếu đảo (hủy); phiếu bị hủy hiện trạng thái "Đã hủy".
     /// </summary>
     public ReportTable ReceiptReport(ReportFilter f)
-    {
+    {   // Theo phiếu nhập tối giản: bên giao (khách hàng / nơi giao) → bên nhận (kho), lý do nhập, số lượng thực nhận
         var from = f.From ?? DateTime.MinValue; var toEx = EndOfDay(f.To) ?? DateTime.MaxValue;
-        var rows = Db.Query(c, $@"SELECT COALESCE(d.doc_date,d.created_at),d.doc_no,COALESCE(d.invoice_no,''),COALESCE(s.code||' – '||s.name,''),COALESCE(k.code,''),
-                                        m.code,m.name,COALESCE(l.entry_unit,m.unit),l.doc_qty,COALESCE(l.entry_qty,l.qty),COALESCE(l.line_note,''),d.status,d.cancelled_by IS NOT NULL,COALESCE(d.deliverer,''),COALESCE(d.receiver,''),COALESCE(d.sub_kind,''),COALESCE(m.grp,'')
+        var rows = Db.Query(c, $@"SELECT COALESCE(d.doc_date,d.created_at),d.doc_no,COALESCE(k.code,''),COALESCE(fp.name,k.name,''),COALESCE(tp.name,''),COALESCE(d.note,''),COALESCE(d.sub_kind,''),
+                                        m.code,m.name,COALESCE(l.entry_unit,m.unit),COALESCE(l.entry_qty,l.qty),d.status,d.cancelled_by IS NOT NULL
                                  FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id JOIN material m ON m.id=l.material_id
-                                 LEFT JOIN supplier s ON s.id=d.supplier_id LEFT JOIN customer k ON k.id=d.customer_id
+                                 LEFT JOIN customer k ON k.id=d.customer_id LEFT JOIN place fp ON fp.id=d.from_place_id LEFT JOIN place tp ON tp.id=d.to_place_id
                                  WHERE d.type='IN' AND d.kind IS NULL AND l.subst_of IS NULL
                                    AND ($k IS NULL OR d.customer_id=$k) AND ($m IS NULL OR m.code=$m) AND ($s IS NULL OR d.supplier_id=$s) AND ($g IS NULL OR m.grp=$g)
                                  ORDER BY COALESCE(d.doc_date,d.created_at),d.id,l.id",
                 r => (at: Db.Date(r.GetString(0)), row: new object?[]
                 {
-                    Db.Date(r.GetString(0)).ToString("dd/MM/yyyy"), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5), r.GetString(6), r.GetString(16), r.GetString(7),
-                    r.IsDBNull(8) ? null : Db.D(r.GetString(8)), Db.D(r.GetString(9)), r.IsDBNull(8) ? null : Db.D(r.GetString(9)) - Db.D(r.GetString(8)), r.GetString(10),
-                    r.GetString(13), r.GetString(14), r.GetString(15) == StockService.OpeningKind ? "Tồn đầu kỳ" : "Nhập kho", DocStatus(r.GetString(11), r.GetInt64(12) == 1)
+                    Db.Date(r.GetString(0)).ToString("dd/MM/yyyy"), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
+                    r.GetString(6) == StockService.OpeningKind ? "Tồn đầu kỳ" : r.GetString(5).Length > 0 ? r.GetString(5) : "Nhập kho",
+                    r.GetString(7), r.GetString(8), r.GetString(9), Db.D(r.GetString(10)), DocStatus(r.GetString(11), r.GetInt64(12) == 1)
                 }), null, ("$k", f.CustomerId), ("$m", f.MaterialCode), ("$s", f.SupplierId), ("$g", f.Group))
             .Where(x => x.at >= from && x.at < toEx).Select(x => x.row).ToList();
-        return new("Báo cáo nhập kho", Describe(f), new[] { "Ngày CT", "Số phiếu", "Số HĐ / CT", "Nhà cung cấp", "Khách hàng", "Mã NPL", "Tên", "Nhóm", "ĐVT",
-            "SL chứng từ", "SL thực nhập", "Chênh lệch (+ thừa / − thiếu)", "Ghi chú kiểm nhận", "Người giao", "Người nhận", "Loại nhập", "Trạng thái" }, rows);
+        return new("Báo cáo nhập kho", Describe(f), new[] { "Ngày CT", "Số phiếu", "Khách hàng", "Bên giao", "Bên nhận", "Lý do nhập", "Mã NPL", "Tên", "ĐVT", "SL thực nhập", "Trạng thái" }, rows);
     }
 
     /// <summary>
