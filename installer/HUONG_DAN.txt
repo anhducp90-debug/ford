@@ -275,13 +275,16 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 
 19. Kho thành phẩm, đóng gói (menu Kho thành phẩm):
    - Nhập thành phẩm: chọn đơn, nơi xuất (tổ / chuyền đã nhận NPL của đơn), gõ số chiếc
-     từng chủng loại, size. Không nhập được quá số kho NPL đã cấp cho nơi đó
+     từng chủng loại, size (chỉ hiện chủng loại, size đã được cấp NPL cho nơi đó). Không nhập được quá số kho NPL đã cấp cho nơi đó
      ("Điền đủ phần còn lại" điền sẵn phần còn được nhập).
-   - Đóng thùng / kiện: thùng và kiện có dãy số riêng. Khai báo dãy số (vd. 1-20) và số bộ
-     từng size trong MỖI số, rồi gõ các số đã đóng và bấm "Xác nhận đã đóng".
+   - Đóng thùng / kiện: thùng và kiện có dãy số riêng. Khai báo nhiều dòng: Loại, số thùng
+     (1-20 hoặc 1,4,9), Size (chọn), số bộ mỗi thùng. Thùng nhiều size: mỗi size một dòng
+     cùng số thùng. Xác nhận đã đóng cũng theo dòng (số thùng + size): đóng quá số đã khai
+     hoặc sai size / số bộ bị chặn. Màn hình hiện số thùng đã đóng / còn phải đóng.
      Hàng lấy từ tồn đồng bộ; NPL đóng gói đã cấp không đủ thì cần lý do + PIN.
-   - Xuất thành phẩm: gõ số thùng / kiện, hệ thống cộng số bộ theo size, bấm "Xuất kho".
-     Xuất lẻ bộ chưa đóng thùng: lý do + PIN.
+   - Xuất thành phẩm: nơi nhận là khách hàng của đơn. Mỗi dòng một size và số thùng
+     (1-120 hoặc 1,4,9,11,99); bấm "Xuất kho". Xuất lẻ bộ chưa đóng thùng: lý do + PIN.
+     Chọn phiếu ở danh sách để in PDF tiếng Việt hoặc tiếng Nga.
    - Tồn thành phẩm: theo chủng loại, đồng bộ, đóng gói. Tiến độ đóng gói: mỗi đơn đã cấp /
      đã nhập / đã đóng / đã xuất so với số bộ đơn và các việc cần xử lý.
    - Hàng lỗi, hàng trả về: xử lý ngoài phần mềm.

@@ -251,7 +251,7 @@ ALTER TABLE carry_ledger ADD COLUMN order_adjust INTEGER;
 -- Kho thành phẩm (đóng gói): nhập từ nơi nhận NPL theo chủng loại × size (khớp số đã cấp), đóng thùng / kiện theo dãy số
 -- khai báo trước (quy cách size của từng số), xuất theo thùng. Phiếu lập là xác nhận luôn; hủy bằng cờ hủy + lý do (giữ lịch sử).
 CREATE TABLE fg_doc(id INTEGER PRIMARY KEY, type TEXT NOT NULL CHECK(type IN ('IN','OUT')), doc_no TEXT NOT NULL UNIQUE,
-  order_id INTEGER NOT NULL REFERENCES ""order""(id), place_id INTEGER REFERENCES place(id), note TEXT, reason TEXT,
+  order_id INTEGER NOT NULL REFERENCES ""order""(id), place_id INTEGER REFERENCES place(id), customer_id INTEGER REFERENCES customer(id), note TEXT, reason TEXT,
   created_at TEXT NOT NULL, cancelled_at TEXT, cancel_reason TEXT);
 CREATE TABLE fg_line(id INTEGER PRIMARY KEY, doc_id INTEGER NOT NULL REFERENCES fg_doc(id), variant_code TEXT NOT NULL,
   size_code TEXT NOT NULL, qty TEXT NOT NULL);

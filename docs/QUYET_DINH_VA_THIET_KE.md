@@ -479,3 +479,25 @@ Chủ dự án chốt:
 - Xóa đơn hàng xóa luôn dữ liệu kho thành phẩm của đơn (đơn có phiếu thành phẩm tính là đơn đã phát sinh, cần lý do + PIN). Nơi đã có phiếu nhập thành phẩm không xóa được.
 - Dữ liệu: `fg_doc` (phiếu IN/OUT), `fg_line` (chủng loại, size, số lượng; xuất lẻ ghi chủng loại "(Bộ)"), `fg_pack` (đơn, loại THUNG/KIEN, số, đã đóng, phiếu xuất), `fg_pack_line` (size, số bộ).
 
+### 43a. Điều chỉnh kho thành phẩm (12/2026)
+
+Chủ dự án yêu cầu:
+1. **Nhập thành phẩm** chỉ hiện chủng loại và size đang hoạt động, tức là kho NPL đã cấp NPL cho nơi đó. Trần mỗi ô = số đã cấp; gõ vượt thì ô báo đỏ "vượt!" và hệ thống chặn khi lưu.
+2. **Khai báo thùng / kiện nhiều dòng.** Mỗi dòng gồm: Loại, dãy số (1-20 hoặc 1,4,9), Size, số bộ mỗi thùng.
+   - Ô Size là danh sách chọn, chỉ có các size đang hoạt động của đơn (có số bộ đơn và đã cấp NPL khâu ra thành phẩm).
+   - Cùng một số thùng ở nhiều dòng = thùng nhiều size.
+   - Một size ghi hai lần cho cùng một số thùng thì bị chặn.
+3. **Xác nhận đã đóng theo dòng**: số thùng + size thực tế, số bộ để đối chiếu (bỏ trống thì chỉ kiểm size). Hệ thống chặn khi:
+   - số chưa khai báo (**đóng quá số thùng đã khai**);
+   - số đã đóng;
+   - **sai quy cách**: thiếu size, thừa size hoặc khác số bộ so với khai báo.
+
+   Màn hình luôn hiện, cho từng loại: khai báo / đã đóng / còn phải đóng (kèm dãy số). Đã đóng hết số đã khai báo thì báo vàng để khai báo thêm.
+4. **Xuất kho: nơi nhận là khách hàng của đơn** (tự điền, không sửa; lưu `fg_doc.customer_id`).
+   - Phiếu xuất nhiều dòng; mỗi dòng gồm Loại, Size, dãy số thùng (1-120 hoặc 1,4,9,11,99).
+   - Số thùng không chứa size của dòng, hoặc ghi ở hai dòng, thì bị chặn.
+   - Thùng nhiều size ghi ở dòng của một trong các size của thùng đó.
+5. **In phiếu PDF tiếng Việt và tiếng Nga** cho phiếu xuất (và phiếu nhập) thành phẩm.
+   - Phiếu xuất gồm bảng thùng / kiện, gom theo loại và quy cách với dãy số viết gọn, rồi tổng theo size và chữ ký.
+   - Tên công ty, mã hàng, khách hàng giữ nguyên như khai báo; chỉ nhãn được dịch.
+

@@ -90,7 +90,7 @@ public class FinishedGoodsTests
 
         fg.Receive(o, p, new[] { L("AO", A, 1), L("QUAN", A, 4), L("QUAN", B, 1) }, "NTP2");
         fg.ConfirmPacked(o, FinishedGoodsService.Thung, "3-4");
-        Assert.Contains("đã xác nhận đóng", Assert.Throws<BusinessException>(() => fg.ConfirmPacked(o, FinishedGoodsService.Thung, "4")).Message);
+        Assert.Contains("Đã xác nhận đóng trước đó", Assert.Throws<BusinessException>(() => fg.ConfirmPacked(o, FinishedGoodsService.Thung, "4")).Message);
         Assert.Contains("đã đóng", Assert.Throws<BusinessException>(() => fg.DeletePacks(o, FinishedGoodsService.Thung, "4")).Message);
 
         var packs = fg.Packs(o);
@@ -201,5 +201,61 @@ public class FinishedGoodsTests
         var (f, o, fg, iss) = Setup();
         f.Orders.SetStatus(o, false);
         Assert.Contains("Đơn đã đóng", Assert.Throws<BusinessException>(() => fg.DeclarePacks(o, FinishedGoodsService.Thung, "1", new[] { new FgSizeSets(A, 1) })).Message);
+    }
+
+    static FgPackRow R(string kind, string nums, string size, decimal? sets) => new(kind, nums, size, sets);
+
+    [Fact]
+    public void DeclareRows_MultiSizeCartons_OnlyActiveSizes()
+    {
+        var (f, o, fg, iss) = Setup();
+        Give(f, iss, o, "X1", "CHUYEN1", new[] { SX, DG }, null, (A, 10));   // chỉ size 110/56 được cấp
+        Assert.Equal(new[] { A }, fg.ActiveSizes(o));
+        Assert.Contains("chưa được cấp NPL", Assert.Throws<BusinessException>(() => fg.DeclareRows(o, new[] { R("THUNG", "1", B, 2) })).Message);
+        Give(f, iss, o, "X2", "CHUYEN2", new[] { SX, DG }, null, (B, 6));
+        // thùng 1-2: một size; thùng 3: hai size (cùng số ở hai dòng); kiện 1,4: dãy rời
+        Assert.Equal(5, fg.DeclareRows(o, new[] { R("THUNG", "1-2", A, 3), R("THUNG", "3", A, 2), R("THUNG", "3", B, 2), R("KIEN", "1,4", B, 1) }));
+        var p3 = fg.Packs(o).Single(p => p.Kind == "THUNG" && p.No == 3);
+        Assert.Equal("110/56 × 2 + 110/60 × 2", p3.SizesText);
+        Assert.Contains("đã khai báo", Assert.Throws<BusinessException>(() => fg.DeclareRows(o, new[] { R("THUNG", "2-3", A, 1) })).Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("có ở hai dòng", Assert.Throws<BusinessException>(() => fg.DeclareRows(o, new[] { R("THUNG", "9", A, 1), R("THUNG", "9", A, 2) })).Message);
+        var c = fg.PackCounts(o).Single(x => x.Kind == "KIEN");
+        Assert.Equal((2, 0, 2), (c.Declared.Count, c.Packed.Count, c.Pending.Count));
+    }
+
+    [Fact]
+    public void ConfirmRows_BlocksOverDeclared_WrongSizeOrSets_ThenShipRowsToCustomer()
+    {
+        var (f, o, fg, iss) = Setup();
+        Give(f, iss, o, "X1", "CHUYEN1", new[] { SX, DG }, null, (A, 10), (B, 6));
+        fg.Receive(o, f.Place("CHUYEN1"), fg.ReceiptCells(o, f.Place("CHUYEN1")).Select(x => L(x.Variant, x.Size, x.Remaining)), "NTP1");
+        fg.DeclareRows(o, new[] { R("THUNG", "1-3", A, 3), R("THUNG", "4", B, 3), R("THUNG", "4", A, 1) });
+
+        Assert.Contains("Đóng quá số đã khai báo", Assert.Throws<BusinessException>(() => fg.ConfirmRows(o, new[] { R("THUNG", "1-5", A, null) })).Message);
+        Assert.Contains("sai quy cách", Assert.Throws<BusinessException>(() => fg.ConfirmRows(o, new[] { R("THUNG", "1", B, null) })).Message);       // sai size
+        Assert.Contains("sai quy cách", Assert.Throws<BusinessException>(() => fg.ConfirmRows(o, new[] { R("THUNG", "2", A, 4) })).Message);          // sai số bộ
+        Assert.Contains("sai quy cách", Assert.Throws<BusinessException>(() => fg.ConfirmRows(o, new[] { R("THUNG", "4", B, 3) })).Message);          // thiếu size 110/56 của thùng 4
+        Assert.Empty(fg.Packs(o).Where(p => p.PackedAt is not null));
+
+        Assert.Equal(4, fg.ConfirmRows(o, new[] { R("THUNG", "1-3", A, 3), R("THUNG", "4", B, 3), R("THUNG", "4", A, null) }));
+        Assert.Contains("Đã xác nhận đóng trước đó", Assert.Throws<BusinessException>(() => fg.ConfirmRows(o, new[] { R("THUNG", "1", A, null) })).Message);
+        var cnt = fg.PackCounts(o).Single();
+        Assert.Equal((4, 4, 0), (cnt.Declared.Count, cnt.Packed.Count, cnt.Pending.Count));
+
+        // Xuất: mỗi dòng một size + dãy số; số không có size của dòng bị chặn; nơi nhận = khách hàng của đơn
+        Assert.Contains("không có size 110/60", Assert.Throws<BusinessException>(() => fg.ShipRows(o, "XTP1", new[] { new FgShipRow("THUNG", B, "1,4") })).Message);
+        Assert.Contains("đã có ở dòng khác", Assert.Throws<BusinessException>(() => fg.ShipRows(o, "XTP1", new[] { new FgShipRow("THUNG", A, "1,4"), new FgShipRow("THUNG", B, "4") })).Message);
+        var id = fg.ShipRows(o, "XTP1", new[] { new FgShipRow("THUNG", A, "1,3"), new FgShipRow("THUNG", B, "4") });
+        var d = fg.Docs(o, "OUT").Single();
+        Assert.Equal(fg.CustomerName(o), d.Place);
+        Assert.Equal(3, d.Packs);
+        Assert.Equal(new[] { 2 }, fg.Packs(o).Where(p => p.OutDocNo is null).Select(p => p.No));
+
+        foreach (var lang in new[] { FgVoucherPdf.Vi, FgVoucherPdf.Ru })
+        {
+            using var ms = new MemoryStream();
+            FgVoucherPdf.Generate(f.C, fg, id, lang, ms);
+            Assert.True(ms.Length > 1000);
+        }
     }
 }
