@@ -287,4 +287,6 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      Chọn phiếu ở danh sách để in PDF tiếng Việt hoặc tiếng Nga.
    - Tồn thành phẩm: theo chủng loại, đồng bộ, đóng gói. Tiến độ đóng gói: mỗi đơn đã cấp /
      đã nhập / đã đóng / đã xuất so với số bộ đơn và các việc cần xử lý.
+   - Khai báo thùng / kiện không được vượt số bộ đơn của từng size.
+   - Đóng đơn khi kho thành phẩm còn hàng chưa xuất: được, nhưng cần lý do + PIN quản lý.
    - Hàng lỗi, hàng trả về: xử lý ngoài phần mềm.

@@ -68,6 +68,9 @@ public sealed record FgProgress(long OrderId, string OrderNo, string Customer, s
 /// <summary>Đóng thùng khi NPL đóng gói đã cấp không đủ: cần lý do + PIN.</summary>
 public sealed class PackagingShortException(string message) : BusinessException(message);
 
+/// <summary>Đóng đơn khi kho thành phẩm còn hàng chưa xuất: cần quản lý duyệt (lý do + PIN).</summary>
+public sealed class FgStockOnCloseException(string message) : BusinessException(message);
+
 /// <summary>
 /// Kho thành phẩm (đóng gói):
 /// 1. Nhập từ nơi nhận NPL theo chủng loại × size; lũy kế không vượt số đã cấp NPL cho nơi đó (khâu Sản xuất, không có thì khâu Cắt).
@@ -271,6 +274,7 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         var exist = Packs(orderId).Where(p => p.Kind == kind).Select(p => p.No).ToHashSet();
         var dup = nums.Where(exist.Contains).ToList();
         if (dup.Count > 0) throw new BusinessException($"{KindLabel(kind)} số {Ranges(dup)} đã khai báo.");
+        RequireWithinOrder(orderId, nums.SelectMany(_ => lines));
         using var tx = Db.Begin(c);
         foreach (var n in nums)
         {
@@ -337,6 +341,7 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         var exist = Packs(orderId).Select(p => (p.Kind, p.No)).ToHashSet();
         var dup = specs.Keys.Where(exist.Contains).ToList();
         if (dup.Count > 0) throw new BusinessException("Đã khai báo: " + string.Join("; ", dup.GroupBy(k => k.kind).Select(g => $"{KindLabel(g.Key)} số {Ranges(g.Select(k => k.no))}")));
+        RequireWithinOrder(orderId, specs.Values.SelectMany(l => l));
         using var tx = Db.Begin(c);
         foreach (var ((kind, n), lines) in specs)
         {
@@ -385,6 +390,18 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         }
         if (wrong.Count > 0) throw new BusinessException("Đóng sai quy cách đã khai báo (size / số bộ):\n" + string.Join("\n", wrong.Take(20)) + (wrong.Count > 20 ? $"\n  … và {wrong.Count - 20} số khác" : ""));
         return ConfirmPacks(orderId, specs.Keys.Select(k => packs[k]).ToList(), reason);
+    }
+
+    /// <summary>Chặn khai báo làm tổng số bộ đã khai báo của một size vượt số bộ đơn.</summary>
+    void RequireWithinOrder(long orderId, IEnumerable<FgSizeSets> adding)
+    {
+        var ordered = Sizes(orderId).ToDictionary(s => s.Size, s => s.Sets);
+        var have = Packs(orderId).SelectMany(p => p.Lines).GroupBy(l => l.Size).ToDictionary(g => g.Key, g => g.Sum(l => l.Sets));
+        var over = adding.GroupBy(l => l.Size).Select(g => (size: g.Key, add: g.Sum(l => l.Sets)))
+            .Where(x => have.GetValueOrDefault(x.size) + x.add > ordered.GetValueOrDefault(x.size)).ToList();
+        if (over.Count > 0)
+            throw new BusinessException("Khai báo vượt số bộ đơn:\n" + string.Join("\n", over.Select(x =>
+                $"  Size {x.size}: đơn {AuditLog.N(ordered.GetValueOrDefault(x.size))} bộ, đã khai báo {AuditLog.N(have.GetValueOrDefault(x.size))}, khai thêm {AuditLog.N(x.add)} → còn khai được {AuditLog.N(Math.Max(0, ordered.GetValueOrDefault(x.size) - have.GetValueOrDefault(x.size)))}")));
     }
 
     /// <summary>Xóa khai báo thùng / kiện chưa đóng (khai báo nhầm).</summary>
@@ -530,6 +547,38 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
             AuditLog.Write(c, "fg_doc", "Xuất thùng / kiện", docNo.Trim(), null, string.Join("; ", packs.GroupBy(p => p.Kind).Select(g => $"{KindLabel(g.Key)} {Ranges(g.Select(p => p.No))}")), null, id, tx);
         tx.Commit();
         return id;
+    }
+
+    // ---------------- Đóng đơn ----------------
+
+    /// <summary>Hàng còn trong kho thành phẩm của đơn (chưa xuất): thùng / kiện đã đóng, chiếc chưa đóng thùng, số đã khai chưa đóng. Rỗng = không còn.</summary>
+    public List<string> StockLeft(long orderId)
+    {
+        var res = new List<string>();
+        var packs = Packs(orderId);
+        var inStock = packs.Where(p => p.Status == "Đã đóng").ToList();
+        if (inStock.Count > 0)
+            res.Add($"{AuditLog.N(inStock.Sum(p => p.Sets))} bộ trong {inStock.Count} thùng / kiện đã đóng chưa xuất (" +
+                string.Join("; ", inStock.GroupBy(p => p.Kind).Select(g => $"{KindLabel(g.Key)} {Ranges(g.Select(p => p.No))}")) + ")");
+        var pieces = SizeStock(orderId).SelectMany(s => s.Pieces.Where(kv => kv.Value > 0).Select(kv => $"{kv.Key} {s.Size}: {AuditLog.N(kv.Value)}")).ToList();
+        if (pieces.Count > 0) res.Add("chiếc chưa đóng thùng: " + string.Join(", ", pieces.Take(12)) + (pieces.Count > 12 ? $" … (+{pieces.Count - 12})" : ""));
+        var pending = packs.Where(p => p.PackedAt is null).ToList();
+        if (pending.Count > 0) res.Add("số đã khai báo chưa đóng: " + string.Join("; ", pending.GroupBy(p => p.Kind).Select(g => $"{KindLabel(g.Key)} {Ranges(g.Select(p => p.No))}")));
+        return res;
+    }
+
+    /// <summary>
+    /// Đóng đơn có kiểm tra kho thành phẩm: còn hàng chưa xuất thì vẫn đóng được nhưng phải có quản lý duyệt (lý do + PIN, ghi nhật ký).
+    /// Kiểm tra NPL (dư / thiếu) như IssueService.CloseOrder.
+    /// </summary>
+    public void CloseOrder(long orderId, bool allowShortage = false, string? fgReason = null)
+    {
+        var left = StockLeft(orderId);
+        if (left.Count > 0 && string.IsNullOrWhiteSpace(fgReason))
+            throw new FgStockOnCloseException("Kho thành phẩm của đơn còn hàng chưa xuất:\n" + string.Join("\n", left.Select(x => "  • " + x)));
+        issue.CloseOrder(orderId, allowShortage);
+        if (left.Count > 0)
+            AuditLog.Write(c, "order", "Đóng đơn – kho thành phẩm còn hàng", OrderNo(orderId), null, string.Join("; ", left), fgReason!.Trim(), orderId);
     }
 
     // ---------------- Phiếu ----------------

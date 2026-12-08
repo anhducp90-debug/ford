@@ -500,4 +500,9 @@ Chủ dự án yêu cầu:
 5. **In phiếu PDF tiếng Việt và tiếng Nga** cho phiếu xuất (và phiếu nhập) thành phẩm.
    - Phiếu xuất gồm bảng thùng / kiện, gom theo loại và quy cách với dãy số viết gọn, rồi tổng theo size và chữ ký.
    - Tên công ty, mã hàng, khách hàng giữ nguyên như khai báo; chỉ nhãn được dịch.
+6. **Khai báo thùng / kiện vượt số bộ đơn: chặn hẳn.** Tổng số bộ đã khai báo của mỗi size (cũ + mới) không được vượt số bộ đơn; thông báo ghi rõ size, số đơn, đã khai, còn khai được.
+7. **Đóng đơn khi kho thành phẩm còn hàng chưa xuất: vẫn đóng được, nhưng quản lý phải duyệt (lý do + PIN).**
+   - Hàng còn gồm: thùng / kiện đã đóng chưa xuất, chiếc chưa đóng thùng, số đã khai báo chưa đóng.
+   - Hộp thoại liệt kê phần còn lại. Lần đóng được ghi nhật ký "Đóng đơn – kho thành phẩm còn hàng" kèm lý do.
+   - Kiểm tra NPL dư / thiếu khi đóng đơn giữ như cũ.
 

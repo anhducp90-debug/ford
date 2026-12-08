@@ -307,6 +307,7 @@ Note("Quyết toán: " + string.Join("; ", st.Select(s => $"{s.Place}/{s.Materia
 Click("Đóng đơn");
 var closed = x.Q.Orders(status: null).Single().Status == "CLOSED";
 Ok(closed, "đóng đơn");
+Ok(x.Q.Audit().Any(a => a.Action == "Đóng đơn – kho thành phẩm còn hàng"), "đóng đơn khi kho thành phẩm còn hàng chưa xuất: hỏi quản lý duyệt (lý do + PIN), ghi nhật ký");
 if (!closed) Note("Lý do không đóng: " + (Dialog.LastMessage ?? w.StatusText));
 if (!closed)
 {

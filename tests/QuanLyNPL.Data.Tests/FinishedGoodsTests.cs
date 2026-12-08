@@ -258,4 +258,48 @@ public class FinishedGoodsTests
             Assert.True(ms.Length > 1000);
         }
     }
+
+    [Fact]
+    public void Declare_CannotExceedOrderedSetsPerSize()
+    {
+        var (f, o, fg, iss) = Setup();
+        Give(f, iss, o, "X1", "CHUYEN1", new[] { SX, DG }, null, (A, 10), (B, 6));
+        fg.DeclareRows(o, new[] { R("THUNG", "1-3", A, 3) });                                   // 9 / 10
+        var ex = Assert.Throws<BusinessException>(() => fg.DeclareRows(o, new[] { R("THUNG", "4", A, 2) }));
+        Assert.Contains("Khai báo vượt số bộ đơn", ex.Message);
+        Assert.Contains("còn khai được 1", ex.Message);
+        Assert.Throws<BusinessException>(() => fg.DeclarePacks(o, "KIEN", "1-4", new[] { new FgSizeSets(B, 2) }));   // 8 > 6
+        fg.DeclareRows(o, new[] { R("THUNG", "4", A, 1), R("KIEN", "1-3", B, 2) });            // vừa đủ 10 / 6
+        Assert.Equal(7, fg.Packs(o).Count);
+    }
+
+    [Fact]
+    public void CloseOrder_WithFinishedGoodsLeft_NeedsManagerReason()
+    {
+        var (f, o, fg, iss) = Setup();
+        Give(f, iss, o, "X1", "CHUYEN1", new[] { SX, DG }, null, (A, 2));
+        fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 2), L("QUAN", A, 2) }, "NTP1");
+        fg.DeclareRows(o, new[] { R("THUNG", "1", A, 2) });
+        fg.ConfirmRows(o, new[] { R("THUNG", "1", A, null) });
+        var ex = Assert.Throws<FgStockOnCloseException>(() => fg.CloseOrder(o, allowShortage: true));
+        Assert.Contains("2 bộ trong 1 thùng / kiện đã đóng chưa xuất (Thùng 1)", ex.Message);
+        Assert.Equal("OPEN", Db.Scalar(f.C, "SELECT status FROM \"order\" WHERE id=$o", null, ("$o", o)));
+        fg.CloseOrder(o, allowShortage: true, fgReason: "Khách hẹn nhận đợt sau");
+        Assert.Equal("CLOSED", Db.Scalar(f.C, "SELECT status FROM \"order\" WHERE id=$o", null, ("$o", o)));
+        Assert.Equal(1L, Db.Scalar(f.C, "SELECT COUNT(*) FROM audit_log WHERE action='Đóng đơn – kho thành phẩm còn hàng' AND reason='Khách hẹn nhận đợt sau'"));
+    }
+
+    [Fact]
+    public void CloseOrder_NoFinishedGoodsLeft_NoApprovalNeeded()
+    {
+        var (f, o, fg, iss) = Setup();
+        Give(f, iss, o, "X1", "CHUYEN1", new[] { SX, DG }, null, (A, 2));
+        fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 2), L("QUAN", A, 2) }, "NTP1");
+        fg.DeclareRows(o, new[] { R("THUNG", "1", A, 2) });
+        fg.ConfirmRows(o, new[] { R("THUNG", "1", A, 2) });
+        fg.ShipRows(o, "XTP1", new[] { new FgShipRow("THUNG", A, "1") });
+        Assert.Empty(fg.StockLeft(o));
+        fg.CloseOrder(o, allowShortage: true);
+        Assert.Equal("CLOSED", Db.Scalar(f.C, "SELECT status FROM \"order\" WHERE id=$o", null, ("$o", o)));
+    }
 }

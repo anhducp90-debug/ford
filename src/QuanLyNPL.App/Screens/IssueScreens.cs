@@ -530,15 +530,21 @@ public sealed class SettleScreen : Screen
     /// <summary>Đóng đơn có quyết toán: dư → báo lỗi; thiếu → hỏi xác nhận; đủ → hỏi xác nhận đóng.</summary>
     public static async Task CloseFlow(long orderId, string orderNo, Action reload)
     {
-        try
+        if (!await Dialog.Confirm("Đóng đơn", $"Đóng đơn {orderNo}? Đơn đã đóng không cấp phát, điều chỉnh tiếp; lượng giữ kho của đơn được nhả.")) return;
+        bool allowShortage = false; string? fgReason = null;
+        while (true)
         {
-            if (!await Dialog.Confirm("Đóng đơn", $"Đóng đơn {orderNo}? Đơn đã đóng không cấp phát, điều chỉnh tiếp; lượng giữ kho của đơn được nhả.")) return;
-            App.X.Issue.CloseOrder(orderId);
-        }
-        catch (ShortageOnCloseException ex)
-        {
-            if (!await Dialog.Confirm("Đóng đơn khi còn thiếu", ex.Message + "\n\nXác nhận đóng đơn khi còn thiếu NPL?", "Đóng đơn", danger: true)) return;
-            App.X.Issue.CloseOrder(orderId, allowShortage: true);
+            try { App.X.Fg.CloseOrder(orderId, allowShortage, fgReason); break; }
+            catch (FgStockOnCloseException ex) when (fgReason is null)
+            {   // kho thành phẩm còn hàng: vẫn đóng được nhưng quản lý phải duyệt
+                if (await Dialog.ReasonAndPin("Đóng đơn khi kho thành phẩm còn hàng", ex.Message + "\n\nQuản lý duyệt đóng đơn: nhập lý do và PIN.") is not string r) return;
+                fgReason = r;
+            }
+            catch (ShortageOnCloseException ex) when (!allowShortage)
+            {
+                if (!await Dialog.Confirm("Đóng đơn khi còn thiếu", ex.Message + "\n\nXác nhận đóng đơn khi còn thiếu NPL?", "Đóng đơn", danger: true)) return;
+                allowShortage = true;
+            }
         }
         App.Main.Status("Đã đóng đơn " + orderNo + ".", "ok");
         reload();
