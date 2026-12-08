@@ -262,6 +262,27 @@ Pick(Place("HT"), "HT");
 Ok(All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "BOM Đóng gói").IsChecked == true, "hồ sơ tổ hoàn thiện tự tích BOM Đóng gói");
 Click("Cấp ngay");
 Ok(x.Q.Docs("OUT", oid).Count(d => d.IssuePlace == "Tổ hoàn thiện" && d.Status == "CONFIRMED" && d.CancelledBy is null && d.ReversalOf is null) == 1, "cấp lại đóng gói sau khi hủy");
+// ---------------- 11c. Kho thành phẩm ----------------
+Step("11c. Kho thành phẩm – nhập từ tổ may, đóng thùng, xuất cho khách hàng");
+Go("Nhập thành phẩm");
+Pick(ComboWith("Tổ may 1"), "Tổ may 1"); Click("Điền đủ phần còn lại"); Click("Nhập kho");
+Pick(ComboWith("Tổ may 2"), "Tổ may 2"); Click("Điền đủ phần còn lại"); Click("Nhập kho");
+var fgSt = x.Fg.SizeStock(oid);
+Ok(x.Fg.Docs(oid, "IN").Count == 2 && fgSt.Sum(z => z.Synced) > 0, "nhập thành phẩm từ tổ may 1 (áo) và tổ may 2 (quần) → tồn đồng bộ " + string.Join(", ", fgSt.Select(z => $"{z.Size}: {Ui.N(z.Synced)}")));
+Shot("tp_nhap_thanh_pham");
+var (fz, fi) = fgSt.Select((z, i) => (z, i)).First(t => t.z.Synced >= 10);
+Go("Đóng thùng / kiện");
+Type("vd. 1-20, 25", "1-2"); TypeBox(All<TextBox>().Where(t => t.Watermark == "0").ElementAt(fi), "5"); Click("Khai báo");
+Type("vd. 1-20", "1-2"); Click("Xác nhận đã đóng");
+Ok(x.Fg.Packs(oid).Count(p => p.PackedAt is not null) == 2, $"khai báo + xác nhận đóng thùng 1-2 ({fz.Size} × 5 bộ)");
+Shot("tp_dong_thung");
+Go("Xuất thành phẩm");
+Type("vd. 1-20, 25", "1-2"); Click("Xuất kho");
+Ok(x.Fg.Docs(oid, "OUT").Count == 1 && x.Fg.Packs(oid).All(p => p.OutDocNo is not null), "xuất thành phẩm theo thùng 1-2 (10 bộ)");
+Go("Tiến độ đóng gói"); Shot("tp_tien_do_dong_goi");
+var fgPr = x.Fg.Progress().FirstOrDefault(r => r.OrderId == oid);
+Ok(fgPr is not null && fgPr.Shipped == 10, $"tiến độ đóng gói: nhập {Ui.N(fgPr?.Received ?? 0)} / đóng {Ui.N(fgPr?.Packed ?? 0)} / xuất {Ui.N(fgPr?.Shipped ?? 0)} trên {Ui.N(fgPr?.Ordered ?? 0)} bộ");
+
 // ---------------- 12. Kiểm kê ----------------
 Step("12. Kiểm kê cuối tháng (chỉ hụt 1 cuộn)");
 Go("Kiểm kê & điều chỉnh tồn");

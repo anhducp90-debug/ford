@@ -457,3 +457,25 @@ Chủ dự án chốt:
 - Áp dụng: trạng thái đơn ở Tổng quan ("Thiếu NPL khâu Cắt (cắt được 90%)"), thẻ "Đơn đang thiếu NPL" / "Không đủ NPL làm hết đơn" (vàng khi mọi đơn chỉ thiếu mức vàng), modal chi tiết (ô số bộ từng khâu), dải cảnh báo của màn Kiểm tra đáp ứng (kèm % từng khâu). Đơn thiếu mức vàng xếp sau "Tổ đang thiếu NPL".
 - Nhãn "THIẾU" từng mã NPL trong bảng vẫn đỏ: đó là sự thật của mã đó, màu mức độ nằm ở cấp đơn.
 
+## 43. Kho thành phẩm, đóng gói (12/2026)
+
+Mục tiêu: kiểm soát hàng nhập về đóng gói, xuất cho khách hàng, kiểm tồn. Đợt xuất linh hoạt theo sản xuất, không có kế hoạch xuất cố định. Menu mới "Kho thành phẩm": Tiến độ đóng gói, Nhập thành phẩm, Đóng thùng / kiện, Xuất thành phẩm, Tồn thành phẩm.
+
+Chủ dự án chốt:
+- **Nhập theo nơi xuất** = nơi đã nhận NPL của đơn. Số được nhập của mỗi nơi, mỗi chủng loại, size = số **kho NPL đã cấp** cho nơi đó (phiếu cấp đã xác nhận, không tính phiếu bù / đã hủy). Cấp theo bộ thì quy ra chiếc theo số chiếc / bộ của chủng loại.
+  - Khâu tính: chủng loại có BOM Sản xuất thì lấy phần cấp khâu Sản xuất; không có thì lấy khâu Cắt. Đơn có BOM Sản xuất, phần cấp cho tổ cắt không phải nguồn thành phẩm.
+  - **Không được nhập vượt** (chặn cứng, không có ngoại lệ). Phần còn thiếu hiện ở Tiến độ đóng gói ("Chờ nhập: … còn N chiếc").
+  - Nhập theo chiếc, số nguyên. Ô nhập hiện "còn / đã cấp"; size của chủng loại hiện trong ngoặc khi khác size mã hàng.
+- **Tồn đồng bộ** theo size = min các chủng loại (chiếc chưa đóng thùng ÷ số chiếc / bộ). Size có chủng loại dư hiện "lệch – chờ <chủng loại thiếu>".
+- **Thùng và kiện có dãy số riêng** theo đơn. Khai báo trước dãy số + số bộ từng size của mỗi số (một thùng một size hoặc nhiều size). Người dùng chỉ đối chiếu và **xác nhận đã đóng** các số đó.
+  - Đóng lấy từ tồn đồng bộ: không đủ bộ thì chặn cứng.
+  - NPL đóng gói đã cấp (theo bộ, size) không đủ: chặn, cho vượt bằng **lý do + PIN**. Người đóng gói = nơi nhận NPL đóng gói.
+  - Bỏ xác nhận đóng: lý do + PIN, chỉ khi thùng chưa xuất. Xóa khai báo: chỉ số chưa đóng.
+- **Xuất theo thùng / kiện** đã đóng: gõ dãy số, hệ thống cộng số bộ theo size. Xuất lẻ bộ chưa đóng thùng là ngoại lệ: lý do + PIN, không vượt tồn đồng bộ.
+- Hủy phiếu nhập / xuất thành phẩm: lý do + PIN. Hủy phiếu xuất trả thùng về tồn đóng gói. Hủy phiếu nhập bị chặn nếu làm âm tồn: phải bỏ xác nhận đóng các thùng liên quan trước.
+- **Tồn ba góc nhìn**: theo chủng loại × size (chiếc), đồng bộ (bộ theo size), đóng gói (số thùng / kiện trong kho, số thứ tự, số bộ theo size).
+- **Tiến độ đóng gói** (dashboard): mỗi đơn 4 thanh so với số bộ đơn – đã cấp NPL (bộ), đã nhập (đồng bộ), đã đóng, đã xuất – và danh sách vấn đề: chờ nhập, lệch đồng bộ, thiếu NPL đóng gói, đã đóng hết số đã khai báo (vàng); quá hạn giao còn bộ chưa xuất (đỏ); sắp đến hạn. Đơn có vấn đề xếp trước. Chỉ hiện đơn đang mở đã có hoạt động thành phẩm hoặc đã cấp NPL nguồn thành phẩm.
+- Lỗi, hàng trả về: xử lý ngoài ứng dụng.
+- Xóa đơn hàng xóa luôn dữ liệu kho thành phẩm của đơn (đơn có phiếu thành phẩm tính là đơn đã phát sinh, cần lý do + PIN). Nơi đã có phiếu nhập thành phẩm không xóa được.
+- Dữ liệu: `fg_doc` (phiếu IN/OUT), `fg_line` (chủng loại, size, số lượng; xuất lẻ ghi chủng loại "(Bộ)"), `fg_pack` (đơn, loại THUNG/KIEN, số, đã đóng, phiếu xuất), `fg_pack_line` (size, số bộ).
+

@@ -90,6 +90,48 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         return result;
     }
 
+    /// <summary>
+    /// Số lượng chủng loại × size đã cấp NPL (đã xác nhận, không gồm xuất bù, phiếu đã hủy) cho từng nơi nhận ở khâu ra thành phẩm:
+    /// khâu Sản xuất nếu chủng loại có BOM Sản xuất, không có thì khâu Cắt. Là số thành phẩm nơi đó phải nhập về kho thành phẩm.
+    /// Dòng "(Bộ)" (BOM theo bộ) quy ra từng chủng loại = số bộ × SL/bộ; một phiếu vừa có dòng chủng loại vừa có dòng bộ thì lấy số lớn (không cộng trùng).
+    /// </summary>
+    public List<(long PlaceId, string Place, string Variant, string Size, decimal Qty)> ProductionIssued(long orderId)
+    {
+        var snap = orders.LoadSnapshot(orderId); var bt = BomTypes(snap);
+        string? Stage(string variant) => new[] { IssueScopes.SanXuat, IssueScopes.ToCat }.FirstOrDefault(t =>
+            TypeBoms(snap, bt, t).Any(b => b.PerSet || b.ScopeVariant is null || b.ScopeVariant == variant));
+        var rows = Db.Query(c, @"SELECT d.id,d.issue_place_id,COALESCE(p.name,''),q.bom_type,q.object,q.size_code,q.qty FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
+                                 LEFT JOIN place p ON p.id=d.issue_place_id
+                                 WHERE d.order_id=$o AND d.type='OUT' AND d.status='CONFIRMED' AND d.ref_doc_id IS NULL AND d.cancelled_by IS NULL AND d.reversal_of IS NULL
+                                   AND d.issue_place_id IS NOT NULL",
+            r => (doc: r.GetInt64(0), place: r.GetInt64(1), name: r.GetString(2), type: r.GetString(3), obj: r.GetString(4), size: r.GetString(5), q: Db.D(r.GetString(6))), null, ("$o", orderId));
+        var res = new Dictionary<(long, string, string, string), decimal>();
+        foreach (var v in snap.Variants)
+        {
+            var t = Stage(v.Code);
+            if (t is null) continue;
+            foreach (var g in rows.Where(r => r.type == t && (r.obj == v.Code || r.obj == IssueScopes.SetObject)).GroupBy(r => (r.doc, r.place, r.name, r.size)))
+            {
+                var qty = Math.Max(g.Where(r => r.obj == v.Code).Sum(r => r.q), g.Where(r => r.obj == IssueScopes.SetObject).Sum(r => r.q) * v.QtyPerSet);
+                var k = (g.Key.place, g.Key.name, v.Code, g.Key.size);
+                res[k] = res.GetValueOrDefault(k) + qty;
+            }
+        }
+        return res.Where(kv => kv.Value > 0).Select(kv => (kv.Key.Item1, kv.Key.Item2, kv.Key.Item3, kv.Key.Item4, kv.Value)).ToList();
+    }
+
+    /// <summary>Số bộ đã cấp NPL Đóng gói theo size (null: mã hàng không có BOM Đóng gói – không kiểm tra).</summary>
+    public Dictionary<string, decimal>? PackagingIssuedSets(long orderId)
+    {
+        var snap = orders.LoadSnapshot(orderId);
+        if (TypeBoms(snap, BomTypes(snap), IssueScopes.DongGoi).Count == 0) return null;
+        return Db.Query(c, @"SELECT q.size_code,q.qty FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
+                             WHERE d.order_id=$o AND q.bom_type=$t AND q.object=$s AND d.type='OUT' AND d.status='CONFIRMED' AND d.ref_doc_id IS NULL
+                               AND d.cancelled_by IS NULL AND d.reversal_of IS NULL",
+                r => (r.GetString(0), Db.D(r.GetString(1))), null, ("$o", orderId), ("$t", IssueScopes.DongGoi), ("$s", IssueScopes.SetObject))
+            .GroupBy(x => x.Item1).ToDictionary(g => g.Key, g => g.Sum(x => x.Item2));
+    }
+
     Dictionary<string, string> VariantNames(long orderId) =>
         Db.Query(c, "SELECT v.code,v.name FROM variant v JOIN \"order\" o ON o.product_id=v.product_id WHERE o.id=$o", r => (r.GetString(0), r.GetString(1)), null, ("$o", orderId))
             .ToDictionary(x => x.Item1, x => x.Item2);

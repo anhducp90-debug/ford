@@ -229,7 +229,7 @@ actual[0].Text = "4,8"; Pump();
 Click("Xác nhận xuất");
 Expect(x.Stock.OnHand("CHI") == 11.2m, "xác nhận phiếu xuất (CHI 16 − 4,8)");
 // Lập phiếu bằng checkbox trên giao diện: tổ cắt 2 cắt cả bộ phần size còn lại; chuyền may 2 may lẻ quần
-ComboBox ComboWith(string item) => All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith(item)) && !cb.Items.Cast<object>().Any(o => o.ToString() == "(chưa chọn)"));   // bỏ qua ô nơi xuất/nhận của phiếu nháp
+ComboBox ComboWith(string item, int nth = 0) => All<ComboBox>().Where(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith(item)) && !cb.Items.Cast<object>().Any(o => o.ToString() == "(chưa chọn)")).ElementAt(nth);   // bỏ qua ô nơi xuất/nhận của phiếu nháp
 void Check(string content, bool on) { var cb = All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == content); cb.IsChecked = on; Pump(); }
 var dh0 = x.Q.Orders().First(o => o.No == "DH-0412").Id;
 Pick(ComboWith("TO-CAT-2"), "TO-CAT-2");
@@ -386,8 +386,8 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
 {
     var titles = MainWindow.Modules.SelectMany(m => m.Items.Select(i => i.Title)).ToList();
     Expect(titles.Count == titles.Distinct().Count(), $"menu: {titles.Count} mục, không trùng tên");
-    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Danh mục", "Nhập kho", "Xuất kho", "Nhập – xuất – tồn", "Kiểm kê & đối soát", "Đơn hàng sản xuất", "Định mức NPL", "Báo cáo", "Quản trị" }),
-        "menu: 10 phân hệ theo nghiệp vụ kho");
+    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Danh mục", "Nhập kho", "Xuất kho", "Nhập – xuất – tồn", "Kiểm kê & đối soát", "Đơn hàng sản xuất", "Kho thành phẩm", "Định mức NPL", "Báo cáo", "Quản trị" }),
+        "menu: 11 phân hệ theo nghiệp vụ kho");
     Expect(!titles.Contains("Cảnh báo thiếu") && !titles.Contains("Quyết toán NPL theo đơn"), "menu: bỏ mục trùng (Cảnh báo thiếu, Quyết toán NPL theo đơn)");
     Go("Tổng quan đơn hàng & NPL"); RShot(Num() + "_tong_quan_don_hang_npl");
     var pu = x.Pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today);
@@ -450,7 +450,62 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
     tg.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
     Expect(!w.MenuCollapsed, "menu: mở rộng lại");
 }
+void TypeBox(TextBox b, string text) { b.Text = text; Pump(); }
 bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t));
+
+// ---- Kho thành phẩm: nhập theo nơi nhận NPL → đóng thùng / kiện → xuất → tồn ba góc nhìn ----
+{
+    var o = x.Q.Orders().First(o => o.No == "DH-0412").Id;
+    var src = x.Fg.Sources(o).OrderByDescending(s => s.Remaining).First();
+    Expect(src.Remaining > 0, $"thành phẩm: nơi xuất {src.Place} đã cấp NPL sản xuất {src.Issued} chiếc, còn nhập {src.Remaining}");
+
+    Go("Nhập thành phẩm"); Pick(ComboWith("DH-0412"), "DH-0412"); Pick(ComboWith(src.Place), src.Place);
+    RShot(Num() + "_tp_nhap_thanh_pham");
+    var cell = All<TextBox>().First(t => t.Watermark == "0"); cell.Text = "9999"; Pump();
+    Click("Nhập kho");
+    Expect(x.Fg.Docs(o, "IN").Count == 0 && (w.StatusText + Dialog.LastMessage).Contains("còn được nhập"), "thành phẩm: nhập vượt số NPL đã cấp bị chặn");
+    Click("Điền đủ phần còn lại"); Click("Nhập kho");
+    var st = x.Fg.SizeStock(o);
+    Expect(x.Fg.Docs(o, "IN").Count == 1 && x.Fg.Sources(o).First(s => s.PlaceId == src.PlaceId).Remaining == 0 && st.Sum(z => z.Synced) == 0,
+        "thành phẩm: nhập đủ phần còn lại (chỉ có áo, chưa có quần → chưa đồng bộ) " + string.Join(", ", st.Select(z => $"{z.Size}: {z.Synced}")));
+    RShot(Num() + "_tp_nhap_xong");
+
+    // Quần đen may ở chuyền khác: cấp NPL sản xuất rồi nhập thành phẩm từ chuyền đó → mới ghép đủ bộ
+    var ch3 = x.Places.Add("CHUYEN-3", "Chuyền may 3", PlaceKind.CaHai);
+    x.Issue.IssueNow(o, ch3, new[] { IssueScopes.SanXuat }, new[] { "QUAN_DEN" }, new[] { new OrderLine("110/56", 20), new OrderLine("110/60", 10) }, "PX-TP01", "Kiểm thử: phiếu nháp cũ chưa xác nhận");
+    x.Fg.Receive(o, ch3, x.Fg.ReceiptCells(o, ch3).Where(c => c.Remaining > 0).Select(c => new FgLineInput(c.Variant, c.Size, c.Remaining)), "NTP-SMOKE");
+    st = x.Fg.SizeStock(o);
+    Expect(st.Sum(z => z.Synced) == 30, "thành phẩm: đủ áo đỏ + áo xanh + quần đen → tồn đồng bộ " + string.Join(", ", st.Select(z => $"{z.Size}: {z.Synced}")));
+    var withStock = st.Select((z, i) => (z, i)).Where(t => t.z.Synced > 0).OrderByDescending(t => t.z.Synced).ToList();
+    var (z1, i1) = withStock[0];
+    var per = Math.Max(1, Math.Floor(z1.Synced / 3));
+    Go("Đóng thùng / kiện"); Pick(ComboWith("DH-0412"), "DH-0412");
+    Type("vd. 1-20, 25", "1-2"); TypeBox(All<TextBox>().Where(t => t.Watermark == "0").ElementAt(i1), per.ToString()); Click("Khai báo");
+    Pick(ComboWith("Kiện", 0), "Kiện"); Type("vd. 1-20, 25", "1"); Click("Khai báo");   // kiện 1: cùng quy cách
+    var packs = x.Fg.Packs(o);
+    Expect(packs.Count(p => p.Kind == "THUNG") == 2 && packs.Count(p => p.Kind == "KIEN") == 1 && packs.All(p => p.Sets == per), $"thành phẩm: khai báo thùng 1-2, kiện 1 ({z1.Size} × {per})");
+    Type("vd. 1-20", "1-2"); Click("Xác nhận đã đóng");
+    Pick(ComboWith("Kiện", 1), "Kiện"); Type("vd. 1-20", "1"); Click("Xác nhận đã đóng");
+    Expect(x.Fg.Packs(o).All(p => p.PackedAt is not null), "thành phẩm: xác nhận đã đóng thùng 1-2 và kiện 1 (thiếu NPL đóng gói → lý do + PIN)");
+    RShot(Num() + "_tp_dong_thung_kien");
+
+    Go("Xuất thành phẩm"); Pick(ComboWith("DH-0412"), "DH-0412");
+    Type("vd. 1-20, 25", "1"); Type("vd. 1-3", "1");
+    Expect(HasTextAny($"1 thùng, 1 kiện · {per * 2} bộ"), $"thành phẩm: xem trước 1 thùng, 1 kiện = {per * 2} bộ");
+    RShot(Num() + "_tp_xuat_thanh_pham");
+    Click("Xuất kho");
+    Expect(x.Fg.Docs(o, "OUT").Count == 1 && x.Fg.Packs(o).Count(p => p.OutDocNo is not null) == 2, "thành phẩm: xuất kho theo thùng / kiện");
+
+    Go("Tồn thành phẩm"); RShot(Num() + "_tp_ton_dong_bo");
+    Click("Theo chủng loại"); RShot(Num() + "_tp_ton_theo_chung_loai");
+    Pick(ComboWith("Tất cả đơn"), "DH-0412"); Click("Đóng gói"); RShot(Num() + "_tp_ton_dong_goi");
+    Expect(x.Fg.StockPacked(o).Rows.Count > 0, "thành phẩm: tồn đóng gói còn thùng 2");
+
+    Go("Tiến độ đóng gói"); RShot(Num() + "_tp_tien_do_dong_goi");
+    var pr = x.Fg.Progress().First(r => r.OrderId == o);
+    Expect(pr.Packed == per * 3 && pr.Shipped == per * 2, $"thành phẩm: tiến độ DH-0412 nhập {pr.Received} / đóng {pr.Packed} / xuất {pr.Shipped} bộ");
+    Click("Chi tiết theo size"); Expect(w.ModalOpen, "thành phẩm: mở chi tiết theo size"); RShot(Num() + "_tp_chi_tiet_size"); w.CloseModal(); Pump();
+}
 
 // Khóa tự động
 x.Pin.IdleMinutes = 1; w.ResetIdle();

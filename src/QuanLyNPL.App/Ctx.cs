@@ -29,6 +29,7 @@ public sealed class Ctx
     public WarehouseInfoService Wh { get; }
     public OrderPulseService Pulse { get; }
     public DashboardService Dash { get; }
+    public FinishedGoodsService Fg { get; }
 
     public static string DefaultDataDir() =>
         Environment.GetEnvironmentVariable("QLNPL_DATA_DIR") is { Length: > 0 } d ? d
@@ -46,6 +47,7 @@ public sealed class Ctx
         Q = new(C); Pin = new(C); Backup = new(C); Places = new(C); Company = new(C);
         Flow = new(C, Orders, Stock, Issue);
         Config = new(C); Delete = new(C); Wh = new(C); Dash = new(C, Stock); Pulse = new(C, Orders, Stock, Issue, Reports);
+        Fg = new(C, Orders, Issue);
     }
 
     public string BackupDir => Path.Combine(DataDir, "backups");

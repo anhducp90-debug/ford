@@ -194,7 +194,7 @@ public sealed class Queries(SqliteConnection c)
         var like = prefix + "-%";
         var nums = Db.Query(c, @"SELECT doc_no FROM stock_doc WHERE doc_no LIKE $l UNION ALL SELECT doc_no FROM stock_count WHERE doc_no LIKE $l
                                  UNION ALL SELECT doc_no FROM material_transfer WHERE doc_no LIKE $l UNION ALL SELECT order_no FROM ""order"" WHERE order_no LIKE $l
-                                 UNION ALL SELECT doc_no FROM surplus_transfer WHERE doc_no LIKE $l",
+                                 UNION ALL SELECT doc_no FROM surplus_transfer WHERE doc_no LIKE $l UNION ALL SELECT doc_no FROM fg_doc WHERE doc_no LIKE $l",
             r => r.GetString(0), null, ("$l", like));
         var max = nums.Select(n => n[(prefix.Length + 1)..]).Select(t => new string(t.TakeWhile(char.IsDigit).ToArray()))
                       .Select(t => int.TryParse(t, out var v) ? v : 0).DefaultIfEmpty(0).Max();

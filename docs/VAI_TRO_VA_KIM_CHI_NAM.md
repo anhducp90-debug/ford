@@ -67,6 +67,8 @@ Xưởng may gia công nhận nguyên phụ liệu (NPL) **của khách hàng** 
 
 **Giúp xưởng may kiểm soát NPL của khách hàng theo từng đơn hàng, từ lúc nhận đến lúc quyết toán, để không thiếu hàng làm dừng sản xuất, không thất thoát, và quyết toán minh bạch với khách.**
 
+Mở rộng (12/2026): **kiểm soát thành phẩm của đơn từ lúc nhận về đóng gói đến lúc xuất cho khách.** Thành phẩm nhập về phải khớp đúng số NPL kho đã cấp cho nơi may (theo mã hàng, chủng loại, size, số lượng), ghép thành bộ đồng bộ, đóng vào thùng / kiện có số thứ tự và quy cách size, xuất theo thùng / kiện. Lỗi, hàng trả về xử lý ngoài ứng dụng.
+
 ### 2.3 Mục tiêu đo được
 
 | # | Mục tiêu | Thước đo |

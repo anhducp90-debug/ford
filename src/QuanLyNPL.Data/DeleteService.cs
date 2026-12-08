@@ -213,6 +213,7 @@ public sealed class DeleteService(SqliteConnection c)
         if (Count("SELECT COUNT(*) FROM carry_ledger WHERE place_id=$p", p) > 0) uses.Add("sổ cân đối cấp phát");
         if (Count("SELECT COUNT(*) FROM assignment WHERE place_id=$p", p) > 0) uses.Add("phân công cấp phát");
         if (Count("SELECT COUNT(*) FROM surplus_transfer WHERE from_place_id=$p OR to_place_id=$p", p) > 0) uses.Add("điều chuyển NPL dư");
+        if (Count("SELECT COUNT(*) FROM fg_doc WHERE place_id=$p", p) > 0) uses.Add("phiếu nhập thành phẩm");
         if (uses.Count > 0) throw InUse($"nơi {code}", uses);
         Run(tx =>
         {
@@ -289,7 +290,8 @@ public sealed class DeleteService(SqliteConnection c)
                 blocks.Add($"điều chuyển NPL dư {doc} với đơn {Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$x", null, ("$x", other))} (xóa đơn đó cùng lúc hoặc giữ lại)");
         var neg = NegativeAfterRemoving(docs);
         if (neg.Count > 0) blocks.Add("xóa phiếu của đơn làm tồn kho âm: " + string.Join(", ", neg));
-        return new(no, confirmed, docs.Count - confirmed, blocks);
+        var fg = Db.Scalar(c, "SELECT COUNT(*) FROM fg_doc WHERE order_id=$o", null, ("$o", orderId)) is long n ? (int)n : 0;   // phiếu kho thành phẩm: ghi sổ luôn = đã xác nhận
+        return new(no, confirmed + fg, docs.Count - confirmed, blocks);
     }
 
     /// <summary>Phiếu thuộc luồng đơn: cấp phát, xuất bù, trả, hủy (đảo). Phiếu nhập gắn đơn KHÔNG thuộc – chỉ bỏ liên kết.</summary>
@@ -307,7 +309,7 @@ public sealed class DeleteService(SqliteConnection c)
         if (info.Blocks.Count > 0) throw InUse($"đơn hàng {info.OrderNo}", info.Blocks);
         RequireCanDeleteConfirmed(info.Confirmed, $"đơn hàng {info.OrderNo} (kèm phiếu)");
         if (info.Confirmed > 0 && !withConfirmedDocs)
-            throw new ConfirmedDocsException($"Đơn hàng {info.OrderNo} đã có {info.Confirmed} phiếu xuất / trả đã xác nhận. Xóa đơn sẽ xóa kèm các phiếu này và hoàn lại tồn kho.", info.Confirmed);
+            throw new ConfirmedDocsException($"Đơn hàng {info.OrderNo} đã có {info.Confirmed} phiếu xuất / trả / kho thành phẩm đã xác nhận. Xóa đơn sẽ xóa kèm các phiếu này và hoàn lại tồn kho.", info.Confirmed);
         var docs = OrderDocs(orderId);
         Run(tx =>
         {
@@ -319,6 +321,10 @@ public sealed class DeleteService(SqliteConnection c)
             Db.Exec(c, "DELETE FROM assignment_line WHERE assignment_id IN (SELECT id FROM assignment WHERE order_id=$o)", tx, ("$o", orderId));
             foreach (var t in new[] { "assignment", "reservation", "order_snapshot", "order_line" }) Db.Exec(c, $"DELETE FROM {t} WHERE order_id=$o", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM app_setting WHERE key=$k", tx, ("$k", $"close_tolerated:{orderId}"));
+            Db.Exec(c, "DELETE FROM fg_pack_line WHERE pack_id IN (SELECT id FROM fg_pack WHERE order_id=$o)", tx, ("$o", orderId));
+            Db.Exec(c, "DELETE FROM fg_pack WHERE order_id=$o", tx, ("$o", orderId));
+            Db.Exec(c, "DELETE FROM fg_line WHERE doc_id IN (SELECT id FROM fg_doc WHERE order_id=$o)", tx, ("$o", orderId));
+            Db.Exec(c, "DELETE FROM fg_doc WHERE order_id=$o", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM \"order\" WHERE id=$o", tx, ("$o", orderId));
             AuditLog.Write(c, "order", "Xóa", info.OrderNo, info.Confirmed > 0 ? $"kèm {info.Confirmed} phiếu đã xác nhận, {info.Drafts} phiếu nháp" : $"{info.Drafts} phiếu nháp", null, reason, orderId, tx);
         });

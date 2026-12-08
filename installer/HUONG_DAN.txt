@@ -273,3 +273,15 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      Màn hình hiện trước sẽ xóa những gì và lý do bị chặn (nếu có).
    - Trình tự khi xóa từng phần: Đơn hàng -> Phiếu nhập -> Mã hàng / BOM -> Lưới size / NPL -> Khách hàng.
 
+19. Kho thành phẩm, đóng gói (menu Kho thành phẩm):
+   - Nhập thành phẩm: chọn đơn, nơi xuất (tổ / chuyền đã nhận NPL của đơn), gõ số chiếc
+     từng chủng loại, size. Không nhập được quá số kho NPL đã cấp cho nơi đó
+     ("Điền đủ phần còn lại" điền sẵn phần còn được nhập).
+   - Đóng thùng / kiện: thùng và kiện có dãy số riêng. Khai báo dãy số (vd. 1-20) và số bộ
+     từng size trong MỖI số, rồi gõ các số đã đóng và bấm "Xác nhận đã đóng".
+     Hàng lấy từ tồn đồng bộ; NPL đóng gói đã cấp không đủ thì cần lý do + PIN.
+   - Xuất thành phẩm: gõ số thùng / kiện, hệ thống cộng số bộ theo size, bấm "Xuất kho".
+     Xuất lẻ bộ chưa đóng thùng: lý do + PIN.
+   - Tồn thành phẩm: theo chủng loại, đồng bộ, đóng gói. Tiến độ đóng gói: mỗi đơn đã cấp /
+     đã nhập / đã đóng / đã xuất so với số bộ đơn và các việc cần xử lý.
+   - Hàng lỗi, hàng trả về: xử lý ngoài phần mềm.

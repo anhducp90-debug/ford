@@ -246,6 +246,20 @@ CREATE INDEX IF NOT EXISTS ix_stock_doc_supplier ON stock_doc(supplier_id);
 @"
 -- Giảm đơn sau khi đã cấp: dòng sổ cân đối trừ nhu cầu của phần cấp vượt đơn (order_adjust=1) → thành dư của nơi nhận.
 ALTER TABLE carry_ledger ADD COLUMN order_adjust INTEGER;
+",
+@"
+-- Kho thành phẩm (đóng gói): nhập từ nơi nhận NPL theo chủng loại × size (khớp số đã cấp), đóng thùng / kiện theo dãy số
+-- khai báo trước (quy cách size của từng số), xuất theo thùng. Phiếu lập là xác nhận luôn; hủy bằng cờ hủy + lý do (giữ lịch sử).
+CREATE TABLE fg_doc(id INTEGER PRIMARY KEY, type TEXT NOT NULL CHECK(type IN ('IN','OUT')), doc_no TEXT NOT NULL UNIQUE,
+  order_id INTEGER NOT NULL REFERENCES ""order""(id), place_id INTEGER REFERENCES place(id), note TEXT, reason TEXT,
+  created_at TEXT NOT NULL, cancelled_at TEXT, cancel_reason TEXT);
+CREATE TABLE fg_line(id INTEGER PRIMARY KEY, doc_id INTEGER NOT NULL REFERENCES fg_doc(id), variant_code TEXT NOT NULL,
+  size_code TEXT NOT NULL, qty TEXT NOT NULL);
+CREATE INDEX ix_fg_line_doc ON fg_line(doc_id);
+CREATE INDEX ix_fg_doc_order ON fg_doc(order_id);
+CREATE TABLE fg_pack(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES ""order""(id), kind TEXT NOT NULL CHECK(kind IN ('THUNG','KIEN')),
+  no INTEGER NOT NULL, packed_at TEXT, pack_reason TEXT, out_doc_id INTEGER REFERENCES fg_doc(id), UNIQUE(order_id,kind,no));
+CREATE TABLE fg_pack_line(pack_id INTEGER NOT NULL REFERENCES fg_pack(id), size_code TEXT NOT NULL, sets TEXT NOT NULL, PRIMARY KEY(pack_id,size_code));
 "
     };
 }

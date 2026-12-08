@@ -1,0 +1,205 @@
+using QuanLyNPL.Core;
+using QuanLyNPL.Data;
+using Xunit;
+
+/// <summary>
+/// Kho thành phẩm: nhập khớp số đã cấp NPL cho nơi nhận (khâu Sản xuất, không có thì Cắt), tồn đồng bộ = min(chủng loại ÷ SL/bộ),
+/// đóng thùng theo dãy số khai báo trước (kiểm tra đồng bộ + NPL đóng gói đã cấp), xuất theo thùng, xuất lẻ có lý do.
+/// </summary>
+public class FinishedGoodsTests
+{
+    const string T = IssueScopes.ToCat, SX = IssueScopes.SanXuat, DG = IssueScopes.DongGoi, A = "110/56", B = "110/60";
+    static readonly string[] AZ = { T, SX, DG };
+
+    // 1 bộ = áo + quần. Cắt: VAI 1 m / chủng loại. Sản xuất: CHI 0,1 / chủng loại. Đóng gói (theo bộ): KHOA 1/bộ. Đơn: 110/56 × 10, 110/60 × 6.
+    static (Fixture f, long o, FinishedGoodsService fg, IssueService iss) Setup(bool packaging = true)
+    {
+        var f = new Fixture();
+        var d0 = new DateTime(2026, 1, 1);
+        f.BomAll(d0, new[] { new BomLineInput("VAI", "*", 1m) });
+        foreach (var v in new[] { f.VAo, f.VQuan }) f.Bom.AddVersion(f.Bom.CreateBom(v, BomType.SanXuat), d0, new[] { new BomLineInput("CHI", "*", 0.1m) });
+        if (packaging) f.Bom.AddVersion(f.Bom.CreateSetBom(f.Prod, BomType.DongGoi), d0, new[] { new BomLineInput("KHOA", "*", 1m) });
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", new DateTime(2026, 2, 1), new[] { new OrderLine(A, 10), new OrderLine(B, 6) }, DateTime.Today.AddDays(-3));
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 100m), ("CHI", 100m), ("KHOA", 100m) }));
+        var iss = f.Iss;
+        return (f, o, new FinishedGoodsService(f.C, f.Orders, iss), iss);
+    }
+
+    static long Give(Fixture f, IssueService iss, long o, string no, string place, string[] types, string[]? vars, params (string, decimal)[] sets) =>
+        iss.IssueNow(o, f.Place(place), types, vars ?? new[] { "AO", "QUAN" }, sets.Select(s => new OrderLine(s.Item1, s.Item2)).ToList(), no);
+
+    static FgLineInput L(string v, string s, decimal q) => new(v, s, q);
+
+    [Fact]
+    public void Receipt_MustMatchIssuedAtProductionStage_NotExceed()
+    {
+        var (f, o, fg, iss) = Setup();
+        Give(f, iss, o, "X1", "TOCAT", new[] { T }, null, (A, 10));          // tổ cắt: không phải nguồn thành phẩm (đơn có BOM Sản xuất)
+        Give(f, iss, o, "X2", "CHUYEN1", new[] { SX, DG }, null, (A, 6));    // chuyền 1: 6 bộ size 110/56
+        var src = Assert.Single(fg.Sources(o));
+        Assert.Equal(("Tổ CHUYEN1", 12m, 0m), (src.Place, src.Issued, src.Received));
+        Assert.Contains("chưa được cấp NPL", Assert.Throws<BusinessException>(() => fg.Receive(o, f.Place("TOCAT"), new[] { L("AO", A, 1) }, "NTP1")).Message);
+
+        fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 6), L("QUAN", A, 4) }, "NTP1");
+        var ex = Assert.Throws<BusinessException>(() => fg.Receive(o, f.Place("CHUYEN1"), new[] { L("QUAN", A, 3) }, "NTP2"));
+        Assert.Contains("QUAN size 110/56: nhập 3, còn được nhập 2", ex.Message);
+        Assert.Throws<BusinessException>(() => fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", B, 1) }, "NTP2"));   // size chưa cấp
+        Assert.Throws<BusinessException>(() => fg.Receive(o, f.Place("CHUYEN1"), new[] { L("QUAN", A, 1.5m) }, "NTP2")); // số chiếc nguyên
+        var cell = fg.ReceiptCells(o, f.Place("CHUYEN1")).Single(x => x.Variant == "QUAN");
+        Assert.Equal((6m, 4m, 2m), (cell.Issued, cell.Received, cell.Remaining));   // còn thiếu 2 quần: hiện ở tiến độ "Chờ nhập"
+        Assert.Contains(fg.Progress().Single().Problems, p => p.StartsWith("Chờ nhập: Tổ CHUYEN1 còn 2 chiếc"));
+    }
+
+    [Fact]
+    public void NoProductionBom_CutStageIsTheSource_SetBomCountsEachVariant()
+    {
+        var f = new Fixture();
+        f.Bom.AddVersion(f.Bom.CreateSetBom(f.Prod, BomType.ToCat), new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 2m) });   // BOM cắt theo bộ
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", new DateTime(2026, 2, 1), new[] { new OrderLine(A, 10) });
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 100m) }));
+        var fg = new FinishedGoodsService(f.C, f.Orders, f.Iss);
+        Give(f, f.Iss, o, "X1", "TOCAT", new[] { T }, null, (A, 5));
+        Assert.Equal(10m, Assert.Single(fg.Sources(o)).Issued);                // 5 bộ × (1 áo + 1 quần)
+        fg.Receive(o, f.Place("TOCAT"), new[] { L("AO", A, 5), L("QUAN", A, 5) }, "NTP1");
+        Assert.Equal(5m, fg.SizeStock(o).Single().Synced);
+    }
+
+    [Fact]
+    public void SyncedStock_IsMinOfVariants_PackFromSynced_ShipByPack()
+    {
+        var (f, o, fg, iss) = Setup();
+        Give(f, iss, o, "X1", "CHUYEN1", AZ, null, (A, 10), (B, 6));
+        var p = f.Place("CHUYEN1");
+        fg.Receive(o, p, new[] { L("AO", A, 6), L("QUAN", A, 4), L("AO", B, 3) }, "NTP1");
+        var st = fg.SizeStock(o).ToDictionary(s => s.Size);
+        Assert.Equal(4m, st[A].Synced); Assert.Equal("QUAN", st[A].Limiting);
+        Assert.Equal(0m, st[B].Synced);
+
+        Assert.Equal(3, fg.DeclarePacks(o, FinishedGoodsService.Thung, "1-3", new[] { new FgSizeSets(A, 2) }));
+        Assert.Equal(1, fg.DeclarePacks(o, FinishedGoodsService.Thung, "4", new[] { new FgSizeSets(A, 1), new FgSizeSets(B, 1) }));   // thùng nhiều size
+        Assert.Equal(1, fg.DeclarePacks(o, FinishedGoodsService.Kien, "1", new[] { new FgSizeSets(A, 1) }));    // kiện: dãy số riêng
+        Assert.Contains("đã khai báo", Assert.Throws<BusinessException>(() => fg.DeclarePacks(o, FinishedGoodsService.Thung, "3-5", new[] { new FgSizeSets(A, 1) })).Message);
+        Assert.Throws<BusinessException>(() => fg.DeclarePacks(o, FinishedGoodsService.Thung, "9", new[] { new FgSizeSets("120/60", 1) }));   // size không có trong đơn
+
+        Assert.Contains("chưa khai báo", Assert.Throws<BusinessException>(() => fg.ConfirmPacked(o, FinishedGoodsService.Thung, "1-5")).Message);
+        fg.ConfirmPacked(o, FinishedGoodsService.Thung, "1-2");                                  // 4 bộ size 110/56
+        st = fg.SizeStock(o).ToDictionary(s => s.Size);
+        Assert.Equal((0m, 4m, 2m, 0m), (st[A].Synced, st[A].Packed, st[A].Pieces["AO"], st[A].Pieces["QUAN"]));
+        var ex = Assert.Throws<BusinessException>(() => fg.ConfirmPacked(o, FinishedGoodsService.Thung, "3"));
+        Assert.Contains("Size 110/56: cần 2 bộ, tồn đồng bộ 0 bộ (chờ QUAN)", ex.Message);
+
+        fg.Receive(o, p, new[] { L("AO", A, 1), L("QUAN", A, 4), L("QUAN", B, 1) }, "NTP2");
+        fg.ConfirmPacked(o, FinishedGoodsService.Thung, "3-4");
+        Assert.Contains("đã xác nhận đóng", Assert.Throws<BusinessException>(() => fg.ConfirmPacked(o, FinishedGoodsService.Thung, "4")).Message);
+        Assert.Contains("đã đóng", Assert.Throws<BusinessException>(() => fg.DeletePacks(o, FinishedGoodsService.Thung, "4")).Message);
+
+        var packs = fg.Packs(o);
+        Assert.Contains("Chưa xác nhận đóng: Kiện 1", Assert.Throws<BusinessException>(() => fg.Ship(o, "XTP1", packs.Where(x => x.Kind == FinishedGoodsService.Kien).Select(x => x.Id))).Message);
+        var out1 = fg.Ship(o, "XTP1", packs.Where(x => x.Kind == FinishedGoodsService.Thung && x.No <= 2).Select(x => x.Id));
+        Assert.Throws<BusinessException>(() => fg.Ship(o, "XTP2", packs.Where(x => x.No == 1 && x.Kind == FinishedGoodsService.Thung).Select(x => x.Id)));   // đã xuất
+        st = fg.SizeStock(o).ToDictionary(s => s.Size);
+        Assert.Equal((4m, 7m, 1m), (st[A].Shipped, st[A].PackedTotal, st[B].PackedTotal));
+        Assert.Equal(3m, st[A].Packed);                                                          // còn thùng 3 (2) + thùng 4 (1) trong kho
+
+        Assert.Contains("đã xuất", Assert.Throws<BusinessException>(() => fg.UndoPacked(o, FinishedGoodsService.Thung, "1", "nhầm")).Message);
+        fg.Cancel(out1, "Xuất nhầm");                                                             // hủy phiếu xuất: thùng trở lại kho
+        Assert.Equal(0m, fg.SizeStock(o).Single(s => s.Size == A).Shipped);
+        Assert.Equal("Đã đóng", fg.Packs(o).First(x => x.No == 1).Status);
+        Assert.True(fg.Docs(o, "OUT").Single().Cancelled);
+
+        Assert.Contains("Bỏ xác nhận đóng", Assert.Throws<BusinessException>(() => fg.Cancel(fg.Docs(o, "IN").Last().Id, "nhầm")).Message);   // hàng đã đóng thùng
+        fg.UndoPacked(o, FinishedGoodsService.Thung, "1-2", "đóng nhầm");
+        Assert.Equal(4m, fg.SizeStock(o).Single(s => s.Size == A).Synced);
+    }
+
+    [Fact]
+    public void LooseShip_NeedsReason_AndSyncedStock()
+    {
+        var (f, o, fg, iss) = Setup();
+        Give(f, iss, o, "X1", "CHUYEN1", AZ, null, (A, 10));
+        fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 3), L("QUAN", A, 3) }, "NTP1");
+        Assert.Contains("lý do", Assert.Throws<BusinessException>(() => fg.Ship(o, "XTP1", Array.Empty<long>(), new[] { new FgSizeSets(A, 1) })).Message);
+        Assert.Contains("vượt tồn đồng bộ", Assert.Throws<BusinessException>(() => fg.Ship(o, "XTP1", Array.Empty<long>(), new[] { new FgSizeSets(A, 4) }, "Hàng mẫu")).Message);
+        fg.Ship(o, "XTP1", Array.Empty<long>(), new[] { new FgSizeSets(A, 1) }, "Hàng mẫu");
+        var st = fg.SizeStock(o).Single(s => s.Size == A);
+        Assert.Equal((2m, 1m), (st.Synced, st.Shipped));
+        Assert.Equal("Hàng mẫu", fg.Docs(o, "OUT").Single().Reason);
+    }
+
+    [Fact]
+    public void Packing_WithoutPackagingNpl_NeedsReason()
+    {
+        var (f, o, fg, iss) = Setup();
+        Give(f, iss, o, "X1", "CHUYEN1", new[] { T, SX }, null, (A, 10));   // chưa cấp NPL đóng gói
+        fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 4), L("QUAN", A, 4) }, "NTP1");
+        fg.DeclarePacks(o, FinishedGoodsService.Thung, "1-2", new[] { new FgSizeSets(A, 2) });
+        var ex = Assert.Throws<PackagingShortException>(() => fg.ConfirmPacked(o, FinishedGoodsService.Thung, "1"));
+        Assert.Contains("đã cấp NPL đóng gói cho 0 bộ", ex.Message);
+        Assert.Contains(fg.Progress().Single().Problems, p => p.StartsWith("Thiếu NPL đóng gói"));
+        fg.ConfirmPacked(o, FinishedGoodsService.Thung, "1", "Khách gửi thùng trực tiếp");
+        Assert.Equal("Khách gửi thùng trực tiếp", fg.Packs(o).First().PackReason);
+
+        Give(f, iss, o, "X2", "HT", new[] { DG }, null, (A, 4));               // cấp NPL đóng gói 4 bộ → đóng tiếp không hỏi
+        fg.ConfirmPacked(o, FinishedGoodsService.Thung, "2");
+    }
+
+    [Fact]
+    public void Packaging_NotChecked_WhenProductHasNoPackagingBom()
+    {
+        var (f, o, fg, iss) = Setup(packaging: false);
+        Give(f, iss, o, "X1", "CHUYEN1", new[] { T, SX }, null, (A, 2));
+        fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 2), L("QUAN", A, 2) }, "NTP1");
+        fg.DeclarePacks(o, FinishedGoodsService.Thung, "1", new[] { new FgSizeSets(A, 2) });
+        fg.ConfirmPacked(o, FinishedGoodsService.Thung, "1");
+        Assert.Null(fg.SizeStock(o).First().PackagingSets);
+    }
+
+    [Fact]
+    public void Progress_ShowsStagesInSets_AndDueWarnings()
+    {
+        var (f, o, fg, iss) = Setup();
+        Assert.Empty(fg.Progress());                                          // chưa có gì về thành phẩm
+        Give(f, iss, o, "X1", "CHUYEN1", AZ, null, (A, 10), (B, 6));
+        fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 10), L("QUAN", A, 8), L("AO", B, 6), L("QUAN", B, 6) }, "NTP1");
+        fg.DeclarePacks(o, FinishedGoodsService.Thung, "1-4", new[] { new FgSizeSets(A, 2) });
+        fg.ConfirmPacked(o, FinishedGoodsService.Thung, "1-4");
+        fg.Ship(o, "XTP1", fg.Packs(o).Take(2).Select(p => p.Id));
+        var r = fg.Progress().Single();
+        Assert.Equal((16m, 16m, 14m, 8m, 4m), (r.Ordered, r.Issued, r.Received, r.Packed, r.Shipped));
+        Assert.Equal((4m, 4m, 2m), (r.PacksDeclared, r.PacksPacked, r.PacksShipped));
+        Assert.True(r.Problems.Any(p => p.StartsWith($"Quá hạn giao {DateTime.Today.AddDays(-3):dd/MM}: còn 12 bộ chưa xuất")), string.Join(" | ", r.Problems));   // ngày giao đã qua 3 ngày
+        Assert.Equal("bad", r.Severity);
+    }
+
+    [Fact]
+    public void ParseNumbers_RangesAndLists()
+    {
+        Assert.Equal(new[] { 1, 2, 3, 5, 7, 8 }, FinishedGoodsService.ParseNumbers("1-3, 5; 7–8"));
+        Assert.Equal("1-3, 5, 7-8", FinishedGoodsService.Ranges(new[] { 8, 7, 5, 3, 2, 1 }));
+        Assert.Throws<BusinessException>(() => FinishedGoodsService.ParseNumbers("5-3"));
+        Assert.Throws<BusinessException>(() => FinishedGoodsService.ParseNumbers("a"));
+        Assert.Throws<BusinessException>(() => FinishedGoodsService.ParseNumbers(""));
+    }
+
+    [Fact]
+    public void DeleteOrder_CountsFinishedGoodsDocs_AndRemovesThem()
+    {
+        var (f, o, fg, iss) = Setup();
+        Give(f, iss, o, "X1", "CHUYEN1", AZ, null, (A, 2));
+        fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 2), L("QUAN", A, 2) }, "NTP1");
+        fg.DeclarePacks(o, FinishedGoodsService.Thung, "1", new[] { new FgSizeSets(A, 2) });
+        var del = new DeleteService(f.C);
+        Assert.Equal(2, del.OrderInfo(o).Confirmed);                         // 1 phiếu cấp + 1 phiếu nhập thành phẩm
+        Assert.Contains("phiếu nhập thành phẩm", Assert.Throws<BusinessException>(() => del.DeletePlace(f.Place("CHUYEN1"))).Message);
+        del.DeleteOrder(o, true, "chạy thử");
+        Assert.Equal(0L, Db.Scalar(f.C, "SELECT (SELECT COUNT(*) FROM fg_doc)+(SELECT COUNT(*) FROM fg_line)+(SELECT COUNT(*) FROM fg_pack)+(SELECT COUNT(*) FROM fg_pack_line)"));
+    }
+
+    [Fact]
+    public void ClosedOrder_BlocksFinishedGoodsOps()
+    {
+        var (f, o, fg, iss) = Setup();
+        f.Orders.SetStatus(o, false);
+        Assert.Contains("Đơn đã đóng", Assert.Throws<BusinessException>(() => fg.DeclarePacks(o, FinishedGoodsService.Thung, "1", new[] { new FgSizeSets(A, 1) })).Message);
+    }
+}

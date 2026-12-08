@@ -39,6 +39,8 @@ public sealed class MainWindow : Window
         new Module("Kiểm kê & đối soát", new NavItem[] { new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()), new("Khóa sổ & kiểm tra dữ liệu", () => new ControlScreen()) }, "check"),
         new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new("Kiểm tra đáp ứng", () => new CheckScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()),
             new("Cân đối tổ", () => new BalanceScreen()), new("Quyết toán & đóng đơn", () => new SettleScreen()) }, "orders"),
+        new Module("Kho thành phẩm", new NavItem[] { new("Tiến độ đóng gói", () => new FgDashboardScreen()), new("Nhập thành phẩm", () => new FgReceiptScreen()),
+            new("Đóng thùng / kiện", () => new FgPackScreen()), new("Xuất thành phẩm", () => new FgShipScreen()), new("Tồn thành phẩm", () => new FgStockScreen()) }, "box"),
         new Module("Định mức NPL", new NavItem[] { new("BOM & định mức", () => new BomScreen()), R("norm"), R("demand", true), R("max", true), R("loss") }, "ruler"),
         new Module("Báo cáo", new NavItem[] { R("low"), R("over", true), R("slow", true), R("supplier", true), R("fulfil", true), R("progress"), new("Cân đối cấp phát", () => new CarryScreen(), true), R("cfg") }, "report"),
         new Module("Quản trị", new NavItem[] { new("Sao lưu / Phục hồi", () => new BackupScreen()), new("Bảo mật & khóa PIN", () => new SecurityScreen()),
@@ -56,6 +58,7 @@ public sealed class MainWindow : Window
         ["check"] = "M6,4 H18 V20 H6 Z M9,10 L11,12 L15,8 M9,16 H15",
         ["orders"] = "M7,5 H17 V21 H7 Z M10,3 H14 V6 H10 Z M10,11 H14 M10,15 H14",
         ["ruler"] = "M3.5,16.5 L16.5,3.5 L20.5,7.5 L7.5,20.5 Z M8,12 L10,14 M11,9 L13,11 M14,6 L16,8",
+        ["box"] = "M4,8 L12,4 L20,8 V17 L12,21 L4,17 Z M4,8 L12,12 L20,8 M12,12 V21 M8,6 L16,10",
         ["report"] = "M6,3 H14 L18,7 V21 H6 Z M14,3 V7 H18 M9,12 H15 M9,16 H15",
         ["admin"] = "M4,7 H13 M17,7 H20 M15,5 V9 M4,12 H7 M11,12 H20 M9,10 V14 M4,17 H15 M19,17 H20 M17,15 V19",
     };

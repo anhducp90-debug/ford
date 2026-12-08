@@ -1,0 +1,542 @@
+using Microsoft.Data.Sqlite;
+
+namespace QuanLyNPL.Data;
+
+/// <summary>Chủng loại của mã hàng trong đơn (SL trong 1 bộ).</summary>
+public sealed record FgVariant(string Code, string Name, decimal QtyPerSet);
+
+/// <summary>Một ô chủng loại × size của một nơi nhận: đã cấp NPL (phải nhập về), đã nhập thành phẩm, còn phải nhập.</summary>
+public sealed record FgReceiptCell(string Variant, string Size, decimal Issued, decimal Received)
+{
+    public decimal Remaining => Issued - Received;
+}
+
+/// <summary>Nơi nhận NPL của đơn là nguồn nhập thành phẩm: đã cấp / đã nhập (tổng số chiếc các chủng loại).</summary>
+public sealed record FgSource(long PlaceId, string Place, decimal Issued, decimal Received)
+{
+    public decimal Remaining => Issued - Received;
+}
+
+public sealed record FgLineInput(string Variant, string Size, decimal Qty);
+public sealed record FgSizeSets(string Size, decimal Sets);
+
+public sealed record FgDocRow(long Id, string Type, string DocNo, long OrderId, string OrderNo, string Product, string Place, DateTime CreatedAt,
+    string? Note, string? Reason, DateTime? CancelledAt, string? CancelReason, decimal Qty, int Packs)
+{
+    public bool Cancelled => CancelledAt is not null;
+}
+
+/// <summary>Một thùng / kiện: số thứ tự trong dãy của đơn, quy cách size × số bộ, đã đóng chưa, đã xuất bằng phiếu nào.</summary>
+public sealed record FgPack(long Id, long OrderId, string Kind, int No, IReadOnlyList<FgSizeSets> Lines, DateTime? PackedAt, string? PackReason, string? OutDocNo)
+{
+    public decimal Sets => Lines.Sum(l => l.Sets);
+    public string KindLabel => FinishedGoodsService.KindLabel(Kind);
+    public string Status => OutDocNo is not null ? "Đã xuất" : PackedAt is not null ? "Đã đóng" : "Chưa đóng";
+    public string SizesText => string.Join(" + ", Lines.Select(l => $"{l.Size} × {AuditLog.N(l.Sets)}"));
+}
+
+/// <summary>Tồn theo size của một đơn: số chiếc từng chủng loại còn trong kho (chưa đóng thùng), số bộ đồng bộ, số bộ đã đóng còn trong kho.</summary>
+public sealed record FgSizeStock(string Size, decimal OrderedSets, IReadOnlyDictionary<string, decimal> Pieces, decimal Synced, decimal Packed, decimal Shipped,
+    decimal ReceivedSynced, decimal? PackagingSets, decimal PackedTotal)
+{
+    /// <summary>Chủng loại đang làm size này không đồng bộ được (ít nhất).</summary>
+    public string Limiting { get; init; } = "";
+}
+
+/// <summary>Tiến độ đóng gói của một đơn (đơn vị: bộ).</summary>
+public sealed record FgProgress(long OrderId, string OrderNo, string Customer, string Product, DateTime? Due, decimal Ordered,
+    decimal Issued, decimal Received, decimal Packed, decimal Shipped, decimal PacksDeclared, decimal PacksPacked, decimal PacksShipped,
+    IReadOnlyList<string> Problems, string Severity)
+{
+    public decimal InStock => Received - Shipped;
+}
+
+/// <summary>Đóng thùng khi NPL đóng gói đã cấp không đủ: cần lý do + PIN.</summary>
+public sealed class PackagingShortException(string message) : BusinessException(message);
+
+/// <summary>
+/// Kho thành phẩm (đóng gói):
+/// 1. Nhập từ nơi nhận NPL theo chủng loại × size; lũy kế không vượt số đã cấp NPL cho nơi đó (khâu Sản xuất, không có thì khâu Cắt).
+/// 2. Tồn đồng bộ: theo đơn + size, min(số chiếc chủng loại ÷ SL trong 1 bộ).
+/// 3. Thùng / kiện: khai báo trước dãy số và quy cách size; xác nhận đã đóng từng số (trừ tồn đồng bộ, kiểm tra NPL đóng gói đã cấp).
+/// 4. Xuất theo thùng / kiện đã đóng; xuất lẻ bộ chưa đóng thùng là ngoại lệ (lý do + PIN).
+/// Đơn vị số lượng: chiếc (chủng loại) và bộ (đồng bộ / thùng); size là size của mã hàng.
+/// </summary>
+public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders, IssueService issue)
+{
+    public const string Thung = "THUNG", Kien = "KIEN";
+    public static string KindLabel(string k) => k == Kien ? "Kiện" : "Thùng";
+
+    // ---------------- Danh mục của đơn ----------------
+
+    public List<FgVariant> Variants(long orderId)
+    {
+        var names = Db.Query(c, "SELECT v.code,v.name FROM variant v JOIN \"order\" o ON o.product_id=v.product_id WHERE o.id=$o", r => (r.GetString(0), r.GetString(1)), null, ("$o", orderId))
+            .ToDictionary(x => x.Item1, x => x.Item2);
+        return orders.LoadSnapshot(orderId).Variants.Select(v => new FgVariant(v.Code, names.GetValueOrDefault(v.Code, v.Code), v.QtyPerSet)).ToList();
+    }
+
+    /// <summary>Size của đơn theo thứ tự lưới size, kèm số bộ đơn.</summary>
+    public List<FgSizeSets> Sizes(long orderId) => orders.LoadLines(orderId).Select(l => new FgSizeSets(l.DefaultSize, l.Sets)).ToList();
+
+    /// <summary>Size riêng của chủng loại (bảng quy đổi) khi khác size mã hàng, vd. "32"; trùng thì "".</summary>
+    public Dictionary<(string variant, string size), string> VariantSizes(long orderId) =>
+        orders.LoadSnapshot(orderId).Maps.Where(m => m.VariantSize != m.DefaultSize).ToDictionary(m => (m.Variant, m.DefaultSize), m => m.VariantSize);
+
+    // ---------------- Nhập thành phẩm ----------------
+
+    Dictionary<(long place, string v, string s), decimal> ReceivedByPlace(long orderId, SqliteTransaction? tx = null) =>
+        Db.Query(c, @"SELECT d.place_id,l.variant_code,l.size_code,l.qty FROM fg_line l JOIN fg_doc d ON d.id=l.doc_id
+                      WHERE d.order_id=$o AND d.type='IN' AND d.cancelled_at IS NULL",
+                r => (p: r.GetInt64(0), v: r.GetString(1), s: r.GetString(2), q: Db.D(r.GetString(3))), tx, ("$o", orderId))
+            .GroupBy(x => (x.p, x.v, x.s)).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+
+    /// <summary>Nơi nhận NPL là nguồn thành phẩm của đơn (đã cấp NPL khâu ra thành phẩm), kèm đã nhập / còn phải nhập.</summary>
+    public List<FgSource> Sources(long orderId)
+    {
+        var iss = issue.ProductionIssued(orderId);
+        var rec = ReceivedByPlace(orderId);
+        return iss.GroupBy(x => (x.PlaceId, x.Place))
+            .Select(g => new FgSource(g.Key.PlaceId, g.Key.Place, g.Sum(x => x.Qty), rec.Where(kv => kv.Key.place == g.Key.PlaceId).Sum(kv => kv.Value)))
+            .OrderBy(s => s.Place, StringComparer.CurrentCulture).ToList();
+    }
+
+    /// <summary>Lưới nhập của một nơi nhận: chủng loại × size với số đã cấp và đã nhập.</summary>
+    public List<FgReceiptCell> ReceiptCells(long orderId, long placeId)
+    {
+        var iss = issue.ProductionIssued(orderId).Where(x => x.PlaceId == placeId).ToDictionary(x => (x.Variant, x.Size), x => x.Qty);
+        var rec = ReceivedByPlace(orderId);
+        var sizes = Sizes(orderId).Select(s => s.Size).ToList();
+        return Variants(orderId).SelectMany(v => sizes.Select(s => new FgReceiptCell(v.Code, s, iss.GetValueOrDefault((v.Code, s)), rec.GetValueOrDefault((placeId, v.Code, s)))))
+            .Where(x => x.Issued > 0 || x.Received > 0).ToList();
+    }
+
+    /// <summary>Phiếu nhập thành phẩm (ghi sổ luôn). Lũy kế từng chủng loại × size không vượt số đã cấp NPL cho nơi đó.</summary>
+    public long Receive(long orderId, long placeId, IEnumerable<FgLineInput> lines, string docNo, string? note = null)
+    {
+        RequireOpen(orderId);
+        var list = lines.Where(l => l.Qty != 0).ToList();
+        if (list.Count == 0) throw new BusinessException("Chưa nhập số lượng thành phẩm.");
+        if (list.Any(l => l.Qty < 0)) throw new BusinessException("Số lượng nhập phải lớn hơn 0.");
+        if (list.Any(l => l.Qty != Math.Floor(l.Qty))) throw new BusinessException("Số lượng thành phẩm là số chiếc nguyên.");
+        if (list.GroupBy(l => (l.Variant, l.Size)).Any(g => g.Count() > 1)) throw new BusinessException("Một chủng loại / size chỉ nhập một dòng trên phiếu.");
+        var cells = ReceiptCells(orderId, placeId).ToDictionary(x => (x.Variant, x.Size));
+        if (cells.Count == 0) throw new BusinessException("Nơi này chưa được cấp NPL (khâu Sản xuất / Cắt) cho đơn – không có thành phẩm để nhập.");
+        var over = list.Where(l => l.Qty > (cells.TryGetValue((l.Variant, l.Size), out var x) ? x.Remaining : 0)).ToList();
+        if (over.Count > 0)
+            throw new BusinessException("Nhập vượt số đã cấp NPL cho nơi này (thành phẩm phải khớp số đã cấp):\n" + string.Join("\n", over.Select(l =>
+            {
+                var x = cells.GetValueOrDefault((l.Variant, l.Size));
+                return $"  {l.Variant} size {l.Size}: nhập {AuditLog.N(l.Qty)}, còn được nhập {AuditLog.N(Math.Max(0, x?.Remaining ?? 0))} (đã cấp {AuditLog.N(x?.Issued ?? 0)}, đã nhập {AuditLog.N(x?.Received ?? 0)})";
+            })));
+        return Insert("IN", orderId, placeId, docNo, note, null, list);
+    }
+
+    long Insert(string type, long orderId, long? placeId, string docNo, string? note, string? reason, IReadOnlyList<FgLineInput> lines, SqliteTransaction? outer = null)
+    {
+        if (string.IsNullOrWhiteSpace(docNo)) throw new BusinessException("Chưa có số phiếu.");
+        if (Db.Scalar(c, "SELECT COUNT(*) FROM fg_doc WHERE doc_no=$n", outer, ("$n", docNo.Trim())) is long n && n > 0) throw new BusinessException($"Số phiếu {docNo} đã có.");
+        using var tx = Db.Begin(c);
+        var id = Db.Insert(c, "INSERT INTO fg_doc(type,doc_no,order_id,place_id,note,reason,created_at) VALUES($t,$n,$o,$p,$note,$r,$at)", tx,
+            ("$t", type), ("$n", docNo.Trim()), ("$o", orderId), ("$p", placeId), ("$note", string.IsNullOrWhiteSpace(note) ? null : note.Trim()),
+            ("$r", string.IsNullOrWhiteSpace(reason) ? null : reason.Trim()), ("$at", Db.Date(DateTime.Now)));
+        foreach (var l in lines)
+            Db.Exec(c, "INSERT INTO fg_line(doc_id,variant_code,size_code,qty) VALUES($d,$v,$s,$q)", tx, ("$d", id), ("$v", l.Variant), ("$s", l.Size), ("$q", Db.D(l.Qty)));
+        AuditLog.Write(c, "fg_doc", type == "IN" ? "Nhập thành phẩm" : "Xuất thành phẩm", docNo.Trim(), null,
+            string.Join("; ", lines.Select(l => $"{l.Variant} {l.Size}: {AuditLog.N(l.Qty)}")), reason, id, tx);
+        tx.Commit();
+        return id;
+    }
+
+    void RequireOpen(long orderId)
+    {
+        var st = Db.Scalar(c, "SELECT status FROM \"order\" WHERE id=$o", null, ("$o", orderId)) as string ?? throw new BusinessException("Không tìm thấy đơn hàng.");
+        if (st != "OPEN") throw new BusinessException("Đơn đã đóng – mở lại đơn để nhập / đóng thùng / xuất thành phẩm.");
+    }
+
+    // ---------------- Tồn ----------------
+
+    /// <summary>Số chiếc từng chủng loại × size đã nhập (phiếu chưa hủy).</summary>
+    Dictionary<(string v, string s), decimal> Received(long orderId) =>
+        ReceivedByPlace(orderId).GroupBy(kv => (kv.Key.v, kv.Key.s)).ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value));
+
+    /// <summary>Số bộ đã rời tồn đồng bộ theo size: đã đóng thùng / kiện + xuất lẻ (phiếu xuất chưa hủy).</summary>
+    (Dictionary<string, decimal> packed, Dictionary<string, decimal> loose, Dictionary<string, decimal> shipped) Used(long orderId)
+    {
+        var packs = Packs(orderId);
+        var packed = packs.Where(p => p.PackedAt is not null).SelectMany(p => p.Lines).GroupBy(l => l.Size).ToDictionary(g => g.Key, g => g.Sum(l => l.Sets));
+        var shippedPacks = packs.Where(p => p.OutDocNo is not null).SelectMany(p => p.Lines).GroupBy(l => l.Size).ToDictionary(g => g.Key, g => g.Sum(l => l.Sets));
+        var loose = Db.Query(c, @"SELECT l.size_code,l.qty FROM fg_line l JOIN fg_doc d ON d.id=l.doc_id WHERE d.order_id=$o AND d.type='OUT' AND d.cancelled_at IS NULL",
+                r => (r.GetString(0), Db.D(r.GetString(1))), null, ("$o", orderId))
+            .GroupBy(x => x.Item1).ToDictionary(g => g.Key, g => g.Sum(x => x.Item2));
+        var shipped = shippedPacks.Keys.Union(loose.Keys).ToDictionary(k => k, k => shippedPacks.GetValueOrDefault(k) + loose.GetValueOrDefault(k));
+        return (packed, loose, shipped);
+    }
+
+    static decimal Sets(decimal pieces, decimal qps) => qps <= 0 ? 0 : Math.Floor(pieces / qps);
+
+    /// <summary>Tồn theo size của đơn: chiếc từng chủng loại (chưa đóng thùng), bộ đồng bộ, bộ đã đóng còn trong kho, đã xuất.</summary>
+    public List<FgSizeStock> SizeStock(long orderId)
+    {
+        var vars = Variants(orderId);
+        var rec = Received(orderId);
+        var (packed, loose, shipped) = Used(orderId);
+        var pkg = issue.PackagingIssuedSets(orderId);
+        var packs = Packs(orderId);
+        return Sizes(orderId).Select(s =>
+        {
+            var used = packed.GetValueOrDefault(s.Size) + loose.GetValueOrDefault(s.Size);
+            var pieces = vars.ToDictionary(v => v.Code, v => rec.GetValueOrDefault((v.Code, s.Size)) - used * v.QtyPerSet);
+            var synced = vars.Count == 0 ? 0 : vars.Min(v => Sets(pieces[v.Code], v.QtyPerSet));
+            var receivedSynced = vars.Count == 0 ? 0 : vars.Min(v => Sets(rec.GetValueOrDefault((v.Code, s.Size)), v.QtyPerSet));
+            var lim = vars.Count < 2 ? "" : string.Join(", ", vars.Where(v => Sets(pieces[v.Code], v.QtyPerSet) == synced && vars.Any(o => Sets(pieces[o.Code], o.QtyPerSet) > synced)).Select(v => v.Code));
+            var packedInStock = packs.Where(p => p.PackedAt is not null && p.OutDocNo is null).SelectMany(p => p.Lines).Where(l => l.Size == s.Size).Sum(l => l.Sets);
+            return new FgSizeStock(s.Size, s.Sets, pieces, Math.Max(0, synced), packedInStock, shipped.GetValueOrDefault(s.Size), receivedSynced,
+                pkg?.GetValueOrDefault(s.Size), packed.GetValueOrDefault(s.Size)) { Limiting = lim };
+        }).ToList();
+    }
+
+    // ---------------- Thùng / kiện ----------------
+
+    public List<FgPack> Packs(long orderId)
+    {
+        var lines = Db.Query(c, @"SELECT l.pack_id,l.size_code,l.sets FROM fg_pack_line l JOIN fg_pack p ON p.id=l.pack_id WHERE p.order_id=$o",
+                r => (id: r.GetInt64(0), s: r.GetString(1), q: Db.D(r.GetString(2))), null, ("$o", orderId))
+            .GroupBy(x => x.id).ToDictionary(g => g.Key, g => g.Select(x => (x.s, x.q)).ToList());
+        var order = Sizes(orderId).Select((s, i) => (s.Size, i)).ToDictionary(x => x.Size, x => x.i);
+        return Db.Query(c, @"SELECT p.id,p.kind,p.no,p.packed_at,p.pack_reason,CASE WHEN d.cancelled_at IS NULL THEN d.doc_no END FROM fg_pack p
+                             LEFT JOIN fg_doc d ON d.id=p.out_doc_id WHERE p.order_id=$o ORDER BY p.kind DESC,p.no",
+            r => new FgPack(r.GetInt64(0), orderId, r.GetString(1), r.GetInt32(2),
+                lines.GetValueOrDefault(r.GetInt64(0), new()).OrderBy(x => order.GetValueOrDefault(x.s, 999)).Select(x => new FgSizeSets(x.s, x.q)).ToList(),
+                r.IsDBNull(3) ? null : Db.Date(r.GetString(3)), r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5)),
+            null, ("$o", orderId));
+    }
+
+    /// <summary>"1-20, 25, 30-32" → các số. Dãy ngược, số ≤ 0 hoặc quá 100.000 số bị từ chối.</summary>
+    public static List<int> ParseNumbers(string? text)
+    {
+        var res = new SortedSet<int>();
+        foreach (var part in (text ?? "").Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var ab = part.Split(new[] { '-', '–', '—' }, StringSplitOptions.RemoveEmptyEntries);
+            if (ab.Length is < 1 or > 2 || !int.TryParse(ab[0], out var a) || (ab.Length == 2 ? !int.TryParse(ab[1], out var b0) : false))
+                throw new BusinessException($"Số thùng / kiện không hợp lệ: \"{part}\" (ví dụ: 1-20, 25, 30-32).");
+            var b = ab.Length == 2 ? int.Parse(ab[1]) : a;
+            if (a <= 0 || b < a) throw new BusinessException($"Dãy số không hợp lệ: \"{part}\".");
+            if (b - a > 100000 || res.Count > 100000) throw new BusinessException("Dãy số quá dài.");
+            for (var i = a; i <= b; i++) res.Add(i);
+        }
+        if (res.Count == 0) throw new BusinessException("Chưa nhập số thùng / kiện.");
+        return res.ToList();
+    }
+
+    /// <summary>"1-20, 25" – gọn dãy số liên tiếp.</summary>
+    public static string Ranges(IEnumerable<int> nums)
+    {
+        var l = nums.Distinct().OrderBy(x => x).ToList(); var parts = new List<string>();
+        for (var i = 0; i < l.Count;)
+        {
+            var j = i; while (j + 1 < l.Count && l[j + 1] == l[j] + 1) j++;
+            parts.Add(j == i ? l[i].ToString() : $"{l[i]}-{l[j]}"); i = j + 1;
+        }
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>Khai báo dãy số thùng / kiện cùng quy cách size × số bộ (một thùng có thể nhiều size).</summary>
+    public int DeclarePacks(long orderId, string kind, string numbers, IEnumerable<FgSizeSets> spec)
+    {
+        RequireOpen(orderId);
+        if (kind is not (Thung or Kien)) throw new BusinessException("Loại phải là Thùng hoặc Kiện.");
+        var nums = ParseNumbers(numbers);
+        var lines = spec.Where(l => l.Sets != 0).ToList();
+        if (lines.Count == 0) throw new BusinessException("Chưa nhập số bộ theo size của thùng / kiện.");
+        if (lines.Any(l => l.Sets < 0 || l.Sets != Math.Floor(l.Sets))) throw new BusinessException("Số bộ mỗi size phải là số nguyên dương.");
+        var sizes = Sizes(orderId).Select(s => s.Size).ToHashSet();
+        if (lines.FirstOrDefault(l => !sizes.Contains(l.Size)) is { } bad) throw new BusinessException($"Size {bad.Size} không có trong đơn.");
+        if (lines.GroupBy(l => l.Size).Any(g => g.Count() > 1)) throw new BusinessException("Mỗi size chỉ một dòng trong quy cách.");
+        var exist = Packs(orderId).Where(p => p.Kind == kind).Select(p => p.No).ToHashSet();
+        var dup = nums.Where(exist.Contains).ToList();
+        if (dup.Count > 0) throw new BusinessException($"{KindLabel(kind)} số {Ranges(dup)} đã khai báo.");
+        using var tx = Db.Begin(c);
+        foreach (var n in nums)
+        {
+            var id = Db.Insert(c, "INSERT INTO fg_pack(order_id,kind,no) VALUES($o,$k,$n)", tx, ("$o", orderId), ("$k", kind), ("$n", n));
+            foreach (var l in lines) Db.Exec(c, "INSERT INTO fg_pack_line(pack_id,size_code,sets) VALUES($p,$s,$q)", tx, ("$p", id), ("$s", l.Size), ("$q", Db.D(l.Sets)));
+        }
+        AuditLog.Write(c, "order", "Khai báo " + KindLabel(kind).ToLowerInvariant(), OrderNo(orderId, tx), null,
+            $"{KindLabel(kind)} {Ranges(nums)}: " + string.Join(" + ", lines.Select(l => $"{l.Size} × {AuditLog.N(l.Sets)}")), null, orderId, tx);
+        tx.Commit();
+        return nums.Count;
+    }
+
+    /// <summary>Xóa khai báo thùng / kiện chưa đóng (khai báo nhầm).</summary>
+    public int DeletePacks(long orderId, string kind, string numbers)
+    {
+        var nums = ParseNumbers(numbers).ToHashSet();
+        var packs = Packs(orderId).Where(p => p.Kind == kind && nums.Contains(p.No)).ToList();
+        if (packs.Count == 0) throw new BusinessException($"Không có {KindLabel(kind).ToLowerInvariant()} số {Ranges(nums)}.");
+        var done = packs.Where(p => p.PackedAt is not null).ToList();
+        if (done.Count > 0) throw new BusinessException($"{KindLabel(kind)} số {Ranges(done.Select(p => p.No))} đã đóng – bỏ xác nhận đóng trước khi xóa khai báo.");
+        using var tx = Db.Begin(c);
+        foreach (var p in packs)
+        {
+            Db.Exec(c, "DELETE FROM fg_pack_line WHERE pack_id=$p", tx, ("$p", p.Id));
+            Db.Exec(c, "DELETE FROM fg_pack WHERE id=$p", tx, ("$p", p.Id));
+        }
+        AuditLog.Write(c, "order", "Xóa khai báo " + KindLabel(kind).ToLowerInvariant(), OrderNo(orderId, tx), $"{KindLabel(kind)} {Ranges(packs.Select(p => p.No))}", null, null, orderId, tx);
+        tx.Commit();
+        return packs.Count;
+    }
+
+    string OrderNo(long orderId, SqliteTransaction? tx = null) => Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$o", tx, ("$o", orderId)) as string ?? "";
+
+    /// <summary>
+    /// Xác nhận đã đóng các thùng / kiện: số bộ từng size lấy từ tồn đồng bộ (thiếu thì chặn);
+    /// NPL đóng gói đã cấp (số bộ theo size) không đủ thì chặn, trừ khi có lý do (giao diện hỏi PIN).
+    /// </summary>
+    public int ConfirmPacked(long orderId, string kind, string numbers, string? reason = null)
+    {
+        RequireOpen(orderId);
+        var nums = ParseNumbers(numbers).ToHashSet();
+        var all = Packs(orderId).Where(p => p.Kind == kind).ToList();
+        var missing = nums.Where(n => all.All(p => p.No != n)).ToList();
+        if (missing.Count > 0) throw new BusinessException($"{KindLabel(kind)} số {Ranges(missing)} chưa khai báo quy cách – khai báo dãy số trước.");
+        var sel = all.Where(p => nums.Contains(p.No)).ToList();
+        var done = sel.Where(p => p.PackedAt is not null).ToList();
+        if (done.Count > 0) throw new BusinessException($"{KindLabel(kind)} số {Ranges(done.Select(p => p.No))} đã xác nhận đóng.");
+        var need = sel.SelectMany(p => p.Lines).GroupBy(l => l.Size).ToDictionary(g => g.Key, g => g.Sum(l => l.Sets));
+        var stock = SizeStock(orderId).ToDictionary(s => s.Size);
+        var shortSync = need.Where(kv => kv.Value > (stock.TryGetValue(kv.Key, out var st) ? st.Synced : 0)).ToList();
+        if (shortSync.Count > 0)
+            throw new BusinessException("Không đủ hàng đồng bộ để đóng:\n" + string.Join("\n", shortSync.Select(kv =>
+            {
+                var st = stock.GetValueOrDefault(kv.Key);
+                return $"  Size {kv.Key}: cần {AuditLog.N(kv.Value)} bộ, tồn đồng bộ {AuditLog.N(st?.Synced ?? 0)} bộ" + (st?.Limiting is { Length: > 0 } lim ? $" (chờ {lim})" : "");
+            })));
+        var shortPkg = need.Where(kv => stock.GetValueOrDefault(kv.Key)?.PackagingSets is decimal pk && stock[kv.Key].PackedTotal + kv.Value > pk).ToList();
+        if (shortPkg.Count > 0 && string.IsNullOrWhiteSpace(reason))
+            throw new PackagingShortException("NPL đóng gói đã cấp không đủ:\n" + string.Join("\n", shortPkg.Select(kv =>
+            {
+                var st = stock[kv.Key];
+                return $"  Size {kv.Key}: đã cấp NPL đóng gói cho {AuditLog.N(st.PackagingSets ?? 0)} bộ, đã đóng {AuditLog.N(st.PackedTotal)}, cần đóng thêm {AuditLog.N(kv.Value)}";
+            })));
+        var why = shortPkg.Count > 0 ? reason!.Trim() : null;
+        using var tx = Db.Begin(c);
+        var now = Db.Date(DateTime.Now);
+        foreach (var p in sel) Db.Exec(c, "UPDATE fg_pack SET packed_at=$t,pack_reason=$r WHERE id=$p", tx, ("$t", now), ("$r", why), ("$p", p.Id));
+        AuditLog.Write(c, "order", "Đóng " + KindLabel(kind).ToLowerInvariant(), OrderNo(orderId, tx), null,
+            $"{KindLabel(kind)} {Ranges(sel.Select(p => p.No))}: " + string.Join(" + ", need.Select(kv => $"{kv.Key} × {AuditLog.N(kv.Value)}")), why, orderId, tx);
+        tx.Commit();
+        return sel.Count;
+    }
+
+    /// <summary>Bỏ xác nhận đóng (đóng nhầm): chỉ thùng / kiện chưa xuất; bộ trở lại tồn đồng bộ.</summary>
+    public int UndoPacked(long orderId, string kind, string numbers, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) throw new BusinessException("Nhập lý do bỏ xác nhận đóng.");
+        var nums = ParseNumbers(numbers).ToHashSet();
+        var sel = Packs(orderId).Where(p => p.Kind == kind && nums.Contains(p.No) && p.PackedAt is not null).ToList();
+        if (sel.Count == 0) throw new BusinessException($"Không có {KindLabel(kind).ToLowerInvariant()} đã đóng trong số {Ranges(nums)}.");
+        var shipped = sel.Where(p => p.OutDocNo is not null).ToList();
+        if (shipped.Count > 0) throw new BusinessException($"{KindLabel(kind)} số {Ranges(shipped.Select(p => p.No))} đã xuất ({string.Join(", ", shipped.Select(p => p.OutDocNo).Distinct())}) – hủy phiếu xuất trước.");
+        using var tx = Db.Begin(c);
+        foreach (var p in sel) Db.Exec(c, "UPDATE fg_pack SET packed_at=NULL,pack_reason=NULL,out_doc_id=NULL WHERE id=$p", tx, ("$p", p.Id));
+        AuditLog.Write(c, "order", "Bỏ đóng " + KindLabel(kind).ToLowerInvariant(), OrderNo(orderId, tx), $"{KindLabel(kind)} {Ranges(sel.Select(p => p.No))}", null, reason.Trim(), orderId, tx);
+        tx.Commit();
+        return sel.Count;
+    }
+
+    // ---------------- Xuất thành phẩm ----------------
+
+    /// <summary>
+    /// Phiếu xuất thành phẩm theo thùng / kiện đã đóng (ghi sổ luôn). Xuất lẻ bộ chưa đóng thùng (loose) là ngoại lệ:
+    /// bắt buộc lý do (giao diện hỏi PIN), số bộ mỗi size không vượt tồn đồng bộ.
+    /// </summary>
+    public long Ship(long orderId, string docNo, IEnumerable<long> packIds, IEnumerable<FgSizeSets>? loose = null, string? reason = null, string? note = null)
+    {
+        RequireOpen(orderId);
+        var ids = packIds.Distinct().ToHashSet();
+        var looseL = (loose ?? Array.Empty<FgSizeSets>()).Where(l => l.Sets != 0).ToList();
+        if (ids.Count == 0 && looseL.Count == 0) throw new BusinessException("Chưa chọn thùng / kiện để xuất.");
+        var packs = Packs(orderId).Where(p => ids.Contains(p.Id)).ToList();
+        if (packs.Count != ids.Count) throw new BusinessException("Có thùng / kiện không thuộc đơn này.");
+        var notPacked = packs.Where(p => p.PackedAt is null).ToList();
+        if (notPacked.Count > 0) throw new BusinessException("Chưa xác nhận đóng: " + string.Join("; ", notPacked.GroupBy(p => p.Kind).Select(g => $"{KindLabel(g.Key)} {Ranges(g.Select(p => p.No))}")));
+        var shipped = packs.Where(p => p.OutDocNo is not null).ToList();
+        if (shipped.Count > 0) throw new BusinessException("Đã xuất: " + string.Join("; ", shipped.GroupBy(p => p.Kind).Select(g => $"{KindLabel(g.Key)} {Ranges(g.Select(p => p.No))}")));
+        if (looseL.Count > 0)
+        {
+            if (string.IsNullOrWhiteSpace(reason)) throw new BusinessException("Xuất lẻ bộ chưa đóng thùng cần lý do và PIN.");
+            if (looseL.Any(l => l.Sets < 0 || l.Sets != Math.Floor(l.Sets))) throw new BusinessException("Số bộ xuất lẻ phải là số nguyên dương.");
+            var st = SizeStock(orderId).ToDictionary(s => s.Size);
+            var over = looseL.Where(l => l.Sets > (st.TryGetValue(l.Size, out var s) ? s.Synced : 0)).ToList();
+            if (over.Count > 0) throw new BusinessException("Xuất lẻ vượt tồn đồng bộ: " + string.Join("; ", over.Select(l => $"size {l.Size} xuất {AuditLog.N(l.Sets)}, tồn {AuditLog.N(st.GetValueOrDefault(l.Size)?.Synced ?? 0)}")));
+        }
+        using var tx = Db.Begin(c);
+        var id = Insert("OUT", orderId, null, docNo, note, looseL.Count > 0 ? reason : null, looseL.Select(l => new FgLineInput(IssueScopes.SetObject, l.Size, l.Sets)).ToList(), tx);
+        foreach (var p in packs) Db.Exec(c, "UPDATE fg_pack SET out_doc_id=$d WHERE id=$p", tx, ("$d", id), ("$p", p.Id));
+        if (packs.Count > 0)
+            AuditLog.Write(c, "fg_doc", "Xuất thùng / kiện", docNo.Trim(), null, string.Join("; ", packs.GroupBy(p => p.Kind).Select(g => $"{KindLabel(g.Key)} {Ranges(g.Select(p => p.No))}")), null, id, tx);
+        tx.Commit();
+        return id;
+    }
+
+    // ---------------- Phiếu ----------------
+
+    public List<FgDocRow> Docs(long? orderId = null, string? type = null) =>
+        Db.Query(c, @"SELECT d.id,d.type,d.doc_no,d.order_id,o.order_no,pr.code,COALESCE(p.name,''),d.created_at,d.note,d.reason,d.cancelled_at,d.cancel_reason,
+                             COALESCE((SELECT SUM(CAST(l.qty AS REAL)) FROM fg_line l WHERE l.doc_id=d.id),0),
+                             (SELECT COUNT(*) FROM fg_pack k WHERE k.out_doc_id=d.id)
+                      FROM fg_doc d JOIN ""order"" o ON o.id=d.order_id JOIN product pr ON pr.id=o.product_id LEFT JOIN place p ON p.id=d.place_id
+                      WHERE ($o IS NULL OR d.order_id=$o) AND ($t IS NULL OR d.type=$t) ORDER BY d.id DESC",
+            r => new FgDocRow(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt64(3), r.GetString(4), r.GetString(5), r.GetString(6), Db.Date(r.GetString(7)),
+                r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9), r.IsDBNull(10) ? null : Db.Date(r.GetString(10)),
+                r.IsDBNull(11) ? null : r.GetString(11), (decimal)r.GetDouble(12), r.GetInt32(13)),
+            null, ("$o", orderId), ("$t", type));
+
+    public List<FgLineInput> DocLines(long docId) =>
+        Db.Query(c, "SELECT variant_code,size_code,qty FROM fg_line WHERE doc_id=$d ORDER BY id", r => new FgLineInput(r.GetString(0), r.GetString(1), Db.D(r.GetString(2))), null, ("$d", docId));
+
+    /// <summary>
+    /// Hủy phiếu (giữ phiếu, ghi lý do). Phiếu xuất: thùng / kiện trở lại tồn đóng gói.
+    /// Phiếu nhập: chặn nếu hàng của phiếu đã đóng thùng / xuất (tồn chủng loại sẽ âm).
+    /// </summary>
+    public void Cancel(long docId, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) throw new BusinessException("Nhập lý do hủy phiếu.");
+        var d = Docs().FirstOrDefault(x => x.Id == docId) ?? throw new BusinessException("Không tìm thấy phiếu.");
+        if (d.Cancelled) throw new BusinessException($"Phiếu {d.DocNo} đã hủy.");
+        RequireOpen(d.OrderId);
+        if (d.Type == "IN")
+        {
+            var lines = DocLines(docId);
+            var stock = SizeStock(d.OrderId).ToDictionary(s => s.Size);
+            var neg = lines.Where(l => (stock.GetValueOrDefault(l.Size)?.Pieces.GetValueOrDefault(l.Variant) ?? 0) - l.Qty < 0).ToList();
+            if (neg.Count > 0)
+                throw new BusinessException($"Không hủy được {d.DocNo}: hàng đã đóng thùng / xuất – " + string.Join("; ", neg.Select(l =>
+                    $"{l.Variant} size {l.Size}: phiếu {AuditLog.N(l.Qty)}, tồn chưa đóng {AuditLog.N(stock.GetValueOrDefault(l.Size)?.Pieces.GetValueOrDefault(l.Variant) ?? 0)}")) +
+                    ". Bỏ xác nhận đóng các thùng liên quan trước.");
+        }
+        using var tx = Db.Begin(c);
+        Db.Exec(c, "UPDATE fg_doc SET cancelled_at=$t,cancel_reason=$r WHERE id=$d", tx, ("$t", Db.Date(DateTime.Now)), ("$r", reason.Trim()), ("$d", docId));
+        if (d.Type == "OUT") Db.Exec(c, "UPDATE fg_pack SET out_doc_id=NULL WHERE out_doc_id=$d", tx, ("$d", docId));
+        AuditLog.Write(c, "fg_doc", "Hủy phiếu", d.DocNo, null, null, reason.Trim(), docId, tx);
+        tx.Commit();
+    }
+
+    // ---------------- Bảng tồn (màn hình + Excel / PDF) ----------------
+
+    /// <summary>Đơn có dữ liệu kho thành phẩm (phiếu hoặc thùng / kiện), mới nhất trước.</summary>
+    public List<OrderRow> ActiveOrders() =>
+        new Queries(c).Orders().Where(o => Db.Scalar(c, "SELECT EXISTS(SELECT 1 FROM fg_doc WHERE order_id=$o) OR EXISTS(SELECT 1 FROM fg_pack WHERE order_id=$o)", null, ("$o", o.Id)) is long n && n == 1)
+            .OrderByDescending(o => o.Id).ToList();
+
+    IEnumerable<OrderRow> Scope(long? orderId) => orderId is long id ? new Queries(c).Orders().Where(o => o.Id == id) : ActiveOrders();
+
+    /// <summary>Tồn theo chủng loại × size (chiếc chưa đóng thùng).</summary>
+    public ReportTable StockByVariant(long? orderId = null)
+    {
+        var rows = new List<object?[]>();
+        foreach (var o in Scope(orderId))
+        {
+            var vars = Variants(o.Id); var vsz = VariantSizes(o.Id); var rec = Received(o.Id);
+            foreach (var s in SizeStock(o.Id))
+                foreach (var v in vars)
+                {
+                    var r = rec.GetValueOrDefault((v.Code, s.Size));
+                    if (r == 0 && s.Pieces[v.Code] == 0) continue;
+                    rows.Add(new object?[] { o.No, o.ProductCode, v.Code, v.Name, s.Size + (vsz.TryGetValue((v.Code, s.Size), out var vs) ? $" ({vs})" : ""),
+                        s.OrderedSets * v.QtyPerSet, r, r - s.Pieces[v.Code], s.Pieces[v.Code] });
+                }
+        }
+        return new("Tồn thành phẩm theo chủng loại", new[] { "Đã đóng thùng / xuất lẻ = số bộ đã đóng × SL trong 1 bộ" },
+            new[] { "Đơn hàng", "Mã hàng", "Chủng loại", "Tên", "Size", "Số lượng đơn", "Đã nhập", "Đã đóng thùng / xuất lẻ", "Tồn chưa đóng" }, rows);
+    }
+
+    /// <summary>Tồn đồng bộ theo size: số bộ ghép được từ các chủng loại (min), chủng loại đang thiếu.</summary>
+    public ReportTable StockSynced(long? orderId = null)
+    {
+        var rows = new List<object?[]>();
+        foreach (var o in Scope(orderId))
+            foreach (var s in SizeStock(o.Id).Where(s => s.ReceivedSynced > 0 || s.Pieces.Values.Any(v => v != 0)))
+                rows.Add(new object?[] { o.No, o.ProductCode, s.Size, s.OrderedSets, s.ReceivedSynced, s.PackedTotal, s.Synced,
+                    s.Limiting.Length > 0 ? "Lệch – chờ " + s.Limiting : "Đồng bộ" });
+        return new("Tồn đồng bộ", new[] { "Tồn đồng bộ = min(tồn chưa đóng của từng chủng loại ÷ SL trong 1 bộ)" },
+            new[] { "Đơn hàng", "Mã hàng", "Size", "Số bộ đơn", "Đã nhập (đồng bộ)", "Đã đóng / xuất lẻ", "Tồn đồng bộ", "Tình trạng" }, rows);
+    }
+
+    /// <summary>Tồn đóng gói: theo đơn × loại – số thùng / kiện trong kho, số thứ tự, số bộ theo size; đã xuất; chưa đóng.</summary>
+    public ReportTable StockPacked(long? orderId = null)
+    {
+        var rows = new List<object?[]>();
+        foreach (var o in Scope(orderId))
+            foreach (var g in Packs(o.Id).GroupBy(p => p.Kind))
+            {
+                var inStock = g.Where(p => p.Status == "Đã đóng").ToList();
+                var bySize = inStock.SelectMany(p => p.Lines).GroupBy(l => l.Size).Select(x => $"{x.Key} × {AuditLog.N(x.Sum(l => l.Sets))}");
+                rows.Add(new object?[] { o.No, o.ProductCode, KindLabel(g.Key), (decimal)inStock.Count, Ranges(inStock.Select(p => p.No)), string.Join(" · ", bySize),
+                    inStock.Sum(p => p.Sets), (decimal)g.Count(p => p.Status == "Đã xuất"), (decimal)g.Count(p => p.Status == "Chưa đóng") });
+            }
+        return new("Tồn đóng gói", Array.Empty<string>(),
+            new[] { "Đơn hàng", "Mã hàng", "Loại", "Trong kho", "Số thứ tự", "Bộ theo size", "Tổng bộ", "Đã xuất", "Chưa đóng" }, rows);
+    }
+
+    /// <summary>Danh sách từng thùng / kiện (packing list).</summary>
+    public ReportTable PackList(long orderId)
+    {
+        var o = new Queries(c).Orders().First(x => x.Id == orderId);
+        var sizes = Sizes(orderId).Select(s => s.Size).ToList();
+        var packs = Packs(orderId);
+        var headers = new[] { "Loại", "Số" }.Concat(sizes).Concat(new[] { "Số bộ", "Trạng thái", "Phiếu xuất" }).ToArray();
+        return new($"Packing list {o.No}", new[] { $"Đơn {o.No} · {o.ProductCode} · {o.CustomerCode}" }, headers,
+            packs.Select(p => new object?[] { p.KindLabel, (decimal)p.No }
+                .Concat(sizes.Select(z => p.Lines.FirstOrDefault(l => l.Size == z)?.Sets is decimal q ? (object?)q : null))
+                .Concat(new object?[] { p.Sets, p.Status, p.OutDocNo }).ToArray()).ToList());
+    }
+
+    // ---------------- Tiến độ đóng gói ----------------
+
+    /// <summary>
+    /// Tiến độ đóng gói các đơn đang mở (đơn vị bộ): đã cấp NPL (bộ đồng bộ), đã nhập (đồng bộ), đã đóng, đã xuất;
+    /// vấn đề: nơi nhận chưa nhập đủ, size lệch chủng loại, thiếu NPL đóng gói, đến hạn chưa xuất đủ.
+    /// </summary>
+    public List<FgProgress> Progress(long? customerId = null, int dueSoonDays = 7)
+    {
+        var today = DateTime.Today;
+        var res = new List<FgProgress>();
+        foreach (var o in new Queries(c).Orders(customerId, "OPEN"))
+        {
+            var vars = Variants(o.Id);
+            var iss = issue.ProductionIssued(o.Id);
+            var issuedBy = iss.GroupBy(x => (x.Variant, x.Size)).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
+            var sizes = SizeStock(o.Id);
+            decimal Synced(Func<string, string, decimal> pieces, string size) => vars.Count == 0 ? 0 : vars.Min(v => Sets(pieces(v.Code, size), v.QtyPerSet));
+            var issuedSets = sizes.Sum(s => Synced((v, z) => issuedBy.GetValueOrDefault((v, z)), s.Size));
+            var received = sizes.Sum(s => s.ReceivedSynced);
+            var packs = Packs(o.Id);
+            var packed = sizes.Sum(s => s.PackedTotal);
+            var shipped = sizes.Sum(s => s.Shipped);
+            if (issuedSets == 0 && received == 0 && packs.Count == 0) continue;   // chưa có gì về thành phẩm
+            var problems = new List<string>(); var sev = "ok";
+            void P(string t, string s) { problems.Add(t); sev = s == "bad" || sev == "bad" ? "bad" : "warn"; }
+            var waiting = Sources(o.Id).Where(s => s.Remaining > 0).ToList();
+            if (waiting.Count > 0) P("Chờ nhập: " + string.Join(", ", waiting.Select(s => $"{s.Place} còn {AuditLog.N(s.Remaining)} chiếc")), "warn");
+            var uneven = sizes.Where(s => s.Limiting.Length > 0 && vars.Any(v => s.Pieces[v.Code] > 0)).ToList();
+            if (uneven.Count > 0) P("Lệch đồng bộ: " + string.Join(", ", uneven.Take(4).Select(s => $"size {s.Size} chờ {s.Limiting}")), "warn");
+            var pkgShort = sizes.Where(s => s.PackagingSets is decimal pk && pk < Math.Min(s.OrderedSets, s.PackedTotal + s.Synced)).ToList();
+            if (pkgShort.Count > 0) P("Thiếu NPL đóng gói: " + string.Join(", ", pkgShort.Take(4).Select(s => $"size {s.Size} ({AuditLog.N(s.PackagingSets ?? 0)} / {AuditLog.N(Math.Min(s.OrderedSets, s.PackedTotal + s.Synced))} bộ)")), "warn");
+            var declared = packs.Sum(p => p.Sets);
+            if (declared > 0 && declared < o.TotalSets && packs.All(p => p.PackedAt is not null)) P($"Đã đóng hết {AuditLog.N(packs.Count)} số đã khai báo – khai báo thêm thùng / kiện", "warn");
+            if (o.DueDate is DateTime due && shipped < o.TotalSets)
+            {
+                if (due.Date < today) P($"Quá hạn giao {Ui0(due)}: còn {AuditLog.N(o.TotalSets - shipped)} bộ chưa xuất", "bad");
+                else if ((due.Date - today).TotalDays <= dueSoonDays) P($"Sắp đến hạn {Ui0(due)}: còn {AuditLog.N(o.TotalSets - shipped)} bộ chưa xuất", packed + Math.Max(0, received - packed) < o.TotalSets ? "bad" : "warn");
+            }
+            res.Add(new FgProgress(o.Id, o.No, o.CustomerCode, o.ProductCode, o.DueDate, o.TotalSets, issuedSets, received, packed, shipped,
+                packs.Count, packs.Count(p => p.PackedAt is not null), packs.Count(p => p.OutDocNo is not null), problems, sev));
+        }
+        return res.OrderBy(r => r.Severity switch { "bad" => 0, "warn" => 1, _ => 2 }).ThenBy(r => r.Due ?? DateTime.MaxValue).ThenBy(r => r.OrderNo, StringComparer.Ordinal).ToList();
+    }
+
+    static string Ui0(DateTime d) => d.ToString("dd/MM");
+}
