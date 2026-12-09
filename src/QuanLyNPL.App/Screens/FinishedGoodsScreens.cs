@@ -436,7 +436,11 @@ public sealed class FgShipScreen : Screen
         var readySizes = ready.SelectMany(p => p.Lines).Select(l => l.Size).Distinct().OrderBy(z => sizes.FindIndex(s => s.Size == z)).ToList();
         var no = Ui.Input(140, "Số phiếu", _no); no.TextChanged += (_, _) => _no = no.Text ?? "";
         var note = Ui.Input(260, "Ghi chú (không bắt buộc)", _note); note.TextChanged += (_, _) => _note = note.Text ?? "";
-        var customer = new TextBlock { Text = Fg.S.CustomerName(o), FontWeight = FontWeight.SemiBold, Foreground = Ui.Navy, VerticalAlignment = VerticalAlignment.Center, MinWidth = 220 };
+        var ct = Contacts.OfCustomer(X.C, Fg.S.CustomerOf(o));
+        var customer = new StackPanel { MinWidth = 220, VerticalAlignment = VerticalAlignment.Center, Children = {
+            new TextBlock { Text = Fg.S.CustomerName(o), FontWeight = FontWeight.SemiBold, Foreground = Ui.Navy },
+            new TextBlock { Text = ct.address is null && ct.phone is null ? "chưa có địa chỉ, điện thoại – khai báo ở Danh mục › Khách hàng" : Contacts.Text(ct.address, ct.phone),
+                FontSize = 12, Foreground = ct.address is null || ct.phone is null ? Ui.Warn : Ui.Muted, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 } } };
         var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
         List<FgShipRow> Rows() => _rows.Where(r => !string.IsNullOrWhiteSpace(r.Nums)).Select(r => new FgShipRow(r.Kind, r.Size ?? "", r.Nums)).ToList();
         void Preview()

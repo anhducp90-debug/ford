@@ -4,12 +4,13 @@ namespace QuanLyNPL.Data;
 
 public sealed class CatalogRepository(SqliteConnection c)
 {
-    public long AddCustomer(string code, string name)
+    public long AddCustomer(string code, string name, string? address = null, string? phone = null)
     {
         MasterData.Require("thêm khách hàng");
+        address = Contacts.Clean(address); phone = Contacts.Phone(phone);
         using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
-        var id = Db.Insert(c, "INSERT INTO customer(code,name) VALUES($c,$n)", null, ("$c", code), ("$n", name));
-        AuditLog.Write(c, "customer", "Thêm", code, null, name, entityId: id);
+        var id = Db.Insert(c, "INSERT INTO customer(code,name,address,phone) VALUES($c,$n,$a,$p)", null, ("$c", code), ("$n", name), ("$a", address), ("$p", phone));
+        AuditLog.Write(c, "customer", "Thêm", code, null, $"{name} {Contacts.Text(address, phone)}".Trim(), entityId: id);
         tx.Commit();
         return id;
     }
@@ -309,6 +310,22 @@ public sealed class CatalogRepository(SqliteConnection c)
         using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
         Db.Exec(c, "UPDATE customer SET name=$n WHERE id=$i", null, ("$n", name.Trim()), ("$i", id));
         AuditLog.Write(c, "customer", "Sửa", Db.Scalar(c, "SELECT code FROM customer WHERE id=$i", null, ("$i", id)) as string, old, name.Trim(), entityId: id);
+        tx.Commit();
+    }
+
+    /// <summary>
+    /// Địa chỉ, điện thoại liên hệ của khách hàng (in trên chứng từ). Là thông tin vận hành nên sửa được ở cả hai bản,
+    /// không qua gói cấu hình.
+    /// </summary>
+    public void UpdateCustomerContact(long id, string? address, string? phone)
+    {
+        address = Contacts.Clean(address); phone = Contacts.Phone(phone);
+        var old = Db.Query(c, "SELECT code,address,phone FROM customer WHERE id=$i", r => (code: r.GetString(0), text: Contacts.Text(r.IsDBNull(1) ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2))), null, ("$i", id))
+            .FirstOrDefault();
+        if (old.code is null) throw new BusinessException("Khách hàng không tồn tại.");
+        using var tx = Db.Begin(c);
+        Db.Exec(c, "UPDATE customer SET address=$a,phone=$p WHERE id=$i", tx, ("$a", address), ("$p", phone), ("$i", id));
+        AuditLog.Write(c, "customer", "Sửa liên hệ", old.code, old.text, Contacts.Text(address, phone), entityId: id, tx: tx);
         tx.Commit();
     }
 

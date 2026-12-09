@@ -25,6 +25,10 @@ public static class VoucherPdf
         var lines = q.DocLines(docId);
         var company = new CompanyInfo(c);
         var cust = Db.Query(c, "SELECT k.code||' – '||k.name FROM stock_doc s JOIN customer k ON k.id=s.customer_id WHERE s.id=$i", r => r.GetString(0), null, ("$i", docId)).FirstOrDefault() ?? "";
+        var custId = Db.Scalar(c, "SELECT customer_id FROM stock_doc WHERE id=$i", null, ("$i", docId)) as long?;
+        var custContact = Contacts.OfCustomer(c, custId);
+        var fromContact = Contacts.OfPlace(c, d.FromPlaceId);
+        var toContact = Contacts.OfPlace(c, d.ToPlaceId);
         var product = d.OrderId is long oid ? Db.Query(c, "SELECT p.code||' – '||p.name FROM \"order\" o JOIN product p ON p.id=o.product_id WHERE o.id=$o", r => r.GetString(0), null, ("$o", oid)).FirstOrDefault() : null;
         var refNo = d.RefDocId is long rid ? q.Docs().FirstOrDefault(x => x.Id == rid)?.DocNo : null;
         var isIssue = d.Type == "OUT" && d.Scope is not null && d.RefDocId is null;
@@ -55,6 +59,7 @@ public static class VoucherPdf
                 {
                     col.Item().Text(company.Name.Length > 0 ? company.Name : "(Tên đơn vị – khai báo ở Quản trị)").Bold();
                     if (company.Address.Length > 0) col.Item().Text(company.Address);
+                    if (company.Phone.Length > 0) col.Item().Text("ĐT: " + company.Phone);
                 });
                 r.ConstantItem(170).AlignRight().Column(col =>
                 {
@@ -68,17 +73,29 @@ public static class VoucherPdf
                 col.Item().AlignCenter().Text(Title(d)).FontSize(16).Bold();
                 col.Item().PaddingTop(10).Table(t =>
                 {
-                    t.ColumnsDefinition(cd => { cd.ConstantColumn(110); cd.RelativeColumn(); cd.ConstantColumn(90); cd.RelativeColumn(); });
-                    void Pair(string k, string? v) { t.Cell().PaddingVertical(2).Text(k).FontColor(Colors.Grey.Darken2); t.Cell().PaddingVertical(2).Text(v ?? "").SemiBold(); }
+                    t.ColumnsDefinition(cd => { cd.ConstantColumn(90); cd.RelativeColumn(); cd.ConstantColumn(80); cd.RelativeColumn(); });
+                    void Pair(string k, string? v) { t.Cell().PaddingVertical(2).Text(k).FontColor(Colors.Grey.Darken2); t.Cell().PaddingVertical(2).PaddingRight(12).Text(v ?? "").SemiBold(); }
+                    // Bên liên quan: tên + địa chỉ, điện thoại liên hệ (chưa khai báo thì để dòng chấm ghi tay)
+                    void Party(string k, string? v, (string? address, string? phone) ct)
+                    {
+                        t.Cell().PaddingVertical(2).Text(k).FontColor(Colors.Grey.Darken2);
+                        t.Cell().PaddingVertical(2).PaddingRight(12).Column(cc =>
+                        {
+                            cc.Item().Text(v ?? "").SemiBold();
+                            if (!string.IsNullOrWhiteSpace(v))
+                                cc.Item().Text($"Đ/c: {ct.address ?? "…………………………"} · ĐT: {ct.phone ?? "……………"}").FontSize(8.5f).FontColor(Colors.Grey.Darken2);
+                        });
+                    }
+                    var custOrFrom = d.FromPlaceId is null ? custContact : fromContact;
                     if (d.Type == "IN")
                     {   // phiếu nhập: bên giao (khách hàng / nơi giao) → bên nhận; không lặp dòng Khách hàng, không in dòng Đơn hàng trống
-                        Pair("Bên giao:", d.FromPlace.Length > 0 ? d.FromPlace + (string.IsNullOrEmpty(cust) ? "" : $" ({cust})") : cust); Pair("Bên nhận:", d.ToPlace);
+                        Party("Bên giao:", d.FromPlace.Length > 0 ? d.FromPlace + (string.IsNullOrEmpty(cust) ? "" : $" ({cust})") : cust, custOrFrom); Party("Bên nhận:", d.ToPlace, toContact);
                         if (d.OrderNo.Length > 0) { Pair("Đơn hàng:", d.OrderNo + (product is null ? "" : $" ({product})")); Pair("", ""); }
                     }
                     else
                     {
-                        Pair("Khách hàng:", cust); Pair("Đơn hàng:", d.OrderNo.Length > 0 ? d.OrderNo + (product is null ? "" : $" ({product})") : "");
-                        Pair("Nơi xuất:", d.FromPlace); Pair("Nơi nhận:", d.ToPlace);
+                        Party("Khách hàng:", cust, custContact); Pair("Đơn hàng:", d.OrderNo.Length > 0 ? d.OrderNo + (product is null ? "" : $" ({product})") : "");
+                        Party("Nơi xuất:", d.FromPlace, fromContact); Party("Nơi nhận:", d.ToPlace, toContact);
                     }
                     if (isIssue || (d.Scope is not null && d.Scope != IssueScopes.Place)) { Pair("Loại BOM:", Scope(d.Scope)); Pair("", ""); }
                     if (refNo is not null) { Pair("Phiếu gốc:", refNo); Pair("", ""); }

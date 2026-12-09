@@ -14,21 +14,24 @@ public sealed class PlaceService(SqliteConnection c)
     public static string Code(PlaceKind k) => k switch { PlaceKind.Xuat => "XUAT", PlaceKind.Nhan => "NHAN", _ => "CA_HAI" };
     public static string Label(string code) => code switch { "XUAT" => "Nơi xuất", "NHAN" => "Nơi nhận", _ => "Nơi xuất và nơi nhận" };
 
-    public long Add(string code, string name, PlaceKind kind, string? address = null)
+    public long Add(string code, string name, PlaceKind kind, string? address = null, string? phone = null)
     {
         if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name)) throw new BusinessException("Nhập mã và tên nơi xuất/nơi nhận.");
-        var id = Db.Insert(c, "INSERT INTO place(code,name,address,kind) VALUES($c,$n,$a,$k)", null, ("$c", code.Trim()), ("$n", name.Trim()), ("$a", address), ("$k", Code(kind)));
-        AuditLog.Write(c, "place", "Thêm", code.Trim(), null, $"{name.Trim()} · {Label(Code(kind))}", address, id);
+        address = Contacts.Clean(address); phone = Contacts.Phone(phone);
+        var id = Db.Insert(c, "INSERT INTO place(code,name,address,phone,kind) VALUES($c,$n,$a,$ph,$k)", null, ("$c", code.Trim()), ("$n", name.Trim()), ("$a", address), ("$ph", phone), ("$k", Code(kind)));
+        AuditLog.Write(c, "place", "Thêm", code.Trim(), null, $"{name.Trim()} · {Label(Code(kind))} {Contacts.Text(address, phone)}".Trim(), null, id);
         return id;
     }
 
-    public void Update(long id, string name, PlaceKind kind, string? address)
+    public void Update(long id, string name, PlaceKind kind, string? address, string? phone = null)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new BusinessException("Nhập tên.");
-        var old = Db.Query(c, "SELECT code,name,kind,COALESCE(address,'') FROM place WHERE id=$i", r => (code: r.GetString(0), text: $"{r.GetString(1)} · {Label(r.GetString(2))} {r.GetString(3)}".Trim()), null, ("$i", id)).SingleOrDefault();
-        if (Db.Exec(c, "UPDATE place SET name=$n,address=$a,kind=$k WHERE id=$i", null, ("$n", name.Trim()), ("$a", address), ("$k", Code(kind)), ("$i", id)) == 0)
+        address = Contacts.Clean(address); phone = Contacts.Phone(phone);
+        var old = Db.Query(c, "SELECT code,name,kind,address,phone FROM place WHERE id=$i",
+            r => (code: r.GetString(0), text: $"{r.GetString(1)} · {Label(r.GetString(2))} {Contacts.Text(r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4))}".Trim()), null, ("$i", id)).SingleOrDefault();
+        if (Db.Exec(c, "UPDATE place SET name=$n,address=$a,phone=$ph,kind=$k WHERE id=$i", null, ("$n", name.Trim()), ("$a", address), ("$ph", phone), ("$k", Code(kind)), ("$i", id)) == 0)
             throw new BusinessException("Không tìm thấy nơi xuất/nơi nhận.");
-        AuditLog.Write(c, "place", "Sửa", old.code, old.text, $"{name.Trim()} · {Label(Code(kind))} {address}".Trim(), entityId: id);
+        AuditLog.Write(c, "place", "Sửa", old.code, old.text, $"{name.Trim()} · {Label(Code(kind))} {Contacts.Text(address, phone)}".Trim(), entityId: id);
     }
 
     public void SetActive(long id, bool active)
@@ -82,6 +85,7 @@ public sealed class CompanyInfo(SqliteConnection c)
 {
     public string Name { get => Get("company_name") ?? ""; set => Set("company_name", value); }
     public string Address { get => Get("company_address") ?? ""; set => Set("company_address", value); }
+    public string Phone { get => Get("company_phone") ?? ""; set => Set("company_phone", value); }
     /// <summary>Tỉ lệ hiển thị giao diện: "auto" (theo kích thước màn hình) hoặc phần trăm, vd. "110".</summary>
     public string UiScale { get => Get("ui_scale") ?? "auto"; set => Set("ui_scale", value); }
     /// <summary>
@@ -113,4 +117,31 @@ public sealed class CompanyInfo(SqliteConnection c)
         Db.Exec(c, "INSERT INTO app_setting(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v", null, ("$k", k), ("$v", v ?? ""));
         AuditLog.Write(c, "setting", "Sửa", k switch { "company_name" => "Tên đơn vị", "company_address" => "Địa chỉ đơn vị", "backup_external_dir" => "Thư mục sao lưu ra ngoài", _ => "Tỉ lệ hiển thị" }, old, v);
     }
+}
+
+/// <summary>Liên hệ (địa chỉ, điện thoại) của nơi xuất / nơi nhận / khách hàng – in trên chứng từ.</summary>
+public static class Contacts
+{
+    public static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>Điện thoại: chữ số, khoảng trắng, + - . ( ) / ; nhiều số cách nhau bằng dấu phẩy hoặc "/".</summary>
+    public static string? Phone(string? s)
+    {
+        s = Clean(s);
+        if (s is null) return null;
+        if (s.Any(ch => !(char.IsDigit(ch) || " +-.()/,;".Contains(ch))) || s.Count(char.IsDigit) < 6)
+            throw new BusinessException($"Số điện thoại không hợp lệ: \"{s}\" (chỉ gồm chữ số, + - . ( ), ít nhất 6 số; nhiều số cách nhau bằng dấu phẩy).");
+        return s;
+    }
+
+    public static string Text(string? address, string? phone) =>
+        string.Join(" · ", new[] { Clean(address), Clean(phone) is string p ? "ĐT: " + p : null }.Where(x => x is not null));
+
+    public static (string? address, string? phone) OfPlace(SqliteConnection c, long? placeId) => placeId is long id
+        ? Db.Query(c, "SELECT address,phone FROM place WHERE id=$i", r => (r.IsDBNull(0) ? null : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1)), null, ("$i", id)).FirstOrDefault()
+        : (null, null);
+
+    public static (string? address, string? phone) OfCustomer(SqliteConnection c, long? customerId) => customerId is long id
+        ? Db.Query(c, "SELECT address,phone FROM customer WHERE id=$i", r => (r.IsDBNull(0) ? null : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1)), null, ("$i", id)).FirstOrDefault()
+        : (null, null);
 }

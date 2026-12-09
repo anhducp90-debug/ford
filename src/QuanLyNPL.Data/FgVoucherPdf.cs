@@ -22,6 +22,8 @@ public static class FgVoucherPdf
         ["to"] = ("Nơi nhận (khách hàng):", "Получатель (заказчик):"),
         ["from"] = ("Nơi giao:", "Сдал (участок):"),
         ["note"] = ("Ghi chú:", "Примечание:"),
+        ["addr"] = ("Địa chỉ:", "Адрес:"),
+        ["phone"] = ("Điện thoại:", "Телефон:"),
         ["reason"] = ("Lý do xuất lẻ:", "Причина отгрузки поштучно:"),
         ["stt"] = ("STT", "№ п/п"),
         ["kind"] = ("Loại", "Тара"),
@@ -55,6 +57,8 @@ public static class FgVoucherPdf
         var o = new Queries(c).Orders().First(x => x.Id == d.OrderId);
         var product = Db.Query(c, "SELECT p.code||' – '||p.name FROM product p WHERE p.id=$p", r => r.GetString(0), null, ("$p", o.ProductId)).FirstOrDefault() ?? o.ProductCode;
         var lines = fg.DocLines(docId);
+        var partyContact = d.Type == "OUT" ? Contacts.OfCustomer(c, Db.Scalar(c, "SELECT customer_id FROM fg_doc WHERE id=$d", null, ("$d", docId)) as long? ?? fg.CustomerOf(d.OrderId))
+                                           : Contacts.OfPlace(c, Db.Scalar(c, "SELECT place_id FROM fg_doc WHERE id=$d", null, ("$d", docId)) as long?);
         var sizeOrder = fg.Sizes(d.OrderId).Select((s, i) => (s.Size, i)).ToDictionary(x => x.Size, x => x.i);
         var packs = d.Type == "OUT" ? Db.Query(c, "SELECT id FROM fg_pack WHERE out_doc_id=$d", r => r.GetInt64(0), null, ("$d", docId)).ToHashSet() : new HashSet<long>();
         var shipped = fg.Packs(d.OrderId).Where(p => packs.Contains(p.Id)).ToList();
@@ -75,6 +79,7 @@ public static class FgVoucherPdf
                 {
                     col.Item().Text(company.Name.Length > 0 ? company.Name : "—").Bold();
                     if (company.Address.Length > 0) col.Item().Text(company.Address);
+                    if (company.Phone.Length > 0) col.Item().Text($"{L("phone")} {company.Phone}");
                 });
                 r.ConstantItem(170).AlignRight().Column(col =>
                 {
@@ -93,6 +98,8 @@ public static class FgVoucherPdf
                     Pair(L("order"), o.No);
                     Pair(L("product"), product);
                     Pair(L(d.Type == "OUT" ? "to" : "from"), d.Place);
+                    Pair(L("addr"), partyContact.address ?? "…………………………………………");
+                    Pair(L("phone"), partyContact.phone ?? "……………………");
                     Pair(L("note"), d.Note);
                     if (looseL.Count > 0) Pair(L("reason"), d.Reason);
                 });

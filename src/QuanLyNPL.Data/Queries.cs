@@ -2,7 +2,10 @@ using Microsoft.Data.Sqlite;
 
 namespace QuanLyNPL.Data;
 
-public sealed record CustomerRow(long Id, string Code, string Name, bool Active);
+public sealed record CustomerRow(long Id, string Code, string Name, bool Active, string? Address = null, string? Phone = null)
+{
+    public string Contact => Contacts.Text(Address, Phone);
+}
 public sealed record MaterialRow(long Id, string Code, string Name, string Unit, long? CustomerId, string CustomerCode, bool Active, string? Note, string? AltUnit = null, decimal? AltFactor = null,
     string? Group = null, string? Color = null, string? Spec = null, long? SupplierId = null, string SupplierCode = "", decimal? MinQty = null, decimal? MaxQty = null, string? Location = null);
 public sealed record SizeGridRow(long Id, string Code, string Name, bool Active, string Sizes, bool Used);
@@ -18,7 +21,10 @@ public sealed record DocRow(long Id, string Type, string DocNo, string Status, l
     /// <summary>Ngày chứng từ: ngày ghi trên phiếu nếu có, nếu không là ngày xác nhận / ngày lập.</summary>
     public DateTime Date => DocDate ?? ConfirmedAt ?? CreatedAt;
 }
-public sealed record PlaceRow(long Id, string Code, string Name, string? Address, string Kind, bool Active);
+public sealed record PlaceRow(long Id, string Code, string Name, string? Address, string Kind, bool Active, string? Phone = null)
+{
+    public string Contact => Contacts.Text(Address, Phone);
+}
 public sealed record DocLineRow(string Material, string MaterialName, string Unit, decimal Qty, decimal? Suggested, bool Entered,
     decimal? EntryQty = null, string? EntryUnit = null, decimal? EntryFactor = null, decimal? DocQty = null, string? LineNote = null)
 {
@@ -54,8 +60,8 @@ public sealed class Queries(SqliteConnection c)
     static long? OptLong(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetInt64(i);
 
     public List<CustomerRow> Customers(bool activeOnly = false) =>
-        Db.Query(c, "SELECT id,code,name,active FROM customer WHERE ($a=0 OR active=1) ORDER BY code",
-            r => new CustomerRow(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt32(3) == 1), null, ("$a", activeOnly ? 1 : 0));
+        Db.Query(c, "SELECT id,code,name,active,address,phone FROM customer WHERE ($a=0 OR active=1) ORDER BY code",
+            r => new CustomerRow(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt32(3) == 1, OptStr(r, 4), OptStr(r, 5)), null, ("$a", activeOnly ? 1 : 0));
 
     public List<MaterialRow> Materials(long? customerId = null, bool activeOnly = false) =>
         Db.Query(c, @"SELECT m.id,m.code,m.name,m.unit,m.customer_id,COALESCE(k.code,''),m.active,m.note,m.alt_unit,m.alt_factor,
@@ -120,9 +126,9 @@ public sealed class Queries(SqliteConnection c)
 
     /// <summary>Nơi xuất / nơi nhận. forFrom: lấy nơi dùng làm "nơi xuất" (XUAT, CA_HAI); forFrom=false: "nơi nhận" (NHAN, CA_HAI).</summary>
     public List<PlaceRow> Places(bool? forFrom = null, bool activeOnly = false) =>
-        Db.Query(c, @"SELECT id,code,name,address,kind,active FROM place
+        Db.Query(c, @"SELECT id,code,name,address,kind,active,phone FROM place
                       WHERE ($a=0 OR active=1) AND ($f IS NULL OR kind='CA_HAI' OR kind=CASE WHEN $f=1 THEN 'XUAT' ELSE 'NHAN' END) ORDER BY code",
-            r => new PlaceRow(r.GetInt64(0), r.GetString(1), r.GetString(2), OptStr(r, 3), r.GetString(4), r.GetInt32(5) == 1),
+            r => new PlaceRow(r.GetInt64(0), r.GetString(1), r.GetString(2), OptStr(r, 3), r.GetString(4), r.GetInt32(5) == 1, OptStr(r, 6)),
             null, ("$a", activeOnly ? 1 : 0), ("$f", forFrom is null ? null : forFrom.Value ? 1 : 0));
 
     public List<DocLineRow> DocLines(long docId) =>

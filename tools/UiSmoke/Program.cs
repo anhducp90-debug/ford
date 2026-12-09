@@ -59,6 +59,11 @@ void Pick(ComboBox cb, string startsWith) { cb.SelectedItem = cb.Items.Cast<obje
 void Expect(bool cond, string what) { if (!cond) errors.Add("SAI: " + what + " | trạng thái: " + w.StatusText + " | hộp thoại: " + Dialog.LastMessage); else Console.WriteLine("đúng: " + what); }
 
 Go("Khách hàng"); Type("Mã", "KH03"); Type("Tên khách hàng", "Thời trang An Phú"); Click("Lưu khách hàng");
+Expect(x.Q.Customers().Any(c => c.Code == "KH03"), "lưu khách hàng KH03");
+Type("Mã", "KH04"); Type("Tên khách hàng", "Khách thử"); Type("Địa chỉ", "12 Nguyễn Huệ, Q.1, TP.HCM"); Type("Điện thoại", "abc");
+Click("Lưu khách hàng"); Expect(!x.Q.Customers().Any(c => c.Code == "KH04") && (Dialog.LastMessage ?? "").Contains("Số điện thoại không hợp lệ"), "khách hàng: chặn điện thoại sai định dạng");
+Type("Điện thoại", "0909 123 456");
+foreach (var cu in x.Q.Customers()) x.Cat.UpdateCustomerContact(cu.Id, "12 Nguyễn Huệ, Q.1, TP.HCM", "0909 123 456");
 Expect(x.Q.Customers().Any(c => c.Code == "KH03"), "thêm khách hàng");
 
 Go("Nguyên phụ liệu"); Pick(All<ComboBox>().First(), "KH03"); Type("Mã NPL", "AP_VAI"); Type("Tên", "Vải An Phú"); Type("ĐVT", "m"); Click("Lưu NPL mới");
@@ -347,7 +352,13 @@ Go("Đáp ứng đơn hàng"); RShot(Num() + "_dap_ung_don_hang");
 Go("Lịch sử giao dịch"); RShot(Num() + "_lich_su_giao_dich");
 Go("Lịch sử cấu hình"); Pick(All<ComboBox>().First(), "DH-0413"); RShot(Num() + "_lich_su_cau_hinh");
 Go("Kiểm tra đáp ứng"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_man_kiem_tra_dap_ung");
+{   // liên hệ nơi xuất / nơi nhận (in kèm trên phiếu); để trống một nơi để thấy dòng chấm ghi tay
+    var ps = new PlaceService(x.C); var all = x.Q.Places();
+    foreach (var pl in all.Skip(1)) ps.Update(pl.Id, pl.Name, pl.Kind == "XUAT" ? PlaceKind.Xuat : pl.Kind == "NHAN" ? PlaceKind.Nhan : PlaceKind.CaHai, "Lô B2, KCN Tân Bình, TP.HCM", "028 3815 " + (1000 + pl.Id));
+    x.Company.Phone = "028 3815 9999";
+}
 Go("Nơi xuất / Nơi nhận"); RShot(Num() + "_quan_tri_noi_xuat_noi_nhan");
+Expect(HasTextAny("028 3815"), "nơi xuất / nơi nhận: cột Điện thoại");
 Go("Cấp phát cho tổ"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_phieu_xuat_noi_xuat_nhan");
 foreach (var d in x.Q.Docs().Where(d => d.DocNo is "NK-0001" or "PX-0001"))
 {
@@ -544,7 +555,7 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Edition.IsAdmin = false; Edition.Apply();
     bool HasBtn(string t) => All<Button>().Any(b => b.Content as string == t);
     bool HasText(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t));
-    Go("Khách hàng"); Expect(!HasBtn("Lưu khách hàng") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: màn Khách hàng chỉ xem");
+    Go("Khách hàng"); Expect(!HasBtn("Lưu khách hàng") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: màn Khách hàng chỉ xem"); Expect(HasBtn("Lưu liên hệ"), "bản Khách hàng: vẫn sửa được liên hệ khách hàng");
     Go("Nguyên phụ liệu"); Expect(!HasBtn("Lưu NPL mới") && !HasBtn("Nhập từ Excel") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: danh mục NPL chỉ xem");
     Expect(!HasBtn("Lưu quy đổi"), "bản Khách hàng: quy đổi đơn vị NPL nhận từ gói, không sửa");
     Expect(MainWindow.Modules.Any(m => m.Title == "Danh mục" && m.Items.Any(i => i.Title == "Gói cấu hình mã hàng") && m.Items.Any(i => i.Title == "Mã hàng")) && MainWindow.Modules.Select(m => m.Title).SequenceEqual(MainWindow.Modules.Select(m => m.Title).Distinct()),

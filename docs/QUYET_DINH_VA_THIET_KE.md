@@ -506,3 +506,16 @@ Chủ dự án yêu cầu:
    - Hộp thoại liệt kê phần còn lại. Lần đóng được ghi nhật ký "Đóng đơn – kho thành phẩm còn hàng" kèm lý do.
    - Kiểm tra NPL dư / thiếu khi đóng đơn giữ như cũ.
 
+## 44. Địa chỉ, điện thoại liên hệ trên phiếu (12/2026)
+
+Yêu cầu: thêm địa chỉ và số điện thoại liên hệ cho Nơi xuất / Nơi nhận và Khách hàng; phiếu in ra phải kèm địa chỉ, điện thoại.
+
+1. **Dữ liệu.** Nơi xuất / nơi nhận có thêm Điện thoại (Địa chỉ đã có). Khách hàng có thêm Địa chỉ và Điện thoại. Thông tin đơn vị có thêm Điện thoại.
+2. **Kiểm tra điện thoại.** Chỉ gồm chữ số, khoảng trắng, + - . ( ) /; ít nhất 6 chữ số; nhiều số cách nhau bằng dấu phẩy. Để trống được.
+3. **Liên hệ khách hàng sửa được ở cả bản Khách hàng.** Địa chỉ, điện thoại là thông tin vận hành, không phải dữ liệu cấu hình, nên không khóa như mã/tên khách hàng. Mỗi lần sửa ghi nhật ký "Sửa liên hệ". Gói cấu hình không mang theo liên hệ.
+4. **In trên phiếu.**
+   - Phiếu NPL: dưới tên Khách hàng / Bên giao / Nơi xuất / Nơi nhận có dòng nhỏ "Đ/c: … · ĐT: …".
+   - Phiếu thành phẩm (tiếng Việt, tiếng Nga): phiếu xuất in địa chỉ, điện thoại của khách hàng nhận hàng; phiếu nhập in của nơi giao.
+   - Đầu phiếu in điện thoại đơn vị.
+   - Chưa khai báo thì in dòng chấm để ghi tay, không bỏ trống dòng.
+5. **Logo ứng dụng** thay bằng logo mới (móc áo, cuộn vải, thùng hàng): biểu tượng cửa sổ, thanh menu, màn khóa PIN, bộ cài.

@@ -260,6 +260,12 @@ CREATE INDEX ix_fg_doc_order ON fg_doc(order_id);
 CREATE TABLE fg_pack(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES ""order""(id), kind TEXT NOT NULL CHECK(kind IN ('THUNG','KIEN')),
   no INTEGER NOT NULL, packed_at TEXT, pack_reason TEXT, out_doc_id INTEGER REFERENCES fg_doc(id), UNIQUE(order_id,kind,no));
 CREATE TABLE fg_pack_line(pack_id INTEGER NOT NULL REFERENCES fg_pack(id), size_code TEXT NOT NULL, sets TEXT NOT NULL, PRIMARY KEY(pack_id,size_code));
+",
+@"
+-- Liên hệ in trên chứng từ: điện thoại nơi xuất / nơi nhận; địa chỉ + điện thoại khách hàng.
+ALTER TABLE place ADD COLUMN phone TEXT;
+ALTER TABLE customer ADD COLUMN address TEXT;
+ALTER TABLE customer ADD COLUMN phone TEXT;
 "
     };
 }

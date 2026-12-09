@@ -50,7 +50,9 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 
 5. Nơi xuất / Nơi nhận (Danh mục > Nơi xuất / Nơi nhận):
    - Khai báo kho, nhà cung cấp, tổ cắt, chuyền may…; chọn nơi mặc định cho phiếu nhập và phiếu xuất.
-   - Khai báo Thông tin đơn vị để in trên đầu chứng từ.
+   - Khai báo Thông tin đơn vị (tên, địa chỉ, điện thoại) để in trên đầu chứng từ.
+   - Mỗi nơi xuất / nơi nhận có Địa chỉ và Điện thoại liên hệ; phiếu in kèm dưới tên nơi đó.
+     Chưa khai báo thì phiếu để dòng chấm để ghi tay.
    - Trên phiếu nhập/xuất/trả/bù: chọn nơi xuất, nơi nhận khi phiếu còn nháp; bấm "In phiếu (PDF)" để in và ký.
 
 6. Số bộ tối đa sản xuất được (Báo cáo, hoặc ở Đơn hàng > Kiểm tra đáp ứng):
@@ -290,3 +292,11 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Khai báo thùng / kiện không được vượt số bộ đơn của từng size.
    - Đóng đơn khi kho thành phẩm còn hàng chưa xuất: được, nhưng cần lý do + PIN quản lý.
    - Hàng lỗi, hàng trả về: xử lý ngoài phần mềm.
+
+20. Địa chỉ, điện thoại liên hệ trên phiếu:
+   - Danh mục > Nơi xuất / Nơi nhận: ô Địa chỉ, Điện thoại liên hệ.
+   - Danh mục > Khách hàng: thẻ "Liên hệ khách hàng" - chọn khách hàng trong danh sách, sửa địa chỉ,
+     điện thoại rồi bấm "Lưu liên hệ". Sửa được ở cả bản Khách hàng.
+   - Điện thoại: chữ số, + - . ( ), ít nhất 6 số; nhiều số cách nhau bằng dấu phẩy.
+   - Phiếu NPL in địa chỉ, điện thoại của khách hàng, nơi xuất, nơi nhận. Phiếu xuất thành phẩm
+     in địa chỉ, điện thoại của khách hàng nhận hàng (tiếng Việt và tiếng Nga).
