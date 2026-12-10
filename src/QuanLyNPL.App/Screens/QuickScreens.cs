@@ -47,7 +47,7 @@ public sealed class BalanceScreen : Screen
                         var no = X.Q.NextNo("XB"); X.Issue.SupplementShortage(order.Id, place, no);
                         App.Main.Status($"Đã xuất bù cho {g.Key.Place} (phiếu {no}).", "ok"); Reload();
                     }, primary: dư.Count == 0),
-                    Ui.Btn("Sửa số lượng…", () => App.Main.Open("Trả NPL & xuất bù", new ReturnScreen(order.Id, place, dư.Count > 0 ? ReturnScreen.Prefill.Surplus : ReturnScreen.Prefill.Shortage)))));
+                    Ui.Btn("Sửa số lượng…", () => App.Main.Open(ReturnScreen.ScreenTitle, new ReturnScreen(order.Id, place, dư.Count > 0 ? ReturnScreen.Prefill.Surplus : ReturnScreen.Prefill.Shortage)))));
             }
             col.Children.Add(card);
         }
@@ -105,7 +105,7 @@ public sealed class SearchScreen : Screen
                 var d = X.Q.Docs().First(x => x.Id == h.Id);
                 if (d.Type == "IN") App.Main.Open("Phiếu nhập", new ReceiptScreen(d.Id));
                 else if (h.Key == "OUT:issue") App.Main.Open("Cấp phát cho tổ", new IssueScreen(d.OrderId, d.Id));
-                else if (d.OrderId is long oid && d.Type is "OUT" or "RETURN") App.Main.Open("Trả NPL & xuất bù", new ReturnScreen(oid, docId: d.Id));
+                else if (d.OrderId is long oid && d.Type is "OUT" or "RETURN") App.Main.Open(ReturnScreen.ScreenTitle, new ReturnScreen(oid, docId: d.Id));
                 else App.Main.Go("Kiểm kê & điều chỉnh tồn");
                 break;
         }

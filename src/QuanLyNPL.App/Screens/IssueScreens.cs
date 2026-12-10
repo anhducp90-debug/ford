@@ -295,9 +295,10 @@ public sealed class IssueScreen : Screen
 public sealed class ReturnScreen : Screen
 {
     public enum Prefill { None, Surplus, Shortage }
-    public override string Title => "Trả NPL & xuất bù";
-    public override string Subtitle => "Trả: nơi nhận trả NPL về kho – tăng tồn và giảm lượng đã cấp của ĐÚNG nơi nhận đó. Xuất bù gắn phiếu cấp gốc: Bù thiếu tính vào cân đối; Bù hao hụt ghi là hao hụt vượt định mức. Dùng nút \"Nạp phần đang dư / đang thiếu\" để lấy số từ sổ cân đối, không phải gõ lại.";
-    long? _order; long? _key; long? _src; SupplementKind _kind = SupplementKind.BuThieu; DocRow? _sel;
+    public const string ScreenTitle = "Trả NPL & cấp bổ sung";
+    public override string Title => ScreenTitle;
+    public override string Subtitle => "Trả: nơi nhận trả NPL về kho – tăng tồn và giảm lượng đã cấp của ĐÚNG nơi nhận đó. Cấp bổ sung chỉ cần chọn tổ / nơi nhận: Bù thiếu tính vào cân đối; Cấp thêm ngoài định mức (hỏng, mất…) cần lý do + PIN quản lý, được cộng vào quyết toán của tổ nhưng không làm tổ dư / thiếu. Dùng nút \"Nạp phần đang dư / đang thiếu\" để lấy số từ sổ cân đối, không phải gõ lại.";
+    long? _order; long? _key; long? _supPlace; SupplementKind _kind = SupplementKind.BuThieu; DocRow? _sel;
     readonly List<LineState> _ret = new(), _sup = new();
 
     public ReturnScreen(long? orderId = null, long? placeId = null, Prefill prefill = Prefill.None, long? docId = null)
@@ -309,7 +310,7 @@ public sealed class ReturnScreen : Screen
             if (prefill == Prefill.Surplus) LoadBalance(_ret, o, p, surplus: true);
             if (prefill == Prefill.Shortage)
             {
-                _src = X.Q.Docs("OUT", o, "CONFIRMED").Where(x => x.Scope is not null && x.RefDocId is null && x.IssuePlaceId == p).Select(x => (long?)x.Id).FirstOrDefault();
+                _supPlace = p;
                 _kind = SupplementKind.BuThieu;
                 LoadBalance(_sup, o, p, surplus: false);
             }
@@ -336,20 +337,19 @@ public sealed class ReturnScreen : Screen
     {
         var orders = Opts.Orders();
         if (_order is null || orders.All(o => o.Value != _order)) _order = orders.FirstOrDefault()?.Value;
-        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; _sel = null; _src = null; _key = null; _ret.Clear(); _sup.Clear(); Reload(); });
+        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; _sel = null; _supPlace = null; _key = null; _ret.Clear(); _sup.Clear(); Reload(); });
         if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Không có đơn đang mở.", "warn"));
         var o = X.Q.Orders().First(x => x.Id == _order);
         var mats = Opts.Materials(o.CustomerId);
         var keys = Keys.ForOrder(o.Id);
         if (_key is null || keys.All(k => k.Value != _key)) _key = keys.FirstOrDefault()?.Value;
-        var sources = X.Q.Docs("OUT", o.Id, "CONFIRMED").Where(d => d.Scope is not null && d.RefDocId is null).ToList();
-        if (_src is null || sources.All(s => s.Id != _src)) _src = sources.FirstOrDefault()?.Id;
-        var srcDoc = sources.FirstOrDefault(s => s.Id == _src);
+        var supPlaces = X.Issue.IssuedPlaces(o.Id);
+        if (_supPlace is null || supPlaces.All(p => p.Id != _supPlace)) _supPlace = supPlaces.Select(p => (long?)p.Id).FirstOrDefault();
         var docs = X.Q.Docs(null, o.Id).Where(d => d.Type == "RETURN" || (d.Type == "OUT" && d.RefDocId is not null)).ToList();
         if (_sel is not null) _sel = docs.FirstOrDefault(d => d.Id == _sel.Id);
         var kindRow = new WrapPanel();
         var grp_bk = Ui.Group("bk");
-        foreach (var (k, label) in new[] { (SupplementKind.BuThieu, "Bù thiếu (tính vào cân đối)"), (SupplementKind.BuHaoHut, "Bù hao hụt vượt định mức") })
+        foreach (var (k, label) in new[] { (SupplementKind.BuThieu, "Bù thiếu (tính vào cân đối)"), (SupplementKind.BuHaoHut, "Cấp thêm ngoài định mức (hỏng, mất…)") })
         {
             var rb = new RadioButton { Content = label, GroupName = grp_bk, IsChecked = _kind == k, Margin = new Avalonia.Thickness(0, 0, 16, 0) };
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) _kind = k; };
@@ -383,26 +383,30 @@ public sealed class ReturnScreen : Screen
                     X.Places.SetDocPlaces(id, place, X.Places.DefaultInTo == place ? null : X.Places.DefaultInTo);
                     _ret.Clear(); _sel = X.Q.Docs(null, o.Id).First(d => d.Id == id); Reload();
                 }, "Đã tạo phiếu trả nháp – kiểm tra rồi bấm Xác nhận."), primary: true))),
-            Ui.Card("Phiếu xuất bù",
-                sources.Count == 0 ? Ui.Hint("Đơn chưa có phiếu cấp phát đã xác nhận để xuất bù.") :
-                Ui.Row(Ui.Label("Phiếu cấp gốc"), Ui.Combo(sources.Select(s => new Opt<long?>($"{s.DocNo} – {s.IssuePlace} · {DocText.Scope(s.Scope)}", s.Id)), _src, 380, v => { _src = v; _sup.Clear(); Reload(); }),
-                    Ui.Btn("Nạp phần đang thiếu của nơi nhận", () => { if (srcDoc?.IssuePlaceId is long p) { LoadBalance(_sup, o.Id, p, false); Reload(); } })),
-                srcDoc is null ? null : Balances(o.Id, srcDoc.IssuePlaceId),
-                kindRow,
-                new LinesEditor(_sup, mats, "Số lượng bù").View,
-                Ui.Row(Ui.BtnAsync("Tạo phiếu xuất bù nháp", async () =>
+            Ui.Card("Phiếu cấp bổ sung",
+                supPlaces.Count == 0 ? Ui.Hint("Đơn chưa có tổ / nơi nhận nào nhận cấp phát (đã xác nhận) để cấp bổ sung.") :
+                Ui.Row(Ui.Label("Tổ / nơi nhận"), Ui.Combo(supPlaces.Select(p => new Opt<long?>(p.Name, p.Id)), _supPlace, 380, v => { _supPlace = v; _sup.Clear(); Reload(); }),
+                    Ui.Btn("Nạp phần đang thiếu của nơi nhận", () => { if (_supPlace is long p) { _kind = SupplementKind.BuThieu; LoadBalance(_sup, o.Id, p, false); Reload(); } })),
+                supPlaces.Count == 0 ? null : Balances(o.Id, _supPlace),
+                supPlaces.Count == 0 ? null : kindRow,
+                supPlaces.Count == 0 ? null : new LinesEditor(_sup, mats, "Số lượng").View,
+                supPlaces.Count == 0 ? null : Ui.Row(Ui.BtnAsync("Tạo phiếu cấp bổ sung nháp", async () =>
                 {
-                    var src = _src ?? throw new BusinessException("Chọn phiếu cấp gốc.");
-                    var lines = LinesEditor.Read(_sup, "số lượng bù");
-                    var w = X.Issue.SupplementWarnings(src, lines, _kind);
-                    if (w.Count > 0 && !await Dialog.Confirm("Cảnh báo xuất bù", string.Join("\n", w) + "\n\nVẫn lập phiếu xuất bù?", "Vẫn lập phiếu")) return;
-                    var id = X.Issue.CreateSupplement(src, X.Q.NextNo("XB"), lines, _kind);
+                    var place = _supPlace ?? throw new BusinessException("Chọn tổ / nơi nhận.");
+                    var lines = LinesEditor.Read(_sup, "số lượng");
+                    var w = X.Issue.SupplementWarningsForPlace(o.Id, place, lines, _kind);
+                    if (w.Count > 0 && !await Dialog.Confirm("Cảnh báo cấp bổ sung", string.Join("\n", w) + "\n\nVẫn lập phiếu?", "Vẫn lập phiếu")) return;
+                    string? reason = null;
+                    if (_kind == SupplementKind.BuHaoHut && (reason = await Dialog.ExtraIssueReason(
+                        "Cấp thêm ngoài định mức: được cộng vào quyết toán của tổ nhưng KHÔNG làm tổ dư / thiếu so với định mức. Chọn lý do và nhập PIN quản lý.")) is null) return;
+                    var src = X.Issue.LatestIssueDoc(o.Id, place)!.Value;
+                    var id = X.Issue.CreateSupplementForPlace(o.Id, place, X.Q.NextNo("XB"), lines, _kind, reason);
                     var srcD = X.Q.Docs().First(x => x.Id == src);
                     X.Places.SetDocPlaces(id, srcD.FromPlaceId ?? X.Places.DefaultOutFrom, srcD.ToPlaceId ?? srcD.IssuePlaceId);
                     _sup.Clear(); _sel = X.Q.Docs(null, o.Id).First(d => d.Id == id); Reload();
-                    App.Main.Status("Đã tạo phiếu xuất bù nháp – kiểm tra rồi bấm Xác nhận.", "ok");
+                    App.Main.Status("Đã tạo phiếu cấp bổ sung nháp – kiểm tra rồi bấm Xác nhận.", "ok");
                 }, primary: true))),
-            Ui.Card("Phiếu trả / xuất bù của đơn", Ui.SearchList("return-docs", docs, DocText.OrderCols, d => { if (d is not null && d.Id != _sel?.Id) { _sel = d; Reload(); } }, 240, d => d.Id == _sel?.Id)),
+            Ui.Card("Phiếu trả / cấp bổ sung của đơn", Ui.SearchList("return-docs", docs, DocText.OrderCols, d => { if (d is not null && d.Id != _sel?.Id) { _sel = d; Reload(); } }, 240, d => d.Id == _sel?.Id)),
             selCard is not null && _sel!.Status != "DRAFT" ? selCard : null);
     }
 }
@@ -463,7 +467,7 @@ public sealed class SurplusScreen : Screen
 public sealed class CarryScreen : Screen
 {
     public override string Title => "Cân đối cấp phát";
-    public override string Subtitle => "Sổ theo đơn + nơi nhận + mã NPL. Nhu cầu kỳ = định mức × số lượng sản phẩm của phiếu cấp. Số dư cuối = số dư đầu + thực cấp − nhu cầu kỳ − hao hụt (bù hao hụt). Dương: cấp thừa; âm: cấp thiếu. Đọc số dư cuối mới nhất của đúng nơi nhận, không cộng dồn và không dùng chéo giữa các nơi nhận.";
+    public override string Subtitle => "Sổ theo đơn + nơi nhận + mã NPL. Nhu cầu kỳ = định mức × số lượng sản phẩm của phiếu cấp. Số dư cuối = số dư đầu + thực cấp − nhu cầu kỳ − hao hụt (cấp thêm ngoài định mức). Dương: cấp thừa; âm: cấp thiếu. Đọc số dư cuối mới nhất của đúng nơi nhận, không cộng dồn và không dùng chéo giữa các nơi nhận.";
     long? _order; long? _place;
 
     protected override Control Build()
@@ -484,7 +488,7 @@ public sealed class CarryScreen : Screen
 public sealed class SettleScreen : Screen
 {
     public override string Title => "Quyết toán & đóng đơn";
-    public override string Subtitle => "Quyết toán NPL theo nơi nhận / mã NPL: nhu cầu (định mức × số lượng đã cấp), đã cấp, bù hao hụt, trả/chuyển đi, số dư; kèm tiến độ số lượng cấp theo size so với đơn. Còn DƯ thì phải trả kho hoặc điều chuyển trước khi đóng; còn THIẾU NPL hoặc chưa cấp hết số lượng đơn thì phải xác nhận khi đóng.";
+    public override string Subtitle => "Quyết toán NPL theo nơi nhận / mã NPL: nhu cầu (định mức × số lượng đã cấp), đã cấp, cấp thêm ngoài định mức, trả/chuyển đi, số dư; kèm tiến độ số lượng cấp theo size so với đơn. Còn DƯ thì phải trả kho hoặc điều chuyển trước khi đóng; còn THIẾU NPL hoặc chưa cấp hết số lượng đơn thì phải xác nhận khi đóng.";
     long? _order;
 
     public SettleScreen(long? orderId = null) { _order = orderId; }
@@ -520,9 +524,9 @@ public sealed class SettleScreen : Screen
             col.Children.Add(Ui.Row(Ui.Text(g.Key.Place, null, true),
                 dư.Count == 0 ? null : Ui.Text("dư " + string.Join(", ", dư.Select(x => $"{x.Material} {Ui.N(x.Due)} {x.Unit}")), Ui.Warn),
                 thiếu.Count == 0 ? null : Ui.Text("thiếu " + string.Join(", ", thiếu.Select(x => $"{x.Material} {Ui.N(-x.Due)} {x.Unit}")), Ui.Bad),
-                dư.Count == 0 ? null : Ui.Btn("Trả phần dư về kho", () => App.Main.Open("Trả NPL & xuất bù", new ReturnScreen(orderId, g.Key.Item1, ReturnScreen.Prefill.Surplus))),
+                dư.Count == 0 ? null : Ui.Btn("Trả phần dư về kho", () => App.Main.Open(ReturnScreen.ScreenTitle, new ReturnScreen(orderId, g.Key.Item1, ReturnScreen.Prefill.Surplus))),
                 dư.Count == 0 ? null : Ui.Btn("Điều chuyển phần dư", () => App.Main.Open("Điều chuyển NPL dư", new SurplusScreen(orderId))),
-                thiếu.Count == 0 ? null : Ui.Btn("Bù phần thiếu", () => App.Main.Open("Trả NPL & xuất bù", new ReturnScreen(orderId, g.Key.Item1, ReturnScreen.Prefill.Shortage)))));
+                thiếu.Count == 0 ? null : Ui.Btn("Bù phần thiếu", () => App.Main.Open(ReturnScreen.ScreenTitle, new ReturnScreen(orderId, g.Key.Item1, ReturnScreen.Prefill.Shortage)))));
         }
         return card;
     }

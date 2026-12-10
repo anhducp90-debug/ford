@@ -12,7 +12,7 @@ public static class VoucherPdf
     {
         "IN" => d.SubKind == StockService.OpeningKind ? "PHIẾU NHẬP TỒN ĐẦU KỲ" : "PHIẾU NHẬP KHO", "RETURN" => "PHIẾU NHẬP KHO (TRẢ NPL)",
         "OUT" when StockService.OtherOutKinds.Any(k => k.Code == d.SubKind) => "PHIẾU XUẤT KHO (" + StockService.OtherOutLabel(d.SubKind).ToUpperInvariant() + ")",
-        "OUT" => d.RefDocId is not null ? (d.SubKind == "BU_HAO_HUT" ? "PHIẾU XUẤT KHO (BÙ HAO HỤT)" : "PHIẾU XUẤT KHO (BÙ THIẾU)") : d.Scope is not null ? "PHIẾU XUẤT KHO (CẤP PHÁT NPL)" : "PHIẾU XUẤT KHO",
+        "OUT" => d.RefDocId is not null ? (d.SubKind == "BU_HAO_HUT" ? "PHIẾU XUẤT KHO (CẤP THÊM NGOÀI ĐỊNH MỨC)" : "PHIẾU XUẤT KHO (BÙ THIẾU)") : d.Scope is not null ? "PHIẾU XUẤT KHO (CẤP PHÁT NPL)" : "PHIẾU XUẤT KHO",
         "ADJUST_UP" => "PHIẾU ĐIỀU CHỈNH TĂNG", "ADJUST_DOWN" => "PHIẾU ĐIỀU CHỈNH GIẢM", _ => "CHỨNG TỪ KHO"
     };
 
@@ -100,7 +100,7 @@ public static class VoucherPdf
                     if (isIssue || (d.Scope is not null && d.Scope != IssueScopes.Place)) { Pair("Loại BOM:", Scope(d.Scope)); Pair("", ""); }
                     if (refNo is not null) { Pair("Phiếu gốc:", refNo); Pair("", ""); }
                     if (d.InvoiceNo is not null) { Pair("Số hóa đơn:", d.InvoiceNo); Pair("", ""); }
-                    Pair(d.Type == "IN" ? "Lý do nhập:" : "Ghi chú:", d.Note); Pair("", "");
+                    if (d.SubKind == "BU_HAO_HUT") Pair("Lý do cấp thêm:", d.Note?.Replace(ExtraIssue.Label + " – ", "")); else Pair(d.Type == "IN" ? "Lý do nhập:" : "Ghi chú:", d.Note); Pair("", "");
                 });
                 if (qtyText.Length > 0)
                 {

@@ -29,22 +29,24 @@ public sealed class MainWindow : Window
     static Module[] Build(bool admin) => new[]
     {
         new Module("Tổng quan", new NavItem[] { new("Tổng quan đơn hàng & NPL", () => new DashboardScreen()), new("Việc cần làm", () => new HomeScreen(), true), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home"),
-        new Module("Danh mục", new NavItem[] { new("Khách hàng", () => new CustomerScreen()), new("Nguyên phụ liệu", () => new MaterialScreen()), new("Nhà cung cấp", () => new SupplierScreen(), true),
-            new("Mã hàng", () => new ProductScreen()), new("Chủng loại", () => new VariantScreen()), new("Lưới size", () => new GridScreen()), new("Gói cấu hình mã hàng", () => new ConfigScreen()),
-            new("Nơi xuất / Nơi nhận", () => new PlaceScreen()) }, "catalog"),
-        new Module("Nhập kho", new NavItem[] { new("Phiếu nhập", () => new ReceiptScreen()), R("receipt") }, "in"),
-        new Module("Xuất kho", new NavItem[] { new("Cấp phát cho tổ", () => new IssueScreen()), new("Trả NPL & xuất bù", () => new ReturnScreen()), new("Xuất khác", () => new OtherOutScreen()),
-            new("Điều chuyển NPL dư", () => new SurplusScreen()), new("Chuyển NPL giữa khách hàng", () => new TransferScreen()), R("issue") }, "out"),
-        new Module("Nhập – xuất – tồn", new NavItem[] { R("stock"), R("inout"), R("card"), R("hist"), R("group", true) }, "chart"),
-        new Module("Kiểm kê & đối soát", new NavItem[] { new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()), new("Khóa sổ & kiểm tra dữ liệu", () => new ControlScreen()) }, "check"),
+        // Vòng đời đơn: lập đơn → kiểm tra đủ NPL → điều chỉnh → quyết toán & đóng.
         new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new("Kiểm tra đáp ứng", () => new CheckScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()),
-            new("Cân đối tổ", () => new BalanceScreen()), new("Quyết toán & đóng đơn", () => new SettleScreen()) }, "orders"),
+            new("Quyết toán & đóng đơn", () => new SettleScreen()), R("max", true), R("demand", true), R("fulfil", true) }, "orders"),
+        // NPL ra xưởng theo đơn: cấp → trả / cấp bổ sung → điều chuyển dư → cân đối, tiến độ, hao hụt của tổ.
+        new Module("Cấp phát cho tổ", new NavItem[] { new("Cấp phát cho tổ", () => new IssueScreen()), new(ReturnScreen.ScreenTitle, () => new ReturnScreen()),
+            new("Điều chuyển NPL dư", () => new SurplusScreen()), new("Cân đối tổ", () => new BalanceScreen()), R("progress"), R("loss"), new("Cân đối cấp phát", () => new CarryScreen(), true) }, "out"),
+        // Chứng từ kho NPL không theo tổ: nhập, xuất khác, chuyển khách hàng, kiểm kê.
+        new Module("Kho NPL", new NavItem[] { new("Phiếu nhập", () => new ReceiptScreen()), new("Xuất khác", () => new OtherOutScreen()), new("Chuyển NPL giữa khách hàng", () => new TransferScreen()),
+            new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()) }, "in"),
+        new Module("Báo cáo kho NPL", new NavItem[] { R("stock"), R("inout"), R("card"), R("hist"), R("receipt"), R("issue"), R("low"),
+            R("group", true), R("over", true), R("slow", true), R("supplier", true) }, "chart"),
         new Module("Kho thành phẩm", new NavItem[] { new("Tiến độ đóng gói", () => new FgDashboardScreen()), new("Nhập thành phẩm", () => new FgReceiptScreen()),
             new("Đóng thùng / kiện", () => new FgPackScreen()), new("Xuất thành phẩm", () => new FgShipScreen()), new("Tồn thành phẩm", () => new FgStockScreen()) }, "box"),
-        new Module("Định mức NPL", new NavItem[] { new("BOM & định mức", () => new BomScreen()), R("norm"), R("demand", true), R("max", true), R("loss") }, "ruler"),
-        new Module("Báo cáo", new NavItem[] { R("low"), R("over", true), R("slow", true), R("supplier", true), R("fulfil", true), R("progress"), new("Cân đối cấp phát", () => new CarryScreen(), true), R("cfg") }, "report"),
+        new Module("Danh mục & định mức", new NavItem[] { new("Khách hàng", () => new CustomerScreen()), new("Nguyên phụ liệu", () => new MaterialScreen()), new("Nhà cung cấp", () => new SupplierScreen(), true),
+            new("Nơi xuất / Nơi nhận", () => new PlaceScreen()), new("Mã hàng", () => new ProductScreen()), new("Chủng loại", () => new VariantScreen()), new("Lưới size", () => new GridScreen()),
+            new("BOM & định mức", () => new BomScreen()), R("norm"), new("Gói cấu hình mã hàng", () => new ConfigScreen()) }, "catalog"),
         new Module("Quản trị", new NavItem[] { new("Sao lưu / Phục hồi", () => new BackupScreen()), new("Bảo mật & khóa PIN", () => new SecurityScreen()),
-            new("Nhật ký thay đổi", () => new AuditScreen()), new("Dọn dữ liệu", () => new PurgeScreen()) }, "admin"),
+            new("Khóa sổ & kiểm tra dữ liệu", () => new ControlScreen()), new("Nhật ký thay đổi", () => new AuditScreen()), R("cfg"), new("Dọn dữ liệu", () => new PurgeScreen()) }, "admin"),
     };
 
     /// <summary>Bộ icon nét (24×24) thống nhất cho menu.</summary>

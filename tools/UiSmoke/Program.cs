@@ -388,7 +388,11 @@ Go("Cân đối cấp phát"); RShot(Num() + "_can_doi_theo_noi_nhan");
 Go("Quyết toán & đóng đơn"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_quyet_toan_don");
 Go("Hao hụt vượt định mức"); RShot(Num() + "_hao_hut_vuot_dinh_muc");
 Go("Cấp phát cho tổ"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_phieu_xuat_theo_noi_nhan");
-Expect(x.Issue.Settlement(dh).Any(s => s.Loss == 3m && s.Material == "VAI_XANH"), "quyết toán ghi bù hao hụt VAI_XANH 3");
+Expect(x.Issue.Settlement(dh).Any(s => s.Loss == 3m && s.Material == "VAI_XANH"), "quyết toán ghi cấp thêm ngoài định mức VAI_XANH 3");
+{
+    var lr = x.Reports.LossReport(new ReportFilter());
+    Expect(lr.Headers.Last() == "Lý do" && lr.Rows.Any(r => (string?)r[3] == "VAI_XANH" && (string?)r[^1] == "Hỏng hóc: cắt hỏng 1 lá"), "báo cáo hao hụt có cột Lý do (Hỏng hóc: cắt hỏng 1 lá)");
+}
 var mx = x.Reports.MaxSets(x.Q.Orders().First(o => o.No == "DH-0412").Id).Summary;
 Expect(mx.Complete && mx.MaxSets > 0, $"số bộ tối đa DH-0412 = {mx.MaxSets}/{mx.OrderedSets}, giới hạn {string.Join(",", mx.Limiting)}");
 Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", "phiếu xuất có nơi nhận");
@@ -397,8 +401,9 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
 {
     var titles = MainWindow.Modules.SelectMany(m => m.Items.Select(i => i.Title)).ToList();
     Expect(titles.Count == titles.Distinct().Count(), $"menu: {titles.Count} mục, không trùng tên");
-    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Danh mục", "Nhập kho", "Xuất kho", "Nhập – xuất – tồn", "Kiểm kê & đối soát", "Đơn hàng sản xuất", "Kho thành phẩm", "Định mức NPL", "Báo cáo", "Quản trị" }),
-        "menu: 11 phân hệ theo nghiệp vụ kho");
+    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Đơn hàng sản xuất", "Cấp phát cho tổ", "Kho NPL", "Báo cáo kho NPL", "Kho thành phẩm", "Danh mục & định mức", "Quản trị" }),
+        "menu: 8 phân hệ theo nghiệp vụ");
+    Expect(MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden)) <= 42, $"menu: {MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden))} mục hiện");
     Expect(!titles.Contains("Cảnh báo thiếu") && !titles.Contains("Quyết toán NPL theo đơn"), "menu: bỏ mục trùng (Cảnh báo thiếu, Quyết toán NPL theo đơn)");
     Go("Tổng quan đơn hàng & NPL"); RShot(Num() + "_tong_quan_don_hang_npl");
     var pu = x.Pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today);
@@ -558,8 +563,8 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Go("Khách hàng"); Expect(!HasBtn("Lưu khách hàng") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: màn Khách hàng chỉ xem"); Expect(HasBtn("Lưu liên hệ"), "bản Khách hàng: vẫn sửa được liên hệ khách hàng");
     Go("Nguyên phụ liệu"); Expect(!HasBtn("Lưu NPL mới") && !HasBtn("Nhập từ Excel") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: danh mục NPL chỉ xem");
     Expect(!HasBtn("Lưu quy đổi"), "bản Khách hàng: quy đổi đơn vị NPL nhận từ gói, không sửa");
-    Expect(MainWindow.Modules.Any(m => m.Title == "Danh mục" && m.Items.Any(i => i.Title == "Gói cấu hình mã hàng") && m.Items.Any(i => i.Title == "Mã hàng")) && MainWindow.Modules.Select(m => m.Title).SequenceEqual(MainWindow.Modules.Select(m => m.Title).Distinct()),
-        "bản Khách hàng: cùng cây menu theo phân hệ, có Gói cấu hình mã hàng và Mã hàng trong Danh mục");
+    Expect(MainWindow.Modules.Any(m => m.Title == "Danh mục & định mức" && m.Items.Any(i => i.Title == "Gói cấu hình mã hàng") && m.Items.Any(i => i.Title == "Mã hàng")) && MainWindow.Modules.Select(m => m.Title).SequenceEqual(MainWindow.Modules.Select(m => m.Title).Distinct()),
+        "bản Khách hàng: cùng cây menu theo phân hệ, có Gói cấu hình mã hàng và Mã hàng trong Danh mục & định mức");
     Go("Lưới size"); Expect(!HasBtn("Lưu lưới mới"), "bản Khách hàng: lưới size chỉ xem");
     Go("Mã hàng"); Expect(!HasBtn("Lưu mã hàng") && HasBtn("Cài gói cấu hình mã hàng (.qlnpl)…"), "bản Khách hàng: mã hàng chỉ xem, có nút cài gói");
     Go("Chủng loại"); Expect(!HasBtn("Lưu chủng loại"), "bản Khách hàng: chủng loại chỉ xem");
@@ -574,7 +579,7 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
         ("Cân đối tổ", "can-doi"), ("Tồn hiện tại", "ton-kho"), ("Số bộ tối đa sản xuất được", "so-bo-toi-da"), ("Quyết toán & đóng đơn", "quyet-toan"),
         ("Tiến độ cấp phát theo size", "tien-do-cap"), ("Kiểm tra đáp ứng", "kiem-tra-dap-ung"), ("Gói cấu hình mã hàng", "goi-cau-hinh"),
         ("Phiếu nhập", "nhap-kho"), ("Tổng quan đơn hàng & NPL", "tong-quan"), ("Đáp ứng đơn hàng", "dap-ung"), ("Nhật ký thay đổi", "nhat-ky"),
-        ("Khóa sổ & kiểm tra dữ liệu", "khoa-so"), ("Trả NPL & xuất bù", "tra-bu"), ("Nhập – xuất – tồn", "nxt") })
+        ("Khóa sổ & kiểm tra dữ liệu", "khoa-so"), (QuanLyNPL.App.Screens.ReturnScreen.ScreenTitle, "tra-bu"), ("Nhập – xuất – tồn", "nxt") })
     {
         Go(screen); Pump();
         w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + ".png"));
@@ -726,7 +731,7 @@ static void Seed(Ctx x)
     x.Places.SetDocPlaces(pxc, kho, toCat);
     foreach (var l in x.Q.DocLines(pxc)) x.Issue.SetActual(pxc, l.Material, Math.Ceiling(l.Suggested ?? 0) + (l.Material == "VAI_DO" ? 2 : 0));
     x.Stock.Confirm(pxc);
-    var bu = x.Issue.CreateSupplement(pxc, "XB-0001", new[] { ("VAI_XANH", 3m) }, SupplementKind.BuHaoHut);   // cắt hỏng
+    var bu = x.Issue.CreateSupplement(pxc, "XB-0001", new[] { ("VAI_XANH", 3m) }, SupplementKind.BuHaoHut, "Hỏng hóc: cắt hỏng 1 lá");   // cắt hỏng
     x.Stock.Confirm(bu);
     x.Transfer.Confirm(x.Transfer.Create("CH-0001", k1, k2, new[] { new TransferLine("VAI_DO", "KH2_VAI_DO", 20m) }, "Mượn vải"));
     x.Count.Create("KK-0001", new[] { ("KHOA", 498m), ("NHAN", 300m) }, "Kiểm kê tháng");

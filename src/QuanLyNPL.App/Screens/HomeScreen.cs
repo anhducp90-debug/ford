@@ -71,7 +71,7 @@ public sealed class HomeScreen : Screen
             case "issue": App.Main.Open("Cấp phát cho tổ", new IssueScreen(t.OrderId, t.DocId)); break;
             case "return" when t.DocId is null: App.Main.Go("Cân đối tổ"); break;
             case "supplement": App.Main.Go("Cân đối tổ"); break;
-            case "return": App.Main.Open("Trả NPL & xuất bù", new ReturnScreen(t.OrderId, docId: t.DocId)); break;
+            case "return": App.Main.Open(ReturnScreen.ScreenTitle, new ReturnScreen(t.OrderId, docId: t.DocId)); break;
             case "count": App.Main.Go("Kiểm kê & điều chỉnh tồn"); break;
             case "backup": App.Main.Go("Sao lưu / Phục hồi"); break;
             case "control": App.Main.Go("Khóa sổ & kiểm tra dữ liệu"); break;

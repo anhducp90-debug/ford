@@ -565,17 +565,49 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         return w;
     }
 
-    /// <summary>Xuất bù: phiếu bổ sung liên kết phiếu cấp gốc, cùng đơn / nơi nhận / loại BOM. Loại bù quyết định cách ghi sổ cân đối.</summary>
-    public long CreateSupplement(long refDocId, string docNo, IReadOnlyList<(string material, decimal qty)> lines, SupplementKind kind = SupplementKind.BuThieu)
+    /// <summary>
+    /// Xuất bù: phiếu bổ sung liên kết phiếu cấp gốc, cùng đơn / nơi nhận / loại BOM. Loại bù quyết định cách ghi sổ cân đối.
+    /// Cấp thêm ngoài định mức (<see cref="SupplementKind.BuHaoHut"/>) bắt buộc có lý do (PIN quản lý kiểm ở giao diện, như cấp vượt đơn).
+    /// </summary>
+    public long CreateSupplement(long refDocId, string docNo, IReadOnlyList<(string material, decimal qty)> lines, SupplementKind kind = SupplementKind.BuThieu, string? reason = null)
     {
         var (order, _, place, toPlace) = SourceIssue(refDocId);
         var scope = (string)Db.Scalar(c, "SELECT scope FROM stock_doc WHERE id=$i", null, ("$i", refDocId))!;   // ghi theo phiếu gốc để hiển thị
         OrderService.RequireOpen(c, order);
-        var id = stock.CreateDraft("OUT", docNo, lines, order, kind == SupplementKind.BuHaoHut ? "Bù hao hụt vượt định mức" : "Bù thiếu");
-        Db.Exec(c, "UPDATE stock_doc SET scope=$s, ref_doc_id=$r, issue_place_id=$p, to_place_id=$tp, sub_kind=$k WHERE id=$i", null,
-            ("$s", scope), ("$r", refDocId), ("$p", place), ("$tp", toPlace ?? place), ("$k", kind == SupplementKind.BuHaoHut ? "BU_HAO_HUT" : "BU_THIEU"), ("$i", id));
+        var extra = kind == SupplementKind.BuHaoHut;
+        reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        if (extra && reason is null) throw new BusinessException(ExtraIssue.Label + " phải có lý do (hỏng hóc, mất mát…).");
+        using var tx = Db.Begin(c);
+        var id = stock.CreateDraft("OUT", docNo, lines, order, extra ? $"{ExtraIssue.Label} – {reason}" : "Bù thiếu");
+        Db.Exec(c, "UPDATE stock_doc SET scope=$s, ref_doc_id=$r, issue_place_id=$p, to_place_id=$tp, sub_kind=$k, extra_reason=$x WHERE id=$i", tx,
+            ("$s", scope), ("$r", refDocId), ("$p", place), ("$tp", toPlace ?? place), ("$k", extra ? "BU_HAO_HUT" : "BU_THIEU"), ("$x", extra ? reason : null), ("$i", id));
+        if (extra)
+            AuditLog.Write(c, "stock_doc", ExtraIssue.Label, docNo, null,
+                $"{Db.Scalar(c, "SELECT name FROM place WHERE id=$p", tx, ("$p", place)) ?? ""}: " + string.Join("; ", lines.Select(l => $"{l.material} {AuditLog.N(l.qty)}")), reason, id, tx);
+        tx.Commit();
         return id;
     }
+
+    /// <summary>Phiếu cấp gốc để gắn phiếu bù / cấp thêm: phiếu cấp phát đã xác nhận, chưa hủy, mới nhất của nơi nhận (sổ cân đối theo nơi nhận, không tách khâu).</summary>
+    public long? LatestIssueDoc(long orderId, long placeId) => Db.Scalar(c,
+        @"SELECT id FROM stock_doc WHERE order_id=$o AND issue_place_id=$p AND type='OUT' AND status='CONFIRMED' AND scope IS NOT NULL AND ref_doc_id IS NULL
+          AND cancelled_by IS NULL AND reversal_of IS NULL ORDER BY id DESC LIMIT 1", null, ("$o", orderId), ("$p", placeId)) is long id ? id : null;
+
+    /// <summary>Nơi nhận đã nhận cấp phát (đã xác nhận) của đơn – nơi được bù thiếu / cấp thêm.</summary>
+    public List<(long Id, string Name)> IssuedPlaces(long orderId) => Db.Query(c,
+        @"SELECT DISTINCT p.id,p.name FROM stock_doc d JOIN place p ON p.id=d.issue_place_id WHERE d.order_id=$o AND d.type='OUT' AND d.status='CONFIRMED'
+          AND d.scope IS NOT NULL AND d.ref_doc_id IS NULL AND d.cancelled_by IS NULL AND d.reversal_of IS NULL ORDER BY p.name",
+        r => (r.GetInt64(0), r.GetString(1)), null, ("$o", orderId));
+
+    long SourceFor(long orderId, long placeId) => LatestIssueDoc(orderId, placeId)
+        ?? throw new BusinessException("Nơi nhận này chưa nhận cấp phát nào (đã xác nhận) của đơn – chưa bù / cấp thêm được.");
+
+    /// <summary>Bù thiếu / cấp thêm theo nơi nhận: không phải chọn phiếu cấp gốc, hệ thống gắn phiếu cấp mới nhất của nơi nhận đó.</summary>
+    public long CreateSupplementForPlace(long orderId, long placeId, string docNo, IReadOnlyList<(string material, decimal qty)> lines, SupplementKind kind, string? reason = null) =>
+        CreateSupplement(SourceFor(orderId, placeId), docNo, lines, kind, reason);
+
+    public List<string> SupplementWarningsForPlace(long orderId, long placeId, IReadOnlyList<(string material, decimal qty)> lines, SupplementKind kind) =>
+        SupplementWarnings(SourceFor(orderId, placeId), lines, kind);
 
     // ---------------- Trả NPL ----------------
 

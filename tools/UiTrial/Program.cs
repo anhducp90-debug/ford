@@ -223,13 +223,17 @@ Shot("can_doi_to");
 Click("Bù đủ phần thiếu", NthFor("Tổ may 1", "Bù đủ phần thiếu"));
 Ok(x.Stock.CarryClosing(oid, x.Cat.MaterialId("AP-NUT"), IssueScopes.Place, may1.IssuePlaceId) == 0, "bù thiếu một nút bấm, tổ may 1 cân đối nút");
 
-// ---------------- 10. Bù hao hụt + trả dư ----------------
-Step("10. Nhà cắt cắt hỏng (bù hao hụt 8 m) và trả vải dư");
-Go("Trả NPL & xuất bù");
-Pick(ComboWith("PX-0001"), "PX-0001"); Radio("Bù hao hụt vượt định mức");
+// ---------------- 10. Cấp thêm ngoài định mức + trả dư ----------------
+Step("10. Nhà cắt cắt hỏng (cấp thêm ngoài định mức 8 m, lý do + PIN) và trả vải dư");
+Go(ReturnScreen.ScreenTitle);
+Pick(ComboWith("Nhà cắt", 1), "Nhà cắt"); Radio("Cấp thêm ngoài định mức (hỏng, mất…)");
 var mcb = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList();
 Pick(mcb[1], "AP-VC"); TypeBox(All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ElementAt(1), "8");
-Click("Tạo phiếu xuất bù nháp"); Click("Xác nhận");
+Click("Tạo phiếu cấp bổ sung nháp");
+var extraDoc = x.Q.Docs("OUT", oid).Where(d => d.SubKind == "BU_HAO_HUT").OrderBy(d => d.Id).LastOrDefault();
+Ok(extraDoc is not null && extraDoc.RefDocId == catDoc.Id && extraDoc.IssuePlaceId == catDoc.IssuePlaceId, "cấp thêm chỉ chọn tổ: hệ thống tự gắn phiếu cấp của nhà cắt");
+Ok(Dialog.LastMessage?.Contains("KHÔNG làm tổ dư / thiếu") == true, "cấp thêm hỏi lý do + PIN quản lý");
+Click("Xác nhận");
 var vcBal = x.Stock.CarryClosing(oid, x.Cat.MaterialId("AP-VC"), IssueScopes.Place, catDoc.IssuePlaceId);
 Note($"Số dư vải chính nhà cắt: {Ui.N(vcBal)}");
 Go("Cân đối tổ");

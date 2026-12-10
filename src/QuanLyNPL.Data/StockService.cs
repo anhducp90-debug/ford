@@ -142,7 +142,7 @@ public sealed class StockService(SqliteConnection c)
         Db.Exec(c, "UPDATE stock_doc SET status='CONFIRMED', confirmed_at=$t WHERE id=$i", tx, ("$t", Db.Date(realNow)), ("$i", docId));
         AuditLog.Write(c, "stock_doc", "Xác nhận", doc.no, null,
             string.Join("; ", lines.Select(l => $"{l.code} {AuditLog.Signed(sign * l.qty)}")),
-            doc.type switch { "IN" => doc.sub == OpeningKind ? "Tồn đầu kỳ" : "Nhập kho", "OUT" when OtherOutKinds.Any(k => k.Code == doc.sub) => "Xuất khác – " + OtherOutLabel(doc.sub), "RETURN" => "Trả NPL", "OUT" => isIssue ? "Xuất cấp phát" : isSupplement ? (doc.sub == "BU_HAO_HUT" ? "Xuất bù hao hụt" : "Xuất bù thiếu") : "Xuất kho", "ADJUST_UP" => "Điều chỉnh tăng", _ => "Điều chỉnh giảm" },
+            doc.type switch { "IN" => doc.sub == OpeningKind ? "Tồn đầu kỳ" : "Nhập kho", "OUT" when OtherOutKinds.Any(k => k.Code == doc.sub) => "Xuất khác – " + OtherOutLabel(doc.sub), "RETURN" => "Trả NPL", "OUT" => isIssue ? "Xuất cấp phát" : isSupplement ? (doc.sub == "BU_HAO_HUT" ? "Cấp thêm ngoài định mức" : "Xuất bù thiếu") : "Xuất kho", "ADJUST_UP" => "Điều chỉnh tăng", _ => "Điều chỉnh giảm" },
             docId, tx);
         tx.Commit();
     }

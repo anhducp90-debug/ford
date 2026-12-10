@@ -344,7 +344,7 @@ public sealed class DashboardScreen : Screen
             new Item($"{o.No} · {o.Product}", $"Khách {o.Customer} · {Ui.N(o.OrderedSets)} bộ", "sẵn sàng", "ok", () =>
             {
                 var t = X.Reports.SettlementReport(o.Id);
-                var body = Plain(new[] { "Nơi nhận", "Mã NPL", "ĐVT", "Nhu cầu", "Đã cấp", "Bù hao hụt", "Trả" },
+                var body = Plain(new[] { "Nơi nhận", "Mã NPL", "ĐVT", "Nhu cầu", "Đã cấp", "Cấp thêm ngoài ĐM", "Trả" },
                     t.Rows.Select(r => new[] { Ui.Cell(r[0]), Ui.Cell(r[1]), Ui.Cell(r[3]), Ui.Cell(r[4]), Ui.Cell(r[5]), Ui.Cell(r[6]), Ui.Cell(r[7]) }), new HashSet<int> { 3, 4, 5, 6 });
                 return new Detail($"Đơn {o.No}", "Tóm tắt cấp – dùng – trả", body,
                     Act("Quyết toán & đóng đơn", () => App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(o.Id)), true));
@@ -353,10 +353,10 @@ public sealed class DashboardScreen : Screen
     void ModalLoss(DateTime from, DateTime to)
     {
         var t = X.Reports.LossReport(new ReportFilter(from, to, CustomerId: _cust));
-        MasterDetail("Hao hụt vượt định mức", $"Phần phải bù thêm ngoài định mức, {Ui.D(from)} – {Ui.D(to)}.", t.Rows.GroupBy(r => (string)r[0]!).Select(g =>
+        MasterDetail("Hao hụt vượt định mức", $"Phần cấp thêm ngoài định mức (hỏng, mất…), {Ui.D(from)} – {Ui.D(to)}.", t.Rows.GroupBy(r => (string)r[0]!).Select(g =>
             new Item($"Đơn {g.Key}", string.Join(", ", g.Select(r => (string)r[1]!).Distinct()), $"{g.Count()} mã", "warn", () =>
-                new Detail($"Đơn {g.Key}", "Mã NPL phải bù hao hụt", Plain(new[] { "Tổ / nơi nhận", "Mã NPL", "Tên", "ĐVT", "Định mức", "Bù hao hụt", "Vượt" },
-                    g.Select(r => new[] { Ui.Cell(r[1]), Ui.Cell(r[3]), Ui.Cell(r[4]), Ui.Cell(r[5]), Ui.Cell(r[6]), Ui.Cell(r[7]), r[8] is null ? "" : Ui.Cell(r[8]) + "%" }), new HashSet<int> { 4, 5, 6 }, 6, Ui.Warn),
+                new Detail($"Đơn {g.Key}", "Mã NPL cấp thêm ngoài định mức", Plain(new[] { "Tổ / nơi nhận", "Mã NPL", "Tên", "ĐVT", "Định mức", "Cấp thêm", "Vượt", "Lý do" },
+                    g.Select(r => new[] { Ui.Cell(r[1]), Ui.Cell(r[3]), Ui.Cell(r[4]), Ui.Cell(r[5]), Ui.Cell(r[6]), Ui.Cell(r[7]), r[8] is null ? "" : Ui.Cell(r[8]) + "%", Ui.Cell(r[9]) }), new HashSet<int> { 4, 5, 6 }, 6, Ui.Warn),
                     Act("Mở báo cáo hao hụt", () => App.Main.Go("Hao hụt vượt định mức"))))).ToList());
     }
 

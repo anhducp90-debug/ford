@@ -11,7 +11,7 @@ internal static class DocText
 {
     public static string Type(DocRow d) => d.ReversalOf is not null ? "Hủy phiếu" : d.Kind == TransferService.Kind ? (d.Type == "OUT" ? "Chuyển sang KH khác" : "Nhận từ KH khác") : d.Type switch
     {
-        "IN" => d.SubKind == StockService.OpeningKind ? "Tồn đầu kỳ" : "Nhập", "OUT" when StockService.OtherOutKinds.Any(k => k.Code == d.SubKind) => "Xuất khác – " + StockService.OtherOutLabel(d.SubKind), "OUT" => d.RefDocId is not null ? (d.SubKind == "BU_HAO_HUT" ? "Bù hao hụt" : "Bù thiếu") : d.Scope is not null ? "Cấp phát" : "Xuất", "RETURN" => "Trả",
+        "IN" => d.SubKind == StockService.OpeningKind ? "Tồn đầu kỳ" : "Nhập", "OUT" when StockService.OtherOutKinds.Any(k => k.Code == d.SubKind) => "Xuất khác – " + StockService.OtherOutLabel(d.SubKind), "OUT" => d.RefDocId is not null ? (d.SubKind == "BU_HAO_HUT" ? "Cấp thêm ngoài ĐM" : "Bù thiếu") : d.Scope is not null ? "Cấp phát" : "Xuất", "RETURN" => "Trả",
         "ADJUST_UP" => "Điều chỉnh tăng", "ADJUST_DOWN" => "Điều chỉnh giảm", _ => d.Type
     };
     public static string Status(string s) => s == "DRAFT" ? "Nháp" : "Đã xác nhận";
@@ -465,7 +465,7 @@ public sealed class CheckScreen : Screen
     }
 
     public override string Title => "Kiểm tra khả năng đáp ứng";
-    public override string Subtitle => "Cân đối = Đã cấp cho đơn + Tồn thực tế − Giữ cho đơn khác − Nhu cầu (dương = thừa, âm = thiếu). Các cột bên phải tự cân: Tồn thực tế = Đã nhập − Đã cấp cho đơn − Bù hao hụt − Xuất khác / điều chỉnh. Thiếu BOM/định mức thì báo CHƯA ĐỦ DỮ LIỆU, không kết luận đủ.";
+    public override string Subtitle => "Cân đối = Đã cấp cho đơn + Tồn thực tế − Giữ cho đơn khác − Nhu cầu (dương = thừa, âm = thiếu). Các cột bên phải tự cân: Tồn thực tế = Đã nhập − Đã cấp cho đơn − Cấp thêm ngoài ĐM − Xuất khác / điều chỉnh. Thiếu BOM/định mức thì báo CHƯA ĐỦ DỮ LIỆU, không kết luận đủ.";
     long? _order; bool _onlyShort; string? _mat; string _resQty = "";
 
     public CheckScreen(long? orderId = null) { _order = orderId; }

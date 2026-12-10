@@ -368,6 +368,33 @@ public static class Dialog
         return result;
     }
 
+    /// <summary>Cấp thêm ngoài định mức: chọn nhóm lý do (hỏng hóc, mất mát, lỗi NPL, khác – ghi rõ) + PIN quản lý. Trả lý do đã ghép, null nếu hủy.</summary>
+    public static async Task<string?> ExtraIssueReason(string message)
+    {
+        LastMessage = message;
+        if (AutoAnswer is not null) return AutoAnswer == true ? "Hỏng hóc: Kiểm thử tự động" : null;
+        string? result = null;
+        var w = Make(ExtraIssue.Label, message);
+        var group = new ComboBox { ItemsSource = ExtraIssue.Reasons, SelectedIndex = 0, Width = 200, HorizontalAlignment = HorizontalAlignment.Left };
+        var detail = new TextBox { Watermark = "Chi tiết (bắt buộc khi chọn \"Khác\")", AcceptsReturn = false };
+        var pin = new TextBox { Watermark = "PIN quản lý", PasswordChar = '•', Width = 160, HorizontalAlignment = HorizontalAlignment.Left };
+        var err = new TextBlock { Foreground = Ui.Bad };
+        var ok = Ui.Btn("Đồng ý", () =>
+        {
+            string why;
+            try { why = ExtraIssue.Reason(group.SelectedItem as string, detail.Text); } catch (BusinessException ex) { err.Text = ex.Message; return; }
+            try { if (!App.X.Pin.VerifyManager(pin.Text ?? "")) { err.Text = App.X.Pin.BlockedSeconds > 0 ? $"Nhập sai nhiều lần. Tạm khóa {App.X.Pin.BlockedSeconds} giây." : "PIN quản lý không đúng."; pin.Text = ""; return; } }
+            catch (BusinessException ex) { err.Text = ex.Message; pin.Text = ""; return; }
+            result = why; w.Close();
+        }, primary: true);
+        var panel = (StackPanel)w.Content!;
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new TextBlock { Text = "Lý do", VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Ink }, group } });
+        panel.Children.Add(detail); panel.Children.Add(pin); panel.Children.Add(err);
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { Ui.Btn("Hủy", () => w.Close()), ok } });
+        await w.ShowDialog(App.Main);
+        return result;
+    }
+
     static Window Make(string title, string message) => new()
     {
         Title = title, Width = 520, SizeToContent = SizeToContent.Height, MaxHeight = 640, CanResize = false,

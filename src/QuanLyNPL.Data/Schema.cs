@@ -266,6 +266,10 @@ CREATE TABLE fg_pack_line(pack_id INTEGER NOT NULL REFERENCES fg_pack(id), size_
 ALTER TABLE place ADD COLUMN phone TEXT;
 ALTER TABLE customer ADD COLUMN address TEXT;
 ALTER TABLE customer ADD COLUMN phone TEXT;
+",
+@"
+-- Cấp thêm ngoài định mức (hỏng, mất…): lý do bắt buộc, in trên phiếu và báo cáo hao hụt.
+ALTER TABLE stock_doc ADD COLUMN extra_reason TEXT;
 "
     };
 }

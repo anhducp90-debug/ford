@@ -521,3 +521,22 @@ Yêu cầu: thêm địa chỉ và số điện thoại liên hệ cho Nơi xu�
 5. **Logo GS (chữ G xanh navy có móc áo, chữ S cam)** dùng cho ứng dụng và website.
    - Ứng dụng: thanh menu và màn khóa PIN dùng logo nền trong suốt. Biểu tượng cửa sổ, thanh tác vụ và bộ cài dùng logo trên nền trắng bo góc, vì chữ G xanh navy chìm trên nền tối.
    - Website: logo đầu trang, biểu tượng tab (favicon) và biểu tượng iOS. Ở chế độ tối, logo đặt trên ô trắng bo góc.
+
+## 45. Cấp thêm ngoài định mức (hỏng, mất…) và sắp xếp lại menu (12/2026)
+
+Tình huống: tổ đã nhận đủ theo định mức BOM nhưng cần cấp thêm vài mã NPL do hỏng hóc, mất mát. Số liệu phải được tổng hợp khi quyết toán cho tổ nhưng không đưa vào cân đối dư / thiếu so với định mức.
+
+1. **Cách ghi sổ giữ nguyên.** Đây là loại phiếu bù hao hụt đã có (mã nội bộ `BU_HAO_HUT`): sổ cân đối ghi hao hụt = số cấp, nên số dư của tổ không đổi; tồn kho vẫn bị trừ; quyết toán và báo cáo "Hao hụt vượt định mức" cộng riêng phần này.
+2. **Đổi tên trên giao diện:** "Cấp thêm ngoài định mức (hỏng, mất…)". Phiếu in "PHIẾU XUẤT KHO (CẤP THÊM NGOÀI ĐỊNH MỨC)". Cột quyết toán, cảnh báo thiếu, tổng quan: "Cấp thêm ngoài ĐM". Màn hình "Trả NPL & xuất bù" đổi thành "Trả NPL & cấp bổ sung".
+3. **Lý do bắt buộc + PIN quản lý.** Nhóm lý do: Hỏng hóc / Mất mát / Lỗi NPL / Khác (Khác phải ghi rõ). Lưu ở `stock_doc.extra_reason` (cột riêng, không dùng `over_reason` vì cột đó đánh dấu cấp vượt đơn trên Tổng quan). Ghi nhật ký "Cấp thêm ngoài định mức". Phiếu in dòng "Lý do cấp thêm". Báo cáo hao hụt có cột "Lý do".
+4. **Chỉ chọn tổ / nơi nhận.** Không phải chọn phiếu cấp gốc. Phần mềm tự gắn phiếu cấp phát đã xác nhận mới nhất của tổ đó (để biết đơn, loại BOM, nơi xuất). Không cần chọn khâu: sổ cân đối tính theo nơi nhận, không tách khâu. Bù thiếu cũng chọn theo tổ như vậy.
+5. **Menu 8 nhóm theo nghiệp vụ** (trước là 11 nhóm). Tên từng mục giữ nguyên (trừ màn Trả NPL & cấp bổ sung), số mục hiện không tăng.
+   - Tổng quan.
+   - Đơn hàng sản xuất: Đơn hàng, Kiểm tra đáp ứng, Điều chỉnh đơn, Quyết toán & đóng đơn.
+   - Cấp phát cho tổ: Cấp phát cho tổ, Trả NPL & cấp bổ sung, Điều chuyển NPL dư, Cân đối tổ, Tiến độ cấp phát theo size, Hao hụt vượt định mức.
+   - Kho NPL: Phiếu nhập, Xuất khác, Chuyển NPL giữa khách hàng, Kiểm kê & điều chỉnh tồn.
+   - Báo cáo kho NPL: Tồn hiện tại, Nhập – xuất – tồn, Thẻ kho, Lịch sử giao dịch, Báo cáo nhập kho, Báo cáo xuất kho, Hàng sắp hết.
+   - Kho thành phẩm: giữ nguyên.
+   - Danh mục & định mức: Khách hàng, NPL, Nơi xuất / Nơi nhận, Mã hàng, Chủng loại, Lưới size, BOM & định mức, Định mức một bộ, Gói cấu hình mã hàng.
+   - Quản trị: Sao lưu / Phục hồi, Bảo mật & khóa PIN, Khóa sổ & kiểm tra dữ liệu, Nhật ký thay đổi, Lịch sử cấu hình, Dọn dữ liệu.
+   - Các mục ẩn trước đây (Số bộ tối đa, Nhu cầu theo đơn, Đáp ứng đơn hàng, Cân đối cấp phát, Tồn theo nhóm, Tồn vượt tối đa, Tồn lâu ngày, Theo NCC, Nhà cung cấp, Việc cần làm, Tra cứu nhanh) vẫn ẩn, vẫn mở được từ Tổng quan và các nút liên quan; đã xếp vào nhóm đúng nghiệp vụ.

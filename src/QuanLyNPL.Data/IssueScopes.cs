@@ -38,5 +38,24 @@ public static class IssueScopes
     }
 }
 
-/// <summary>Loại xuất bù: bù thiếu (tính vào cân đối) hoặc bù hao hụt vượt định mức (ghi là tiêu hao, không làm số dư dương).</summary>
+/// <summary>
+/// Loại cấp bổ sung cho nơi nhận: bù thiếu (tính vào cân đối) hoặc cấp thêm ngoài định mức do hỏng, mất… (mã nội bộ BuHaoHut / BU_HAO_HUT:
+/// ghi là hao hụt, không làm nơi nhận dư / thiếu; tổng hợp riêng khi quyết toán).
+/// </summary>
 public enum SupplementKind { BuThieu, BuHaoHut }
+
+public static class ExtraIssue
+{
+    public const string Label = "Cấp thêm ngoài định mức";
+    /// <summary>Nhóm lý do cấp thêm; "Khác" phải ghi rõ.</summary>
+    public static readonly string[] Reasons = { "Hỏng hóc", "Mất mát", "Lỗi NPL", "Khác" };
+
+    /// <summary>Ghép lý do: "Nhóm: chi tiết". Nhóm bắt buộc; "Khác" bắt buộc ghi chi tiết.</summary>
+    public static string Reason(string? group, string? detail)
+    {
+        group = group?.Trim(); detail = string.IsNullOrWhiteSpace(detail) ? null : detail.Trim();
+        if (string.IsNullOrEmpty(group)) throw new BusinessException("Chọn lý do cấp thêm (hỏng hóc, mất mát, lỗi NPL, khác).");
+        if (group == "Khác" && detail is null) throw new BusinessException("Lý do \"Khác\": ghi rõ lý do cấp thêm.");
+        return detail is null ? group : $"{group}: {detail}";
+    }
+}

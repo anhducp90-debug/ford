@@ -161,14 +161,48 @@ public class PlaceBalanceTests
         Assert.Contains(iss.SupplementWarnings(d1, new[] { ("CHI", 1m) }, SupplementKind.BuHaoHut), w => w.Contains("không có trong định mức"));
         var b1 = iss.CreateSupplement(d1, "B1", new[] { ("VAI", 2m) }, SupplementKind.BuThieu); f.Stock.Confirm(b1);
         Assert.Equal(0m, f.Closing(o, "VAI", "CAT"));
-        var b2 = iss.CreateSupplement(d1, "B2", new[] { ("VAI", 3m) }, SupplementKind.BuHaoHut); f.Stock.Confirm(b2);   // cắt hỏng
+        var b2 = iss.CreateSupplement(d1, "B2", new[] { ("VAI", 3m) }, SupplementKind.BuHaoHut, "Hỏng hóc"); f.Stock.Confirm(b2);   // cắt hỏng
         Assert.Equal(0m, f.Closing(o, "VAI", "CAT"));                            // hao hụt không làm số dư dương
         Assert.Equal(477m, f.Stock.OnHand("VAI"));                              // nhưng vẫn trừ tồn kho
         Assert.Equal(20m, f.Stock.IssuedNet(o, "VAI"));                         // đã cấp ròng không tính phần hao hụt
         var loss = new ReportService(f.C, f.Orders, f.Stock).LossReport(new ReportFilter(OrderId: o)).Rows.Single();
         Assert.Equal((3m, 15m), ((decimal)loss[7]!, (decimal)loss[8]!));        // 3/20 = 15%
-        Assert.Contains(new ReportService(f.C, f.Orders, f.Stock).TransactionHistory(new ReportFilter()).Rows, r => (string)r[2]! == "Xuất bù hao hụt");
+        Assert.Equal("Hỏng hóc", loss[9]);
+        Assert.Contains(new ReportService(f.C, f.Orders, f.Stock).TransactionHistory(new ReportFilter()).Rows, r => (string)r[2]! == "Cấp thêm ngoài định mức");
         Assert.Equal(20m, iss.Objects(o, T).Sum(x => x.Sizes.Sum(p => p.Issued)));   // phiếu bù không cộng thêm số lượng sản phẩm
+    }
+
+    [Fact]
+    public void ExtraIssue_NeedsReason_ChosenByPlace_SummedInSettlement_NotInBalance()
+    {
+        var (f, iss, o) = Setup();
+        var d1 = Cut(f, o, "X1", "CAT", 4); Issue(f, iss, d1, ("VAI", 8m));
+        var d2 = Cut(f, o, "X2", "CAT", 6); Issue(f, iss, d2, ("VAI", 12m));
+        var cat = f.Place("CAT");
+        // Lý do bắt buộc; nhóm "Khác" phải ghi rõ
+        Assert.Throws<BusinessException>(() => iss.CreateSupplementForPlace(o, cat, "B0", new[] { ("VAI", 1m) }, SupplementKind.BuHaoHut));
+        Assert.Throws<BusinessException>(() => iss.CreateSupplementForPlace(o, cat, "B0", new[] { ("VAI", 1m) }, SupplementKind.BuHaoHut, "  "));
+        Assert.Throws<BusinessException>(() => ExtraIssue.Reason("Khác", " "));
+        Assert.Throws<BusinessException>(() => ExtraIssue.Reason(null, "x"));
+        Assert.Equal("Mất mát: rơi 1 cuộn", ExtraIssue.Reason("Mất mát", " rơi 1 cuộn "));
+        Assert.Equal("Lỗi NPL", ExtraIssue.Reason("Lỗi NPL", null));
+        // Chỉ chọn tổ: tự gắn phiếu cấp mới nhất của tổ đó (không phải chọn phiếu gốc / khâu)
+        Assert.Equal(d2, iss.LatestIssueDoc(o, cat));
+        Assert.Contains(iss.IssuedPlaces(o), p => p.Id == cat);
+        Assert.Throws<BusinessException>(() => iss.CreateSupplementForPlace(o, f.Place("TO2"), "B0", new[] { ("VAI", 1m) }, SupplementKind.BuHaoHut, "Hỏng hóc"));
+        var b = iss.CreateSupplementForPlace(o, cat, "B1", new[] { ("VAI", 2m) }, SupplementKind.BuHaoHut, "Mất mát: rơi 1 cuộn");
+        var doc = new Queries(f.C).Docs().Single(x => x.Id == b);
+        Assert.Equal((d2, "BU_HAO_HUT", (long?)cat), (doc.RefDocId!.Value, doc.SubKind, doc.IssuePlaceId));
+        Assert.Equal("Mất mát: rơi 1 cuộn", Db.Scalar(f.C, "SELECT extra_reason FROM stock_doc WHERE id=" + b));
+        Assert.Contains("Mất mát: rơi 1 cuộn", doc.Note);
+        Assert.Equal(1L, Db.Scalar(f.C, "SELECT COUNT(*) FROM audit_log WHERE action='Cấp thêm ngoài định mức' AND reason='Mất mát: rơi 1 cuộn'"));
+        f.Stock.Confirm(b);
+        using (var pdf = new MemoryStream()) { VoucherPdf.Generate(f.C, b, pdf); Assert.True(pdf.Length > 1000); }   // phiếu in "Lý do cấp thêm"
+        Assert.Equal(0m, f.Closing(o, "VAI", "CAT"));                            // không làm tổ dư / thiếu
+        var s = iss.Settlement(o).Single(x => x.Material == "VAI");
+        Assert.Equal((2m, 0m), (s.Loss, s.Due));                                  // nhưng được tổng hợp khi quyết toán
+        var loss = new ReportService(f.C, f.Orders, f.Stock).LossReport(new ReportFilter(OrderId: o)).Rows.Single();
+        Assert.Equal("Mất mát: rơi 1 cuộn", loss[9]);
     }
 
     [Fact]

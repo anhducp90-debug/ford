@@ -324,7 +324,7 @@ public class IssuedCountsTowardsDemandTests
         var o1 = f.Orders.CreateOrder(f.Prod, "O1", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 10) });   // cần 20
         f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 50m) }));
         var d = f.IssueDraft(o1, "X1"); f.Iss.SetActual(d, "VAI", 12m); f.Stock.Confirm(d);
-        f.Stock.Confirm(f.Iss.CreateSupplement(d, "B1", new[] { ("VAI", 2m) }, SupplementKind.BuHaoHut));
+        f.Stock.Confirm(f.Iss.CreateSupplement(d, "B1", new[] { ("VAI", 2m) }, SupplementKind.BuHaoHut, "Hỏng hóc"));
         f.Stock.Confirm(f.Stock.CreateDraft("ADJUST_DOWN", "DC1", new[] { ("VAI", 1m) }));
         f.Stock.Confirm(f.Stock.CreateDraft("OUT", "XK1", new[] { ("VAI", 3m) }));
         var l = f.Stock.CheckOrder(o1, f.Orders).Lines.Single();

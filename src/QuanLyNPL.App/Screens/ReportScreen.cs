@@ -38,12 +38,12 @@ public sealed class ReportScreen : Screen
         "over" => "Mã có tồn thực tế lớn hơn tồn tối đa: cân nhắc dừng đặt hàng, điều chuyển hoặc dùng cho đơn khác.",
         "slow" => "Mã còn tồn nhưng không có phiếu xuất đã xác nhận trong số ngày đã chọn (tính từ lần xuất gần nhất; chưa xuất bao giờ thì từ lần nhập đầu tiên).",
         "supplier" => "Theo phiếu nhập đã xác nhận trong kỳ có ghi nhà cung cấp: số phiếu, số dòng, dòng giao thiếu / thừa so với chứng từ, tỷ lệ giao đủ (trên các dòng có số lượng chứng từ).",
-        "hist" => "Mọi biến động tồn đã xác nhận (nhập, xuất cấp phát, xuất bù, trả, điều chỉnh kiểm kê, chuyển NPL) kèm khách hàng, đơn, phạm vi, nơi xuất, nơi nhận, ghi chú.",
+        "hist" => "Mọi biến động tồn đã xác nhận (nhập, xuất cấp phát, xuất bù / cấp thêm, trả, điều chỉnh kiểm kê, chuyển NPL) kèm khách hàng, đơn, phạm vi, nơi xuất, nơi nhận, ghi chú.",
         "card" => "Thẻ kho của một mã NPL: tồn đầu kỳ, từng phiếu nhập/xuất trong kỳ với tồn sau mỗi giao dịch, cộng phát sinh và tồn cuối kỳ.",
-        "short" => "Cân đối = Đã cấp cho đơn + Tồn thực tế − Giữ cho đơn khác − Nhu cầu: dương là thừa, âm là thiếu. Các cột bên phải tự cân: Tồn thực tế = Đã nhập − Đã cấp cho đơn − Bù hao hụt − Xuất khác / điều chỉnh. Tồn khả dụng = Tồn thực tế − Giữ cho đơn (phiếu cấp nháp) − Giữ cho đơn khác.",
-        "settle" => "Theo nơi nhận / loại BOM / mã NPL: nhu cầu (định mức × số lượng đã cấp), đã cấp, bù hao hụt, trả/chuyển đi, số dư (dư – thiếu – đủ).",
+        "short" => "Cân đối = Đã cấp cho đơn + Tồn thực tế − Giữ cho đơn khác − Nhu cầu: dương là thừa, âm là thiếu. Các cột bên phải tự cân: Tồn thực tế = Đã nhập − Đã cấp cho đơn − Cấp thêm ngoài ĐM − Xuất khác / điều chỉnh. Tồn khả dụng = Tồn thực tế − Giữ cho đơn (phiếu cấp nháp) − Giữ cho đơn khác.",
+        "settle" => "Theo nơi nhận / loại BOM / mã NPL: nhu cầu (định mức × số lượng đã cấp), đã cấp, cấp thêm ngoài định mức (hỏng, mất…), trả/chuyển đi, số dư (dư – thiếu – đủ).",
         "progress" => "Theo loại BOM / chủng loại / size: số lượng đơn, đã cấp, đang nháp, còn lại – kiểm soát tổng số lượng cấp không vượt đơn hàng.",
-        "loss" => "Xuất bù hao hụt vượt định mức theo đơn / nơi nhận / mã NPL, so với nhu cầu theo định mức đã cấp.",
+        "loss" => "Phần cấp thêm ngoài định mức (hỏng, mất…) theo đơn / nơi nhận / mã NPL, so với nhu cầu theo định mức đã cấp, kèm lý do.",
         "max" => "Theo cơ cấu size của đơn: số bộ tối đa = tổng số bộ × min(tồn khả dụng / nhu cầu) của mọi mã NPL. Riêng từng size: số bộ tối đa nếu chỉ sản xuất size đó (các size không cộng với nhau).",
         _ => ""
     };
