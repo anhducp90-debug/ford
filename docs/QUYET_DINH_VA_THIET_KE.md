@@ -518,4 +518,6 @@ Yêu cầu: thêm địa chỉ và số điện thoại liên hệ cho Nơi xu�
    - Phiếu thành phẩm (tiếng Việt, tiếng Nga): phiếu xuất in địa chỉ, điện thoại của khách hàng nhận hàng; phiếu nhập in của nơi giao.
    - Đầu phiếu in điện thoại đơn vị.
    - Chưa khai báo thì in dòng chấm để ghi tay, không bỏ trống dòng.
-5. **Logo ứng dụng** thay bằng logo mới (móc áo, cuộn vải, thùng hàng): biểu tượng cửa sổ, thanh menu, màn khóa PIN, bộ cài.
+5. **Logo GS (chữ G xanh navy có móc áo, chữ S cam)** dùng cho ứng dụng và website.
+   - Ứng dụng: thanh menu và màn khóa PIN dùng logo nền trong suốt. Biểu tượng cửa sổ, thanh tác vụ và bộ cài dùng logo trên nền trắng bo góc, vì chữ G xanh navy chìm trên nền tối.
+   - Website: logo đầu trang, biểu tượng tab (favicon) và biểu tượng iOS. Ở chế độ tối, logo đặt trên ô trắng bo góc.
