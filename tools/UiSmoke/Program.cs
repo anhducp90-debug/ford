@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using QuanLyNPL.App;
 using QuanLyNPL.Core;
 using QuanLyNPL.Data;
+using Microsoft.Data.Sqlite;
 
 Console.Error.WriteLine("start");
 var outDir = args.Length > 0 ? args[0] : "shots";
@@ -688,9 +689,17 @@ Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains
     try { DataVault.Prepare(liteDir, MachineIdentity.FromSeed("WIN|MAY-KHAC")); Expect(false, "mã hóa: máy khác không mở được dữ liệu"); }
     catch (RecoveryCodeNeededException) { Expect(true, "mã hóa: chép thư mục sang máy khác cần mã khôi phục"); }
     Go("Bảo mật & khóa PIN"); Shot(w, "L08_lite_ma_khoi_phuc");
-    Expect(All<Button>().Any(b => b.Content as string == "Xem mã khôi phục…"), "mã hóa: Bảo mật có nút xem mã khôi phục");
-    Click("Xem mã khôi phục…");
-    Expect(x.Q.Audit(new AuditFilter()).Any(r => r.Action == "Xem mã khôi phục"), "mã hóa: xem mã khôi phục cần PIN, ghi nhật ký");
+    Expect(!All<Button>().Any(b => (b.Content as string ?? "").StartsWith("Xem mã khôi phục")) && All<Button>().Any(b => b.Content as string == "Đổi mã khôi phục…"),
+        "mã hóa: không có nút xem lại mã khôi phục (biết PIN cũng không lấy được mã), chỉ có đổi mã");
+    var oldCode = x.Vault.RecoveryCode; var oldKey = x.Vault.Key;
+    Recovery.AutoCode = DataVault.NewCode(); Click("Đổi mã khôi phục…");
+    Expect(x.Vault.RecoveryCode == oldCode, "mã hóa: đổi mã khôi phục bị chặn khi nhập sai mã hiện tại");
+    Recovery.AutoCode = oldCode; Click("Đổi mã khôi phục…");
+    Expect(x.Vault.RecoveryCode != oldCode && x.Vault.CodeConfirmed && Db.KeyOf(x.C) == x.Vault.Key && x.Q.Audit(new AuditFilter()).Any(r => r.Action == "Đổi mã khôi phục"),
+        "mã hóa: đổi mã khôi phục (cần mã hiện tại + PIN), dữ liệu mã hóa lại, mã mới hiện để ghi lại");
+    x.C.Close(); SqliteConnection.ClearAllPools();
+    Expect(!Db.CanOpen(x.DbPath, oldKey) && Db.CanOpen(x.DbPath, x.Vault.Key), "mã hóa: sau khi đổi mã, mã cũ không mở được dữ liệu");
+    x.C.Open(); Db.Exec(x.C, $"PRAGMA key = \"x'{Convert.ToHexString(x.Vault.Key)}'\";");
     Go("Sao lưu / Phục hồi"); Shot(w, "L09_lite_sao_luu");
     Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(liteDir) || t.Contains("data.db")), "ẩn đường dẫn: màn Sao lưu không hiện đường dẫn dữ liệu");
     foreach (var (win, file) in new (Window, string)[] { (Recovery.CodeWindow(x.Vault, true), "L10_ma_khoi_phuc_lan_dau"),

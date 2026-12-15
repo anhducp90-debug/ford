@@ -6,7 +6,7 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
 0. Mã hóa dữ liệu
    - Dữ liệu và bản sao lưu được mã hóa theo máy: chép sang máy khác không đọc được.
    - Lần đầu mở, phần mềm cấp MÃ KHÔI PHỤC (24 ký tự): chủ doanh nghiệp ghi lại, cất riêng.
-     Xem lại: Quản trị > Bảo mật & khóa PIN > Xem mã khôi phục (cần PIN quản lý).
+     Mã chỉ hiện một lần, không xem lại được. Nghi lộ mã: Quản trị > Bảo mật & khóa PIN > Đổi mã khôi phục.
    - Máy hỏng / máy mới: cài phần mềm > Quản trị > Sao lưu / Phục hồi > Phục hồi từ tệp > nhập mã khôi phục.
      Mất mã khôi phục + hỏng máy = mất dữ liệu.
 

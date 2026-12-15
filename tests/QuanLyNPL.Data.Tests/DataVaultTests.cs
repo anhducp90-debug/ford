@@ -130,3 +130,32 @@ public class DataVaultTests : IDisposable
         Assert.True(Db.IsPlain(db));
     }
 }
+
+public class DataVaultRotateTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "gs_rot_" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { SqliteConnection.ClearAllPools(); try { Directory.Delete(_root, true); } catch (IOException) { } }
+
+    [Fact]
+    public void Rotate_NeedsCurrentCode_ReEncryptsDataAndBackups_OldCodeUseless()
+    {
+        var m = MachineIdentity.FromSeed("MAY-R");
+        var v = DataVault.Prepare(_root, m); v.ConfirmCode(m);
+        var bdir = Path.Combine(_root, "backups");
+        using var c = Db.Open(v.DbPath, v.Key);
+        new CatalogRepository(c).AddCustomer("RK", "Khách");
+        new BackupService(c).Backup(Path.Combine(bdir, "TuDong_1.db"));
+        var oldCode = v.RecoveryCode; var oldKey = v.Key;
+        Assert.Throws<BusinessException>(() => v.Rotate(c, m, DataVault.NewCode(), new[] { bdir }));
+        Assert.Equal(oldCode, v.RecoveryCode);
+        v.Rotate(c, m, oldCode.ToLowerInvariant(), new[] { bdir });
+        Assert.NotEqual(oldCode, v.RecoveryCode);
+        Assert.False(v.CodeConfirmed);
+        Assert.Equal("RK", (string)Db.Scalar(c, "SELECT code FROM customer")!);   // dữ liệu đang mở vẫn dùng tiếp
+        c.Close(); SqliteConnection.ClearAllPools();
+        Assert.False(Db.CanOpen(v.DbPath, oldKey)); Assert.True(Db.CanOpen(v.DbPath, v.Key));
+        Assert.False(Db.CanOpen(Path.Combine(bdir, "TuDong_1.db"), oldKey)); Assert.True(Db.CanOpen(Path.Combine(bdir, "TuDong_1.db"), v.Key));
+        Assert.Equal(v.RecoveryCode, DataVault.Prepare(_root, m).RecoveryCode);
+        Assert.Throws<BusinessException>(() => DataVault.FromCode(_root, MachineIdentity.FromSeed("MAY-KHAC"), oldCode));   // mã cũ vô dụng
+    }
+}

@@ -25,8 +25,8 @@ public sealed class DataVault
     const int KdfIterations = 200_000;
 
     public string Dir { get; }
-    public string RecoveryCode { get; }
-    public byte[] Key { get; }
+    public string RecoveryCode { get; private set; }
+    public byte[] Key { get; private set; }
     /// <summary>Chủ dữ liệu đã xác nhận ghi lại mã khôi phục chưa.</summary>
     public bool CodeConfirmed { get; private set; }
     /// <summary>Lần mở này vừa mã hóa dữ liệu cũ (chưa mã hóa) – thông báo cho người dùng.</summary>
@@ -155,6 +155,31 @@ public sealed class DataVault
         var aside = dir.TrimEnd(Path.DirectorySeparatorChar) + "_khong_mo_duoc_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
         Directory.Move(dir, aside);
         return aside;
+    }
+
+    /// <summary>
+    /// Đổi mã khôi phục (vd. nghi mã cũ bị lộ): phải nhập ĐÚNG mã hiện tại – chỉ biết PIN thì không lấy được mã để mở dữ liệu ở máy khác.
+    /// Mã hóa lại dữ liệu đang mở và các bản sao lưu trong <paramref name="backupFolders"/> bằng mã mới; mã mới chưa xác nhận (phải hiện cho chủ dữ liệu ghi lại).
+    /// Bản sao lưu đã chép ra nơi khác trước đó vẫn mở bằng mã cũ.
+    /// </summary>
+    public void Rotate(SqliteConnection c, MachineIdentity m, string currentCode, IEnumerable<string> backupFolders)
+    {
+        if (Normalize(currentCode) != RecoveryCode) throw new BusinessException("Mã khôi phục hiện tại không đúng.");
+        var oldKey = Key;
+        var code = NewCode(); var key = KeyFromCode(code);
+        Db.Rekey(c, key);
+        RecoveryCode = code; Key = key; CodeConfirmed = false;
+        Save(m);
+        foreach (var dir in backupFolders.Where(Directory.Exists))
+            foreach (var f in Directory.GetFiles(dir, "*.db"))
+                try
+                {
+                    if (!Db.CanOpen(f, oldKey)) continue;
+                    var tmp = f + ".rk.tmp";
+                    Db.Export(f, oldKey, tmp, key);
+                    File.Move(tmp, f, overwrite: true);
+                }
+                catch (Exception ex) when (ex is IOException or SqliteException or UnauthorizedAccessException) { MigrationNotes.Add($"Không mã hóa lại được bản sao lưu {Path.GetFileName(f)}: {ex.Message}"); }
     }
 
     // ---------------- Mã hóa dữ liệu cũ ----------------

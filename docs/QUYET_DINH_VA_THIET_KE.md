@@ -577,7 +577,8 @@ Chủ dự án yêu cầu: "Trước khi build cần cơ chế ẩn các đườ
    - Chép thư mục sang máy khác hoặc cài lại Windows thì không gỡ được tệp khóa. Phần mềm hỏi mã khôi phục, hoặc cho "Bắt đầu với dữ liệu trống" (thư mục cũ được cất sang tên khác, không xóa). Nhập đúng mã thì tệp khóa được bọc lại cho máy mới.
 4. **Mã khôi phục hiện lần đầu** (máy mới, hoặc lần đầu cập nhật từ bản chưa mã hóa) sau khi mở PIN.
    - Phải tích "Tôi đã ghi lại" mới đóng được hộp; có nút "Lưu ra tệp…".
-   - Xem lại ở Bảo mật & khóa PIN: cần lý do + PIN quản lý, ghi nhật ký "Xem mã khôi phục".
+   - **Không xem lại được** (chủ dự án: "Dữ liệu trên máy nào, phải so khớp với máy đó… nếu biết PIN mà khác mã máy thì cũng không sao lưu hoặc copy được"): PIN không phải đường lấy mã, nên người biết PIN vẫn không mở được dữ liệu / bản sao lưu ở máy khác.
+   - Đổi mã khôi phục (Bảo mật & khóa PIN): phải nhập đúng mã hiện tại + lý do + PIN quản lý. Dữ liệu (PRAGMA rekey) và bản sao lưu trong máy / thư mục sao lưu ngoài được mã hóa lại; mã mới hiện một lần để ghi lại; ghi nhật ký "Đổi mã khôi phục".
 5. **Dữ liệu cũ chưa mã hóa:** lần mở đầu tiên mã hóa tại chỗ `data.db`, mọi `.db` trong `backups`, và thư mục sao lưu ngoài nếu đang truy cập được.
    - Mã hóa xong báo kết quả, và nhắc tự xóa các bản đã chép ra nơi khác trước đó.
    - Phiên bản cấu trúc (`user_version`) được giữ nguyên khi mã hóa.

@@ -85,14 +85,19 @@ public sealed class SecurityScreen : Screen
         return Ui.Col(
             X.Vault is null ? null : Ui.Card("Mã khôi phục dữ liệu",
                 Ui.Text(X.Vault.CodeConfirmed ? "Chủ dữ liệu đã xác nhận ghi lại mã khôi phục." : "CHƯA xác nhận ghi lại mã khôi phục.", X.Vault.CodeConfirmed ? Ui.Ok : Ui.Bad, true),
-                Ui.Hint("Dùng khi máy hỏng, cài lại Windows hoặc chuyển sang máy mới: cài phần mềm, phục hồi bản sao lưu, nhập mã khôi phục. Bản sao lưu chép sang máy khác không mở được nếu không có mã này."),
-                Ui.Row(Ui.BtnAsync("Xem mã khôi phục…", async () =>
+                Ui.Hint("Dữ liệu chỉ dùng được trên máy này. Mã khôi phục là cách DUY NHẤT để mở dữ liệu / bản sao lưu ở máy khác (máy hỏng, cài lại Windows, máy mới). " +
+                    "Mã chỉ hiện một lần khi cấp; phần mềm không cho xem lại – biết PIN cũng không lấy được mã, nên không mang dữ liệu sang máy khác được."),
+                Ui.Row(Ui.BtnAsync("Đổi mã khôi phục…", async () =>
                 {
-                    if (await Dialog.ReasonAndPin("Xem mã khôi phục", "Mã khôi phục mở được toàn bộ dữ liệu trên máy khác. Nhập lý do (vd. chuyển máy) và PIN quản lý.") is not string r) return;
-                    AuditLog.Write(X.C, "security", "Xem mã khôi phục", null, null, null, r);
-                    await Recovery.ShowCode(firstTime: false);
+                    var cur = await Recovery.AskCode("Đổi mã khôi phục (vd. nghi mã cũ bị lộ): nhập mã khôi phục HIỆN TẠI. Dữ liệu và bản sao lưu trong máy được mã hóa lại bằng mã mới; mã mới hiện một lần để ghi lại.");
+                    if (cur is null) return;
+                    if (DataVault.Normalize(cur) != X.Vault.RecoveryCode) throw new BusinessException("Mã khôi phục hiện tại không đúng.");
+                    if (await Dialog.ReasonAndPin("Đổi mã khôi phục", "Nhập lý do và PIN quản lý.") is not string r) return;
+                    X.Vault.Rotate(X.C, MachineIdentity.Current, cur, new[] { X.BackupDir, X.Company.ExternalBackupDir }.Where(d => d.Length > 0));
+                    AuditLog.Write(X.C, "security", "Đổi mã khôi phục", null, null, null, r);
+                    await Recovery.ShowCode(firstTime: true);
                     Reload();
-                }, primary: !X.Vault.CodeConfirmed))),
+                }))),
             Ui.Card("Tự khóa", Ui.Row(Ui.Label("Tự khóa sau"), idle, Ui.Label("phút không thao tác"),
                 Ui.Btn("Lưu", () => Ui.Try(() =>
                 {

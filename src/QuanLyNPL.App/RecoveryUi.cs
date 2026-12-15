@@ -108,7 +108,7 @@ public static class Recovery
         Dialog.LastMessage = message;
         if (Dialog.AutoAnswer is not null) return Dialog.AutoAnswer == true ? AutoCode : null;
         string? result = null;
-        var w = new Window { Title = "Mã khôi phục của bản sao lưu", Width = 520, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Ui.Surface };
+        var w = new Window { Title = "Mã khôi phục", Width = 520, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Ui.Surface };
         var box = new TextBox { Watermark = "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", FontSize = 15 };
         var err = new TextBlock { Foreground = Ui.Bad, TextWrapping = TextWrapping.Wrap };
         w.Content = new StackPanel { Margin = new Thickness(20), Spacing = 12, Children = {

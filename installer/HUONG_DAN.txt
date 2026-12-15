@@ -6,7 +6,7 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 
 2. Dữ liệu được MÃ HÓA theo máy (bản Khách hàng): chép thư mục dữ liệu / bản sao lưu sang máy khác
    không đọc được. Lần đầu mở, phần mềm cấp MÃ KHÔI PHỤC (24 ký tự) - chủ doanh nghiệp ghi lại, cất riêng
-   (xem lại: Quản trị > Bảo mật & khóa PIN > Xem mã khôi phục, cần PIN quản lý). Xem mục 23.
+   (mã chỉ hiện MỘT LẦN, không xem lại được - biết PIN cũng không lấy được mã). Xem mục 23.
    - Mỗi ngày mở phần mềm, hệ thống tự sao lưu (giữ 14 bản, đã mã hóa).
    - Nên sao lưu ra USB/ổ khác định kỳ: Quản trị > Sao lưu / Phục hồi.
    - Gỡ cài đặt KHÔNG xóa dữ liệu.
@@ -338,4 +338,8 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      (dữ liệu cũ được cất sang thư mục khác, không xóa).
    - Cập nhật từ bản chưa mã hóa: lần mở đầu tiên tự mã hóa dữ liệu, bản sao lưu trong máy và ở thư mục sao lưu ngoài
      (nếu đang cắm). Bản đã chép ra nơi khác trước đó vẫn chưa mã hóa - hãy tự xóa.
+   - Dữ liệu trên máy nào chỉ dùng được ở máy đó. Mã khôi phục chỉ hiện một lần, không xem lại được:
+     người biết PIN vẫn không mang dữ liệu / bản sao lưu sang máy khác dùng được.
+   - Nghi mã bị lộ: Quản trị > Bảo mật & khóa PIN > "Đổi mã khôi phục..." (nhập mã HIỆN TẠI + PIN quản lý).
+     Dữ liệu và bản sao lưu trong máy được mã hóa lại bằng mã mới; bản đã chép ra nơi khác vẫn mở bằng mã cũ.
    - MẤT MÃ KHÔI PHỤC + HỎNG MÁY = MẤT DỮ LIỆU. Nhà cung cấp cũng không mở được.

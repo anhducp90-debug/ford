@@ -58,6 +58,14 @@ public static class Db
         return c;
     }
 
+    /// <summary>Đổi khóa mã hóa của dữ liệu đang mở (PRAGMA rekey).</summary>
+    public static void Rekey(SqliteConnection c, byte[] key)
+    {
+        if (KeyOf(c) is null) throw new BusinessException("Dữ liệu không mã hóa.");
+        Exec(c, $"PRAGMA rekey = \"x'{Convert.ToHexString(key)}'\";");
+        _keys.AddOrUpdate(c, key);
+    }
+
     /// <summary>Mở được tệp bằng khóa này không (đúng khóa / đúng tệp dữ liệu SQLite).</summary>
     public static bool CanOpen(string path, byte[]? key)
     {
