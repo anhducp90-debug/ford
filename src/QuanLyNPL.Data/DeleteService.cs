@@ -319,7 +319,7 @@ public sealed class DeleteService(SqliteConnection c)
             Db.Exec(c, "DELETE FROM surplus_transfer_line WHERE transfer_id IN (SELECT id FROM surplus_transfer WHERE from_order_id=$o OR to_order_id=$o)", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM surplus_transfer WHERE from_order_id=$o OR to_order_id=$o", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM assignment_line WHERE assignment_id IN (SELECT id FROM assignment WHERE order_id=$o)", tx, ("$o", orderId));
-            foreach (var t in new[] { "assignment", "reservation", "order_snapshot", "order_line" }) Db.Exec(c, $"DELETE FROM {t} WHERE order_id=$o", tx, ("$o", orderId));
+            foreach (var t in new[] { "assignment", "reservation", "order_snapshot", "order_variant_qty", "order_line" }) Db.Exec(c, $"DELETE FROM {t} WHERE order_id=$o", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM app_setting WHERE key=$k", tx, ("$k", $"close_tolerated:{orderId}"));
             Db.Exec(c, "DELETE FROM fg_pack_line WHERE pack_id IN (SELECT id FROM fg_pack WHERE order_id=$o)", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM fg_pack WHERE order_id=$o", tx, ("$o", orderId));

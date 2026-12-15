@@ -86,7 +86,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             : boms.Where(b => !b.PerSet && b.ScopeVariant is not null).Select(b => b.ScopeVariant!).Distinct().ToList();
         names ??= VariantNames(orderId);
         foreach (var v in snap.Variants.Where(v => variantCodes.Contains(v.Code)))
-            result.Add(new IssuableObject(v.Code, names.GetValueOrDefault(v.Code, v.Code), lines.Select(l => P(v.Code, l.DefaultSize, l.Sets * v.QtyPerSet)).ToList()));
+            result.Add(new IssuableObject(v.Code, names.GetValueOrDefault(v.Code, v.Code), lines.Select(l => P(v.Code, l.DefaultSize, l.PiecesOf(v.Code, v.QtyPerSet))).ToList()));
         return result;
     }
 

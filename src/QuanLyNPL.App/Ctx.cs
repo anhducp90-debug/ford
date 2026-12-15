@@ -47,7 +47,7 @@ public sealed class Ctx
         Q = new(C); Pin = new(C); Backup = new(C); Places = new(C); Company = new(C);
         Flow = new(C, Orders, Stock, Issue);
         Config = new(C); Delete = new(C); Wh = new(C); Dash = new(C, Stock); Pulse = new(C, Orders, Stock, Issue, Reports);
-        Fg = new(C, Orders, Issue);
+        Fg = new(C, Orders, Issue) { Standalone = Edition.IsLite };
     }
 
     public string BackupDir => Path.Combine(DataDir, "backups");

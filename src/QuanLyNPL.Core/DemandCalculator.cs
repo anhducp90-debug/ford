@@ -38,7 +38,7 @@ public static class DemandCalculator
 
     public static decimal Round(decimal v) => Math.Round(v, Decimals, MidpointRounding.AwayFromZero);
 
-    /// <summary>Phân rã số bộ theo size mặc định thành số lượng chủng loại/size đích (gộp cùng chủng loại + size).</summary>
+    /// <summary>Phân rã số bộ theo size mặc định thành số lượng chủng loại/size đích (gộp cùng chủng loại + size). Đơn đặt riêng số chiếc theo chủng loại thì lấy số chiếc đó.</summary>
     public static (List<BreakdownRow> rows, List<Issue> issues) Breakdown(
         IEnumerable<OrderLine> lines, IEnumerable<VariantConfig> variants, SizeMap map)
     {
@@ -48,6 +48,7 @@ public static class DemandCalculator
         foreach (var l in lines)
         {
             if (l.Sets < 0) { issues.Add(new(IssueKind.InvalidData, $"Số bộ âm ở size {l.DefaultSize}")); continue; }
+            if (l.Pieces is not null && l.Pieces.Any(p => p.Value < 0)) { issues.Add(new(IssueKind.InvalidData, $"Số chiếc âm ở size {l.DefaultSize}")); continue; }
             foreach (var v in vlist)
             {
                 if (v.QtyPerSet < 0) { issues.Add(new(IssueKind.InvalidData, $"Số lượng/bộ âm ở {v.Code}")); continue; }
@@ -55,7 +56,7 @@ public static class DemandCalculator
                 if (target is null)
                 { issues.Add(new(IssueKind.MissingSizeMap, $"Thiếu quy đổi size {l.DefaultSize} cho chủng loại {v.Code}")); continue; }
                 var key = (v.Code, target);
-                acc[key] = acc.GetValueOrDefault(key) + l.Sets * v.QtyPerSet;
+                acc[key] = acc.GetValueOrDefault(key) + l.PiecesOf(v.Code, v.QtyPerSet);
             }
         }
         var rows = acc.Select(kv => new BreakdownRow(kv.Key.Item1, kv.Key.Item2, kv.Value))

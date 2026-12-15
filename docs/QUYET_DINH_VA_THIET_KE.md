@@ -540,3 +540,26 @@ Tình huống: tổ đã nhận đủ theo định mức BOM nhưng cần cấp 
    - Danh mục & định mức: Khách hàng, NPL, Nơi xuất / Nơi nhận, Mã hàng, Chủng loại, Lưới size, BOM & định mức, Định mức một bộ, Gói cấu hình mã hàng.
    - Quản trị: Sao lưu / Phục hồi, Bảo mật & khóa PIN, Khóa sổ & kiểm tra dữ liệu, Nhật ký thay đổi, Lịch sử cấu hình, Dọn dữ liệu.
    - Các mục ẩn trước đây (Số bộ tối đa, Nhu cầu theo đơn, Đáp ứng đơn hàng, Cân đối cấp phát, Tồn theo nhóm, Tồn vượt tối đa, Tồn lâu ngày, Theo NCC, Nhà cung cấp, Việc cần làm, Tra cứu nhanh) vẫn ẩn, vẫn mở được từ Tổng quan và các nút liên quan; đã xếp vào nhóm đúng nghiệp vụ.
+
+## 46. Đơn đặt số lượng khác nhau theo chủng loại; bản Lite – Kho thành phẩm (12/2026)
+
+Chủ dự án yêu cầu: "Tạo 1 bản lite chỉ dùng cho kho TP. Còn bản full thì giữ nguyên. Ngoài ra khi tạo đơn hàng, cần có cơ chế tạo đơn với số lượng mỗi chủng loại khác nhau." Chủ dự án chốt: Lite tự khai báo danh mục; nhập vượt đơn cần lý do + PIN; vẫn nhập số bộ riêng; tên "GarmentStock Lite – Kho thành phẩm".
+
+### 46a. Số lượng theo chủng loại (cả hai bản)
+1. **Số bộ vẫn nhập theo size.** Bật "Số lượng khác nhau theo chủng loại" thì có thêm bảng số chiếc chủng loại × size; ô trống = số bộ × SL/bộ.
+2. **Lưu** ở `order_variant_qty(order_id, default_size_code, variant_code, qty)`, chỉ dòng khác số bộ × SL/bộ. `OrderLine.Pieces` mang số chiếc; `PiecesOf(variant, qtyPerSet)` là nguồn duy nhất cho số chiếc của chủng loại.
+3. **Dùng số chiếc:** phân rã nhu cầu (BOM theo chủng loại), số lượng đơn của từng chủng loại khi cấp phát (tiến độ, còn lại, quyết toán vượt đơn), điều chỉnh đơn, số lượng đơn ở kho thành phẩm.
+   **Dùng số bộ:** BOM theo bộ, đóng thùng / kiện, tiến độ và tồn đồng bộ theo bộ, số bộ tối đa.
+4. Cấp cả bộ bị giới hạn bởi chủng loại còn ít nhất; phần chiếc dư của chủng loại khác cấp lẻ chủng loại.
+5. Mã hàng có BOM Tổ cắt / Sản xuất khai theo bộ mà đơn đặt số chiếc lệch: hỏi lại khi lưu (phần lệch không có NPL của BOM theo bộ). BOM Đóng gói theo bộ thì không hỏi.
+6. Số chiếc phải nguyên, không âm, đúng chủng loại của mã hàng; khi đặt theo chủng loại thì số bộ cũng phải nguyên.
+
+### 46b. Bản Lite – Kho thành phẩm
+1. **Build:** `-p:Edition=Lite` → `GarmentStock_Lite.exe`, hằng `LITE`; bộ cài `makensis -DLITE`; dữ liệu `%LOCALAPPDATA%\GarmentStock_Lite`; hướng dẫn `installer/HUONG_DAN_LITE.txt` (chép thành HUONG_DAN.txt khi đóng gói). Bản full và bản Quản trị giữ nguyên.
+2. **Menu:** Tổng quan (Tiến độ đóng gói) · Đơn hàng sản xuất (Đơn hàng, Điều chỉnh đơn) · Kho thành phẩm (Nhập, Đóng thùng / kiện, Xuất, Tồn) · Danh mục (Khách hàng, Mã hàng, Chủng loại, Lưới size, Nơi xuất / Nơi nhận) · Quản trị (Sao lưu, Bảo mật & PIN, Nhật ký, Dọn dữ liệu). Không có NPL, BOM, cấp phát, gói cấu hình, tra cứu, chuông phiếu nháp.
+3. **Tự khai báo danh mục** (`Edition.CanDeclare`), không khóa theo máy, không gói cấu hình.
+4. **Kho thành phẩm độc lập** (`FinishedGoodsService.Standalone`):
+   - Giới hạn nhập = số lượng đơn từng chủng loại × size, lũy kế cả đơn (mọi nơi giao). Nơi giao chọn từ danh mục, được để trống.
+   - Nhập vượt: `FgOverOrderException`; giao diện hỏi lý do + PIN quản lý; phiếu ghi "Nhập vượt đơn: …", nhật ký "Nhập thành phẩm vượt đơn"; Tiến độ đóng gói báo "Nhập vượt đơn".
+   - Size hoạt động = size có số lượng đơn. Không kiểm NPL đóng gói. Tiến độ hiện mọi đơn đang mở, không có thanh "Đã cấp NPL".
+   - Đóng đơn: kiểm hàng còn trong kho (lý do + PIN nếu còn), không quyết toán NPL.

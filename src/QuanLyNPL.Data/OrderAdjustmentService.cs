@@ -38,12 +38,12 @@ public sealed class OrderAdjustmentService(SqliteConnection c, OrderService orde
         var drafts = DraftIssueCount(orderId);
         var issues = after.Issues.ToList();
         // Giảm đơn dưới số lượng đã đưa vào phiếu cấp: cảnh báo (NPL đã cấp cho phần vượt cần trả kho / giữ lại / điều chuyển).
-        var newSets = newLines.ToDictionary(l => l.DefaultSize, l => l.Sets);
+        var newBySize = newLines.ToDictionary(l => l.DefaultSize);
         var snapNow = orders.LoadSnapshot(orderId);
         foreach (var (type, ob, p) in new IssueService(c, orders, stock).Progress(orderId))
         {
-            var k = ob.Code == IssueScopes.SetObject ? 1m : snapNow.Variants.FirstOrDefault(v => v.Code == ob.Code)?.QtyPerSet ?? 1m;
-            var newQty = newSets.GetValueOrDefault(p.Size) * k;
+            var nl = newBySize.GetValueOrDefault(p.Size);
+            var newQty = nl is null ? 0m : ob.Code == IssueScopes.SetObject ? nl.Sets : nl.PiecesOf(ob.Code, snapNow.Variants.FirstOrDefault(v => v.Code == ob.Code)?.QtyPerSet ?? 1m);
             if (p.Issued + p.Draft > newQty)
                 warnings.Add($"{IssueScopes.Label(type)} / {ob.Label} size {p.Size}: đã đưa vào phiếu cấp {AuditLog.N(p.Issued + p.Draft)} > số lượng mới {AuditLog.N(newQty)}. NPL của phần vượt sẽ tính là DƯ của nơi nhận, phải trả kho hoặc điều chuyển trước khi đóng đơn.");
         }
@@ -59,14 +59,13 @@ public sealed class OrderAdjustmentService(SqliteConnection c, OrderService orde
         if (!preview.CanApply) throw new BusinessException("Không thể điều chỉnh:\n" + string.Join("\n", preview.Issues.Select(i => i.Message)));
         var (_, _, _, snapNew) = Prepare(orderId, newLines, rebindBom, asOf);
         var oldLines = orders.LoadLines(orderId);
+        var snapOld = orders.LoadSnapshot(orderId);
 
         using var tx = Db.Begin(c, deferred: false);
-        Db.Exec(c, "DELETE FROM order_line WHERE order_id=$o", tx, ("$o", orderId));
-        foreach (var l in newLines)
-            Db.Exec(c, "INSERT INTO order_line(order_id,default_size_code,sets_qty) VALUES($o,$s,$q)", tx, ("$o", orderId), ("$s", l.DefaultSize), ("$q", Db.D(l.Sets)));
+        OrderService.SaveLines(c, orderId, newLines, snapNew, tx);
         Db.Exec(c, "INSERT INTO order_snapshot(order_id,created_at,config_json) VALUES($o,$t,$j)", tx,
             ("$o", orderId), ("$t", Db.Date(DateTime.Now)), ("$j", JsonSerializer.Serialize(snapNew, Json)));
-        static string Sets(IEnumerable<OrderLine> ls) => string.Join("; ", ls.Select(l => $"{l.DefaultSize}: {AuditLog.N(l.Sets)}"));
+        string Sets(IEnumerable<OrderLine> ls) => OrderService.LinesText(ls, snapOld);
         var no = (string)Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$o", tx, ("$o", orderId))!;
         AuditLog.Write(c, "order", "Điều chỉnh", no, Sets(oldLines),
             Sets(newLines) + (rebindBom ? " · áp dụng BOM mới" : "") + " · chênh lệch: " + string.Join("; ", preview.Deltas.Where(d => d.Diff != 0).Select(d => $"{d.Material} {AuditLog.Signed(d.Diff)}")),
@@ -100,7 +99,7 @@ public sealed class OrderAdjustmentService(SqliteConnection c, OrderService orde
             r => (prod: r.GetInt64(0), cust: r.GetInt64(1), st: r.GetString(2), grid: r.GetInt64(3)), null, ("$o", orderId)).SingleOrDefault();
         if (o == default) throw new BusinessException("Đơn hàng không tồn tại.");
         if (o.st != "OPEN") throw new BusinessException("Đơn đã đóng, không điều chỉnh.");
-        orders.ValidateLines(o.grid, newLines);
+        orders.ValidateLines(o.grid, newLines, o.prod);
         var snap = rebind ? orders.BuildSnapshot(o.prod, asOf ?? DateTime.Now) : orders.LoadSnapshot(orderId);
         return (o.prod, o.cust, o.st, snap);
     }

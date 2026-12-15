@@ -62,7 +62,7 @@ public sealed class CustomerScreen : Screen
                 ("Mã", c => c.Code, false), ("Tên", c => c.Name, false), ("Địa chỉ", c => c.Address ?? "", false), ("Điện thoại", c => c.Phone ?? "", false),
                 ("Mã hàng", c => X.Q.Products(c.Id).Count.ToString(), true), ("NPL", c => X.Q.Materials(c.Id).Count.ToString(), true),
                 ("Trạng thái", c => c.Active ? "Đang dùng" : "Ngừng sử dụng", false)
-            }, c => { _sel = c; if (c is not null) { code.Text = c.Code; name.Text = c.Name; addr.Text = c.Address; phone.Text = c.Phone; } }));
+            }.Where(col => !(Edition.IsLite && col.Item1 == "NPL")).ToArray(), c => { _sel = c; if (c is not null) { code.Text = c.Code; name.Text = c.Name; addr.Text = c.Address; phone.Text = c.Phone; } }));
     }
 }
 
@@ -341,7 +341,8 @@ public sealed class GridScreen : Screen
 public sealed class ProductScreen : Screen
 {
     public override string Title => "Mã hàng";
-    public override string Subtitle => "Chọn khách hàng sở hữu và lưới size. Lưới size dùng chung cho đơn hàng, mọi chủng loại và BOM của mã hàng (hệ thống không quy đổi size).";
+    public override string Subtitle => Edition.IsLite ? "Chọn khách hàng sở hữu và lưới size. Lưới size dùng chung cho đơn hàng và mọi chủng loại của mã hàng. Tiếp theo: khai báo chủng loại (số chiếc trong 1 bộ)."
+        : "Chọn khách hàng sở hữu và lưới size. Lưới size dùng chung cho đơn hàng, mọi chủng loại và BOM của mã hàng (hệ thống không quy đổi size).";
     long? _cust; ProductRow? _sel;
 
     protected override Control Build()
@@ -350,7 +351,7 @@ public sealed class ProductScreen : Screen
         var code = Ui.Input(140, "Mã hàng"); var name = Ui.Input(240, "Tên");
         var grid = Ui.Combo(X.Q.Grids().Where(g => g.Active).Select(g => new Opt<long?>($"{g.Code} – {g.Name} ({g.Sizes})", g.Id)), null, 360);
         return Ui.Col(
-            Ui.Row(Ui.Btn("Cài gói cấu hình mã hàng (.qlnpl)…", () => App.Main.Go("Gói cấu hình mã hàng")),
+            Edition.IsLite ? null : Ui.Row(Ui.Btn("Cài gói cấu hình mã hàng (.qlnpl)…", () => App.Main.Go("Gói cấu hình mã hàng")),
                 Ui.Hint("Đã mua gói cấu hình: cài là có ngay khách hàng, NPL, lưới size, mã hàng, chủng loại và BOM.")),
             ReadOnlyNote("Mã hàng"), AdminOnly(Ui.Col(
             Ui.Card("Khai báo mã hàng",
@@ -367,7 +368,7 @@ public sealed class ProductScreen : Screen
                         if (_sel is null) throw new BusinessException("Chọn một mã hàng trong danh sách.");
                         X.Cat.UpdateProduct(_sel.Id, Ui.Req(name, "tên")); Reload();
                     }, "Đã sửa tên mã hàng.")))),
-            Ui.Card("Khai báo cả mã hàng từ một file Excel (chủng loại + mọi BOM)",
+            Edition.IsLite ? null : Ui.Card("Khai báo cả mã hàng từ một file Excel (chủng loại + mọi BOM)",
                 Ui.Row(
                     Ui.BtnAsync("Tải file mẫu", async () =>
                     {
@@ -397,7 +398,7 @@ public sealed class ProductScreen : Screen
                 if (_sel is null) throw new BusinessException("Chọn một mã hàng trong danh sách.");
                 X.Cat.SetProductActive(_sel.Id, !_sel.Active); Reload();
             }, "Đã cập nhật trạng thái.")),
-                Dialog.DeleteBtn("Xóa mã hàng đang chọn", () => _sel is null ? null : $"mã hàng {_sel.Code} (kèm chủng loại và mọi BOM)", () => X.Delete.DeleteProduct(_sel!.Id), () => { _sel = null; Reload(); })))),
+                Dialog.DeleteBtn("Xóa mã hàng đang chọn", () => _sel is null ? null : $"mã hàng {_sel.Code} (kèm chủng loại{(Edition.IsLite ? "" : " và mọi BOM")})", () => X.Delete.DeleteProduct(_sel!.Id), () => { _sel = null; Reload(); })))),
             Ui.SearchList("products", X.Q.Products(), new (string, Func<ProductRow, string>, bool)[]
             {
                 ("Mã hàng", p => p.Code, false), ("Tên", p => p.Name, false), ("Khách hàng", p => p.CustomerCode, false), ("Lưới size", p => p.GridCode, false),
@@ -436,8 +437,8 @@ public sealed class VariantScreen : Screen
                         X.Cat.UpdateVariant(_selV.Id, Ui.Req(name, "tên"), Ui.Sel<string>(group) ?? "Khác", Ui.Dec(qty.Text, "SL/bộ")); _selV = null; Reload();
                     }, "Đã sửa chủng loại."), primary: true),
                     _selV is null ? null : Ui.Btn("Khai báo mới", () => { _selV = null; Reload(); }),
-                    _selV is null ? null : Dialog.DeleteBtn("Xóa chủng loại đang chọn", () => $"chủng loại {_selV.Code} (kèm các BOM của chủng loại)", () => X.Delete.DeleteVariant(_selV!.Id), () => { _selV = null; Reload(); })),
-                Ui.Hint("Định mức theo quy ước size khác (ví dụ áo S, M, L) phải được quy đổi sang size của mã hàng ngoài hệ thống trước khi khai báo BOM.")))),
+                    _selV is null ? null : Dialog.DeleteBtn("Xóa chủng loại đang chọn", () => $"chủng loại {_selV.Code}{(Edition.IsLite ? "" : " (kèm các BOM của chủng loại)")}", () => X.Delete.DeleteVariant(_selV!.Id), () => { _selV = null; Reload(); })),
+                Edition.IsLite ? null : Ui.Hint("Định mức theo quy ước size khác (ví dụ áo S, M, L) phải được quy đổi sang size của mã hàng ngoài hệ thống trước khi khai báo BOM.")))),
             Ui.Card($"Cấu thành một bộ – {p.Code}",
                 Ui.List(X.Q.Variants(p.Id), new (string, Func<VariantRow, string>, bool)[]
                 {

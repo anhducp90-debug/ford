@@ -23,8 +23,21 @@ public sealed class MainWindow : Window
     /// Kiến trúc menu theo phân hệ nghiệp vụ kho NPL (cùng cây cho hai bản; bản Khách hàng xem danh mục định mức, nhận từ gói cấu hình).
     /// Mỗi chức năng chỉ có một mục; tên mục giữ nguyên để Go/Open và kiểm thử tìm theo tên.
     /// </summary>
-    public static Module[] Modules => Edition.IsAdmin ? _admin ??= Build(true) : _cust ??= Build(false);
-    static Module[]? _admin, _cust;
+    public static Module[] Modules => Edition.IsLite ? _lite ??= BuildLite() : Edition.IsAdmin ? _admin ??= Build(true) : _cust ??= Build(false);
+    static Module[]? _admin, _cust, _lite;
+
+    /// <summary>Bản Lite – Kho thành phẩm: chỉ đơn hàng, kho thành phẩm, danh mục mã hàng, quản trị. Tên mục trùng bản full để dùng chung màn hình.</summary>
+    static Module[] BuildLite() => new[]
+    {
+        new Module("Tổng quan", new NavItem[] { new("Tiến độ đóng gói", () => new FgDashboardScreen()) }, "home"),
+        new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()) }, "orders"),
+        new Module("Kho thành phẩm", new NavItem[] { new("Nhập thành phẩm", () => new FgReceiptScreen()), new("Đóng thùng / kiện", () => new FgPackScreen()),
+            new("Xuất thành phẩm", () => new FgShipScreen()), new("Tồn thành phẩm", () => new FgStockScreen()) }, "box"),
+        new Module("Danh mục", new NavItem[] { new("Khách hàng", () => new CustomerScreen()), new("Mã hàng", () => new ProductScreen()), new("Chủng loại", () => new VariantScreen()),
+            new("Lưới size", () => new GridScreen()), new("Nơi xuất / Nơi nhận", () => new PlaceScreen()) }, "catalog"),
+        new Module("Quản trị", new NavItem[] { new("Sao lưu / Phục hồi", () => new BackupScreen()), new("Bảo mật & khóa PIN", () => new SecurityScreen()),
+            new("Nhật ký thay đổi", () => new AuditScreen()), new("Dọn dữ liệu", () => new PurgeScreen()) }, "admin"),
+    };
 
     static Module[] Build(bool admin) => new[]
     {
@@ -79,7 +92,7 @@ public sealed class MainWindow : Window
     /// <summary>Tên bản trên menu trái (theo bản đang chạy).</summary>
     void RefreshBrand()
     {
-        _brandSub.Text = Edition.IsAdmin ? "Quản trị cấu hình" : "Quản lý nguyên phụ liệu";
+        _brandSub.Text = Edition.Sub;
         _chip.Background = Edition.IsAdmin ? Brush.Parse("#33F5A524") : Brush.Parse("#2600B9A7");
         var t = (TextBlock)_chip.Child!;
         t.Text = Edition.ShortLabel; t.Foreground = Edition.IsAdmin ? Brush.Parse("#FFC978") : Brush.Parse("#5FE3D3");
@@ -191,7 +204,8 @@ public sealed class MainWindow : Window
         Status("Sẵn sàng.", "muted");
         RefreshMachineLock();
         // Dữ liệu còn trống (mới cài) → mở Việc cần làm để thấy các bước thiết lập ban đầu; đã có NPL → mở Tổng quan đơn hàng & NPL
-        try { if (Convert.ToInt64(QuanLyNPL.Data.Db.Scalar(App.X.C, "SELECT COUNT(*) FROM material")) == 0) _item = 1; } catch (Exception ex) { Log.Error("Màn đầu", ex); }
+        try { if (!Edition.IsLite && Convert.ToInt64(QuanLyNPL.Data.Db.Scalar(App.X.C, "SELECT COUNT(*) FROM material")) == 0) _item = 1; } catch (Exception ex) { Log.Error("Màn đầu", ex); }
+        if (Edition.IsLite) { _bell.IsVisible = false; _search.IsVisible = false; }   // bản Lite: không có phiếu NPL nháp / tra cứu NPL
         Navigate(_mod, _item);
         ShowLock();
     }
@@ -429,7 +443,7 @@ public sealed class MainWindow : Window
                     new TextBlock { Inlines = new Avalonia.Controls.Documents.InlineCollection {
                         new Avalonia.Controls.Documents.Run("Garment") { Foreground = Ui.Navy }, new Avalonia.Controls.Documents.Run("Stock") { Foreground = Ui.TealDark } },
                         FontSize = 22, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center },
-                    new TextBlock { Text = Edition.IsAdmin ? "Quản trị cấu hình" : "Quản lý nguyên phụ liệu", Foreground = Ui.Muted, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, -8, 0, 4) },
+                    new TextBlock { Text = Edition.Sub, Foreground = Ui.Muted, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, -8, 0, 4) },
                     new TextBlock { Text = hasPin ? "Nhập mã PIN để mở khóa" : "Lần đầu sử dụng: tạo mã PIN (ít nhất 4 chữ số)", Foreground = Ui.Muted, HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center },
                     pin, pin2, msg, keys,
                     new TextBlock { Text = $"Tự khóa sau {App.X.Pin.IdleMinutes} phút không thao tác.", Foreground = Ui.Muted, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center }

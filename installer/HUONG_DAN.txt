@@ -314,3 +314,13 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Menu 8 nhóm theo nghiệp vụ: Tổng quan | Đơn hàng sản xuất | Cấp phát cho tổ | Kho NPL (nhập,
      xuất khác, chuyển khách hàng, kiểm kê) | Báo cáo kho NPL | Kho thành phẩm | Danh mục & định mức |
      Quản trị (sao lưu, PIN, khóa sổ, nhật ký, lịch sử cấu hình, dọn dữ liệu).
+
+22. Đơn đặt số lượng khác nhau theo chủng loại:
+   - Đơn hàng sản xuất > Đơn hàng: nhập số bộ theo size như cũ, rồi tích "Số lượng khác nhau theo
+     chủng loại". Bảng chủng loại x size hiện số mặc định = số bộ x SL trong 1 bộ (chữ mờ); chỉ gõ
+     vào ô của chủng loại đặt khác (vd. size 110/56: 100 bộ, áo 120, quần 100).
+   - Số chiếc dùng cho: nhu cầu NPL của BOM theo chủng loại, cấp phát từng chủng loại, nhập thành phẩm.
+     Số bộ dùng cho: BOM theo bộ (túi, thẻ bài bộ...), đóng thùng / kiện, tiến độ theo bộ.
+   - Cấp cả bộ bị giới hạn bởi chủng loại ít nhất; phần chiếc còn lại cấp lẻ chủng loại.
+   - BOM Tổ cắt / Sản xuất khai theo bộ: phần chiếc lệch số bộ không được tính NPL - phần mềm hỏi lại khi lưu.
+   - Điều chỉnh đơn: sửa được cả số bộ và số chiếc từng chủng loại.

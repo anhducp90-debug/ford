@@ -270,6 +270,12 @@ ALTER TABLE customer ADD COLUMN phone TEXT;
 @"
 -- Cấp thêm ngoài định mức (hỏng, mất…): lý do bắt buộc, in trên phiếu và báo cáo hao hụt.
 ALTER TABLE stock_doc ADD COLUMN extra_reason TEXT;
+",
+@"
+-- Đơn đặt số lượng khác nhau theo chủng loại: số chiếc riêng của chủng loại ở từng size (không có dòng = số bộ × SL/bộ).
+CREATE TABLE IF NOT EXISTS order_variant_qty(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES ""order""(id),
+  default_size_code TEXT NOT NULL, variant_code TEXT NOT NULL, qty TEXT NOT NULL, UNIQUE(order_id,default_size_code,variant_code));
+CREATE INDEX IF NOT EXISTS ix_order_variant_qty ON order_variant_qty(order_id);
 "
     };
 }

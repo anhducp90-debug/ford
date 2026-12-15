@@ -1,0 +1,37 @@
+GARMENTSTOCK LITE - KHO THÀNH PHẨM - HƯỚNG DẪN NHANH
+
+Bản Lite chỉ quản lý kho thành phẩm: nhập thành phẩm, đóng thùng / kiện, xuất cho khách hàng, tồn.
+Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, không dùng chung với bản đầy đủ:
+%LOCALAPPDATA%\GarmentStock_Lite\data.db
+
+1. Bảo mật
+   - Lần đầu mở: tạo mã PIN (ít nhất 4 chữ số). Phần mềm tự khóa sau một thời gian không thao tác
+     (đổi ở Quản trị > Bảo mật & khóa PIN). PIN quản lý dùng để duyệt các ngoại lệ.
+   - Nên sao lưu ra USB / ổ khác định kỳ: Quản trị > Sao lưu / Phục hồi.
+
+2. Khai báo một lần (Danh mục)
+   Khách hàng -> Lưới size -> Mã hàng (chọn khách hàng + lưới size) -> Chủng loại (mã, tên,
+   SL trong 1 bộ) -> Nơi xuất / Nơi nhận (nơi giao thành phẩm: chuyền may, xưởng gia công...).
+
+3. Đơn hàng (Đơn hàng sản xuất > Đơn hàng)
+   - Chọn mã hàng, nhập số bộ theo size, Lưu đơn.
+   - Chủng loại đặt số lượng khác nhau (vd. 100 bộ nhưng 120 áo, 100 quần): tích
+     "Số lượng khác nhau theo chủng loại", sửa số chiếc ở ô của chủng loại đó. Ô để trống
+     = số bộ x SL trong 1 bộ.
+   - Số lượng đơn là giới hạn nhập thành phẩm. Sửa đơn: Đơn hàng sản xuất > Điều chỉnh đơn (cần lý do).
+
+4. Nhập thành phẩm (Kho thành phẩm > Nhập thành phẩm)
+   - Chọn đơn, nơi giao, gõ số chiếc từng chủng loại x size > Nhập kho.
+   - Lũy kế cả đơn (mọi nơi giao) không vượt số lượng đơn. Nhập vượt: ô báo đỏ, khi bấm
+     Nhập kho phải nhập lý do + PIN quản lý; lý do ghi trên phiếu và nhật ký.
+
+5. Đóng thùng / kiện, xuất, tồn
+   - Đóng thùng / kiện: khai báo dãy số + size + số bộ mỗi thùng, rồi xác nhận đã đóng.
+     Đóng lấy từ tồn đồng bộ (bộ ghép được từ các chủng loại).
+   - Xuất thành phẩm: gõ dãy số thùng / kiện theo size. Xuất lẻ bộ chưa đóng thùng cần lý do + PIN.
+     In phiếu PDF tiếng Việt / tiếng Nga.
+   - Tồn thành phẩm: theo chủng loại, đồng bộ, đóng gói.
+   - Tổng quan > Tiến độ đóng gói: mỗi đơn đã nhập / đã đóng / đã xuất và việc cần xử lý.
+
+6. Đóng đơn: Đơn hàng sản xuất > Đơn hàng > chọn đơn > Đóng đơn. Kho còn hàng chưa xuất thì
+   vẫn đóng được nhưng cần lý do + PIN quản lý.

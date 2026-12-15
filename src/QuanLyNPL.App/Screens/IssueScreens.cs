@@ -534,7 +534,8 @@ public sealed class SettleScreen : Screen
     /// <summary>Đóng đơn có quyết toán: dư → báo lỗi; thiếu → hỏi xác nhận; đủ → hỏi xác nhận đóng.</summary>
     public static async Task CloseFlow(long orderId, string orderNo, Action reload)
     {
-        if (!await Dialog.Confirm("Đóng đơn", $"Đóng đơn {orderNo}? Đơn đã đóng không cấp phát, điều chỉnh tiếp; lượng giữ kho của đơn được nhả.")) return;
+        if (!await Dialog.Confirm("Đóng đơn", Edition.IsLite ? $"Đóng đơn {orderNo}? Đơn đã đóng không nhập / đóng thùng / xuất thành phẩm tiếp (mở lại được)."
+            : $"Đóng đơn {orderNo}? Đơn đã đóng không cấp phát, điều chỉnh tiếp; lượng giữ kho của đơn được nhả.")) return;
         bool allowShortage = false; string? fgReason = null;
         while (true)
         {

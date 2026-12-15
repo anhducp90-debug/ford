@@ -137,7 +137,8 @@ public sealed class AuditScreen : Screen
 public sealed class PlaceScreen : Screen
 {
     public override string Title => "Nơi xuất / Nơi nhận";
-    public override string Subtitle => "Danh mục dùng để hoàn thiện chứng từ: phiếu nhập ghi nơi xuất (bên giao: nhà cung cấp, khách hàng…) và nơi nhận (kho); phiếu xuất ghi nơi xuất (kho) và nơi nhận (tổ cắt, chuyền may…).";
+    public override string Subtitle => Edition.IsLite ? "Nơi giao thành phẩm cho kho (chuyền may, xưởng gia công…) – chọn khi lập phiếu nhập thành phẩm; địa chỉ, điện thoại in trên phiếu."
+        : "Danh mục dùng để hoàn thiện chứng từ: phiếu nhập ghi nơi xuất (bên giao: nhà cung cấp, khách hàng…) và nơi nhận (kho); phiếu xuất ghi nơi xuất (kho) và nơi nhận (tổ cắt, chuyền may…).";
     PlaceRow? _sel;
 
     static readonly Opt<PlaceKind>[] Kinds = { new("Nơi xuất và nơi nhận", PlaceKind.CaHai), new("Chỉ là nơi xuất", PlaceKind.Xuat), new("Chỉ là nơi nhận", PlaceKind.Nhan) };
@@ -168,7 +169,7 @@ public sealed class PlaceScreen : Screen
                 ("Mã", p => p.Code, false), ("Tên", p => p.Name, false), ("Loại", p => PlaceService.Label(p.Kind), false),
                 ("Địa chỉ", p => p.Address ?? "", false), ("Điện thoại", p => p.Phone ?? "", false), ("Trạng thái", p => p.Active ? "Đang dùng" : "Ngừng sử dụng", false)
             }, p => { if (p is not null && p.Id != _sel?.Id) { _sel = p; Reload(); } }, 300, p => p.Id == _sel?.Id),
-            Ui.Card("Mặc định khi lập phiếu",
+            Edition.IsLite ? null : Ui.Card("Mặc định khi lập phiếu",
                 Ui.Row(Ui.Label("Nơi nhận của phiếu nhập / phiếu trả"), inTo),
                 Ui.Row(Ui.Label("Nơi xuất của phiếu xuất / cấp phát"), outFrom),
                 Ui.Row(Ui.Label("Dư nhỏ khi đóng đơn coi là hao hụt, tới"), tol, Ui.Label("% nhu cầu (0 = tắt)"),

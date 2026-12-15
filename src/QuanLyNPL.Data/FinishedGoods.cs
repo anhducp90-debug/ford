@@ -65,6 +65,9 @@ public sealed record FgProgress(long OrderId, string OrderNo, string Customer, s
     public decimal InStock => Received - Shipped;
 }
 
+/// <summary>Bản Lite: nhập thành phẩm vượt số lượng đơn – cần lý do + PIN quản lý.</summary>
+public sealed class FgOverOrderException(string message) : BusinessException(message);
+
 /// <summary>Đóng thùng khi NPL đóng gói đã cấp không đủ: cần lý do + PIN.</summary>
 public sealed class PackagingShortException(string message) : BusinessException(message);
 
@@ -81,6 +84,12 @@ public sealed class FgStockOnCloseException(string message) : BusinessException(
 /// </summary>
 public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders, IssueService issue)
 {
+    /// <summary>
+    /// Bản Lite – kho thành phẩm độc lập (không có kho NPL): giới hạn nhập = số lượng đơn theo chủng loại × size cho cả đơn (mọi nơi giao),
+    /// nhập vượt cần lý do + PIN; size hoạt động = size có số lượng đơn; không kiểm NPL đóng gói.
+    /// </summary>
+    public bool Standalone { get; set; }
+
     public const string Thung = "THUNG", Kien = "KIEN";
     public static string KindLabel(string k) => k == Kien ? "Kiện" : "Thùng";
 
@@ -96,6 +105,14 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
     /// <summary>Size của đơn theo thứ tự lưới size, kèm số bộ đơn.</summary>
     public List<FgSizeSets> Sizes(long orderId) => orders.LoadLines(orderId).Select(l => new FgSizeSets(l.DefaultSize, l.Sets)).ToList();
 
+    /// <summary>Số chiếc đơn đặt của từng chủng loại × size (số bộ × SL/bộ, hoặc số chiếc đặt riêng).</summary>
+    public Dictionary<(string v, string s), decimal> OrderedPieces(long orderId)
+    {
+        var vars = Variants(orderId);
+        return orders.LoadLines(orderId).SelectMany(l => vars.Select(v => (k: (v.Code, l.DefaultSize), q: l.PiecesOf(v.Code, v.QtyPerSet))))
+            .GroupBy(x => x.k).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+    }
+
     /// <summary>Size riêng của chủng loại (bảng quy đổi) khi khác size mã hàng, vd. "32"; trùng thì "".</summary>
     public Dictionary<(string variant, string size), string> VariantSizes(long orderId) =>
         orders.LoadSnapshot(orderId).Maps.Where(m => m.VariantSize != m.DefaultSize).ToDictionary(m => (m.Variant, m.DefaultSize), m => m.VariantSize);
@@ -103,14 +120,21 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
     // ---------------- Nhập thành phẩm ----------------
 
     Dictionary<(long place, string v, string s), decimal> ReceivedByPlace(long orderId, SqliteTransaction? tx = null) =>
-        Db.Query(c, @"SELECT d.place_id,l.variant_code,l.size_code,l.qty FROM fg_line l JOIN fg_doc d ON d.id=l.doc_id
+        Db.Query(c, @"SELECT COALESCE(d.place_id,0),l.variant_code,l.size_code,l.qty FROM fg_line l JOIN fg_doc d ON d.id=l.doc_id
                       WHERE d.order_id=$o AND d.type='IN' AND d.cancelled_at IS NULL",
                 r => (p: r.GetInt64(0), v: r.GetString(1), s: r.GetString(2), q: Db.D(r.GetString(3))), tx, ("$o", orderId))
             .GroupBy(x => (x.p, x.v, x.s)).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
 
-    /// <summary>Nơi nhận NPL là nguồn thành phẩm của đơn (đã cấp NPL khâu ra thành phẩm), kèm đã nhập / còn phải nhập.</summary>
+    /// <summary>
+    /// Nơi nhận NPL là nguồn thành phẩm của đơn (đã cấp NPL khâu ra thành phẩm), kèm đã nhập / còn phải nhập.
+    /// Bản Lite: các nơi đã giao thành phẩm cho đơn (Issued = 0, chỉ có đã nhập).
+    /// </summary>
     public List<FgSource> Sources(long orderId)
     {
+        if (Standalone)
+            return ReceivedByPlace(orderId).GroupBy(kv => kv.Key.place)
+                .Select(g => new FgSource(g.Key, Db.Scalar(c, "SELECT name FROM place WHERE id=$p", null, ("$p", g.Key)) as string ?? "(không ghi nơi giao)", 0, g.Sum(kv => kv.Value)))
+                .OrderBy(s => s.Place, StringComparer.CurrentCulture).ToList();
         var iss = issue.ProductionIssued(orderId);
         var rec = ReceivedByPlace(orderId);
         return iss.GroupBy(x => (x.PlaceId, x.Place))
@@ -118,18 +142,31 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
             .OrderBy(s => s.Place, StringComparer.CurrentCulture).ToList();
     }
 
-    /// <summary>Lưới nhập của một nơi nhận: chủng loại × size với số đã cấp và đã nhập.</summary>
-    public List<FgReceiptCell> ReceiptCells(long orderId, long placeId)
+    /// <summary>
+    /// Lưới nhập của một nơi nhận: chủng loại × size với số đã cấp và đã nhập.
+    /// Bản Lite: Issued = số lượng đơn, Received = đã nhập của cả đơn (mọi nơi giao) – giới hạn theo đơn.
+    /// </summary>
+    public List<FgReceiptCell> ReceiptCells(long orderId, long? placeId)
     {
+        if (Standalone)
+        {
+            var ord = OrderedPieces(orderId); var all = Received(orderId);
+            var zs = Sizes(orderId).Select(s => s.Size).ToList();
+            return Variants(orderId).SelectMany(v => zs.Select(z => new FgReceiptCell(v.Code, z, ord.GetValueOrDefault((v.Code, z)), all.GetValueOrDefault((v.Code, z)))))
+                .Where(x => x.Issued > 0 || x.Received > 0).ToList();
+        }
         var iss = issue.ProductionIssued(orderId).Where(x => x.PlaceId == placeId).ToDictionary(x => (x.Variant, x.Size), x => x.Qty);
         var rec = ReceivedByPlace(orderId);
         var sizes = Sizes(orderId).Select(s => s.Size).ToList();
-        return Variants(orderId).SelectMany(v => sizes.Select(s => new FgReceiptCell(v.Code, s, iss.GetValueOrDefault((v.Code, s)), rec.GetValueOrDefault((placeId, v.Code, s)))))
+        return Variants(orderId).SelectMany(v => sizes.Select(s => new FgReceiptCell(v.Code, s, iss.GetValueOrDefault((v.Code, s)), rec.GetValueOrDefault((placeId ?? 0, v.Code, s)))))
             .Where(x => x.Issued > 0 || x.Received > 0).ToList();
     }
 
-    /// <summary>Phiếu nhập thành phẩm (ghi sổ luôn). Lũy kế từng chủng loại × size không vượt số đã cấp NPL cho nơi đó.</summary>
-    public long Receive(long orderId, long placeId, IEnumerable<FgLineInput> lines, string docNo, string? note = null)
+    /// <summary>
+    /// Phiếu nhập thành phẩm (ghi sổ luôn). Lũy kế từng chủng loại × size không vượt số đã cấp NPL cho nơi đó.
+    /// Bản Lite: không vượt số lượng đơn của cả đơn; vượt thì phải có <paramref name="overReason"/> (giao diện hỏi PIN quản lý).
+    /// </summary>
+    public long Receive(long orderId, long? placeId, IEnumerable<FgLineInput> lines, string docNo, string? note = null, string? overReason = null)
     {
         RequireOpen(orderId);
         var list = lines.Where(l => l.Qty != 0).ToList();
@@ -137,6 +174,8 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         if (list.Any(l => l.Qty < 0)) throw new BusinessException("Số lượng nhập phải lớn hơn 0.");
         if (list.Any(l => l.Qty != Math.Floor(l.Qty))) throw new BusinessException("Số lượng thành phẩm là số chiếc nguyên.");
         if (list.GroupBy(l => (l.Variant, l.Size)).Any(g => g.Count() > 1)) throw new BusinessException("Một chủng loại / size chỉ nhập một dòng trên phiếu.");
+        if (Standalone) return ReceiveStandalone(orderId, placeId, list, docNo, note, overReason);
+        if (placeId is null) throw new BusinessException("Chọn nơi xuất (nơi đã nhận NPL của đơn).");
         var cells = ReceiptCells(orderId, placeId).ToDictionary(x => (x.Variant, x.Size));
         if (cells.Count == 0) throw new BusinessException("Nơi này chưa được cấp NPL (khâu Sản xuất / Cắt) cho đơn – không có thành phẩm để nhập.");
         var over = list.Where(l => l.Qty > (cells.TryGetValue((l.Variant, l.Size), out var x) ? x.Remaining : 0)).ToList();
@@ -149,6 +188,23 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         return Insert("IN", orderId, placeId, docNo, note, null, list);
     }
 
+    long ReceiveStandalone(long orderId, long? placeId, List<FgLineInput> list, string docNo, string? note, string? overReason)
+    {
+        var vars = Variants(orderId).Select(v => v.Code).ToHashSet();
+        var sizes = Sizes(orderId).Select(s => s.Size).ToHashSet();
+        if (list.FirstOrDefault(l => !vars.Contains(l.Variant) || !sizes.Contains(l.Size)) is { } bad) throw new BusinessException($"{bad.Variant} size {bad.Size} không thuộc đơn.");
+        var cells = ReceiptCells(orderId, placeId).ToDictionary(x => (x.Variant, x.Size));
+        var over = list.Where(l => l.Qty > (cells.TryGetValue((l.Variant, l.Size), out var x) ? x.Remaining : 0)).ToList();
+        if (over.Count > 0 && string.IsNullOrWhiteSpace(overReason))
+            throw new FgOverOrderException("Nhập vượt số lượng đơn:\n" + string.Join("\n", over.Select(l =>
+            {
+                var x = cells.GetValueOrDefault((l.Variant, l.Size));
+                return $"  {l.Variant} size {l.Size}: nhập {AuditLog.N(l.Qty)}, đơn {AuditLog.N(x?.Issued ?? 0)}, đã nhập {AuditLog.N(x?.Received ?? 0)}, còn {AuditLog.N(Math.Max(0, x?.Remaining ?? 0))}";
+            })));
+        var why = over.Count > 0 ? "Nhập vượt đơn: " + overReason!.Trim() : null;
+        return Insert("IN", orderId, placeId, docNo, note, why, list);
+    }
+
     long Insert(string type, long orderId, long? placeId, string docNo, string? note, string? reason, IReadOnlyList<FgLineInput> lines, SqliteTransaction? outer = null, long? customerId = null)
     {
         if (string.IsNullOrWhiteSpace(docNo)) throw new BusinessException("Chưa có số phiếu.");
@@ -159,7 +215,7 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
             ("$r", string.IsNullOrWhiteSpace(reason) ? null : reason.Trim()), ("$at", Db.Date(DateTime.Now)));
         foreach (var l in lines)
             Db.Exec(c, "INSERT INTO fg_line(doc_id,variant_code,size_code,qty) VALUES($d,$v,$s,$q)", tx, ("$d", id), ("$v", l.Variant), ("$s", l.Size), ("$q", Db.D(l.Qty)));
-        AuditLog.Write(c, "fg_doc", type == "IN" ? "Nhập thành phẩm" : "Xuất thành phẩm", docNo.Trim(), null,
+        AuditLog.Write(c, "fg_doc", type == "IN" ? (reason is not null ? "Nhập thành phẩm vượt đơn" : "Nhập thành phẩm") : "Xuất thành phẩm", docNo.Trim(), null,
             string.Join("; ", lines.Select(l => $"{l.Variant} {l.Size}: {AuditLog.N(l.Qty)}")), reason, id, tx);
         tx.Commit();
         return id;
@@ -198,7 +254,7 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         var vars = Variants(orderId);
         var rec = Received(orderId);
         var (packed, loose, shipped) = Used(orderId);
-        var pkg = issue.PackagingIssuedSets(orderId);
+        var pkg = Standalone ? null : issue.PackagingIssuedSets(orderId);
         var packs = Packs(orderId);
         return Sizes(orderId).Select(s =>
         {
@@ -297,6 +353,11 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
     /// <summary>Size đang hoạt động của đơn: có số bộ đơn và kho NPL đã cấp (khâu ra thành phẩm) cho size đó; theo thứ tự lưới size.</summary>
     public List<string> ActiveSizes(long orderId)
     {
+        if (Standalone)
+        {
+            var ord = OrderedPieces(orderId);
+            return Sizes(orderId).Where(s => s.Sets > 0 || ord.Any(kv => kv.Key.s == s.Size && kv.Value > 0)).Select(s => s.Size).ToList();
+        }
         var issued = issue.ProductionIssued(orderId).Where(x => x.Qty > 0).Select(x => x.Size).ToHashSet();
         return Sizes(orderId).Where(s => s.Sets > 0 && issued.Contains(s.Size)).Select(s => s.Size).ToList();
     }
@@ -337,7 +398,8 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         var active = ActiveSizes(orderId).ToHashSet();
         var all = Sizes(orderId).Select(s => s.Size).ToHashSet();
         if (specs.Values.SelectMany(l => l).FirstOrDefault(l => !active.Contains(l.Size)) is { } bad)
-            throw new BusinessException(all.Contains(bad.Size) ? $"Size {bad.Size} chưa được cấp NPL cho đơn – chưa khai báo thùng được." : $"Size {bad.Size} không có trong đơn.");
+            throw new BusinessException(!all.Contains(bad.Size) ? $"Size {bad.Size} không có trong đơn." :
+                Standalone ? $"Size {bad.Size} không có số lượng trong đơn." : $"Size {bad.Size} chưa được cấp NPL cho đơn – chưa khai báo thùng được.");
         var exist = Packs(orderId).Select(p => (p.Kind, p.No)).ToHashSet();
         var dup = specs.Keys.Where(exist.Contains).ToList();
         if (dup.Count > 0) throw new BusinessException("Đã khai báo: " + string.Join("; ", dup.GroupBy(k => k.kind).Select(g => $"{KindLabel(g.Key)} số {Ranges(g.Select(k => k.no))}")));
@@ -576,7 +638,8 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         var left = StockLeft(orderId);
         if (left.Count > 0 && string.IsNullOrWhiteSpace(fgReason))
             throw new FgStockOnCloseException("Kho thành phẩm của đơn còn hàng chưa xuất:\n" + string.Join("\n", left.Select(x => "  • " + x)));
-        issue.CloseOrder(orderId, allowShortage);
+        if (Standalone) orders.SetStatus(orderId, false);   // bản Lite: không có kho NPL để quyết toán
+        else issue.CloseOrder(orderId, allowShortage);
         if (left.Count > 0)
             AuditLog.Write(c, "order", "Đóng đơn – kho thành phẩm còn hàng", OrderNo(orderId), null, string.Join("; ", left), fgReason!.Trim(), orderId);
     }
@@ -639,14 +702,15 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         var rows = new List<object?[]>();
         foreach (var o in Scope(orderId))
         {
-            var vars = Variants(o.Id); var vsz = VariantSizes(o.Id); var rec = Received(o.Id);
+            var vars = Variants(o.Id); var vsz = VariantSizes(o.Id); var rec = Received(o.Id); var ord = OrderedPieces(o.Id);
             foreach (var s in SizeStock(o.Id))
                 foreach (var v in vars)
                 {
                     var r = rec.GetValueOrDefault((v.Code, s.Size));
+                    var ordered = ord.GetValueOrDefault((v.Code, s.Size));
                     if (r == 0 && s.Pieces[v.Code] == 0) continue;
                     rows.Add(new object?[] { o.No, o.ProductCode, v.Code, v.Name, s.Size + (vsz.TryGetValue((v.Code, s.Size), out var vs) ? $" ({vs})" : ""),
-                        s.OrderedSets * v.QtyPerSet, r, r - s.Pieces[v.Code], s.Pieces[v.Code] });
+                        ordered, r, r - s.Pieces[v.Code], s.Pieces[v.Code] });
                 }
         }
         return new("Tồn thành phẩm theo chủng loại", new[] { "Đã đóng thùng / xuất lẻ = số bộ đã đóng × SL trong 1 bộ" },
@@ -707,7 +771,7 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         foreach (var o in new Queries(c).Orders(customerId, "OPEN"))
         {
             var vars = Variants(o.Id);
-            var iss = issue.ProductionIssued(o.Id);
+            var iss = Standalone ? new() : issue.ProductionIssued(o.Id);
             var issuedBy = iss.GroupBy(x => (x.Variant, x.Size)).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
             var sizes = SizeStock(o.Id);
             decimal Synced(Func<string, string, decimal> pieces, string size) => vars.Count == 0 ? 0 : vars.Min(v => Sets(pieces(v.Code, size), v.QtyPerSet));
@@ -716,12 +780,21 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
             var packs = Packs(o.Id);
             var packed = sizes.Sum(s => s.PackedTotal);
             var shipped = sizes.Sum(s => s.Shipped);
-            if (issuedSets == 0 && received == 0 && packs.Count == 0) continue;   // chưa có gì về thành phẩm
+            if (!Standalone && issuedSets == 0 && received == 0 && packs.Count == 0) continue;   // chưa có gì về thành phẩm (bản Lite: hiện mọi đơn đang mở)
             var problems = new List<string>(); var sev = "ok";
             void P(string t, string s) { problems.Add(t); sev = s == "bad" || sev == "bad" ? "bad" : "warn"; }
-            var waiting = Sources(o.Id).Where(s => s.Remaining > 0).ToList();
+            if (Standalone)
+            {
+                var ord = OrderedPieces(o.Id); var rec = Received(o.Id);
+                var left = ord.Sum(kv => Math.Max(0, kv.Value - rec.GetValueOrDefault(kv.Key)));
+                var got = rec.Values.Sum();
+                if (got > 0 && left > 0) P($"Chờ nhập: còn {AuditLog.N(left)} chiếc so với đơn", "warn");
+                var overIn = ord.Keys.Union(rec.Keys).Where(k => rec.GetValueOrDefault(k) > ord.GetValueOrDefault(k)).ToList();
+                if (overIn.Count > 0) P("Nhập vượt đơn: " + string.Join(", ", overIn.Take(4).Select(k => $"{k.v} {k.s} +{AuditLog.N(rec.GetValueOrDefault(k) - ord.GetValueOrDefault(k))}")), "warn");
+            }
+            var waiting = Standalone ? new List<FgSource>() : Sources(o.Id).Where(s => s.Remaining > 0).ToList();
             if (waiting.Count > 0) P("Chờ nhập: " + string.Join(", ", waiting.Select(s => $"{s.Place} còn {AuditLog.N(s.Remaining)} chiếc")), "warn");
-            var uneven = sizes.Where(s => s.Limiting.Length > 0 && vars.Any(v => s.Pieces[v.Code] > 0)).ToList();
+            var uneven = sizes.Where(s => s.Limiting.Length > 0 && vars.Any(v => s.Pieces[v.Code] > 0) && !(Standalone && s.PackedTotal + s.Synced >= s.OrderedSets)).ToList();   // Lite: đã đủ bộ đơn – chiếc dư không phải "chờ"
             if (uneven.Count > 0) P("Lệch đồng bộ: " + string.Join(", ", uneven.Take(4).Select(s => $"size {s.Size} chờ {s.Limiting}")), "warn");
             var pkgShort = sizes.Where(s => s.PackagingSets is decimal pk && pk < Math.Min(s.OrderedSets, s.PackedTotal + s.Synced)).ToList();
             if (pkgShort.Count > 0) P("Thiếu NPL đóng gói: " + string.Join(", ", pkgShort.Take(4).Select(s => $"size {s.Size} ({AuditLog.N(s.PackagingSets ?? 0)} / {AuditLog.N(Math.Min(s.OrderedSets, s.PackedTotal + s.Synced))} bộ)")), "warn");

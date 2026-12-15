@@ -18,6 +18,12 @@
     <AssemblyName>QuanLyNPL_Admin</AssemblyName>
     <Product>GarmentStock - Quản trị cấu hình</Product>
   </PropertyGroup>
+  <!-- Bản Lite – Kho thành phẩm: dotnet publish -p:Edition=Lite → GarmentStock_Lite.exe -->
+  <PropertyGroup Condition="'$(Edition)' == 'Lite'">
+    <DefineConstants>$(DefineConstants);LITE</DefineConstants>
+    <AssemblyName>GarmentStock_Lite</AssemblyName>
+    <Product>GarmentStock Lite – Kho thành phẩm</Product>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.2.3" />
     <PackageReference Include="Avalonia.Desktop" Version="11.2.3" />

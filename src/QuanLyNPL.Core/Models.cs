@@ -3,8 +3,20 @@ namespace QuanLyNPL.Core;
 /// <summary>Chủng loại thuộc mã hàng; QtyPerSet = số sản phẩm trong 1 bộ.</summary>
 public sealed record VariantConfig(string Code, decimal QtyPerSet);
 
-/// <summary>Dòng đơn hàng: số bộ theo size mặc định.</summary>
-public sealed record OrderLine(string DefaultSize, decimal Sets);
+/// <summary>
+/// Dòng đơn hàng: số bộ theo size mặc định. <paramref name="Pieces"/> (tùy chọn): số chiếc riêng của từng chủng loại ở size này
+/// khi đơn đặt số lượng khác nhau theo chủng loại; chủng loại không có trong danh sách = số bộ × SL/bộ.
+/// Số bộ vẫn dùng cho BOM theo bộ, đóng thùng / kiện và tiến độ theo bộ.
+/// </summary>
+public sealed record OrderLine(string DefaultSize, decimal Sets, IReadOnlyDictionary<string, decimal>? Pieces = null)
+{
+    /// <summary>Số chiếc của chủng loại ở size này.</summary>
+    public decimal PiecesOf(string variant, decimal qtyPerSet) =>
+        Pieces is not null && Pieces.TryGetValue(variant, out var p) ? p : Sets * qtyPerSet;
+
+    /// <summary>Có chủng loại nào đặt khác số bộ × SL/bộ không.</summary>
+    public bool HasCustomPieces(IEnumerable<VariantConfig> variants) => Pieces is not null && variants.Any(v => PiecesOf(v.Code, v.QtyPerSet) != Sets * v.QtyPerSet);
+}
 
 /// <summary>Quy đổi: (chủng loại, size mặc định) -> size đích của chủng loại. Nhiều size mặc định có thể về cùng 1 size đích.</summary>
 public sealed class SizeMap

@@ -1,6 +1,7 @@
 ; Bộ cài GarmentStock – cài cho người dùng hiện tại, không cần quyền quản trị.
 ; Build:  makensis -DVERSION=1.0.0 -DSRC=<thư mục publish> -DOUT=<file setup.exe> installer/QuanLyNPL.nsi
 ;         Bản Quản trị (nhà cung cấp): thêm -DADMIN (publish với -p:Edition=Admin → QuanLyNPL_Admin.exe)
+;         Bản Lite – Kho thành phẩm: thêm -DLITE (publish với -p:Edition=Lite → GarmentStock_Lite.exe)
 Unicode true
 SetCompressor /SOLID lzma
 RequestExecutionLevel user
@@ -13,6 +14,11 @@ RequestExecutionLevel user
   !define APPKEY "QuanLyNPL_Admin"
   !define EXE "QuanLyNPL_Admin.exe"
   !define DATADIR "QuanLyNPL_Admin"
+!else ifdef LITE
+  !define APPNAME "GarmentStock Lite - Kho thành phẩm"
+  !define APPKEY "GarmentStock_Lite"
+  !define EXE "GarmentStock_Lite.exe"
+  !define DATADIR "GarmentStock_Lite"
 !else
   !define APPNAME "GarmentStock - Quản Lý Nguyên Phụ Liệu"
   !define APPKEY "QuanLyNPL"

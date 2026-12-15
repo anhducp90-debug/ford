@@ -643,6 +643,108 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Go("Gói cấu hình mã hàng"); Expect(HasBtn("Xuất gói…"), "bản Quản trị: có xuất gói cấu hình");
 }
 
+// ---- Đơn đặt số lượng khác nhau theo chủng loại (bản full) ----
+{
+    Go("Đơn hàng");
+    Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("MH-2204"))), "MH-2204");
+    var sb = All<TextBox>().Where(t => t.Watermark == "0").ToList();
+    sb[0].Text = "20"; sb[1].Text = "10"; Pump();
+    var vqToggle = All<CheckBox>().First(c => (c.Content as string) == VariantQty.Toggle); vqToggle.IsChecked = true; Pump();
+    var aoBox = All<TextBox>().First(t => t.Classes.Contains("vq-AO_DO") && (string?)t.Tag == "110/56");
+    Expect(aoBox.Watermark == "20", "đơn theo chủng loại: ô số chiếc hiện mặc định = số bộ × SL/bộ (" + aoBox.Watermark + ")");
+    aoBox.Text = "26"; Pump();
+    RShot(Num() + "_don_so_luong_theo_chung_loai");
+    Click("Lưu đơn");
+    var on = x.Q.Orders().First();
+    var ol = x.Orders.LoadLines(on.Id);
+    Expect(ol.First(l => l.DefaultSize == "110/56").PiecesOf("AO_DO", 1) == 26 && ol.First(l => l.DefaultSize == "110/56").Sets == 20, $"đơn theo chủng loại: lưu {on.No} size 110/56 = 20 bộ, áo đỏ 26 chiếc");
+    Expect(x.Orders.CalculateDemand(on.Id).Breakdown.Any(b => b.Variant == "AO_DO" && b.VariantSize == "110/56" && b.Qty == 26), "đơn theo chủng loại: phân rã dùng số chiếc đặt riêng");
+    RShot(Num() + "_don_theo_chung_loai_chi_tiet");
+    Go("Điều chỉnh đơn"); Pick(All<ComboBox>().First(), on.No);
+    Expect(All<CheckBox>().First(c => (c.Content as string) == VariantQty.Toggle).IsChecked == true &&
+        All<TextBox>().First(t => t.Classes.Contains("vq-AO_DO") && (string?)t.Tag == "110/56").Text == "26", "điều chỉnh đơn: nạp số chiếc đặt riêng của đơn");
+    RShot(Num() + "_dieu_chinh_don_theo_chung_loai");
+}
+
+// ---- Bản Lite – Kho thành phẩm: dữ liệu riêng, tự khai báo, không kho NPL ----
+{
+    Edition.IsAdmin = false; Edition.IsLite = true; Edition.Apply();
+    var liteDir = Path.Combine(Path.GetTempPath(), "qlnpl_lite_" + Guid.NewGuid().ToString("N"));
+    x = new Ctx(liteDir); App.X = x;
+    Expect(x.Fg.Standalone && !MasterData.Locked, "bản Lite: kho thành phẩm độc lập, tự khai báo danh mục");
+    x.Pin.SetPin("1234");
+    var old = w;
+    w = new MainWindow { Width = size[0], Height = size[1] }; App.Main = w; w.Show(); Pump();
+    old.Close();
+    Shot(w, "L00_lite_khoa_pin");
+    if (!w.TryUnlock("1234")) throw new Exception("Lite: không mở khóa được");
+    Pump();
+    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Đơn hàng sản xuất", "Kho thành phẩm", "Danh mục", "Quản trị" }), "bản Lite: menu 5 nhóm (Tổng quan, Đơn hàng sản xuất, Kho thành phẩm, Danh mục, Quản trị)");
+    var liteTitles = MainWindow.Modules.SelectMany(m => m.Items.Select(i => i.Title)).ToList();
+    Expect(!liteTitles.Any(t => t is "Nguyên phụ liệu" or "BOM & định mức" or "Cấp phát cho tổ" or "Phiếu nhập" or "Gói cấu hình mã hàng"), "bản Lite: không có NPL, BOM, cấp phát, phiếu nhập NPL, gói cấu hình");
+    bool HasBtnL(string t) => All<Button>().Any(b => b.Content as string == t);
+    Go("Tiến độ đóng gói"); Shot(w, "L01_lite_tien_do_trong");
+    Expect(HasBtnL("Lập đơn hàng"), "bản Lite: dữ liệu trống – hướng dẫn bắt đầu");
+    // Danh mục: khai báo ngay trên giao diện
+    Go("Khách hàng"); Type("Mã", "KHL"); Type("Tên khách hàng", "Khách thành phẩm"); Click("Lưu khách hàng");
+    Expect(x.Q.Customers().Any(c => c.Code == "KHL"), "bản Lite: khai báo khách hàng trên giao diện");
+    var lg = x.Cat.AddGrid("GL", "S M L", new[] { "S", "M", "L" }.Select(z => (z, (string?)null, (string?)null)));
+    Go("Mã hàng");
+    Expect(HasBtnL("Lưu mã hàng") && !HasBtnL("Cài gói cấu hình mã hàng (.qlnpl)…"), "bản Lite: mã hàng tự khai báo, không có cài gói");
+    Pick(All<ComboBox>().First(), "KHL"); Type("Mã hàng", "MHL"); Type("Tên", "Bộ thể thao");
+    Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("GL"))), "GL"); Click("Lưu mã hàng");
+    var lp = x.Q.Products().FirstOrDefault(pp => pp.Code == "MHL");
+    Expect(lp is not null, "bản Lite: lưu mã hàng trên giao diện");
+    Go("Chủng loại"); Type("Mã", "AO"); Type("Tên", "Áo"); Click("Lưu chủng loại");
+    Type("Mã", "QUAN"); Type("Tên", "Quần"); Click("Lưu chủng loại");
+    Expect(x.Q.Variants(lp!.Id).Count == 2, "bản Lite: khai báo 2 chủng loại");
+    Go("Nơi xuất / Nơi nhận"); Type("Mã", "CHUYEN1"); Type("Tên", "Chuyền may 1"); Click("Lưu");
+    Expect(x.Q.Places().Any(pl => pl.Code == "CHUYEN1"), "bản Lite: khai báo nơi giao");
+    // Đơn: 10 bộ size M, áo đặt 12 chiếc
+    Go("Đơn hàng");
+    var lsb = All<TextBox>().Where(t => t.Watermark == "0").ToList();
+    lsb[1].Text = "10"; Pump();
+    All<CheckBox>().First(c => (c.Content as string) == VariantQty.Toggle).IsChecked = true; Pump();
+    All<TextBox>().First(t => t.Classes.Contains("vq-AO") && (string?)t.Tag == "M").Text = "12"; Pump();
+    Expect(!All<TextBlock>().Any(t => (t.Text ?? "").Contains("BOM")), "bản Lite: lập đơn không nhắc BOM");
+    Shot(w, "L02_lite_lap_don");
+    Click("Lưu đơn");
+    var lo = x.Q.Orders().Single();
+    Expect(x.Fg.OrderedPieces(lo.Id)[("AO", "M")] == 12 && x.Fg.OrderedPieces(lo.Id)[("QUAN", "M")] == 10, "bản Lite: lập đơn 10 bộ, áo 12 chiếc, quần 10 chiếc");
+    Shot(w, "L03_lite_don_chi_tiet");
+    // Nhập thành phẩm: giới hạn theo đơn, vượt cần lý do + PIN
+    Go("Nhập thành phẩm");
+    TextBox Cell2(string v) => All<TextBox>().First(t => (ToolTip.GetTip(t) as string ?? "").StartsWith(v + " size M"));
+    Cell2("AO").Text = "12"; Cell2("QUAN").Text = "8"; Pump();
+    Shot(w, "L04_lite_nhap_thanh_pham");
+    Click("Nhập kho");
+    Expect(x.Fg.Docs(lo.Id, "IN").Count == 1 && x.Fg.SizeStock(lo.Id).Single(z => z.Size == "M").Synced == 8, "bản Lite: nhập 12 áo, 8 quần → đồng bộ 8 bộ");
+    Cell2("QUAN").Text = "3"; Pump();
+    Expect(All<TextBlock>().Any(t => (t.Text ?? "").StartsWith("vượt đơn!")), "bản Lite: ô nhập vượt đơn báo đỏ");
+    Click("Nhập kho");   // hộp lý do + PIN (kiểm thử tự đồng ý)
+    var overDoc = x.Fg.Docs(lo.Id, "IN").FirstOrDefault(d => d.Reason is not null);
+    Expect(overDoc?.Reason == "Nhập vượt đơn: Kiểm thử tự động" && (Dialog.LastMessage ?? "").Contains("QUAN size M: nhập 3, đơn 10, đã nhập 8, còn 2"), "bản Lite: nhập vượt đơn hỏi lý do + PIN, ghi lý do trên phiếu");
+    Go("Đóng thùng / kiện"); Shot(w, "L05_lite_dong_thung");
+    x.Fg.DeclareRows(lo.Id, new[] { new FgPackRow(FinishedGoodsService.Thung, "1-2", "M", 5) });
+    x.Fg.ConfirmRows(lo.Id, new[] { new FgPackRow(FinishedGoodsService.Thung, "1-2", "M", 5) });
+    Go("Xuất thành phẩm"); Shot(w, "L06_lite_xuat");
+    Go("Tiến độ đóng gói"); Shot(w, "L07_lite_tien_do");
+    Expect(!All<TextBlock>().Any(t => (t.Text ?? "").Contains("Đã cấp NPL")) && x.Fg.Progress().Single().Packed == 10, "bản Lite: tiến độ không có thanh Đã cấp NPL; đã đóng 10 bộ");
+    for (var m = 0; m < MainWindow.Modules.Length; m++)
+        for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++)
+        {
+            w.Navigate(m, i); Pump();
+            var name = $"L{m + 1}{i:00}_{Slug(MainWindow.Modules[m].Items[i].Title)}";
+            Shot(w, name);
+            var texts = w.GetVisualDescendantsTexts();
+            if (texts.Any(t => t.StartsWith("Không hiển thị được màn hình"))) errors.Add("Lite " + name + ": " + texts.First(t => t.StartsWith("Không hiển thị")));
+            foreach (var o2 in LayoutAudit(w)) layout.Add($"Lite {name}: {o2}");
+        }
+    var liteLog = Path.Combine(liteDir, "logs");
+    if (Directory.Exists(liteLog)) foreach (var f in Directory.GetFiles(liteLog)) errors.Add(File.ReadAllText(f));
+    Edition.IsLite = false; Edition.IsAdmin = true; Edition.Apply();
+}
+
 Console.WriteLine(layout.Count == 0 ? "BỐ CỤC: không có điều khiển tràn khung" : $"BỐ CỤC: {layout.Count} điều khiển tràn khung (xem bo_cuc.txt)");
 if (Environment.GetEnvironmentVariable("QLNPL_SMOKE_STRICT_LAYOUT") == "1") errors.AddRange(layout.Select(l => "TRÀN: " + l));
 Console.WriteLine(errors.Count == 0 ? "KHÔNG CÓ LỖI" : "LỖI:\n" + string.Join("\n", errors));

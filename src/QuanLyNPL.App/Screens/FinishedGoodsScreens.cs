@@ -134,7 +134,8 @@ static class Fg
 public sealed class FgDashboardScreen : Screen
 {
     public override string Title => "Tiến độ đóng gói";
-    public override string Subtitle => "Mỗi đơn: số bộ đã cấp NPL, đã nhập thành phẩm (đồng bộ), đã đóng thùng / kiện, đã xuất so với số bộ đơn. Đơn có vấn đề hiện trước.";
+    public override string Subtitle => Edition.IsLite ? "Mỗi đơn đang mở: số bộ đã nhập thành phẩm (đồng bộ), đã đóng thùng / kiện, đã xuất so với số bộ đơn. Đơn có vấn đề hiện trước."
+        : "Mỗi đơn: số bộ đã cấp NPL, đã nhập thành phẩm (đồng bộ), đã đóng thùng / kiện, đã xuất so với số bộ đơn. Đơn có vấn đề hiện trước.";
     long? _cust;
 
     protected override Control Build()
@@ -142,7 +143,10 @@ public sealed class FgDashboardScreen : Screen
         var rows = Fg.S.Progress(_cust);
         var filters = Ui.Row(Ui.Label("Khách hàng"), Ui.Combo(Opts.Customers(false, "Tất cả"), _cust, 220, v => { _cust = v; Reload(); }));
         if (rows.Count == 0)
-            return Ui.Col(filters, Ui.Banner("Chưa có đơn đang mở nào nhập thành phẩm. Khi kho NPL cấp NPL khâu Sản xuất (hoặc Cắt) cho nơi nhận, đơn sẽ hiện ở đây.", "info"),
+            return Edition.IsLite
+                ? Ui.Col(filters, Ui.Banner("Chưa có đơn đang mở. Bắt đầu: Danh mục › Khách hàng, Lưới size, Mã hàng, Chủng loại, Nơi xuất / Nơi nhận → Đơn hàng → Nhập thành phẩm.", "info"),
+                    Ui.Row(Ui.Btn("Lập đơn hàng", () => App.Main.Go("Đơn hàng"), primary: true), Ui.Btn("Khai báo mã hàng", () => App.Main.Go("Mã hàng"))))
+                : Ui.Col(filters, Ui.Banner("Chưa có đơn đang mở nào nhập thành phẩm. Khi kho NPL cấp NPL khâu Sản xuất (hoặc Cắt) cho nơi nhận, đơn sẽ hiện ở đây.", "info"),
                 Ui.Row(Ui.Btn("Nhập thành phẩm", () => App.Main.Open("Nhập thành phẩm", new FgReceiptScreen()), primary: true)));
         var total = rows.Sum(r => r.Ordered);
         var summary = Fg.Stats(
@@ -159,7 +163,7 @@ public sealed class FgDashboardScreen : Screen
         var chip = r.Severity switch { "bad" => Ui.Chip("Cần xử lý", "bad"), "warn" => Ui.Chip("Lưu ý", "warn"), _ => Ui.Chip(r.Shipped >= r.Ordered ? "Đã xuất đủ" : "Đúng tiến độ", "ok") };
         var head = Ui.Row(Ui.Text($"{r.OrderNo} · {r.Product} · {r.Customer}", Ui.Navy, true), Ui.Text($"{Ui.N(r.Ordered)} bộ" + (r.Due is DateTime d ? $" · giao {Ui.D(d)}" : ""), Ui.Muted), chip);
         var bars = Ui.Col(
-            Fg.Bar("Đã cấp NPL", r.Issued, r.Ordered, Ui.Cyan),
+            Edition.IsLite ? null : Fg.Bar("Đã cấp NPL", r.Issued, r.Ordered, Ui.Cyan),
             Fg.Bar("Đã nhập (đồng bộ)", r.Received, r.Ordered, Ui.Accent),
             Fg.Bar("Đã đóng thùng", r.Packed, r.Ordered, Ui.TealDark, $"{Ui.N(r.PacksPacked)}/{Ui.N(r.PacksDeclared)} số"),
             Fg.Bar("Đã xuất", r.Shipped, r.Ordered, Ui.Ok, r.PacksShipped > 0 ? $"{Ui.N(r.PacksShipped)} thùng/kiện" : null));
@@ -181,9 +185,9 @@ public sealed class FgDashboardScreen : Screen
     {
         var sizes = Fg.S.SizeStock(r.OrderId);
         var t = new ReportTable($"Tiến độ đóng gói {r.OrderNo}", Array.Empty<string>(),
-            new[] { "Size", "Số bộ đơn", "Đã nhập (đồng bộ)", "Tồn đồng bộ", "Đã đóng", "Trong thùng / kiện", "Đã xuất", "Còn phải xuất", "NPL đóng gói đã cấp (bộ)", "Ghi chú" },
-            sizes.Select(s => new object?[] { s.Size, s.OrderedSets, s.ReceivedSynced, s.Synced, s.PackedTotal, s.Packed, s.Shipped, Math.Max(0, s.OrderedSets - s.Shipped),
-                s.PackagingSets, s.Limiting.Length > 0 ? "lệch – chờ " + s.Limiting : "" }).ToList());
+            new[] { "Size", "Số bộ đơn", "Đã nhập (đồng bộ)", "Tồn đồng bộ", "Đã đóng", "Trong thùng / kiện", "Đã xuất", "Còn phải xuất" }.Concat(Edition.IsLite ? Array.Empty<string>() : new[] { "NPL đóng gói đã cấp (bộ)" }).Append("Ghi chú").ToArray(),
+            sizes.Select(s => new object?[] { s.Size, s.OrderedSets, s.ReceivedSynced, s.Synced, s.PackedTotal, s.Packed, s.Shipped, Math.Max(0, s.OrderedSets - s.Shipped) }
+                .Concat(Edition.IsLite ? Array.Empty<object?>() : new object?[] { s.PackagingSets }).Append(s.Limiting.Length > 0 ? "lệch – chờ " + s.Limiting : "").ToArray()).ToList());
         App.Main.ShowModal($"Đơn {r.OrderNo} · {r.Product}", "Số bộ theo size. Tồn đồng bộ = bộ ghép được từ hàng chưa đóng thùng.", Ui.Table(t));
     }
 }
@@ -192,7 +196,8 @@ public sealed class FgDashboardScreen : Screen
 public sealed class FgReceiptScreen : Screen
 {
     public override string Title => "Nhập thành phẩm";
-    public override string Subtitle => "Nhập theo nơi xuất (nơi đã nhận NPL của đơn), chủng loại, size. Số nhập phải khớp số kho NPL đã cấp cho nơi đó: không được vượt; phần còn thiếu hiện ở Tiến độ đóng gói.";
+    public override string Subtitle => Edition.IsLite ? "Nhập theo nơi giao, chủng loại, size. Lũy kế cả đơn không vượt số lượng đơn của từng chủng loại × size; nhập vượt cần lý do + PIN quản lý. Phần còn thiếu hiện ở Tiến độ đóng gói."
+        : "Nhập theo nơi xuất (nơi đã nhận NPL của đơn), chủng loại, size. Số nhập phải khớp số kho NPL đã cấp cho nơi đó: không được vượt; phần còn thiếu hiện ở Tiến độ đóng gói.";
     long? _order, _place; string _no = "", _note = "";
     readonly Dictionary<(string, string), string> _q = new();
 
@@ -203,18 +208,20 @@ public sealed class FgReceiptScreen : Screen
         var (orderBox, oid) = Fg.OrderBox(_order, v => { _order = v; _place = null; _q.Clear(); Reload(); });
         _order = oid;
         if (_order is not long o) return Ui.Col(Ui.Banner("Không có đơn đang mở.", "warn"));
-        var sources = Fg.S.Sources(o);
+        var lite = Edition.IsLite;
+        var sources = lite ? X.Q.Places(forFrom: true, activeOnly: true).Select(x => new FgSource(x.Id, x.Name, 0, 0)).Prepend(new FgSource(0, "(không ghi nơi giao)", 0, 0)).ToList() : Fg.S.Sources(o);
         if (sources.Count == 0)
             return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderBox),
                 Ui.Banner("Đơn chưa cấp NPL khâu Sản xuất (hoặc Cắt) cho nơi nhận nào – chưa có thành phẩm để nhập.", "info"));
-        if (_place is null || sources.All(s => s.PlaceId != _place)) _place = (sources.FirstOrDefault(s => s.Remaining > 0) ?? sources[0]).PlaceId;
+        if (_place is null || sources.All(s => s.PlaceId != _place)) _place = lite ? sources.Skip(1).FirstOrDefault()?.PlaceId ?? 0 : (sources.FirstOrDefault(s => s.Remaining > 0) ?? sources[0]).PlaceId;
         var p = _place!.Value;
+        long? placeArg = lite && p == 0 ? null : p;
         if (_no.Length == 0) _no = X.Q.NextNo("NTP");
-        var placeBox = Ui.Combo(sources.Select(s => new Opt<long?>($"{s.Place} – còn {Ui.N(s.Remaining)} / {Ui.N(s.Issued)} chiếc", s.PlaceId)), _place, 320, v => { _place = v; _q.Clear(); Reload(); });
+        var placeBox = Ui.Combo(sources.Select(s => new Opt<long?>(lite ? s.Place : $"{s.Place} – còn {Ui.N(s.Remaining)} / {Ui.N(s.Issued)} chiếc", s.PlaceId)), _place, 320, v => { _place = v; if (!lite) _q.Clear(); Reload(); });
         var no = Ui.Input(140, "Số phiếu", _no); no.TextChanged += (_, _) => _no = no.Text ?? "";
         var note = Ui.Input(260, "Ghi chú (không bắt buộc)", _note); note.TextChanged += (_, _) => _note = note.Text ?? "";
 
-        var cells = Fg.S.ReceiptCells(o, p);
+        var cells = Fg.S.ReceiptCells(o, placeArg);
         // Chỉ chủng loại và size kho NPL đã cấp cho nơi này (đang hoạt động); trần = số đã cấp
         var vars = Fg.S.Variants(o).Where(v => cells.Any(c => c.Variant == v.Code && c.Issued > 0)).ToList();
         var sizes = Fg.S.Sizes(o).Select(s => s.Size).Where(z => cells.Any(c => c.Size == z && c.Issued > 0)).ToList();
@@ -246,12 +253,12 @@ public sealed class FgReceiptScreen : Screen
                 void Hint()
                 {
                     var over = V(k) > c.Remaining;
-                    hint.Text = over ? $"vượt! còn {Ui.N(c.Remaining)}" : c.Remaining > 0 ? $"còn {Ui.N(c.Remaining)}/{Ui.N(c.Issued)}" : "đã đủ";
+                    hint.Text = over ? (lite ? $"vượt đơn! còn {Ui.N(Math.Max(0, c.Remaining))}" : $"vượt! còn {Ui.N(c.Remaining)}") : c.Remaining > 0 ? $"còn {Ui.N(c.Remaining)}/{Ui.N(c.Issued)}" : "đã đủ";
                     hint.Foreground = over ? Ui.Bad : c.Remaining > 0 ? Ui.Muted : Ui.Ok;
                 }
                 Hint();
                 tb.TextChanged += (_, _) => { _q[k] = tb.Text ?? ""; Sum(); Hint(); };
-                ToolTip.SetTip(tb, $"{v.Code} size {sizes[j]}" + (vsz.TryGetValue(k, out var s1) ? $" (size chủng loại {s1})" : "") + $": đã cấp {Ui.N(c.Issued)}, đã nhập {Ui.N(c.Received)}");
+                ToolTip.SetTip(tb, $"{v.Code} size {sizes[j]}" + (vsz.TryGetValue(k, out var s1) ? $" (size chủng loại {s1})" : "") + (lite ? $": đơn {Ui.N(c.Issued)}, đã nhập (cả đơn) {Ui.N(c.Received)}" : $": đã cấp {Ui.N(c.Issued)}, đã nhập {Ui.N(c.Received)}"));
                 var head = vsz.TryGetValue(k, out var s2) ? new TextBlock { Text = $"({s2})", FontSize = 11, Foreground = Ui.Muted } : null;
                 var cell = new StackPanel(); if (head is not null) cell.Children.Add(head); cell.Children.Add(tb); cell.Children.Add(hint);
                 Put(cell, i + 1, j + 1);
@@ -262,19 +269,24 @@ public sealed class FgReceiptScreen : Screen
         Sum();
         var left = cells.Sum(c => c.Remaining);
         var form = Ui.Card("Phiếu nhập thành phẩm",
-            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label("Nơi xuất (nơi đã nhận NPL)", true), placeBox, Ui.Label("Số phiếu", true), no, Ui.Label("Ghi chú"), note),
-            left <= 0 ? Ui.Banner("Nơi này đã nhập đủ số thành phẩm tương ứng số NPL đã cấp.", "ok") : null,
+            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label(lite ? "Nơi giao" : "Nơi xuất (nơi đã nhận NPL)", true), placeBox, Ui.Label("Số phiếu", true), no, Ui.Label("Ghi chú"), note),
+            left <= 0 ? Ui.Banner(lite ? "Đơn đã nhập đủ số lượng đặt (nhập thêm là vượt đơn: cần lý do + PIN quản lý)." : "Nơi này đã nhập đủ số thành phẩm tương ứng số NPL đã cấp.", "ok") : null,
             new ScrollViewer { Content = grid, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
             grand,
             Ui.Row(
                 Ui.Btn("Điền đủ phần còn lại", () => { foreach (var c in cells.Where(c => c.Remaining > 0)) _q[(c.Variant, c.Size)] = Ui.N(c.Remaining); Reload(); }),
-                Ui.Btn("Nhập kho", () => Ui.Try(() =>
+                Ui.BtnAsync("Nhập kho", async () =>
                 {
                     var lines = _q.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).Select(kv => new FgLineInput(kv.Key.Item1, kv.Key.Item2, Ui.Dec(kv.Value, $"số lượng {kv.Key.Item1} size {kv.Key.Item2}"))).ToList();
-                    Fg.S.Receive(o, p, lines, _no, _note);
+                    try { Fg.S.Receive(o, placeArg, lines, _no, _note); }
+                    catch (FgOverOrderException ex)
+                    {   // bản Lite: nhập vượt số lượng đơn – quản lý duyệt
+                        if (await Dialog.ReasonAndPin("Nhập vượt số lượng đơn", ex.Message + "\n\nVẫn nhập: nhập lý do và PIN quản lý.") is not string r) return;
+                        Fg.S.Receive(o, placeArg, lines, _no, _note, r);
+                    }
                     App.Main.Status($"Đã nhập thành phẩm phiếu {_no}.", "ok");
                     _q.Clear(); _no = ""; _note = ""; Reload();
-                }), primary: true)));
+                }, primary: true)));
         return Ui.Col(form, Ui.Card("Phiếu nhập thành phẩm của đơn", Fg.DocList(o, "IN", Reload)));
     }
 }
@@ -321,7 +333,7 @@ public sealed class FgPackScreen : Screen
         DeclPreview();
         var declare = Ui.Card("1. Khai báo dãy số thùng / kiện",
             Ui.Row(Ui.Label("Đơn hàng", true), orderBox),
-            active.Count == 0 ? Ui.Banner("Đơn chưa được cấp NPL cho size nào – chưa khai báo thùng được.", "info") : null,
+            active.Count == 0 ? Ui.Banner(Edition.IsLite ? "Đơn chưa có số lượng ở size nào – chưa khai báo thùng được." : "Đơn chưa được cấp NPL cho size nào – chưa khai báo thùng được.", "info") : null,
             active.Count == 0 ? null : declRows,
             declPreview,
             active.Count == 0 ? null : Ui.Row(Ui.Btn("Khai báo", () => Ui.Try(() =>

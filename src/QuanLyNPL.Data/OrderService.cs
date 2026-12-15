@@ -25,34 +25,81 @@ public sealed class OrderService(SqliteConnection c)
         if (!prod.kActive) throw new BusinessException("Khách hàng của mã hàng đã ngừng sử dụng.");
         var customerId = prod.cust;
         if (lines.Count == 0) throw new BusinessException("Đơn hàng chưa có dòng nào.");
-        ValidateLines(prod.grid, lines);
+        ValidateLines(prod.grid, lines, productId);
 
         var snapshot = BuildSnapshot(productId, orderDate);
 
         using var tx = Db.Begin(c);
         var id = Db.Insert(c, "INSERT INTO \"order\"(customer_id,product_id,order_no,order_date,due_date) VALUES($c,$p,$n,$d,$du)", tx,
             ("$c", customerId), ("$p", productId), ("$n", orderNo), ("$d", Db.Date(orderDate)), ("$du", dueDate is null ? null : Db.Date(dueDate.Value)));
-        foreach (var l in lines)
-            Db.Exec(c, "INSERT INTO order_line(order_id,default_size_code,sets_qty) VALUES($o,$s,$q)", tx,
-                ("$o", id), ("$s", l.DefaultSize), ("$q", Db.D(l.Sets)));
+        SaveLines(c, id, lines, snapshot, tx);
         Db.Exec(c, "INSERT INTO order_snapshot(order_id,created_at,config_json) VALUES($o,$t,$j)", tx,
             ("$o", id), ("$t", Db.Date(DateTime.Now)), ("$j", JsonSerializer.Serialize(snapshot, Json)));
         AuditLog.Write(c, "order", "Lập đơn", orderNo, null,
-            $"Mã hàng {Db.Scalar(c, "SELECT code FROM product WHERE id=$p", tx, ("$p", productId))}; " + string.Join("; ", lines.Select(l => $"{l.DefaultSize}: {AuditLog.N(l.Sets)}")) +
+            $"Mã hàng {Db.Scalar(c, "SELECT code FROM product WHERE id=$p", tx, ("$p", productId))}; " + LinesText(lines, snapshot) +
             $"; BOM: {string.Join(", ", snapshot.Boms.Select(b => $"{b.Name} v{b.VersionNo?.ToString() ?? "–"}"))}", null, id, tx);
         tx.Commit();
         return id;
     }
 
-    public void ValidateLines(long defaultGridId, IReadOnlyList<OrderLine> lines)
+    /// <summary>Ghi dòng đơn: số bộ theo size + số chiếc riêng của chủng loại (chỉ chủng loại đặt khác số bộ × SL/bộ).</summary>
+    internal static void SaveLines(SqliteConnection c, long orderId, IReadOnlyList<OrderLine> lines, OrderSnapshot snap, SqliteTransaction? tx)
+    {
+        Db.Exec(c, "DELETE FROM order_line WHERE order_id=$o", tx, ("$o", orderId));
+        Db.Exec(c, "DELETE FROM order_variant_qty WHERE order_id=$o", tx, ("$o", orderId));
+        foreach (var l in lines)
+        {
+            Db.Exec(c, "INSERT INTO order_line(order_id,default_size_code,sets_qty) VALUES($o,$s,$q)", tx, ("$o", orderId), ("$s", l.DefaultSize), ("$q", Db.D(l.Sets)));
+            foreach (var v in snap.Variants)
+            {
+                var q = l.PiecesOf(v.Code, v.QtyPerSet);
+                if (q != l.Sets * v.QtyPerSet)
+                    Db.Exec(c, "INSERT INTO order_variant_qty(order_id,default_size_code,variant_code,qty) VALUES($o,$s,$v,$q)", tx,
+                        ("$o", orderId), ("$s", l.DefaultSize), ("$v", v.Code), ("$q", Db.D(q)));
+            }
+        }
+    }
+
+    /// <summary>"110/56: 100 (AO 120, QUAN 100)" – số bộ theo size, kèm số chiếc chủng loại khi khác số bộ × SL/bộ (nhật ký).</summary>
+    public static string LinesText(IEnumerable<OrderLine> lines, OrderSnapshot snap) => string.Join("; ", lines.Select(l =>
+    {
+        var custom = snap.Variants.Where(v => l.PiecesOf(v.Code, v.QtyPerSet) != l.Sets * v.QtyPerSet).ToList();
+        return $"{l.DefaultSize}: {AuditLog.N(l.Sets)}" + (custom.Count == 0 ? "" : " (" + string.Join(", ", snap.Variants.Select(v => $"{v.Code} {AuditLog.N(l.PiecesOf(v.Code, v.QtyPerSet))}")) + ")");
+    }));
+
+    /// <summary>Có size nào đặt số chiếc khác số bộ × SL/bộ không.</summary>
+    public static bool HasCustomPieces(OrderSnapshot snap, IEnumerable<OrderLine> lines)
+    {
+        var vs = snap.Variants.Select(v => new VariantConfig(v.Code, v.QtyPerSet)).ToList();
+        return lines.Any(l => l.HasCustomPieces(vs));
+    }
+
+    /// <summary>
+    /// Lưu ý khi đơn đặt số chiếc riêng theo chủng loại mà mã hàng có BOM Tổ cắt / Sản xuất khai theo bộ:
+    /// BOM theo bộ tính theo số bộ, phần chiếc lệch số bộ không có NPL của BOM đó.
+    /// </summary>
+    public static List<string> PieceNotes(OrderSnapshot snap, IReadOnlyList<OrderLine> lines) =>
+        !HasCustomPieces(snap, lines) ? new() :
+        snap.Boms.Where(b => b.PerSet && b.VersionId is not null && b.Type != IssueScopes.DongGoi).Select(b =>
+            $"BOM {b.Name} khai theo bộ: tính theo số bộ, phần chiếc chủng loại đặt lệch số bộ không được tính NPL của BOM này.").ToList();
+
+    public void ValidateLines(long defaultGridId, IReadOnlyList<OrderLine> lines, long? productId = null)
     {
         if (lines.Count == 0) throw new BusinessException("Đơn hàng chưa có dòng nào.");
         var grid = new CatalogRepository(c).GridSizes(defaultGridId);
         var errs = new List<string>();
+        var variants = productId is long pid ? Db.Query(c, "SELECT code FROM variant WHERE product_id=$p", r => r.GetString(0), null, ("$p", pid)).ToHashSet() : null;
         foreach (var l in lines)
         {
             if (l.Sets < 0) errs.Add($"Số bộ âm ở size {l.DefaultSize}");
+            if (l.Sets != Math.Floor(l.Sets) && l.Pieces is not null) errs.Add($"Số bộ size {l.DefaultSize} phải là số nguyên khi đặt số chiếc theo chủng loại");
             if (!grid.Contains(l.DefaultSize)) errs.Add($"Size {l.DefaultSize} không thuộc lưới mặc định");
+            foreach (var (v, q) in l.Pieces ?? new Dictionary<string, decimal>())
+            {
+                if (q < 0) errs.Add($"Số chiếc âm: {v} size {l.DefaultSize}");
+                else if (q != Math.Floor(q)) errs.Add($"Số chiếc phải là số nguyên: {v} size {l.DefaultSize}");
+                if (variants is not null && !variants.Contains(v)) errs.Add($"Chủng loại {v} không thuộc mã hàng");
+            }
         }
         if (lines.GroupBy(l => l.DefaultSize).Any(g => g.Count() > 1)) errs.Add("Trùng size trong đơn hàng");
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
@@ -108,10 +155,20 @@ public sealed class OrderService(SqliteConnection c)
     public OrderSnapshot LoadSnapshot(long orderId) =>
         JsonSerializer.Deserialize<OrderSnapshot>((string)Db.Scalar(c, "SELECT config_json FROM order_snapshot WHERE order_id=$o ORDER BY id DESC LIMIT 1", null, ("$o", orderId))!, Json)!;
 
-    public List<OrderLine> LoadLines(long orderId) =>
-        Db.Query(c, @"SELECT l.default_size_code,l.sets_qty FROM order_line l JOIN ""order"" o ON o.id=l.order_id JOIN product p ON p.id=o.product_id
+    /// <summary>Dòng đơn theo thứ tự lưới size; size có chủng loại đặt riêng số chiếc thì kèm số chiếc mọi chủng loại của size đó.</summary>
+    public List<OrderLine> LoadLines(long orderId)
+    {
+        var custom = Db.Query(c, "SELECT default_size_code,variant_code,qty FROM order_variant_qty WHERE order_id=$o",
+                r => (s: r.GetString(0), v: r.GetString(1), q: Db.D(r.GetString(2))), null, ("$o", orderId))
+            .GroupBy(x => x.s).ToDictionary(g => g.Key, g => g.ToDictionary(x => x.v, x => x.q));
+        var lines = Db.Query(c, @"SELECT l.default_size_code,l.sets_qty FROM order_line l JOIN ""order"" o ON o.id=l.order_id JOIN product p ON p.id=o.product_id
                       LEFT JOIN size_grid_item i ON i.grid_id=p.default_grid_id AND i.size_code=l.default_size_code
                       WHERE l.order_id=$o ORDER BY COALESCE(i.id, 1e18), l.id", r => new OrderLine(r.GetString(0), Db.D(r.GetString(1))), null, ("$o", orderId));
+        if (custom.Count == 0) return lines;
+        var vars = LoadSnapshot(orderId).Variants;
+        return lines.Select(l => custom.TryGetValue(l.DefaultSize, out var m)
+            ? l with { Pieces = vars.ToDictionary(v => v.Code, v => m.TryGetValue(v.Code, out var q) ? q : l.Sets * v.QtyPerSet) } : l).ToList();
+    }
 
     /// <summary>Tính nhu cầu hoàn toàn từ snapshot: đổi BOM/cấu hình về sau không ảnh hưởng đơn cũ.</summary>
     public DemandResult CalculateDemand(long orderId) => Calculate(LoadSnapshot(orderId), LoadLines(orderId));
