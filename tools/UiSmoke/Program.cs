@@ -643,6 +643,8 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Go("Gói cấu hình mã hàng"); Expect(HasBtn("Xuất gói…"), "bản Quản trị: có xuất gói cấu hình");
 }
 
+Go("Sao lưu / Phục hồi");
+Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains("data.db")), "ẩn đường dẫn: màn Sao lưu không hiện tệp / thư mục dữ liệu");
 // ---- Đơn đặt số lượng khác nhau theo chủng loại (bản full) ----
 {
     Go("Đơn hàng");
@@ -670,15 +672,32 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
 {
     Edition.IsAdmin = false; Edition.IsLite = true; Edition.Apply();
     var liteDir = Path.Combine(Path.GetTempPath(), "qlnpl_lite_" + Guid.NewGuid().ToString("N"));
-    x = new Ctx(liteDir); App.X = x;
+    var vault = DataVault.Prepare(liteDir, MachineIdentity.Current);   // bản Lite mã hóa dữ liệu theo máy như bản chạy thật
+    x = new Ctx(liteDir, vault); App.X = x;
     Expect(x.Fg.Standalone && !MasterData.Locked, "bản Lite: kho thành phẩm độc lập, tự khai báo danh mục");
+    Expect(Ctx.EncryptData && !Db.IsPlain(x.DbPath) && !Db.CanOpen(x.DbPath, null), "bản Lite: tệp dữ liệu đã mã hóa, không mở được nếu không có khóa");
     x.Pin.SetPin("1234");
     var old = w;
     w = new MainWindow { Width = size[0], Height = size[1] }; App.Main = w; w.Show(); Pump();
     old.Close();
     Shot(w, "L00_lite_khoa_pin");
     if (!w.TryUnlock("1234")) throw new Exception("Lite: không mở khóa được");
-    Pump();
+    Pump(); Pump();
+    Expect(x.Vault!.CodeConfirmed && (Dialog.LastMessage ?? "").Contains(x.Vault.RecoveryCode), "mã hóa: lần đầu mở hiện mã khôi phục, xác nhận đã ghi lại");
+    Expect(DataVault.Prepare(liteDir, MachineIdentity.Current).RecoveryCode == x.Vault.RecoveryCode, "mã hóa: mở lại cùng máy dùng đúng mã");
+    try { DataVault.Prepare(liteDir, MachineIdentity.FromSeed("WIN|MAY-KHAC")); Expect(false, "mã hóa: máy khác không mở được dữ liệu"); }
+    catch (RecoveryCodeNeededException) { Expect(true, "mã hóa: chép thư mục sang máy khác cần mã khôi phục"); }
+    Go("Bảo mật & khóa PIN"); Shot(w, "L08_lite_ma_khoi_phuc");
+    Expect(All<Button>().Any(b => b.Content as string == "Xem mã khôi phục…"), "mã hóa: Bảo mật có nút xem mã khôi phục");
+    Click("Xem mã khôi phục…");
+    Expect(x.Q.Audit(new AuditFilter()).Any(r => r.Action == "Xem mã khôi phục"), "mã hóa: xem mã khôi phục cần PIN, ghi nhật ký");
+    Go("Sao lưu / Phục hồi"); Shot(w, "L09_lite_sao_luu");
+    Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(liteDir) || t.Contains("data.db")), "ẩn đường dẫn: màn Sao lưu không hiện đường dẫn dữ liệu");
+    foreach (var (win, file) in new (Window, string)[] { (Recovery.CodeWindow(x.Vault, true), "L10_ma_khoi_phuc_lan_dau"),
+        (new VaultWindow(liteDir, "Dữ liệu này được tạo trên máy khác (hoặc Windows đã cài lại). Nhập mã khôi phục của dữ liệu để mở.", _ => { }), "L11_nhap_ma_khoi_phuc") })
+    { win.Show(); Pump(); win.CaptureRenderedFrame()?.Save(Path.Combine(outDir, file + ".png")); win.Close(); Pump(); }
+    x.Backup.Backup(Path.Combine(x.BackupDir, "kiem_thu.db"));
+    Expect(!Db.IsPlain(Path.Combine(x.BackupDir, "kiem_thu.db")) && Db.CanOpen(Path.Combine(x.BackupDir, "kiem_thu.db"), x.Vault.Key), "mã hóa: bản sao lưu cũng mã hóa");
     Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Đơn hàng sản xuất", "Kho thành phẩm", "Danh mục", "Quản trị" }), "bản Lite: menu 5 nhóm (Tổng quan, Đơn hàng sản xuất, Kho thành phẩm, Danh mục, Quản trị)");
     var liteTitles = MainWindow.Modules.SelectMany(m => m.Items.Select(i => i.Title)).ToList();
     Expect(!liteTitles.Any(t => t is "Nguyên phụ liệu" or "BOM & định mức" or "Cấp phát cho tổ" or "Phiếu nhập" or "Gói cấu hình mã hàng"), "bản Lite: không có NPL, BOM, cấp phát, phiếu nhập NPL, gói cấu hình");

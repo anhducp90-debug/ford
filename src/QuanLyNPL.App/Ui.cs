@@ -299,7 +299,7 @@ public static class Dialog
         set => _auto = Environment.GetEnvironmentVariable("QLNPL_UITEST") == "1" ? value : null;
     }
     static bool? _auto;
-    public static string? LastMessage { get; private set; }
+    public static string? LastMessage { get; internal set; }
 
     /// <summary>Nút xóa: hỏi xác nhận (nút đỏ), xóa, báo kết quả; lỗi (đang được dùng) hiện rõ lý do.</summary>
     public static Button DeleteBtn(string text, Func<string?> what, Action delete, Action after) =>

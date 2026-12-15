@@ -44,7 +44,7 @@ VIAddVersionKey "LegalCopyright" "Phan Anh Đức · garmentstock.net"
 !define MUI_ICON "${SRC}\app.ico"
 !define MUI_UNICON "${SRC}\app.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "Trình cài đặt sẽ cài ${APPNAME} ${VERSION} lên máy tính.$\r$\n$\r$\nPhần mềm chạy offline trên một máy, dữ liệu lưu tại:$\r$\n%LOCALAPPDATA%\${DATADIR}\data.db$\r$\n$\r$\nLần đầu mở phần mềm, bạn sẽ tạo mã PIN để khóa ứng dụng."
+!define MUI_WELCOMEPAGE_TEXT "Trình cài đặt sẽ cài ${APPNAME} ${VERSION} lên máy tính.$\r$\n$\r$\nPhần mềm chạy offline trên một máy; dữ liệu được mã hóa theo máy.$\r$\n$\r$\nLần đầu mở phần mềm, bạn sẽ tạo mã PIN và nhận MÃ KHÔI PHỤC dữ liệu (ghi lại, cất riêng)."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Mở ${APPNAME} ngay"
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\HUONG_DAN.txt"
@@ -88,5 +88,5 @@ Section "Uninstall"
   DeleteRegKey HKCU "${UNINSTKEY}"
   DeleteRegKey HKCU "Software\${APPKEY}"
   ; Không xóa dữ liệu %LOCALAPPDATA%\${DATADIR} (data.db, sao lưu) để tránh mất dữ liệu.
-  MessageBox MB_OK "Đã gỡ phần mềm. Dữ liệu vẫn được giữ tại $LOCALAPPDATA\${DATADIR} (xóa thủ công nếu không cần)."
+  MessageBox MB_OK "Đã gỡ phần mềm. Dữ liệu (đã mã hóa) vẫn được giữ trên máy để cài lại dùng tiếp."
 SectionEnd

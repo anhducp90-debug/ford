@@ -460,6 +460,22 @@ public sealed class MainWindow : Window
         _lockLayer.Children.Clear();
         _autoLock = new AutoLock(TimeSpan.FromMinutes(App.X.Pin.IdleMinutes), () => DateTime.Now);
         _autoLock.Unlock();
+        if (App.X.Vault is { CodeConfirmed: false } || App.X.StartupNotes.Count > 0) Dispatcher.UIThread.Post(() => _ = AfterUnlock());
+    }
+
+    /// <summary>Sau khi mở khóa: báo kết quả mã hóa dữ liệu cũ (một lần), hiện mã khôi phục nếu chủ dữ liệu chưa xác nhận đã ghi lại.</summary>
+    async Task AfterUnlock()
+    {
+        try
+        {
+            if (App.X.StartupNotes.Count > 0)
+            {
+                var notes = string.Join("\n", App.X.StartupNotes.Select(n => "• " + n)); App.X.StartupNotes.Clear();
+                await Dialog.Info("Mã hóa dữ liệu", notes);
+            }
+            if (App.X.Vault is { CodeConfirmed: false }) await Recovery.ShowCode(firstTime: true);
+        }
+        catch (Exception ex) { Log.Error("AfterUnlock", ex); }
     }
 
     public bool IsLocked => _lockLayer.IsVisible;

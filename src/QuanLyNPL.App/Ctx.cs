@@ -30,17 +30,26 @@ public sealed class Ctx
     public OrderPulseService Pulse { get; }
     public DashboardService Dash { get; }
     public FinishedGoodsService Fg { get; }
+    /// <summary>Khóa dữ liệu theo máy (bản Khách hàng / Lite); null = dữ liệu không mã hóa (bản Quản trị, kiểm thử).</summary>
+    public DataVault? Vault { get; }
+    /// <summary>Thông báo sau khi mã hóa dữ liệu cũ (hiện một lần khi mở).</summary>
+    public List<string> StartupNotes { get; } = new();
 
     public static string DefaultDataDir() =>
         Environment.GetEnvironmentVariable("QLNPL_DATA_DIR") is { Length: > 0 } d ? d
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Edition.DataFolder);
 
-    public Ctx(string dataDir)
+    /// <summary>Bản Khách hàng và bản Lite mã hóa dữ liệu theo máy (bản Quản trị của nhà cung cấp giữ như cũ).</summary>
+    public static bool EncryptData => !Edition.IsAdmin;
+
+    public Ctx(string dataDir, DataVault? vault = null)
     {
         DataDir = dataDir;
         Directory.CreateDirectory(dataDir);
+        DataVault.Hide(dataDir);
         DbPath = Path.Combine(dataDir, "data.db");
-        C = Db.Open(DbPath);
+        Vault = vault;
+        C = Db.Open(DbPath, vault?.Key);
         Cat = new(C); Bom = new(C); Orders = new(C); Stock = new(C);
         Issue = new(C, Orders, Stock); Transfer = new(C, Stock); Count = new(C, Stock);
         Reports = new(C, Orders, Stock); Adjust = new(C, Orders, Stock);
@@ -48,6 +57,18 @@ public sealed class Ctx
         Flow = new(C, Orders, Stock, Issue);
         Config = new(C); Delete = new(C); Wh = new(C); Dash = new(C, Stock); Pulse = new(C, Orders, Stock, Issue, Reports);
         Fg = new(C, Orders, Issue) { Standalone = Edition.IsLite };
+        if (vault is not null)
+        {
+            var migrated = vault.MigrationNotes.Count > 0;
+            if (migrated && Company.ExternalBackupDir is { Length: > 0 } ext && Directory.Exists(ext))
+            {   // bản sao lưu cũ (chưa mã hóa) ở thư mục sao lưu ngoài cũng mã hóa luôn
+                var n = vault.EncryptFolder(ext);
+                if (n > 0) vault.MigrationNotes.Add($"Đã mã hóa {n} bản sao lưu ở thư mục sao lưu ngoài.");
+            }
+            StartupNotes.AddRange(vault.MigrationNotes);
+            if (vault.MigrationNotes.Any(x => x.StartsWith("Đã mã hóa dữ liệu")))
+                StartupNotes.Add("Các bản sao lưu đã chép ra USB / máy khác TRƯỚC khi cập nhật vẫn chưa mã hóa – hãy tự xóa các bản đó.");
+        }
     }
 
     public string BackupDir => Path.Combine(DataDir, "backups");

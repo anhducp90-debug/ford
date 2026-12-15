@@ -1,8 +1,14 @@
 GARMENTSTOCK LITE - KHO THÀNH PHẨM - HƯỚNG DẪN NHANH
 
 Bản Lite chỉ quản lý kho thành phẩm: nhập thành phẩm, đóng thùng / kiện, xuất cho khách hàng, tồn.
-Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, không dùng chung với bản đầy đủ:
-%LOCALAPPDATA%\GarmentStock_Lite\data.db
+Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, không dùng chung với bản đầy đủ.
+
+0. Mã hóa dữ liệu
+   - Dữ liệu và bản sao lưu được mã hóa theo máy: chép sang máy khác không đọc được.
+   - Lần đầu mở, phần mềm cấp MÃ KHÔI PHỤC (24 ký tự): chủ doanh nghiệp ghi lại, cất riêng.
+     Xem lại: Quản trị > Bảo mật & khóa PIN > Xem mã khôi phục (cần PIN quản lý).
+   - Máy hỏng / máy mới: cài phần mềm > Quản trị > Sao lưu / Phục hồi > Phục hồi từ tệp > nhập mã khôi phục.
+     Mất mã khôi phục + hỏng máy = mất dữ liệu.
 
 1. Bảo mật
    - Lần đầu mở: tạo mã PIN (ít nhất 4 chữ số). Phần mềm tự khóa sau một thời gian không thao tác

@@ -16,7 +16,7 @@ internal static class Program
         AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
 }
 
-/// <summary>Ghi lỗi vào %LOCALAPPDATA%\QuanLyNPL\logs để hỗ trợ khi có sự cố.</summary>
+/// <summary>Ghi lỗi vào thư mục logs trong thư mục dữ liệu để hỗ trợ khi có sự cố.</summary>
 public static class Log
 {
     public static void Error(string where, Exception? ex)

@@ -32,26 +32,45 @@ public sealed class App : Application
             try
             {
                 Edition.Apply();
-                X = new Ctx(Ctx.DefaultDataDir());
-                QuanLyNPL.Data.MachineLock.Check(X.C);   // bản Khách hàng: dữ liệu của máy khác → chỉ xem
-                X.AutoBackup();
-                try { X.Issue.ReconcileAllOnce(); } catch (Exception ex) { Log.Error("ReconcileOverOrder", ex); }
-                try { QuanLyNPL.Data.IntegrityService.Refresh(X.C); } catch (Exception ex) { Log.Error("Integrity", ex); }
-                Main = new MainWindow();
-                desktop.MainWindow = Main;
-                desktop.ShutdownRequested += (_, _) => { X.TryExternalBackup(); X.C.Dispose(); };
+                var dir = Ctx.DefaultDataDir();
+                if (!Ctx.EncryptData) Start(desktop, dir, null);
+                else
+                    try { Start(desktop, dir, QuanLyNPL.Data.DataVault.Prepare(dir, QuanLyNPL.Data.MachineIdentity.Current)); }
+                    catch (QuanLyNPL.Data.RecoveryCodeNeededException ex)
+                    {   // dữ liệu chép từ máy khác / Windows cài lại: cần mã khôi phục
+                        desktop.MainWindow = new VaultWindow(dir, ex.Message, v => Start(desktop, dir, v, show: true));
+                    }
             }
-            catch (Exception ex)
-            {
-                Log.Error("Startup", ex);
-                desktop.MainWindow = new Window
-                {
-                    Title = "Quản lý NPL – lỗi khởi động", Width = 560, Height = 240,
-                    Content = new TextBlock { Text = "Không mở được dữ liệu:\n" + ex.Message + "\n\nChi tiết đã ghi trong thư mục logs của dữ liệu.", Margin = new Thickness(20), TextWrapping = TextWrapping.Wrap }
-                };
-            }
+            catch (Exception ex) { StartFailed(desktop, ex); }
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    static void Start(IClassicDesktopStyleApplicationLifetime desktop, string dir, QuanLyNPL.Data.DataVault? vault, bool show = false)
+    {
+        try
+        {
+            X = new Ctx(dir, vault);
+            QuanLyNPL.Data.MachineLock.Check(X.C);   // bản Khách hàng: dữ liệu của máy khác → chỉ xem
+            X.AutoBackup();
+            try { X.Issue.ReconcileAllOnce(); } catch (Exception ex) { Log.Error("ReconcileOverOrder", ex); }
+            try { QuanLyNPL.Data.IntegrityService.Refresh(X.C); } catch (Exception ex) { Log.Error("Integrity", ex); }
+            Main = new MainWindow();
+            desktop.MainWindow = Main;
+            desktop.ShutdownRequested += (_, _) => { X.TryExternalBackup(); X.C.Dispose(); };
+            if (show) Main.Show();
+        }
+        catch (Exception ex) { StartFailed(desktop, ex); if (show) desktop.MainWindow?.Show(); }
+    }
+
+    static void StartFailed(IClassicDesktopStyleApplicationLifetime desktop, Exception ex)
+    {
+        Log.Error("Startup", ex);
+        desktop.MainWindow = new Window
+        {
+            Title = "GarmentStock – lỗi khởi động", Width = 560, Height = 240,
+            Content = new TextBlock { Text = "Không mở được dữ liệu:\n" + ex.Message + "\n\nChi tiết đã ghi trong nhật ký lỗi của phần mềm.", Margin = new Thickness(20), TextWrapping = TextWrapping.Wrap }
+        };
     }
 }
 

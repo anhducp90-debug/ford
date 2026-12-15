@@ -64,6 +64,9 @@ public sealed class MachineIdentity
         return (B32(r!.Value.x), B32(r.Value.y));
     }
 
+    /// <summary>Khóa 32 byte dẫn xuất riêng cho máy này theo mục đích (vd. khóa bọc tệp khóa dữ liệu) – không rời máy.</summary>
+    public byte[] DeriveKey(string purpose) => HKDF.DeriveKey(HashAlgorithmName.SHA256, _d, 32, info: Encoding.UTF8.GetBytes(purpose));
+
     public static string ShortOf(string fp) => fp.Length >= 8 ? $"{fp[..4]}-{fp[4..8]}" : fp;
 
     /// <summary>Sinh danh tính từ một chuỗi định danh (MachineGuid). Dùng trực tiếp trong kiểm thử để giả lập nhiều máy.</summary>

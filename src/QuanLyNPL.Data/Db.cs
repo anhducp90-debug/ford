@@ -38,11 +38,65 @@ public static class Db
         }
     }
 
-    public static SqliteConnection Open(string path)
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SqliteConnection, byte[]> _keys = new();
+
+    /// <summary>Khóa mã hóa của kết nối (null = tệp không mã hóa).</summary>
+    public static byte[]? KeyOf(SqliteConnection c) => _keys.TryGetValue(c, out var k) ? k : null;
+
+    /// <summary>Mở một tệp SQLite, áp khóa mã hóa SQLCipher nếu có (khóa thô 32 byte, không qua KDF). Khóa sai: lệnh đầu tiên báo lỗi 26.</summary>
+    public static SqliteConnection Connect(string path, byte[]? key, SqliteOpenMode mode = SqliteOpenMode.ReadWriteCreate)
     {
-        var cs = new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString();
-        var c = new SqliteConnection(cs);
+        var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false }.ToString());
         c.Open();
+        if (key is not null)
+        {
+            using var k = c.CreateCommand();
+            k.CommandText = $"PRAGMA key = \"x'{Convert.ToHexString(key)}'\";";
+            k.ExecuteNonQuery();
+            _keys.AddOrUpdate(c, key);
+        }
+        return c;
+    }
+
+    /// <summary>Mở được tệp bằng khóa này không (đúng khóa / đúng tệp dữ liệu SQLite).</summary>
+    public static bool CanOpen(string path, byte[]? key)
+    {
+        try { using var c = Connect(path, key, SqliteOpenMode.ReadOnly); Scalar(c, "SELECT COUNT(*) FROM sqlite_master"); return true; }
+        catch (SqliteException) { return false; }
+        finally { SqliteConnection.ClearAllPools(); }
+    }
+
+    /// <summary>Tệp SQLite chưa mã hóa (đầu tệp "SQLite format 3").</summary>
+    public static bool IsPlain(string path)
+    {
+        if (!File.Exists(path) || new FileInfo(path).Length < 16) return false;
+        var h = new byte[16];
+        using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) fs.ReadExactly(h);
+        return System.Text.Encoding.ASCII.GetString(h) == "SQLite format 3\0";
+    }
+
+    /// <summary>
+    /// Chép toàn bộ dữ liệu của tệp nguồn (khóa nguồn) sang tệp đích mới với khóa đích (null = không mã hóa), giữ phiên bản cấu trúc.
+    /// Dùng để mã hóa tệp cũ, đổi khóa bản sao lưu khi phục hồi.
+    /// </summary>
+    public static void Export(string source, byte[]? sourceKey, string dest, byte[]? destKey)
+    {
+        if (File.Exists(dest)) File.Delete(dest);
+        using (var src = Connect(source, sourceKey))
+        {
+            var ver = Convert.ToInt32(Scalar(src, "PRAGMA user_version;"));
+            var k = destKey is null ? "''" : $"\"x'{Convert.ToHexString(destKey)}'\"";
+            Exec(src, $"ATTACH DATABASE '{dest.Replace("'", "''")}' AS gs_out KEY {k};");
+            Scalar(src, "SELECT sqlcipher_export('gs_out');");
+            Exec(src, $"PRAGMA gs_out.user_version={ver};");
+            Exec(src, "DETACH DATABASE gs_out;");
+        }
+        SqliteConnection.ClearAllPools();
+    }
+
+    public static SqliteConnection Open(string path, byte[]? key = null)
+    {
+        var c = path == ":memory:" ? Connect(path, null) : Connect(path, key);
         Exec(c, "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;");
         if (path != ":memory:") Exec(c, "PRAGMA journal_mode=WAL;");
         if (path != ":memory:") BackupBeforeUpgrade(c, path);
@@ -63,10 +117,8 @@ public static class Db
             var dir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "backups");
             Directory.CreateDirectory(dir);
             var file = Path.Combine(dir, $"TruocNangCap_v{v}_{DateTime.Now:yyyy-MM-dd_HHmmss}.db");
-            using (var dest = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString()))
-            {
-                dest.Open(); c.BackupDatabase(dest);
-            }
+            using (var dest = Connect(file, KeyOf(c)))   // bản sao mã hóa cùng khóa
+                c.BackupDatabase(dest);
             foreach (var old in Directory.GetFiles(dir, "TruocNangCap_*.db")
                 .OrderByDescending(File.GetLastWriteTimeUtc).ThenByDescending(f => f, StringComparer.Ordinal).Skip(5)) File.Delete(old);
         }

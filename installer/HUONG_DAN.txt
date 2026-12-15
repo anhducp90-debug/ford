@@ -4,8 +4,10 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 1. Lần đầu mở phần mềm: tạo mã PIN (ít nhất 4 chữ số). Phần mềm tự khóa sau 5 phút
    không thao tác (đổi ở Quản trị > Bảo mật & khóa PIN).
 
-2. Dữ liệu: %LOCALAPPDATA%\QuanLyNPL\data.db
-   - Mỗi ngày mở phần mềm, hệ thống tự sao lưu vào thư mục backups (giữ 14 bản).
+2. Dữ liệu được MÃ HÓA theo máy (bản Khách hàng): chép thư mục dữ liệu / bản sao lưu sang máy khác
+   không đọc được. Lần đầu mở, phần mềm cấp MÃ KHÔI PHỤC (24 ký tự) - chủ doanh nghiệp ghi lại, cất riêng
+   (xem lại: Quản trị > Bảo mật & khóa PIN > Xem mã khôi phục, cần PIN quản lý). Xem mục 23.
+   - Mỗi ngày mở phần mềm, hệ thống tự sao lưu (giữ 14 bản, đã mã hóa).
    - Nên sao lưu ra USB/ổ khác định kỳ: Quản trị > Sao lưu / Phục hồi.
    - Gỡ cài đặt KHÔNG xóa dữ liệu.
 
@@ -67,7 +69,7 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      lọc theo ngày, nhóm, từ khóa; xuất Excel/PDF. Không ghi giá trị mã PIN.
    - Phiếu đã xác nhận không sửa/xóa được; chỉ phiếu nháp được hủy (có ghi nhật ký).
 
-8. Khi có lỗi: chi tiết được ghi trong %LOCALAPPDATA%\QuanLyNPL\logs.
+8. Khi có lỗi: chi tiết được ghi vào nhật ký lỗi của phần mềm (gửi nhà cung cấp khi cần hỗ trợ).
 
 7. Trang chủ - Việc cần làm (mở đầu tiên sau khi nhập PIN):
    - Mới dùng: làm lần lượt các bước "Thiết lập ban đầu" (mỗi bước có nút mở đúng màn hình).
@@ -209,8 +211,7 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      kiểm kê, xuất khác, báo cáo, khóa sổ, sao lưu; vẫn khai được quy đổi kg -> m cho NPL.
    - BẢN QUẢN TRỊ (QuanLyNPL_Admin.exe, bộ cài QuanLyNPL_Admin_Setup): của nhà cung cấp. Khai báo đầy đủ, nhập Excel, thử nghiệm
      đơn hàng / cấp phát, và XUẤT GÓI CẤU HÌNH (Danh mục & định mức > Gói cấu hình mã hàng > Xuất gói; chọn tệp khóa ký một lần, lần sau tự nhớ).
-   - Hai bản dùng thư mục dữ liệu riêng (%LOCALAPPDATA%\QuanLyNPL và %LOCALAPPDATA%\QuanLyNPL_Admin): cài cả hai trên một máy
-     không lẫn dữ liệu. Thanh tiêu đề ghi rõ "BẢN QUẢN TRỊ" / "BẢN KHÁCH HÀNG".
+   - Hai bản dùng dữ liệu riêng: cài cả hai trên một máy không lẫn dữ liệu. Thanh tiêu đề ghi rõ "BẢN QUẢN TRỊ" / "BẢN KHÁCH HÀNG".
    - KHÔNG gửi tệp khóa ký (khóa riêng .pem) và bộ cài bản Quản trị cho khách hàng.
 
 14h. MỖI GÓI CẤU HÌNH CHỈ DÙNG CHO MỘT MÁY (bản 2.12.0):
@@ -324,3 +325,17 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Cấp cả bộ bị giới hạn bởi chủng loại ít nhất; phần chiếc còn lại cấp lẻ chủng loại.
    - BOM Tổ cắt / Sản xuất khai theo bộ: phần chiếc lệch số bộ không được tính NPL - phần mềm hỏi lại khi lưu.
    - Điều chỉnh đơn: sửa được cả số bộ và số chiếc từng chủng loại.
+
+23. Mã hóa dữ liệu và chuyển máy (bản Khách hàng, bản Lite):
+   - Dữ liệu và mọi bản sao lưu (tự động, ra USB, trước khi xóa / cài gói) được mã hóa AES-256.
+     Khóa giữ theo máy: chép thư mục dữ liệu hay tệp sao lưu sang máy khác, mở không được.
+   - Mã khôi phục: cấp một lần khi mở lần đầu (hoặc khi cập nhật từ bản chưa mã hóa). Phải tích
+     "Tôi đã ghi lại mã khôi phục" mới dùng tiếp. Có nút "Lưu ra tệp..." - lưu xong chép ra nơi an toàn rồi xóa khỏi máy.
+   - Máy hỏng / cài lại Windows / máy mới: cài phần mềm > tạo PIN > Quản trị > Sao lưu / Phục hồi > Phục hồi từ tệp
+     (bản sao lưu ở USB) > nhập mã khôi phục của dữ liệu cũ. Dữ liệu được mã hóa lại theo máy mới; máy mới có
+     mã khôi phục MỚI - ghi lại mã mới.
+   - Mở phần mềm mà báo "Dữ liệu được tạo trên máy khác": nhập mã khôi phục để mở, hoặc "Bắt đầu với dữ liệu trống"
+     (dữ liệu cũ được cất sang thư mục khác, không xóa).
+   - Cập nhật từ bản chưa mã hóa: lần mở đầu tiên tự mã hóa dữ liệu, bản sao lưu trong máy và ở thư mục sao lưu ngoài
+     (nếu đang cắm). Bản đã chép ra nơi khác trước đó vẫn chưa mã hóa - hãy tự xóa.
+   - MẤT MÃ KHÔI PHỤC + HỎNG MÁY = MẤT DỮ LIỆU. Nhà cung cấp cũng không mở được.

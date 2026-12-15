@@ -9,32 +9,29 @@ public sealed class BackupService(SqliteConnection c)
 
     public void Backup(string destinationPath)
     {
-        AuditLog.Write(c, "backup", "Sao lưu", Path.GetFileName(destinationPath), null, destinationPath);
+        AuditLog.Write(c, "backup", "Sao lưu", Path.GetFileName(destinationPath), null, Db.KeyOf(c) is null ? destinationPath : null);   // bản mã hóa: không ghi đường dẫn
         // Ghi ra tệp tạm rồi mới đổi tên: rút USB / hết ổ đĩa giữa chừng không làm hỏng bản sao lưu cũ cùng tên
+        if (Path.GetDirectoryName(Path.GetFullPath(destinationPath)) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
         var tmp = destinationPath + ".tmp";
         if (File.Exists(tmp)) File.Delete(tmp);
         try
         {
-            using (var dest = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = tmp, Pooling = false }.ToString()))
-            {
-                dest.Open();
+            using (var dest = Db.Connect(tmp, Db.KeyOf(c)))   // bản sao lưu mã hóa cùng khóa với dữ liệu
                 c.BackupDatabase(dest);
-            }
             SqliteConnection.ClearAllPools();
-            Validate(tmp);
+            Validate(tmp, Db.KeyOf(c));
             File.Move(tmp, destinationPath, overwrite: true);
         }
         catch { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } throw; }
     }
 
     /// <summary>Kiểm tra tệp có phải dữ liệu QuanLyNPL không (có bảng chính và phiên bản cấu trúc hợp lệ).</summary>
-    public static void Validate(string path)
+    public static void Validate(string path, byte[]? key = null)
     {
         if (!File.Exists(path)) throw new BusinessException("Không tìm thấy tệp sao lưu.");
         try
         {
-            using var src = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
-            src.Open();
+            using var src = Db.Connect(path, key, SqliteOpenMode.ReadOnly);
             var ver = Convert.ToInt32(Db.Scalar(src, "PRAGMA user_version"));
             var tables = Db.Query(src, "SELECT name FROM sqlite_master WHERE type='table'", r => r.GetString(0));
             if (ver < 1 || !new[] { "customer", "material", "stock_txn" }.All(tables.Contains))
@@ -47,25 +44,53 @@ public sealed class BackupService(SqliteConnection c)
     }
 
     /// <summary>
-    /// Phục hồi: kiểm tra tệp, tự sao lưu dữ liệu hiện tại vào <paramref name="safetyDir"/>, rồi ghi đè và nâng cấp cấu trúc nếu cần.
-    /// Trả về đường dẫn bản sao lưu an toàn.
+    /// Khóa mở được tệp sao lưu: tệp chưa mã hóa (bản cũ) → null; mã hóa cùng khóa dữ liệu hiện tại → khóa hiện tại;
+    /// mã hóa bằng mã khôi phục khác (máy cũ) → cần <paramref name="recoveryCode"/>, thiếu / sai thì báo <see cref="RecoveryCodeNeededException"/>.
     /// </summary>
-    public string Restore(string sourcePath, string safetyDir)
+    public byte[]? SourceKey(string sourcePath, string? recoveryCode = null)
     {
-        Validate(sourcePath);
+        if (!File.Exists(sourcePath)) throw new BusinessException("Không tìm thấy tệp sao lưu.");
+        if (Db.IsPlain(sourcePath)) return null;
+        var cur = Db.KeyOf(c);
+        if (cur is not null && Db.CanOpen(sourcePath, cur)) return cur;
+        if (string.IsNullOrWhiteSpace(recoveryCode))
+            throw new RecoveryCodeNeededException("Bản sao lưu này được mã hóa bằng mã khôi phục của dữ liệu khác (máy cũ). Nhập mã khôi phục của bản sao lưu.");
+        var code = DataVault.Normalize(recoveryCode) ?? throw new RecoveryCodeNeededException("Mã khôi phục không đúng (sai ký tự hoặc thiếu ký tự).");
+        var k = DataVault.KeyFromCode(code);
+        return Db.CanOpen(sourcePath, k) ? k : throw new RecoveryCodeNeededException("Mã khôi phục không mở được bản sao lưu này.");
+    }
+
+    /// <summary>
+    /// Phục hồi: kiểm tra tệp, tự sao lưu dữ liệu hiện tại vào <paramref name="safetyDir"/>, rồi ghi đè và nâng cấp cấu trúc nếu cần.
+    /// Bản sao lưu chưa mã hóa hoặc mã hóa bằng mã khôi phục khác được mã hóa lại bằng khóa dữ liệu hiện tại. Trả về đường dẫn bản sao lưu an toàn.
+    /// </summary>
+    public string Restore(string sourcePath, string safetyDir, string? recoveryCode = null)
+    {
+        var srcKey = SourceKey(sourcePath, recoveryCode);
+        Validate(sourcePath, srcKey);
         Directory.CreateDirectory(safetyDir);
         var safety = Path.Combine(safetyDir, "TruocPhucHoi_" + DefaultFileName());
         Backup(safety);
-        using (var src = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = sourcePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()))
-        {
-            src.Open();
-            src.BackupDatabase(c);
+        var cur = Db.KeyOf(c);
+        var same = srcKey is null ? cur is null : cur is not null && srcKey.SequenceEqual(cur);
+        var from = sourcePath; string? tmp = null;
+        if (!same)
+        {   // đổi sang khóa của dữ liệu hiện tại (sao lưu / phục hồi trực tiếp chỉ chạy giữa hai tệp cùng khóa)
+            tmp = Path.Combine(safetyDir, "phuc_hoi_" + Guid.NewGuid().ToString("N") + ".tmp");
+            Db.Export(sourcePath, srcKey, tmp, cur);
+            from = tmp;
         }
+        try
+        {
+            using (var src = Db.Connect(from, same ? srcKey : cur, SqliteOpenMode.ReadOnly))
+                src.BackupDatabase(c);
+        }
+        finally { SqliteConnection.ClearAllPools(); if (tmp is not null && File.Exists(tmp)) File.Delete(tmp); }
         Db.Exec(c, "PRAGMA foreign_keys=ON;");
         Db.Migrate(c);
         // Ghi vào dữ liệu vừa phục hồi để biết dữ liệu đã được thay từ đâu và bản an toàn nằm ở đâu.
         using (MachineLock.Unlock())
-            AuditLog.Write(c, "backup", "Phục hồi", Path.GetFileName(sourcePath), "Dữ liệu trước khi phục hồi: " + safety, sourcePath);
+            AuditLog.Write(c, "backup", "Phục hồi", Path.GetFileName(sourcePath), "Dữ liệu trước khi phục hồi: " + Path.GetFileName(safety), Path.GetFileName(sourcePath));
         MachineLock.Check(c);   // dữ liệu phục hồi có thể là của máy khác → chỉ xem
         return safety;
     }

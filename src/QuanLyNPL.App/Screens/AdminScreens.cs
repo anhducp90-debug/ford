@@ -6,17 +6,20 @@ namespace QuanLyNPL.App.Screens;
 public sealed class BackupScreen : Screen
 {
     public override string Title => "Sao lưu / Phục hồi";
-    public override string Subtitle => "Toàn bộ dữ liệu nằm trong một tệp SQLite. Phần mềm tự sao lưu mỗi ngày khi mở (giữ 14 bản). Nên sao lưu ra USB/ổ khác định kỳ.";
+    public override string Subtitle => X.Vault is not null
+        ? "Dữ liệu và mọi bản sao lưu được mã hóa theo máy này: chép sang máy khác không đọc được nếu không có mã khôi phục. Phần mềm tự sao lưu mỗi ngày khi mở (giữ 14 bản). Nên sao lưu ra USB / ổ khác định kỳ."
+        : "Phần mềm tự sao lưu mỗi ngày khi mở (giữ 14 bản). Nên sao lưu ra USB / ổ khác định kỳ.";
 
     protected override Control Build()
     {
         var ver = Db.Scalar(X.C, "PRAGMA user_version");
         var size = new FileInfo(X.DbPath).Length;
         var autos = Directory.Exists(X.BackupDir) ? Directory.GetFiles(X.BackupDir, "*.db").OrderByDescending(f => f).ToList() : new List<string>();
+        // Không hiện đường dẫn tệp dữ liệu / thư mục sao lưu trong máy
         return Ui.Col(
             Ui.Card("Thông tin dữ liệu",
-                Ui.Text("Tệp dữ liệu: " + X.DbPath), Ui.Text($"Phiên bản cấu trúc: {ver} · Dung lượng: {size / 1024.0:#,##0} KB"),
-                Ui.Text("Thư mục sao lưu tự động: " + X.BackupDir)),
+                Ui.Text($"Phiên bản cấu trúc: {ver} · Dung lượng: {size / 1024.0:#,##0} KB · Bản sao lưu tự động trong máy: {autos.Count}"),
+                X.Vault is not null ? Ui.Text("Mã hóa: AES-256 theo máy này (mở trên máy khác cần mã khôi phục – xem ở Quản trị › Bảo mật & khóa PIN).", Ui.Ok) : null),
             Ui.Card("Sao lưu",
                 Ui.Hint("Chọn nơi lưu bản sao (ví dụ ổ USB). Có thể sao lưu khi đang làm việc."),
                 Ui.Row(Ui.BtnAsync("Sao lưu ngay…", async () =>
@@ -47,10 +50,18 @@ public sealed class BackupScreen : Screen
                 {
                     var p = await Ui.OpenPath("Chọn tệp sao lưu", "db", "Tệp dữ liệu");
                     if (p is null) return;
-                    BackupService.Validate(p);
-                    if (!await Dialog.Confirm("Phục hồi dữ liệu", $"Ghi đè dữ liệu hiện tại bằng tệp:\n{p}\n\nThao tác này không hoàn tác được (ngoài bản sao lưu an toàn tự động).", "Phục hồi", danger: true)) return;
-                    var safety = X.Backup.Restore(p, X.BackupDir);
-                    App.Main.Status("Đã phục hồi. Bản an toàn trước khi phục hồi: " + safety, "ok");
+                    string? code = null;
+                    while (true)
+                    {
+                        try { BackupService.Validate(p, X.Backup.SourceKey(p, code)); break; }
+                        catch (RecoveryCodeNeededException ex)
+                        {   // bản sao lưu của máy cũ / dữ liệu khác: nhập mã khôi phục của bản đó
+                            if ((code = await Recovery.AskCode(ex.Message)) is null) return;
+                        }
+                    }
+                    if (!await Dialog.Confirm("Phục hồi dữ liệu", $"Ghi đè dữ liệu hiện tại bằng tệp:\n{Path.GetFileName(p)}\n\nThao tác này không hoàn tác được (ngoài bản sao lưu an toàn tự động).", "Phục hồi", danger: true)) return;
+                    var safety = X.Backup.Restore(p, X.BackupDir, code);
+                    App.Main.Status("Đã phục hồi. Dữ liệu trước khi phục hồi được giữ ở bản sao lưu " + Path.GetFileName(safety) + (X.Vault is not null && code is not null ? " · dữ liệu đã mã hóa lại theo mã khôi phục của máy này." : "."), "ok");
                     App.Main.RefreshMachineLock();
                     Reload();
                 }, danger: true))),
@@ -62,7 +73,8 @@ public sealed class BackupScreen : Screen
 public sealed class SecurityScreen : Screen
 {
     public override string Title => "Bảo mật & khóa PIN";
-    public override string Subtitle => "Phần mềm dùng cho một người, chạy offline. Mã PIN lưu dạng băm (PBKDF2 + salt), không lưu PIN gốc.";
+    public override string Subtitle => "Phần mềm dùng cho một người, chạy offline. Mã PIN lưu dạng băm (PBKDF2 + salt), không lưu PIN gốc." +
+        (X.Vault is not null ? " Dữ liệu mã hóa theo máy; mã khôi phục dùng khi chuyển máy." : "");
 
     protected override Control Build()
     {
@@ -71,6 +83,16 @@ public sealed class SecurityScreen : Screen
         var newPin = new TextBox { PasswordChar = '•', Width = 140, Watermark = "PIN mới (≥ 4 số)" };
         var newPin2 = new TextBox { PasswordChar = '•', Width = 140, Watermark = "Nhập lại PIN mới" };
         return Ui.Col(
+            X.Vault is null ? null : Ui.Card("Mã khôi phục dữ liệu",
+                Ui.Text(X.Vault.CodeConfirmed ? "Chủ dữ liệu đã xác nhận ghi lại mã khôi phục." : "CHƯA xác nhận ghi lại mã khôi phục.", X.Vault.CodeConfirmed ? Ui.Ok : Ui.Bad, true),
+                Ui.Hint("Dùng khi máy hỏng, cài lại Windows hoặc chuyển sang máy mới: cài phần mềm, phục hồi bản sao lưu, nhập mã khôi phục. Bản sao lưu chép sang máy khác không mở được nếu không có mã này."),
+                Ui.Row(Ui.BtnAsync("Xem mã khôi phục…", async () =>
+                {
+                    if (await Dialog.ReasonAndPin("Xem mã khôi phục", "Mã khôi phục mở được toàn bộ dữ liệu trên máy khác. Nhập lý do (vd. chuyển máy) và PIN quản lý.") is not string r) return;
+                    AuditLog.Write(X.C, "security", "Xem mã khôi phục", null, null, null, r);
+                    await Recovery.ShowCode(firstTime: false);
+                    Reload();
+                }, primary: !X.Vault.CodeConfirmed))),
             Ui.Card("Tự khóa", Ui.Row(Ui.Label("Tự khóa sau"), idle, Ui.Label("phút không thao tác"),
                 Ui.Btn("Lưu", () => Ui.Try(() =>
                 {

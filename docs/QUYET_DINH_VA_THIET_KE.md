@@ -563,3 +563,32 @@ Chủ dự án yêu cầu: "Tạo 1 bản lite chỉ dùng cho kho TP. Còn bả
    - Nhập vượt: `FgOverOrderException`; giao diện hỏi lý do + PIN quản lý; phiếu ghi "Nhập vượt đơn: …", nhật ký "Nhập thành phẩm vượt đơn"; Tiến độ đóng gói báo "Nhập vượt đơn".
    - Size hoạt động = size có số lượng đơn. Không kiểm NPL đóng gói. Tiến độ hiện mọi đơn đang mở, không có thanh "Đã cấp NPL".
    - Đóng đơn: kiểm hàng còn trong kho (lý do + PIN nếu còn), không quyết toán NPL.
+
+## 47. Mã hóa dữ liệu theo máy, ẩn đường dẫn dữ liệu (12/2026)
+
+Chủ dự án yêu cầu: "Trước khi build cần cơ chế ẩn các đường dẫn liên quan đến dữ liệu. Và mã hoá dữ liệu theo mã máy. Vì khi một máy copy thư mục dữ liệu của máy khác thì sẽ có đầy đủ dữ liệu của máy đó." Chủ dự án chốt: dùng mã khôi phục; áp dụng cho bản Khách hàng và bản Lite; ẩn đường dẫn trên giao diện và đặt thư mục ẩn; tự mã hóa cả bản sao lưu cũ.
+
+1. **Mã hóa SQLCipher (AES-256)** cho tệp dữ liệu và mọi bản sao lưu. Thư viện: `Microsoft.Data.Sqlite.Core` + `SQLitePCLRaw.bundle_e_sqlcipher`. Bản Quản trị không mã hóa (`Ctx.EncryptData`).
+2. **Khóa dữ liệu = PBKDF2(mã khôi phục)**. Mã khôi phục gồm 22 ký tự ngẫu nhiên và 2 ký tự kiểm tra, viết thành 6 nhóm × 4. Bảng chữ bỏ I, O, 0, 1.
+   - Cùng một mã mở được dữ liệu và mọi bản sao lưu của dữ liệu đó, ở bất kỳ máy nào.
+3. **Tệp khóa `k.dat`** trong thư mục dữ liệu giữ mã khôi phục, bọc theo máy:
+   - AES-GCM bằng khóa dẫn xuất từ danh tính máy (`MachineIdentity.DeriveKey`).
+   - Trên Windows bọc thêm DPAPI phạm vi máy.
+   - Chép thư mục sang máy khác hoặc cài lại Windows thì không gỡ được tệp khóa. Phần mềm hỏi mã khôi phục, hoặc cho "Bắt đầu với dữ liệu trống" (thư mục cũ được cất sang tên khác, không xóa). Nhập đúng mã thì tệp khóa được bọc lại cho máy mới.
+4. **Mã khôi phục hiện lần đầu** (máy mới, hoặc lần đầu cập nhật từ bản chưa mã hóa) sau khi mở PIN.
+   - Phải tích "Tôi đã ghi lại" mới đóng được hộp; có nút "Lưu ra tệp…".
+   - Xem lại ở Bảo mật & khóa PIN: cần lý do + PIN quản lý, ghi nhật ký "Xem mã khôi phục".
+5. **Dữ liệu cũ chưa mã hóa:** lần mở đầu tiên mã hóa tại chỗ `data.db`, mọi `.db` trong `backups`, và thư mục sao lưu ngoài nếu đang truy cập được.
+   - Mã hóa xong báo kết quả, và nhắc tự xóa các bản đã chép ra nơi khác trước đó.
+   - Phiên bản cấu trúc (`user_version`) được giữ nguyên khi mã hóa.
+6. **Phục hồi:**
+   - Nhận bản cùng khóa, bản chưa mã hóa, hoặc bản của dữ liệu khác (hỏi mã khôi phục của bản đó).
+   - Dữ liệu sau phục hồi luôn mã hóa lại bằng khóa hiện tại của máy; mã khôi phục của máy không đổi.
+   - Bản an toàn trước khi phục hồi cũng mã hóa bằng khóa hiện tại.
+7. **Ẩn đường dẫn:**
+   - Màn Sao lưu không hiện tệp dữ liệu / thư mục sao lưu; thông báo chỉ ghi tên tệp.
+   - Nhật ký sao lưu của bản mã hóa không ghi đường dẫn.
+   - Hướng dẫn và bộ cài bỏ đường dẫn `%LOCALAPPDATA%…`.
+   - Thư mục dữ liệu đặt thuộc tính ẩn (Windows).
+   - Thư mục sao lưu ngoài do người dùng tự chọn vẫn hiện.
+8. **Rủi ro đã nói rõ với người dùng:** mất mã khôi phục và hỏng máy là mất dữ liệu; nhà cung cấp cũng không mở được.
