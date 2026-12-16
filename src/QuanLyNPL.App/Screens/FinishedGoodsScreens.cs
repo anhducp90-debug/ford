@@ -87,6 +87,23 @@ static class Fg
     public static List<FgPackRow> PackRows(List<Row> rows) => rows.Select((r, i) => (r, i)).Where(x => !string.IsNullOrWhiteSpace(x.r.Nums))
         .Select(x => new FgPackRow(x.r.Kind, x.r.Nums, x.r.Size ?? "", SetsOf(x.r, x.i + 1))).ToList();
 
+    /// <summary>Lưu packing list (cả đơn hoặc một phiếu xuất) ra PDF tiếng Việt / tiếng Nga.</summary>
+    public static async Task Packing(long orderId, string lang, FgDocRow? doc = null)
+    {
+        var no = doc?.DocNo ?? App.X.Q.Orders().FirstOrDefault(o => o.Id == orderId)?.No ?? "";
+        var path = await Ui.SavePath("Lưu packing list", $"PackingList_{no}{(lang == FgVoucherPdf.Ru ? "_RU" : "")}", "pdf", "Tệp PDF");
+        if (path is null) return;
+        await using (var fs = File.Create(path)) FgVoucherPdf.GeneratePacking(App.X.C, S, orderId, lang, fs, doc?.Id);
+        App.Main.Status("Đã lưu packing list: " + Path.GetFileName(path), "ok");
+    }
+
+    /// <summary>Hai nút in packing list (tiếng Việt / tiếng Nga).</summary>
+    public static Control PackingButtons(long orderId, Func<FgDocRow?>? doc = null, string suffix = "") => Ui.Row(
+        Ui.BtnAsync("Packing list tiếng Việt" + suffix, () => Packing(orderId, FgVoucherPdf.Vi, Need(doc))),
+        Ui.BtnAsync("Packing list tiếng Nga" + suffix, () => Packing(orderId, FgVoucherPdf.Ru, Need(doc))));
+
+    static FgDocRow? Need(Func<FgDocRow?>? doc) => doc is null ? null : doc() ?? throw new BusinessException("Chọn một phiếu xuất trong danh sách.");
+
     /// <summary>Lưu phiếu thành phẩm ra PDF (tiếng Việt / tiếng Nga).</summary>
     public static async Task Pdf(FgDocRow d, string lang)
     {
@@ -120,6 +137,7 @@ static class Fg
             Ui.Row(
                 Ui.BtnAsync("In PDF tiếng Việt", async () => { if (sel is null) throw new BusinessException("Chọn một phiếu trong danh sách."); await Pdf(sel, FgVoucherPdf.Vi); }),
                 Ui.BtnAsync("In PDF tiếng Nga", async () => { if (sel is null) throw new BusinessException("Chọn một phiếu trong danh sách."); await Pdf(sel, FgVoucherPdf.Ru); }),
+                type != "OUT" ? null : PackingButtons(orderId, () => sel, " (phiếu đã chọn)"),
                 Ui.BtnAsync("Hủy phiếu đã chọn…", async () =>
             {
                 if (sel is null) throw new BusinessException("Chọn một phiếu trong danh sách.");
@@ -414,7 +432,8 @@ public sealed class FgPackScreen : Screen
                     var n = Fg.S.DeletePacks(o, _fixKind, _fixNums); App.Main.Status($"Đã xóa {n} số.", "ok"); _fixNums = ""; Reload();
                 }, danger: true)));
 
-        var list = Ui.Card("Danh sách thùng / kiện", packs.Count == 0 ? Ui.Hint("Chưa khai báo thùng / kiện cho đơn này.") : Ui.Table(Fg.S.PackList(o)));
+        var list = Ui.Card("Danh sách thùng / kiện", packs.Count == 0 ? Ui.Hint("Chưa khai báo thùng / kiện cho đơn này.") : Ui.Table(Fg.S.PackList(o)),
+            packs.Any(p => p.PackedAt is not null) ? Ui.Col(Fg.PackingButtons(o), Ui.Hint("Packing list in mọi thùng / kiện đã đóng của đơn (kể cả đã xuất), gom dãy số cùng quy cách, cột số bộ theo size.")) : null);
         return Ui.Col(declare, confirm, list, fix);
     }
 }
@@ -536,5 +555,42 @@ public sealed class FgStockScreen : Screen
         var table = _view switch { "variant" => Fg.S.StockByVariant(_order), "pack" => Fg.S.StockPacked(_order), _ => Fg.S.StockSynced(_order) };
         return Ui.Col(head, Ui.Card(table.Title, table.Rows.Count == 0 ? Ui.Hint("Không có dòng tồn.") : Ui.Table(table),
             _view == "pack" && _order is long oid ? Ui.Col(Ui.H3("Từng thùng / kiện"), Ui.Table(Fg.S.PackList(oid))) : null));
+    }
+}
+
+/// <summary>Báo cáo kho thành phẩm: nhập – xuất theo kỳ, tổng hợp theo đơn, giao hàng theo khách; packing list PDF.</summary>
+public sealed class FgReportScreen : Screen
+{
+    public override string Title => "Báo cáo thành phẩm";
+    public override string Subtitle => "Nhập – xuất thành phẩm theo khoảng ngày (nhập theo chiếc, xuất theo bộ), tổng hợp theo đơn, giao hàng theo khách: đã giao / còn lại so với đơn và các đợt giao. Không tính phiếu đã hủy.";
+    DateTime? _from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), _to = DateTime.Today;
+    long? _cust, _order; string _view = "move", _type = "";
+
+    public static readonly (string Id, string Label)[] Views = { ("move", "Nhập – xuất theo kỳ"), ("sum", "Tổng hợp theo đơn"), ("ship", "Giao hàng theo khách") };
+
+    protected override Control Build()
+    {
+        var f = Ui.DateBox(_from); f.SelectedDateChanged += (_, _) => { if (f.SelectedDate?.Date != _from?.Date) { _from = f.SelectedDate?.Date; Reload(); } };
+        var t = Ui.DateBox(_to); t.SelectedDateChanged += (_, _) => { if (t.SelectedDate?.Date != _to?.Date) { _to = t.SelectedDate?.Date; Reload(); } };
+        var orders = X.Q.Orders(_cust).Select(o => new Opt<long?>($"{o.No} – {o.ProductCode} ({o.CustomerCode}){(o.Status == "OPEN" ? "" : " · đã đóng")}", o.Id)).Prepend(new Opt<long?>("Tất cả đơn", null)).ToList();
+        if (_order is long oid && orders.All(o => o.Value != oid)) _order = null;
+        var seg = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        foreach (var (k, label) in Views) seg.Children.Add(Ui.Btn(label, () => { _view = k; Reload(); }, primary: _view == k));
+        var filters = Ui.Row(Ui.Label("Từ ngày"), f, Ui.Label("Đến ngày"), t,
+            Ui.Label("Khách hàng"), Ui.Combo(Opts.Customers(false, "Tất cả"), _cust, 240, v => { _cust = v; Reload(); }),
+            Ui.Label("Đơn hàng"), Ui.Combo(orders, _order, 300, v => { _order = v; Reload(); }),
+            _view != "move" ? null : Ui.Label("Loại phiếu"),
+            _view != "move" ? null : Ui.Combo(new[] { new Opt<string>("Nhập và xuất", ""), new("Chỉ nhập", "IN"), new("Chỉ xuất", "OUT") }, _type, 160, v => { _type = v ?? ""; Reload(); }));
+        var table = _view switch
+        {
+            "sum" => X.FgRep.Summary(_from, _to, _cust, _order),
+            "ship" => X.FgRep.Deliveries(_from, _to, _cust, _order),
+            _ => X.FgRep.Movements(_from, _to, _cust, _order, _type.Length == 0 ? null : _type)
+        };
+        return Ui.Col(seg, filters,
+            Ui.Card(table.Title, Ui.Col(table.Filters.Select(x => (Control)Ui.Hint(x)).ToArray()),
+                table.Rows.Count == 0 ? Ui.Hint("Không có dữ liệu trong phạm vi đã chọn.") : Ui.Table(table)),
+            _order is long o2 ? Ui.Card("Packing list của đơn", Fg.PackingButtons(o2),
+                Ui.Hint("Mọi thùng / kiện đã đóng của đơn (kể cả đã xuất). Packing list của từng lần giao: Xuất thành phẩm › chọn phiếu › Packing list (phiếu đã chọn).")) : null);
     }
 }

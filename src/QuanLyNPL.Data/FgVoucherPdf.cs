@@ -45,9 +45,127 @@ public static class FgVoucherPdf
         ["s3in"] = ("Người giao hàng", "Сдал"),
         ["sign"] = ("(Ký, ghi rõ họ tên)", "(подпись, Ф.И.О.)"),
         ["summary"] = ("Tổng: {0} thùng/kiện, {1} bộ", "Итого: мест – {0}, комплектов – {1}"),
+        ["packing"] = ("PACKING LIST – DANH SÁCH ĐÓNG GÓI", "УПАКОВОЧНЫЙ ЛИСТ"),
+        ["customer"] = ("Khách hàng:", "Заказчик:"),
+        ["due"] = ("Hạn giao:", "Срок поставки:"),
+        ["shipdoc"] = ("Theo phiếu xuất:", "По накладной:"),
+        ["ordered"] = ("Số bộ đơn:", "Комплектов по заказу:"),
+        ["perpack"] = ("Bộ / thùng", "Компл. в месте"),
+        ["packs"] = ("Số thùng / kiện", "Кол-во мест"),
+        ["status"] = ("Phiếu xuất", "Накладная"),
+        ["instock"] = ("Trong kho", "На складе"),
+        ["nopacks"] = ("Chưa có thùng / kiện đã đóng.", "Нет упакованных мест."),
     };
 
     static string N(decimal d) => d.ToString("#,##0.####", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = "." });
+
+    /// <summary>
+    /// Packing list của đơn (mọi thùng / kiện đã đóng, kể cả đã xuất) hoặc của một phiếu xuất (<paramref name="docId"/>):
+    /// mỗi dòng một nhóm thùng cùng loại + cùng quy cách, cột số bộ theo từng size; tổng theo size, tổng thùng / bộ; tiếng Việt hoặc tiếng Nga.
+    /// </summary>
+    public static void GeneratePacking(SqliteConnection c, FinishedGoodsService fg, long orderId, string lang, Stream output, long? docId = null)
+    {
+        string L(string k) => lang == Ru ? T[k].ru : T[k].vi;
+        var company = new CompanyInfo(c);
+        var o = new Queries(c).Orders().FirstOrDefault(x => x.Id == orderId) ?? throw new BusinessException("Đơn hàng không tồn tại.");
+        var product = Db.Query(c, "SELECT p.code||' – '||p.name FROM product p WHERE p.id=$p", r => r.GetString(0), null, ("$p", o.ProductId)).FirstOrDefault() ?? o.ProductCode;
+        var custName = Db.Scalar(c, "SELECT code||' – '||name FROM customer WHERE id=$k", null, ("$k", o.CustomerId)) as string ?? o.CustomerCode;
+        var contact = Contacts.OfCustomer(c, o.CustomerId);
+        var doc = docId is long di ? fg.Docs(orderId, "OUT").FirstOrDefault(d => d.Id == di) ?? throw new BusinessException("Phiếu xuất không thuộc đơn.") : null;
+        var packs = fg.Packs(orderId).Where(p => doc is null ? p.PackedAt is not null : p.OutDocNo == doc.DocNo).ToList();
+        var sizeOrder = fg.Sizes(orderId).Select((s, i) => (s.Size, i)).ToDictionary(x => x.Size, x => x.i);
+        var sizes = packs.SelectMany(p => p.Lines.Select(l => l.Size)).Distinct().OrderBy(z => sizeOrder.GetValueOrDefault(z, 999)).ToList();
+        var groups = packs.GroupBy(p => (p.Kind, p.SizesText, Out: doc is null ? p.OutDocNo : null)).OrderByDescending(g => g.Key.Kind).ThenBy(g => g.Min(p => p.No)).ToList();
+        var showOut = doc is null;
+
+        QuestPDF.Settings.License = LicenseType.Community;
+        QuestPDF.Settings.CheckIfAllTextGlyphsAreAvailable = false;
+        Document.Create(d => d.Page(p =>
+        {
+            p.Size(sizes.Count > 7 ? PageSizes.A4.Landscape() : PageSizes.A4); p.Margin(28); p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(10));
+            p.Header().Row(r =>
+            {
+                r.RelativeItem().Column(col =>
+                {
+                    col.Item().Text(company.Name.Length > 0 ? company.Name : "—").Bold();
+                    if (company.Address.Length > 0) col.Item().Text(company.Address);
+                    if (company.Phone.Length > 0) col.Item().Text($"{L("phone")} {company.Phone}");
+                });
+                r.ConstantItem(170).AlignRight().Column(col =>
+                {
+                    col.Item().AlignRight().Text($"{L("order")} {o.No}").Bold();
+                    col.Item().AlignRight().Text($"{L("date")}: {(doc?.CreatedAt ?? DateTime.Now):dd.MM.yyyy}");
+                });
+            });
+            p.Content().PaddingTop(14).Column(col =>
+            {
+                col.Item().AlignCenter().Text(L("packing")).FontSize(15).Bold();
+                col.Item().PaddingTop(10).Table(t =>
+                {
+                    t.ColumnsDefinition(cd => { cd.ConstantColumn(150); cd.RelativeColumn(); });
+                    void Pair(string k, string? v) { if (string.IsNullOrWhiteSpace(v)) return; t.Cell().PaddingVertical(2).Text(k).FontColor(Colors.Grey.Darken2); t.Cell().PaddingVertical(2).Text(v).SemiBold(); }
+                    Pair(L("customer"), custName);
+                    Pair(L("addr"), contact.address ?? "…………………………………………");
+                    Pair(L("phone"), contact.phone ?? "……………………");
+                    Pair(L("product"), product);
+                    Pair(L("ordered"), N(o.TotalSets));
+                    Pair(L("due"), o.DueDate?.ToString("dd.MM.yyyy"));
+                    if (doc is not null) Pair(L("shipdoc"), $"{doc.DocNo} – {doc.CreatedAt:dd.MM.yyyy}");
+                });
+                if (packs.Count == 0) { col.Item().PaddingTop(12).Text(L("nopacks")).Italic(); return; }
+                IContainer Cell(TableDescriptor t) => t.Cell().Border(0.5f).BorderColor(Colors.Grey.Darken1).PaddingVertical(3).PaddingHorizontal(4).AlignMiddle();
+                void Head(TableCellDescriptor h, string x) => h.Cell().Background(Colors.Grey.Lighten3).Border(0.5f).BorderColor(Colors.Grey.Darken1).Padding(3).AlignCenter().AlignMiddle().Text(x).Bold().FontSize(9);
+                col.Item().PaddingTop(10).Table(t =>
+                {
+                    t.ColumnsDefinition(cd =>
+                    {
+                        cd.ConstantColumn(30); cd.ConstantColumn(52); cd.RelativeColumn(1.4f);
+                        foreach (var _ in sizes) cd.RelativeColumn(0.7f);
+                        cd.ConstantColumn(56); cd.ConstantColumn(56); cd.ConstantColumn(62);
+                        if (showOut) cd.ConstantColumn(74);
+                    });
+                    t.Header(h =>
+                    {
+                        Head(h, L("stt")); Head(h, L("kind")); Head(h, L("nums"));
+                        foreach (var z in sizes) Head(h, z);
+                        Head(h, L("perpack")); Head(h, L("packs")); Head(h, L("sets"));
+                        if (showOut) Head(h, L("status"));
+                    });
+                    var i = 0;
+                    foreach (var g in groups)
+                    {
+                        i++;
+                        var spec = g.First().Lines.ToDictionary(l => l.Size, l => l.Sets);
+                        Cell(t).AlignCenter().Text(i.ToString());
+                        Cell(t).Text(L(g.Key.Kind));
+                        Cell(t).Text(FinishedGoodsService.Ranges(g.Select(x => x.No)));
+                        foreach (var z in sizes) Cell(t).AlignRight().Text(spec.TryGetValue(z, out var q) ? N(q) : "");
+                        Cell(t).AlignRight().Text(N(g.First().Sets));
+                        Cell(t).AlignRight().Text(N(g.Count()));
+                        Cell(t).AlignRight().Text(N(g.Sum(x => x.Sets))).Bold();
+                        if (showOut) Cell(t).Text(g.Key.Out ?? L("instock")).FontSize(9);
+                    }
+                    t.Cell().ColumnSpan(3).Border(0.5f).BorderColor(Colors.Grey.Darken1).Padding(3).AlignRight().Text(L("total")).Bold();
+                    foreach (var z in sizes) Cell(t).AlignRight().Text(N(packs.SelectMany(x => x.Lines).Where(l => l.Size == z).Sum(l => l.Sets))).Bold();
+                    Cell(t).Text("");
+                    Cell(t).AlignRight().Text(N(packs.Count)).Bold();
+                    Cell(t).AlignRight().Text(N(packs.Sum(x => x.Sets))).Bold();
+                    if (showOut) Cell(t).Text("");
+                });
+                col.Item().PaddingTop(4).Text(string.Format(L("summary"), N(packs.Count), N(packs.Sum(x => x.Sets)))).Italic().FontSize(9);
+                col.Item().PaddingTop(28).Row(r =>
+                {
+                    foreach (var who in new[] { L("s1"), L("s2"), L("s3") })
+                        r.RelativeItem().Column(cc =>
+                        {
+                            cc.Item().AlignCenter().Text(who).Bold();
+                            cc.Item().AlignCenter().Text(L("sign")).Italic().FontSize(8.5f);
+                        });
+                });
+            });
+            p.Footer().AlignRight().Text(x => { x.CurrentPageNumber(); x.Span(" / "); x.TotalPages(); });
+        })).GeneratePdf(output);
+    }
 
     public static void Generate(SqliteConnection c, FinishedGoodsService fg, long docId, string lang, Stream output)
     {

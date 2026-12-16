@@ -30,6 +30,7 @@ public sealed class Ctx
     public OrderPulseService Pulse { get; }
     public DashboardService Dash { get; }
     public FinishedGoodsService Fg { get; }
+    public FgReportService FgRep { get; }
     /// <summary>Khóa dữ liệu theo máy (bản Khách hàng / Lite); null = dữ liệu không mã hóa (bản Quản trị, kiểm thử).</summary>
     public DataVault? Vault { get; }
     /// <summary>Thông báo sau khi mã hóa dữ liệu cũ (hiện một lần khi mở).</summary>
@@ -57,6 +58,7 @@ public sealed class Ctx
         Flow = new(C, Orders, Stock, Issue);
         Config = new(C); Delete = new(C); Wh = new(C); Dash = new(C, Stock); Pulse = new(C, Orders, Stock, Issue, Reports);
         Fg = new(C, Orders, Issue) { Standalone = Edition.IsLite };
+        FgRep = new(C, Fg);
         if (vault is not null)
         {
             var migrated = vault.MigrationNotes.Count > 0;

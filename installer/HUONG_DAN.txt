@@ -343,3 +343,16 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Nghi mã bị lộ: Quản trị > Bảo mật & khóa PIN > "Đổi mã khôi phục..." (nhập mã HIỆN TẠI + PIN quản lý).
      Dữ liệu và bản sao lưu trong máy được mã hóa lại bằng mã mới; bản đã chép ra nơi khác vẫn mở bằng mã cũ.
    - MẤT MÃ KHÔI PHỤC + HỎNG MÁY = MẤT DỮ LIỆU. Nhà cung cấp cũng không mở được.
+
+24. Báo cáo kho thành phẩm (Kho thành phẩm > Báo cáo thành phẩm):
+   - Lọc: từ ngày - đến ngày, khách hàng, đơn hàng. Mọi bảng có Xuất Excel / Xuất PDF (theo dòng đang lọc).
+   - "Nhập - xuất theo kỳ": từng phiếu trong kỳ. Nhập theo chiếc (chủng loại x size), xuất theo bộ (size,
+     kèm dãy thùng / kiện, lý do xuất lẻ). Chọn "Chỉ nhập" / "Chỉ xuất" nếu cần. Không tính phiếu đã hủy.
+   - "Tổng hợp theo đơn": số phiếu, số chiếc nhập, số bộ xuất, số thùng / kiện xuất của từng đơn trong kỳ.
+   - "Giao hàng theo khách": mỗi đơn - tình trạng (đã giao đủ / đang giao / chưa giao / quá hạn), số bộ đơn,
+     đã giao, còn lại, % , số đợt, giao trong kỳ, lần giao gần nhất, các đợt giao (ngày: số bộ, số phiếu).
+   - PACKING LIST (PDF tiếng Việt / tiếng Nga):
+     * Cả đơn (mọi thùng / kiện đã đóng, kể cả đã xuất): Đóng thùng / kiện, hoặc Báo cáo thành phẩm khi chọn một đơn.
+     * Một lần giao: Xuất thành phẩm > chọn phiếu > "Packing list ... (phiếu đã chọn)".
+     * Mỗi dòng gom các thùng cùng loại + cùng quy cách (dãy số viết gọn), cột số bộ theo từng size,
+       bộ / thùng, số thùng, tổng bộ; dòng tổng theo size; chữ ký. Nhiều size thì in khổ ngang.

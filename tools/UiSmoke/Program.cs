@@ -404,7 +404,7 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
     Expect(titles.Count == titles.Distinct().Count(), $"menu: {titles.Count} mục, không trùng tên");
     Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Đơn hàng sản xuất", "Cấp phát cho tổ", "Kho NPL", "Báo cáo kho NPL", "Kho thành phẩm", "Danh mục & định mức", "Quản trị" }),
         "menu: 8 phân hệ theo nghiệp vụ");
-    Expect(MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden)) <= 42, $"menu: {MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden))} mục hiện");
+    Expect(MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden)) <= 43, $"menu: {MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden))} mục hiện");
     Expect(!titles.Contains("Cảnh báo thiếu") && !titles.Contains("Quyết toán NPL theo đơn"), "menu: bỏ mục trùng (Cảnh báo thiếu, Quyết toán NPL theo đơn)");
     Go("Tổng quan đơn hàng & NPL"); RShot(Num() + "_tong_quan_don_hang_npl");
     var pu = x.Pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today);
@@ -547,6 +547,21 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     var pr = x.Fg.Progress().First(r => r.OrderId == o);
     Expect(pr.Packed == per * 3 && pr.Shipped == per * 2, $"thành phẩm: tiến độ DH-0412 nhập {pr.Received} / đóng {pr.Packed} / xuất {pr.Shipped} bộ");
     Click("Chi tiết theo size"); Expect(w.ModalOpen, "thành phẩm: mở chi tiết theo size"); RShot(Num() + "_tp_chi_tiet_size"); w.CloseModal(); Pump();
+    Go("Báo cáo thành phẩm");
+    All<CalendarDatePicker>().First().SelectedDate = null; Pump();
+    RShot(Num() + "_tp_bao_cao_nhap_xuat");
+    var mv = x.FgRep.Movements(orderId: o);
+    Expect(mv.Rows.Any(r => (string)r[2]! == "Nhập") && mv.Rows.Any(r => (string)r[2]! == "Xuất") && All<TextBlock>().Any(t => t.Text == "Nhập – xuất thành phẩm"),
+        $"báo cáo thành phẩm: nhập – xuất theo kỳ ({mv.Rows.Count} dòng)");
+    Click("Tổng hợp theo đơn"); RShot(Num() + "_tp_bao_cao_tong_hop");
+    Click("Giao hàng theo khách"); RShot(Num() + "_tp_bao_cao_giao_hang");
+    var dl = x.FgRep.Deliveries(orderId: o).Rows.Single();
+    Expect((decimal)dl[6]! == pr.Shipped && (decimal)dl[7]! == pr.Ordered - pr.Shipped, $"báo cáo thành phẩm: giao hàng DH-0412 đã giao {dl[6]} / còn {dl[7]} bộ khớp tiến độ");
+    Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(oo => oo.ToString()!.StartsWith("DH-0412"))), "DH-0412");
+    Expect(All<Button>().Any(b => b.Content as string == "Packing list tiếng Việt") && All<Button>().Any(b => b.Content as string == "Packing list tiếng Nga"), "báo cáo thành phẩm: nút packing list tiếng Việt / Nga");
+    RShot(Num() + "_tp_bao_cao_theo_don");
+    using (var ms = new MemoryStream()) { FgVoucherPdf.GeneratePacking(x.C, x.Fg, o, FgVoucherPdf.Ru, ms); File.WriteAllBytes(Path.Combine(repDir, "packing_list_DH-0412_RU.pdf"), ms.ToArray()); }
+    using (var ms = new MemoryStream()) { FgVoucherPdf.GeneratePacking(x.C, x.Fg, o, FgVoucherPdf.Vi, ms); File.WriteAllBytes(Path.Combine(repDir, "packing_list_DH-0412.pdf"), ms.ToArray()); }
 }
 
 // Khóa tự động

@@ -593,3 +593,21 @@ Chủ dự án yêu cầu: "Trước khi build cần cơ chế ẩn các đườ
    - Thư mục dữ liệu đặt thuộc tính ẩn (Windows).
    - Thư mục sao lưu ngoài do người dùng tự chọn vẫn hiện.
 8. **Rủi ro đã nói rõ với người dùng:** mất mã khôi phục và hỏng máy là mất dữ liệu; nhà cung cấp cũng không mở được.
+
+## 48. Báo cáo kho thành phẩm, packing list (12/2026)
+
+Chủ dự án yêu cầu làm 3 mục còn thiếu: báo cáo theo khoảng thời gian, báo cáo giao hàng theo khách, packing list in riêng. Màn mới "Báo cáo thành phẩm" nằm trong nhóm Kho thành phẩm (bản full và Lite). Dịch vụ: `FgReportService`.
+
+1. **Nhập – xuất theo kỳ** (`Movements`):
+   - Mỗi dòng nhập là một chủng loại × size (chiếc); mỗi dòng xuất là một size (bộ: thùng / kiện + xuất lẻ), kèm dãy thùng / kiện chứa size đó.
+   - Lọc theo ngày phiếu, khách hàng, đơn, loại phiếu. Phiếu đã hủy không tính.
+2. **Tổng hợp theo đơn** (`Summary`): số phiếu nhập / xuất, chiếc nhập, bộ xuất, thùng / kiện xuất trong kỳ.
+3. **Giao hàng theo khách** (`Deliveries`):
+   - Đã giao và còn lại tính lũy kế so với số bộ đơn; "Giao trong kỳ" theo khoảng ngày; liệt kê các đợt giao (ngày: số bộ, số phiếu).
+   - Tình trạng: Đã giao đủ / Quá hạn (hạn đã qua, còn bộ) / Đang giao / Chưa giao.
+   - Gồm đơn đang mở và đơn đã đóng có giao trong kỳ.
+4. **Packing list PDF** (`FgVoucherPdf.GeneratePacking`, tiếng Việt / tiếng Nga), hai phạm vi:
+   - Cả đơn: mọi thùng / kiện đã đóng, có cột phiếu xuất ("Trong kho" nếu chưa xuất).
+   - Một phiếu xuất: chỉ các thùng / kiện của lần giao đó.
+   - Nội dung: các thùng cùng loại + cùng quy cách gom một dòng (dãy số gọn), cột số bộ theo từng size, bộ / thùng, số thùng, tổng bộ, dòng tổng theo size, chữ ký. Từ 8 size trở lên in khổ ngang.
+   - Đầu trang ghi khách hàng (địa chỉ, điện thoại), mã hàng, số bộ đơn, hạn giao.
