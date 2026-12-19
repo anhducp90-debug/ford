@@ -111,13 +111,18 @@ public sealed class FgReportService(SqliteConnection c, FinishedGoodsService fg)
             if (o.Status != "OPEN" && inPeriod.Count == 0) continue;
             var done = sh.Sum(s => s.Total);
             var left = Math.Max(0, o.TotalSets - done);
-            var status = left == 0 && o.TotalSets > 0 ? "Đã giao đủ" : o.DueDate is DateTime due && due.Date < today ? "Quá hạn" : done > 0 ? "Đang giao" : "Chưa giao";
+            var dlv = new DeliveryService(c, new OrderService(c), this);
+            var st = dlv.HasSchedule(o.Id) ? dlv.Status(o.Id) : null;
+            var late = st?.FirstOrDefault(x => x.Left > 0 && x.Plan.Due is DateTime pd && pd.Date < today);
+            var next = st?.FirstOrDefault(x => x.Left > 0);
+            var status = left == 0 && o.TotalSets > 0 ? "Đã giao đủ" : late is not null ? "Quá hạn đợt" : st is null && o.DueDate is DateTime due && due.Date < today ? "Quá hạn" : done > 0 ? "Đang giao" : "Chưa giao";
             rows.Add(new object?[] { o.CustomerCode, o.No, o.ProductCode, status, o.DueDate, o.TotalSets, done, left,
                 o.TotalSets == 0 ? null : Math.Round(done / o.TotalSets * 100, 1), (decimal)sh.Count, inPeriod.Sum(s => s.Total),
                 sh.Count == 0 ? null : sh[^1].At.Date,
-                string.Join("; ", sh.Select(s => $"{s.At:dd/MM}: {AuditLog.N(s.Total)} bộ ({s.DocNo})")) });
+                string.Join("; ", sh.Select(s => $"{s.At:dd/MM}: {AuditLog.N(s.Total)} bộ ({s.DocNo})")),
+                next is null ? (st is null ? "" : "Đã giao đủ mọi đợt") : $"{next.Plan.Label}: còn {AuditLog.N(next.Left)} / {AuditLog.N(next.Plan.Total)} bộ" });
         }
         return new("Giao hàng theo khách", Filters(from, to, customerId, orderId).Append("Đã giao, còn lại tính lũy kế; \"Giao trong kỳ\" theo khoảng ngày đã chọn").ToList(),
-            new[] { "Khách hàng", "Đơn hàng", "Mã hàng", "Tình trạng", "Hạn giao", "Số bộ đơn", "Đã giao (bộ)", "Còn lại (bộ)", "Đã giao %", "Số đợt", "Giao trong kỳ (bộ)", "Lần giao gần nhất", "Các đợt giao" }, rows);
+            new[] { "Khách hàng", "Đơn hàng", "Mã hàng", "Tình trạng", "Hạn giao", "Số bộ đơn", "Đã giao (bộ)", "Còn lại (bộ)", "Đã giao %", "Số đợt", "Giao trong kỳ (bộ)", "Lần giao gần nhất", "Các đợt giao", "Đợt kế tiếp (lịch giao)" }, rows);
     }
 }

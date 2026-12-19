@@ -689,3 +689,16 @@ Chủ dự án báo: danh sách đơn có ngày đặt và hạn giao, nhưng ph
    - Sửa ngày đặt, hạn giao; bắt buộc lý do; ghi nhật ký "Sửa thông tin đơn" trước / sau.
    - Hạn giao không trước ngày đặt; đơn đã đóng không sửa.
    - Đổi ngày đặt không đổi BOM đã chụp.
+
+## 54. Lịch giao theo đợt trong một đơn (phương án A, 12/2026)
+
+Chủ dự án hỏi "tách đơn" (đơn hạn 01/01/2027, khách muốn nhận một phần 25/12/2026) và chọn: "Làm phương án A, khi xuất TP thì tự trừ đợt sớm nhất nhưng vẫn có thể chọn đợt giao của đơn đó."
+1. **Không tách đơn thật.** Đơn giữ nguyên số đơn, BOM, cấp phát NPL, quyết toán. Chỉ thêm lịch giao thành phẩm.
+2. **Dữ liệu:** `order_delivery` (đơn, ngày giao, ghi chú) + `order_delivery_line` (size, số bộ); `fg_doc.delivery_id` = đợt đã chọn ở phiếu xuất (NULL = tự động, 0 = đợt phần còn lại).
+3. **Đợt:** đợt khai báo sắp theo ngày; phần chưa chia là đợt cuối "(phần còn lại)" theo hạn giao đơn (`DeliveryService.Plans`). Số bộ nguyên dương, size phải có trong đơn, không vượt phần chưa chia. Thêm / xóa ghi nhật ký "Thêm đợt giao" / "Xóa đợt giao"; đơn đã đóng không sửa.
+4. **Phân bổ xuất** (`DeliveryService.Status`), tính lại từ phiếu xuất (không lưu số đã giao theo đợt, hủy phiếu tự đúng):
+   - Phiếu theo thứ tự thời gian, từng size.
+   - Phiếu có chọn đợt: trừ đợt đó trước, phần vượt sang đợt sớm nhất còn thiếu.
+   - Phiếu tự động: trừ đợt sớm nhất còn thiếu của size đó.
+5. **Cảnh báo:** đơn có lịch giao thì Tiến độ đóng gói báo theo từng đợt ("Quá hạn Đợt N: còn X bộ", "Sắp đến hạn…"); báo cáo Giao hàng theo khách thêm trạng thái "Quá hạn đợt" và cột "Đợt kế tiếp (lịch giao)". Phiếu xuất PDF in "Đợt giao" (VI/RU).
+6. **Ràng buộc:** Điều chỉnh đơn chặn giảm số bộ size dưới số đã chia vào các đợt. Xóa đơn xóa kèm lịch giao.

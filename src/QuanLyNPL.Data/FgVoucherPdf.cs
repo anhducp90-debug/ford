@@ -45,6 +45,7 @@ public static class FgVoucherPdf
         ["s3in"] = ("Người giao hàng", "Сдал"),
         ["sign"] = ("(Ký, ghi rõ họ tên)", "(подпись, Ф.И.О.)"),
         ["summary"] = ("Tổng: {0} thùng/kiện, {1} bộ", "Итого: мест – {0}, комплектов – {1}"),
+        ["delivery"] = ("Đợt giao:", "Партия поставки:"),
         ["packing"] = ("PACKING LIST – DANH SÁCH ĐÓNG GÓI", "УПАКОВОЧНЫЙ ЛИСТ"),
         ["customer"] = ("Khách hàng:", "Заказчик:"),
         ["due"] = ("Hạn giao:", "Срок поставки:"),
@@ -219,6 +220,14 @@ public static class FgVoucherPdf
                     Pair(L("addr"), partyContact.address ?? "…………………………………………");
                     Pair(L("phone"), partyContact.phone ?? "……………………");
                     Pair(L("note"), d.Note);
+                    if (d.Type == "OUT")
+                    {
+                        var dl = new DeliveryService(c, new OrderService(c), new FgReportService(c, fg));
+                        if (dl.HasSchedule(d.OrderId))
+                            Pair(L("delivery"), string.Join("; ", dl.DocPlans(d.OrderId, docId).Select(pl => lang == Ru
+                                ? $"Партия {pl.No}" + (pl.Due is DateTime pd ? $" – {pd:dd.MM.yyyy}" : "") + (pl.Remainder ? " (остаток)" : "")
+                                : pl.Label)));
+                    }
                     if (looseL.Count > 0) Pair(L("reason"), d.Reason);
                 });
                 IContainer Cell(TableDescriptor t) => t.Cell().Border(0.5f).BorderColor(Colors.Grey.Darken1).PaddingVertical(3).PaddingHorizontal(4).AlignMiddle();

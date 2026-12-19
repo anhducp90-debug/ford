@@ -521,6 +521,7 @@ public sealed class OrderDetailScreen : Screen
     public override string Title => ScreenTitle;
     public override string Subtitle => "Xem đầy đủ một đơn. Sửa hạn giao, ngày đặt, số lượng: bấm Điều chỉnh đơn.";
     readonly long? _id; ReportTable? _cmp; long? _cmpOrder;
+    DateTime? _dDue; string _dNote = ""; readonly Dictionary<string, string> _dSets = new(); long? _dSel;
 
     public OrderDetailScreen(long? orderId = null) { _id = orderId; }
 
@@ -571,6 +572,69 @@ public sealed class OrderDetailScreen : Screen
             dl is null ? null : Ui.Text($"Giao hàng (kho thành phẩm): {dl[3]} · đã giao {Ui.Cell(dl[6])} / {Ui.N(o.TotalSets)} bộ · còn {Ui.Cell(dl[7])} bộ" + (dl[12] is string sh && sh.Length > 0 ? " · các đợt: " + sh : ""), Ui.Ink));
     }
 
+    /// <summary>Lịch giao: chia đơn thành các đợt giao (ngày + số bộ theo size); phần chưa chia là đợt cuối theo hạn giao của đơn. Xuất thành phẩm tự trừ đợt sớm nhất còn thiếu.</summary>
+    Control? ScheduleCard(OrderRow o)
+    {
+        var open = o.Status == "OPEN";
+        var has = X.Dlv.HasSchedule(o.Id);
+        if (!open && !has) return null;
+        var today = DateTime.Today;
+        var st = X.Dlv.Status(o.Id);
+        var t = new ReportTable($"Lịch giao đơn {o.No}", Array.Empty<string>(),
+            new[] { "Đợt", "Ngày giao", "Số bộ theo size", "Tổng (bộ)", "Đã giao", "Còn lại", "Tình trạng", "Ghi chú" },
+            st.Select(s => new object?[] { $"Đợt {s.Plan.No}" + (s.Plan.Remainder ? " (phần còn lại)" : ""), s.Plan.Due is DateTime d ? Ui.D(d) : "chưa có hạn giao",
+                string.Join(", ", s.Plan.Sets.Select(z => $"{z.Size}: {Ui.N(z.Sets)}")), s.Plan.Total, s.ShippedTotal, s.Left, s.State(today), s.Plan.Note ?? "" }).ToList());
+        var plans = st.Select(s => s.Plan).ToList();
+        var selText = new TextBlock { Foreground = Ui.Muted, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+        var table = Ui.Table(t, r =>
+        {
+            var p = r is null ? null : plans.FirstOrDefault(x => r[0] is string s0 && s0.StartsWith($"Đợt {x.No}") && (s0.Length == $"Đợt {x.No}".Length || x.Remainder));
+            _dSel = p?.Id;
+            selText.Text = p is null ? "" : p.Remainder ? "Đợt phần còn lại tự tính – không xóa được." : $"Đã chọn {p.Label}.";
+        }, 260);
+        var help = has ? "Xuất thành phẩm tự trừ đợt sớm nhất còn thiếu; ở phiếu xuất có thể chọn đợt khác. Đợt cuối là phần chưa chia, theo hạn giao của đơn."
+            : "Đơn chưa chia đợt: cả đơn giao theo hạn giao. Khi khách muốn nhận sớm một phần, thêm đợt giao bên dưới – phần còn lại tự thành đợt cuối.";
+        if (!open) return Ui.Card("Lịch giao (đợt giao)", Ui.Hint(help), table);
+
+        var rest = plans.FirstOrDefault(p => p.Remainder)?.Sets.ToDictionary(s => s.Size, s => s.Sets) ?? new();
+        var date = Ui.DateBox(_dDue); date.Classes.Add("dlv-date");
+        date.SelectedDateChanged += (_, _) => _dDue = date.SelectedDate;
+        var w = new WrapPanel();
+        foreach (var l in X.Orders.LoadLines(o.Id))
+        {
+            var z = l.DefaultSize; var left = rest.GetValueOrDefault(z);
+            var tb = Ui.Input(70, "0", _dSets.GetValueOrDefault(z, "")); tb.HorizontalContentAlignment = HorizontalAlignment.Right; tb.Classes.Add("dlv-q"); tb.Tag = z;
+            tb.IsEnabled = left > 0;
+            tb.TextChanged += (_, _) => _dSets[z] = tb.Text ?? "";
+            w.Children.Add(new StackPanel { Margin = new Avalonia.Thickness(0, 0, 10, 6), Children = { new TextBlock { Text = z, Foreground = Ui.Muted, FontSize = 12.5 }, tb,
+                new TextBlock { Text = $"còn chia {Ui.N(left)}", FontSize = 11.5, Foreground = left > 0 ? Ui.Muted : Ui.Warn } } });
+        }
+        var note = Ui.Input(260, "Ghi chú (vd. khách nhận sớm)", _dNote); note.TextChanged += (_, _) => _dNote = note.Text ?? "";
+        return Ui.Card("Lịch giao (đợt giao)",
+            Ui.Hint(help),
+            table,
+            has ? Ui.Row(Ui.BtnAsync("Xóa đợt đã chọn…", async () =>
+            {
+                if (_dSel is not long sid) throw new BusinessException("Chọn một đợt khai báo trong bảng (đợt phần còn lại không xóa được).");
+                var p = plans.First(x => x.Id == sid);
+                if (!await Dialog.Confirm("Xóa đợt giao", $"Xóa {p.Label}? Số bộ của đợt trở về phần còn lại; phiếu xuất đã chọn đợt này chuyển sang tự trừ.", "Xóa", danger: true)) return;
+                X.Dlv.Delete(sid); _dSel = null;
+                App.Main.Status($"Đã xóa {p.Label}.", "ok"); Reload();
+            }, danger: true), selText) : null,
+            Ui.Text("Thêm đợt giao:", Ui.Muted),
+            Ui.Row(Ui.Label("Ngày giao", true), date, Ui.Label("Ghi chú"), note),
+            rest.Count == 0 ? Ui.Hint("Đã chia hết số bộ của đơn vào các đợt.") : w,
+            Ui.Row(
+                Ui.Btn("Thêm đợt giao", () => Ui.Try(() =>
+                {
+                    if (_dDue is not DateTime due) throw new BusinessException("Chọn ngày giao của đợt.");
+                    var sets = _dSets.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).Select(kv => new FgSizeSets(kv.Key, Ui.Dec(kv.Value, "số bộ size " + kv.Key))).ToList();
+                    X.Dlv.Add(o.Id, due, sets, _dNote);
+                    _dDue = null; _dNote = ""; _dSets.Clear(); Reload();
+                }, "Đã thêm đợt giao."), primary: true),
+                rest.Count == 0 ? null : Ui.Btn("Điền toàn bộ phần còn lại", () => { foreach (var kv in rest) _dSets[kv.Key] = Ui.N(kv.Value); Reload(); })));
+    }
+
     /// <summary>Vòng đời đơn: 7 chặng, trạng thái từng chặng và nút việc tiếp theo (mở phiếu điền sẵn).</summary>
     Control Stages(OrderRow o)
     {
@@ -613,7 +677,7 @@ public sealed class OrderDetailScreen : Screen
         var lines = X.Orders.LoadLines(o.Id);
         var names = X.Q.Variants(o.ProductId).ToDictionary(v => v.Code, v => v.Name);
         var custom = OrderService.HasCustomPieces(X.Orders.LoadSnapshot(o.Id), lines);
-        return Ui.Col(InfoCard(o, lines, custom), Ui.Card("Thao tác & tiến trình",
+        return Ui.Col(InfoCard(o, lines, custom), ScheduleCard(o), Ui.Card("Thao tác & tiến trình",
             Ui.Row(
                 Edition.IsLite ? null : Ui.Btn("Kiểm tra đáp ứng", () => App.Main.Open("Kiểm tra đáp ứng", new CheckScreen(o.Id))),
                 Ui.Btn("Điều chỉnh đơn", () => App.Main.Open("Điều chỉnh đơn", new AdjustScreen(o.Id))),

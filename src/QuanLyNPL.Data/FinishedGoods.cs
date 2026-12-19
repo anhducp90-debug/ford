@@ -575,16 +575,19 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
     }
 
     /// <summary>Phiếu xuất theo dòng (mỗi dòng một size, dãy số thùng / kiện). Nơi nhận = khách hàng của đơn.</summary>
-    public long ShipRows(long orderId, string docNo, IEnumerable<FgShipRow> rows, IEnumerable<FgSizeSets>? loose = null, string? reason = null, string? note = null) =>
-        Ship(orderId, docNo, ResolveShipRows(orderId, rows).Select(p => p.Id), loose, reason, note);
+    public long ShipRows(long orderId, string docNo, IEnumerable<FgShipRow> rows, IEnumerable<FgSizeSets>? loose = null, string? reason = null, string? note = null, long? deliveryId = null) =>
+        Ship(orderId, docNo, ResolveShipRows(orderId, rows).Select(p => p.Id), loose, reason, note, deliveryId);
 
     /// <summary>
     /// Phiếu xuất thành phẩm theo thùng / kiện đã đóng (ghi sổ luôn). Xuất lẻ bộ chưa đóng thùng (loose) là ngoại lệ:
     /// bắt buộc lý do (giao diện hỏi PIN), số bộ mỗi size không vượt tồn đồng bộ.
     /// </summary>
-    public long Ship(long orderId, string docNo, IEnumerable<long> packIds, IEnumerable<FgSizeSets>? loose = null, string? reason = null, string? note = null)
+    /// <param name="deliveryId">Đợt giao chọn cho phiếu (null = tự trừ đợt sớm nhất còn thiếu).</param>
+    public long Ship(long orderId, string docNo, IEnumerable<long> packIds, IEnumerable<FgSizeSets>? loose = null, string? reason = null, string? note = null, long? deliveryId = null)
     {
         RequireOpen(orderId);
+        if (deliveryId is long dv && dv != 0 && Db.Scalar(c, "SELECT order_id FROM order_delivery WHERE id=$d", null, ("$d", dv)) as long? != orderId)   // 0 = đợt "phần còn lại"
+            throw new BusinessException("Đợt giao không thuộc đơn này.");
         var ids = packIds.Distinct().ToHashSet();
         var looseL = (loose ?? Array.Empty<FgSizeSets>()).Where(l => l.Sets != 0).ToList();
         if (ids.Count == 0 && looseL.Count == 0) throw new BusinessException("Chưa chọn thùng / kiện để xuất.");
@@ -605,6 +608,7 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         using var tx = Db.Begin(c);
         var id = Insert("OUT", orderId, null, docNo, note, looseL.Count > 0 ? reason : null, looseL.Select(l => new FgLineInput(IssueScopes.SetObject, l.Size, l.Sets)).ToList(), tx, CustomerOf(orderId));
         foreach (var p in packs) Db.Exec(c, "UPDATE fg_pack SET out_doc_id=$d WHERE id=$p", tx, ("$d", id), ("$p", p.Id));
+        if (deliveryId is not null) Db.Exec(c, "UPDATE fg_doc SET delivery_id=$v WHERE id=$d", tx, ("$v", deliveryId), ("$d", id));
         if (packs.Count > 0)
             AuditLog.Write(c, "fg_doc", "Xuất thùng / kiện", docNo.Trim(), null, string.Join("; ", packs.GroupBy(p => p.Kind).Select(g => $"{KindLabel(g.Key)} {Ranges(g.Select(p => p.No))}")), null, id, tx);
         tx.Commit();
@@ -800,7 +804,15 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
             if (pkgShort.Count > 0) P("Thiếu NPL đóng gói: " + string.Join(", ", pkgShort.Take(4).Select(s => $"size {s.Size} ({AuditLog.N(s.PackagingSets ?? 0)} / {AuditLog.N(Math.Min(s.OrderedSets, s.PackedTotal + s.Synced))} bộ)")), "warn");
             var declared = packs.Sum(p => p.Sets);
             if (declared > 0 && declared < o.TotalSets && packs.All(p => p.PackedAt is not null)) P($"Đã đóng hết {AuditLog.N(packs.Count)} số đã khai báo – khai báo thêm thùng / kiện", "warn");
-            if (o.DueDate is DateTime due && shipped < o.TotalSets)
+            var dlv = new DeliveryService(c, orders, new FgReportService(c, this));
+            if (dlv.HasSchedule(o.Id))
+                foreach (var ds in dlv.Status(o.Id).Where(x => x.Left > 0 && x.Plan.Due is not null))
+                {
+                    var d0 = ds.Plan.Due!.Value.Date;
+                    if (d0 < today) P($"Quá hạn {ds.Plan.Label}: còn {AuditLog.N(ds.Left)} bộ chưa xuất", "bad");
+                    else if ((d0 - today).TotalDays <= dueSoonDays) P($"Sắp đến hạn {ds.Plan.Label}: còn {AuditLog.N(ds.Left)} bộ chưa xuất", "warn");
+                }
+            else if (o.DueDate is DateTime due && shipped < o.TotalSets)
             {
                 if (due.Date < today) P($"Quá hạn giao {Ui0(due)}: còn {AuditLog.N(o.TotalSets - shipped)} bộ chưa xuất", "bad");
                 else if ((due.Date - today).TotalDays <= dueSoonDays) P($"Sắp đến hạn {Ui0(due)}: còn {AuditLog.N(o.TotalSets - shipped)} bộ chưa xuất", packed + Math.Max(0, received - packed) < o.TotalSets ? "bad" : "warn");

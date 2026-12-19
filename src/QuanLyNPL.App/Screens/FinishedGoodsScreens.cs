@@ -119,11 +119,13 @@ static class Fg
         var docs = S.Docs(orderId, type);
         if (docs.Count == 0) return Ui.Hint(type == "IN" ? "Chưa có phiếu nhập thành phẩm cho đơn này." : "Chưa có phiếu xuất thành phẩm cho đơn này.");
         FgDocRow? sel = null;
+        var dmap = type == "OUT" && App.X.Dlv.HasSchedule(orderId) ? App.X.Dlv.DocMap(orderId) : new();
         var cols = type == "IN"
             ? new (string, Func<FgDocRow, string>, bool)[] { ("Số phiếu", d => d.DocNo, false), ("Ngày", d => Ui.DT(d.CreatedAt), false), ("Nơi xuất", d => d.Place, false),
                 ("Số chiếc", d => Ui.N(d.Qty), true), ("Trạng thái", d => d.Cancelled ? "Đã hủy" : "Đã xác nhận", false), ("Ghi chú / lý do hủy", d => d.CancelReason ?? d.Note ?? "", false) }
             : new (string, Func<FgDocRow, string>, bool)[] { ("Số phiếu", d => d.DocNo, false), ("Ngày", d => Ui.DT(d.CreatedAt), false), ("Nơi nhận", d => d.Place, false), ("Số thùng / kiện", d => Ui.N(d.Packs), true),
-                ("Bộ xuất lẻ", d => d.Qty == 0 ? "" : Ui.N(d.Qty), true), ("Trạng thái", d => d.Cancelled ? "Đã hủy" : "Đã xác nhận", false),
+                ("Bộ xuất lẻ", d => d.Qty == 0 ? "" : Ui.N(d.Qty), true), ("Đợt giao", d => d.Cancelled ? "" : string.Join(", ", dmap.GetValueOrDefault(d.Id)?.Select(p => $"Đợt {p.No}") ?? Array.Empty<string>()), false),
+                ("Trạng thái", d => d.Cancelled ? "Đã hủy" : "Đã xác nhận", false),
                 ("Lý do / ghi chú", d => d.CancelReason ?? d.Reason ?? d.Note ?? "", false) };
         var lines = new TextBlock { Foreground = Ui.Muted, FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
         return Ui.Col(
@@ -574,10 +576,24 @@ public sealed class FgShipScreen : Screen
     public override string Title => "Xuất thành phẩm";
     public override string Subtitle => "Nơi nhận là khách hàng của đơn. Mỗi dòng một size, số thùng / kiện dạng 1-120 hoặc 1,4,9,11,99. Xuất lẻ bộ chưa đóng thùng cần lý do và PIN. In phiếu PDF tiếng Việt / tiếng Nga.";
     long? _order; string _no = "", _note = ""; bool _loose;
+    long? _dlv;   // đợt giao: null = tự động (đợt sớm nhất còn thiếu), 0 = đợt phần còn lại, khác = id đợt
     readonly List<Fg.Row> _rows = new();
     readonly Dictionary<string, string> _looseQ = new();
 
     public FgShipScreen(long? orderId = null) { _order = orderId; }
+
+    /// <summary>Chọn đợt giao của phiếu xuất: mặc định tự trừ đợt sớm nhất còn thiếu; đơn không có lịch giao thì không hiện.</summary>
+    internal static Control? DeliveryBox(long orderId, long? current, Action<long?> changed)
+    {
+        if (!App.X.Dlv.HasSchedule(orderId)) return null;
+        var st = App.X.Dlv.Status(orderId);
+        var next = st.FirstOrDefault(s => s.Left > 0);
+        var opts = new List<Opt<long?>> { new("Tự động – " + (next is null ? "đã giao đủ mọi đợt" : $"{next.Plan.Label}, còn {Ui.N(next.Left)} bộ"), null) };
+        opts.AddRange(st.Select(s => new Opt<long?>($"{s.Plan.Label} – còn {Ui.N(s.Left)} / {Ui.N(s.Plan.Total)} bộ", DeliveryService.ChoiceId(s.Plan))));
+        var cb = Ui.Combo(opts, current, 420, changed); cb.Classes.Add("dlv-pick");
+        return Ui.Row(Ui.Label("Đợt giao"), cb,
+            Ui.Hint("Tự động: trừ vào đợt sớm nhất còn thiếu, phần vượt chuyển sang đợt kế tiếp. Chọn đợt khi khách nhận sớm / muộn theo đợt khác."));
+    }
 
     internal static string PacksOf(FgDocRow d)
     {
@@ -587,10 +603,11 @@ public sealed class FgShipScreen : Screen
 
     protected override Control Build()
     {
-        var (orderBox, oid) = Fg.OrderBox(_order, v => { _order = v; _rows.Clear(); _looseQ.Clear(); Reload(); });
+        var (orderBox, oid) = Fg.OrderBox(_order, v => { _order = v; _dlv = null; _rows.Clear(); _looseQ.Clear(); Reload(); });
         _order = oid;
         if (_order is not long o) return Ui.Col(Ui.Banner("Không có đơn đang mở.", "warn"));
         if (_no.Length == 0) _no = X.Q.NextNo("XTP");
+        var dlvBox = DeliveryBox(o, _dlv, v => { _dlv = v; Reload(); });
         var packs = Fg.S.Packs(o);
         var ready = packs.Where(p => p.Status == "Đã đóng").ToList();
         var sizes = Fg.S.SizeStock(o);
@@ -641,6 +658,7 @@ public sealed class FgShipScreen : Screen
 
         var form = Ui.Card("Phiếu xuất thành phẩm",
             Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label("Nơi nhận (khách hàng)"), customer, Ui.Label("Số phiếu", true), no, Ui.Label("Ghi chú"), note),
+            dlvBox,
             Ui.Hint(readyText),
             ready.Count == 0 ? null : rowsUi,
             preview,
@@ -654,9 +672,9 @@ public sealed class FgShipScreen : Screen
                     string? reason = null;
                     if (loose.Count > 0 && (reason = await Dialog.ReasonAndPin("Xuất lẻ bộ chưa đóng thùng", $"Xuất lẻ {Fg.SetsText(loose)} bộ. Nhập lý do (vd. hàng mẫu) và PIN quản lý.")) is null) return;
                     var docNo = _no;
-                    Fg.S.ShipRows(o, docNo, rows, loose, reason, _note);
+                    Fg.S.ShipRows(o, docNo, rows, loose, reason, _note, deliveryId: _dlv);
                     App.Main.Status($"Đã xuất thành phẩm phiếu {docNo} cho {Fg.S.CustomerName(o)}. Chọn phiếu ở danh sách dưới để in PDF.", "ok");
-                    _rows.Clear(); _no = _note = ""; _looseQ.Clear(); _loose = false; Reload();
+                    _rows.Clear(); _no = _note = ""; _looseQ.Clear(); _loose = false; _dlv = null; Reload();
                 }, primary: true),
                 Ui.Btn(_loose ? "Bỏ xuất lẻ" : "Xuất lẻ bộ chưa đóng thùng…", () => { _loose = !_loose; _looseQ.Clear(); Reload(); })));
         return Ui.Col(form, Ui.Card("Phiếu xuất thành phẩm của đơn", Fg.DocList(o, "OUT", Reload)));

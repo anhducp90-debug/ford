@@ -325,6 +325,8 @@ public sealed class DeleteService(SqliteConnection c)
             Db.Exec(c, "DELETE FROM fg_pack WHERE order_id=$o", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM fg_line WHERE doc_id IN (SELECT id FROM fg_doc WHERE order_id=$o)", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM fg_doc WHERE order_id=$o", tx, ("$o", orderId));
+            Db.Exec(c, "DELETE FROM order_delivery_line WHERE delivery_id IN (SELECT id FROM order_delivery WHERE order_id=$o)", tx, ("$o", orderId));
+            Db.Exec(c, "DELETE FROM order_delivery WHERE order_id=$o", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM \"order\" WHERE id=$o", tx, ("$o", orderId));
             AuditLog.Write(c, "order", "Xóa", info.OrderNo, info.Confirmed > 0 ? $"kèm {info.Confirmed} phiếu đã xác nhận, {info.Drafts} phiếu nháp" : $"{info.Drafts} phiếu nháp", null, reason, orderId, tx);
         });

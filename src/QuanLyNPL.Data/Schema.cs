@@ -276,6 +276,15 @@ ALTER TABLE stock_doc ADD COLUMN extra_reason TEXT;
 CREATE TABLE IF NOT EXISTS order_variant_qty(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES ""order""(id),
   default_size_code TEXT NOT NULL, variant_code TEXT NOT NULL, qty TEXT NOT NULL, UNIQUE(order_id,default_size_code,variant_code));
 CREATE INDEX IF NOT EXISTS ix_order_variant_qty ON order_variant_qty(order_id);
+",
+@"
+-- Lịch giao theo đợt trong một đơn: mỗi đợt một ngày giao + số bộ theo size; phần chưa chia = đợt cuối (hạn giao của đơn).
+CREATE TABLE IF NOT EXISTS order_delivery(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES ""order""(id), due_date TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS order_delivery_line(id INTEGER PRIMARY KEY, delivery_id INTEGER NOT NULL REFERENCES order_delivery(id),
+  default_size_code TEXT NOT NULL, sets TEXT NOT NULL, UNIQUE(delivery_id,default_size_code));
+CREATE INDEX IF NOT EXISTS ix_order_delivery ON order_delivery(order_id);
+-- Phiếu xuất thành phẩm chọn đợt giao (trống = tự trừ đợt sớm nhất còn thiếu).
+ALTER TABLE fg_doc ADD COLUMN delivery_id INTEGER;
 "
     };
 }

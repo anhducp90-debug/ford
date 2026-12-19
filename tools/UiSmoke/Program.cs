@@ -546,7 +546,23 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     Expect(x.Fg.Packs(o).Count(p => p.PackedAt is not null) == 3 && HasTextAny("còn phải đóng 1 (3)"), "thành phẩm: xác nhận đóng thùng 1-2, kiện 1; báo còn phải đóng thùng 3");
     RShot(Num() + "_tp_dong_thung_kien");
 
+    // Lịch giao: khách muốn nhận sớm một phần → thêm đợt giao ở Chi tiết đơn hàng; phần còn lại tự thành đợt cuối theo hạn giao
+    w.Open(QuanLyNPL.App.Screens.OrderDetailScreen.ScreenTitle, new QuanLyNPL.App.Screens.OrderDetailScreen(o)); Pump();
+    Expect(All<TextBlock>().Any(t => t.Text == "Lịch giao (đợt giao)") && !x.Dlv.HasSchedule(o), "lịch giao: chi tiết đơn có thẻ Lịch giao, đơn chưa chia đợt");
+    All<CalendarDatePicker>().First(d => d.Classes.Contains("dlv-date")).SelectedDate = DateTime.Today.AddDays(5); Pump();
+    TypeBox(All<TextBox>().First(t => t.Classes.Contains("dlv-q") && (string?)t.Tag == z1), "999999");
+    Click("Thêm đợt giao");
+    Expect(!x.Dlv.HasSchedule(o) && (w.StatusText + Dialog.LastMessage).Contains("còn chia được"), "lịch giao: đợt vượt số bộ chưa chia bị chặn");
+    TypeBox(All<TextBox>().First(t => t.Classes.Contains("dlv-q") && (string?)t.Tag == z1), (per * 2).ToString());
+    Click("Thêm đợt giao");
+    var plans0 = x.Dlv.Plans(o);
+    Expect(plans0.Count == 2 && plans0[0].Total == per * 2 && plans0[1].Remainder && plans0[0].Total + plans0[1].Total == x.Q.Orders().First(q => q.Id == o).TotalSets,
+        $"lịch giao: thêm đợt 1 ({z1} × {per * 2}), phần còn lại {plans0[1].Total} bộ thành đợt 2 theo hạn giao");
+    RShot(Num() + "_lich_giao_chi_tiet_don");
+
     Go("Xuất thành phẩm"); Pick(ComboWith("DH-0412"), "DH-0412");
+    var dlvPick = All<ComboBox>().FirstOrDefault(cb => cb.Classes.Contains("dlv-pick"));
+    Expect(dlvPick?.SelectedItem?.ToString()?.StartsWith("Tự động – Đợt 1") == true, "lịch giao: phiếu xuất mặc định tự trừ đợt sớm nhất còn thiếu (Đợt 1)");
     var custName = x.Fg.CustomerName(o);
     Expect(HasTextAny(custName), $"thành phẩm: nơi nhận phiếu xuất = khách hàng ({custName})");
     TypeBox(Nth("fg-nums", 0), "1"); Pick(SizeBox(0), z1);
@@ -555,6 +571,7 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     RShot(Num() + "_tp_xuat_thanh_pham");
     Click("Xuất kho");
     var outDoc = x.Fg.Docs(o, "OUT").SingleOrDefault();
+    Expect(x.Dlv.Status(o)[0].ShippedTotal == per * 2, $"lịch giao: phiếu xuất tự trừ vào đợt 1 ({x.Dlv.Status(o)[0].ShippedTotal} / {per * 2} bộ)");
     Expect(outDoc is not null && outDoc.Place == custName && x.Fg.Packs(o).Count(p => p.OutDocNo is not null) == 2, "thành phẩm: xuất kho theo dòng size + số thùng, nơi nhận khách hàng");
     foreach (var lang in new[] { FgVoucherPdf.Vi, FgVoucherPdf.Ru })
         using (var fs = File.Create(Path.Combine(repDir, $"phieu_xuat_thanh_pham_{lang}.pdf"))) FgVoucherPdf.Generate(x.C, x.Fg, outDoc!.Id, lang, fs);
@@ -604,6 +621,20 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
         Expect(x.Fg.Packs(o).Count == before + 1 && np?.PackedAt is not null && x.FgPlan.Remembered(x.Q.Orders().First(q => q.Id == o).ProductId, zz.Size) == 1,
             $"đóng thùng theo size: đóng ngay thùng {next} (khai báo + xác nhận một bước), nhớ bộ / thùng");
     }
+
+    // Lịch giao: chọn đợt khi xuất (thùng 2 giao theo đợt phần còn lại dù đợt 1 đã đủ)
+    Go("Xuất thành phẩm"); Pick(ComboWith("DH-0412"), "DH-0412");
+    Pick(All<ComboBox>().First(cb => cb.Classes.Contains("dlv-pick")), "Đợt 2");
+    TypeBox(Nth("fg-nums", 0), "2"); Pick(SizeBox(0), z1);
+    RShot(Num() + "_lich_giao_chon_dot_khi_xuat");
+    Click("Xuất kho");
+    var st2 = x.Dlv.Status(o);
+    Expect(x.Fg.Docs(o, "OUT").Count == 2 && st2[1].ShippedTotal == per && st2[0].ShippedTotal == per * 2, $"lịch giao: phiếu xuất chọn Đợt 2 → trừ đợt 2 ({st2[1].ShippedTotal} bộ)");
+    Expect(All<TextBlock>().Any(t => t.Text == "Đợt 2") , "lịch giao: danh sách phiếu xuất hiện cột đợt giao");
+    RShot(Num() + "_lich_giao_phieu_xuat");
+    w.Open(QuanLyNPL.App.Screens.OrderDetailScreen.ScreenTitle, new QuanLyNPL.App.Screens.OrderDetailScreen(o)); Pump();
+    RShot(Num() + "_lich_giao_tinh_trang");
+    { var (w0, h0) = (w.Width, w.Height); w.Width = 1366; w.Height = 1900; Pump(); w.CaptureRenderedFrame()?.Save(Path.Combine(repDir, Num() + "_lich_giao_form_day_du.png")); w.Width = w0; w.Height = h0; Pump(); }
 }
 
 // Khóa tự động

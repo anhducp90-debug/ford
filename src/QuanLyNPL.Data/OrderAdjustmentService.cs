@@ -47,6 +47,11 @@ public sealed class OrderAdjustmentService(SqliteConnection c, OrderService orde
             if (p.Issued + p.Draft > newQty)
                 warnings.Add($"{IssueScopes.Label(type)} / {ob.Label} size {p.Size}: đã đưa vào phiếu cấp {AuditLog.N(p.Issued + p.Draft)} > số lượng mới {AuditLog.N(newQty)}. NPL của phần vượt sẽ tính là DƯ của nơi nhận, phải trả kho hoặc điều chuyển trước khi đóng đơn.");
         }
+        // Đã chia đợt giao: không giảm số bộ của size xuống dưới tổng các đợt (xóa / sửa đợt trước)
+        var sched = Db.Query(c, "SELECT l.default_size_code,l.sets FROM order_delivery_line l JOIN order_delivery d ON d.id=l.delivery_id WHERE d.order_id=$o",
+                r => (r.GetString(0), Db.D(r.GetString(1))), null, ("$o", orderId)).GroupBy(x => x.Item1).ToDictionary(g => g.Key, g => g.Sum(x => x.Item2));
+        foreach (var (z, q) in sched.Where(kv => (newBySize.GetValueOrDefault(kv.Key)?.Sets ?? 0) < kv.Value))
+            issues.Add(new(IssueKind.InvalidData, $"Size {z}: đã chia {AuditLog.N(q)} bộ vào các đợt giao, số bộ mới {AuditLog.N(newBySize.GetValueOrDefault(z)?.Sets ?? 0)} – xóa / giảm đợt giao trước (Chi tiết đơn hàng › Lịch giao)."));
         issues = issues.DistinctBy(i => i.Message).ToList();
         if (drafts > 0) issues.Add(new(IssueKind.InvalidData, "Đơn có phiếu xuất nháp chưa xác nhận: xác nhận hoặc hủy phiếu nháp trước khi điều chỉnh."));
         return new(deltas, warnings, issues, issues.Count == 0);

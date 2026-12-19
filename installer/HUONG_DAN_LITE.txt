@@ -89,3 +89,17 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
      các chặng và nút thao tác (kiểm tra, cấp phát / nhập thành phẩm, quyết toán, đóng đơn, xóa).
    - Màn Điều chỉnh đơn: thẻ "Thông tin đơn" sửa ngày đặt, hạn giao (bắt buộc lý do, ghi nhật ký; hạn giao không trước
      ngày đặt; đơn đã đóng không sửa); bên dưới sửa số bộ / số chiếc như cũ.
+
+12. Lịch giao theo đợt (Chi tiết đơn hàng > thẻ "Lịch giao (đợt giao)"):
+   - Dùng khi khách muốn nhận sớm một phần đơn (vd. đơn hạn 01/01/2027, khách cần một phần ngày 25/12/2026).
+     Đơn KHÔNG bị tách: vẫn một số đơn, một BOM, cấp phát NPL như cũ; chỉ chia lịch giao thành phẩm.
+   - Thêm đợt: chọn ngày giao, nhập số bộ từng size (dưới mỗi ô báo "còn chia N"), ghi chú nếu cần,
+     bấm "Thêm đợt giao". Nút "Điền toàn bộ phần còn lại" điền nhanh. Vượt số bộ chưa chia thì bị chặn.
+   - Phần chưa chia tự thành đợt cuối "(phần còn lại)", theo hạn giao của đơn.
+   - Bảng đợt: ngày giao, số bộ theo size, đã giao, còn lại, tình trạng (Chưa giao / Đang giao / Đã giao đủ / Quá hạn).
+   - Xóa đợt: chọn đợt trong bảng, bấm "Xóa đợt đã chọn..." - số bộ trở về phần còn lại.
+   - Xuất thành phẩm: ô "Đợt giao" mặc định "Tự động" = trừ vào đợt sớm nhất còn thiếu (phần vượt sang đợt kế tiếp).
+     Muốn ghi cho đợt khác thì chọn đợt đó. Danh sách phiếu xuất có cột "Đợt giao"; phiếu PDF in dòng đợt giao.
+   - Tiến độ đóng gói báo "Quá hạn Đợt N" / "Sắp đến hạn Đợt N"; báo cáo Giao hàng theo khách có cột
+     "Đợt kế tiếp (lịch giao)".
+   - Giảm số bộ đơn (Điều chỉnh đơn) xuống dưới số đã chia vào các đợt bị chặn: xóa / giảm đợt trước.
