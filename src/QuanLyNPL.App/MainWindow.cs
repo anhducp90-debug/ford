@@ -124,7 +124,7 @@ public sealed class MainWindow : Window
         Background = Ui.Bg;
         FontSize = 13.5;
 
-        FontFamily = new FontFamily("fonts:Inter#Inter, Segoe UI");
+        FontFamily = Ui.AppFont;
 
         // Thanh trên: vị trí hiện tại + tra cứu + khóa
         var lockBtn = Ui.Btn("🔒  Khóa ngay", Lock);

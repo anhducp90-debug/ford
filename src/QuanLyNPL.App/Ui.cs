@@ -76,6 +76,9 @@ public static class Ui
         return p;
     }
 
+    /// <summary>Phông của ứng dụng: chỉ Inter nhúng sẵn (đủ Latin, tiếng Việt, Cyrillic) – không ghép phông dự phòng.</summary>
+    public static readonly FontFamily AppFont = new("fonts:Inter#Inter");
+
     public static TextBox Input(double width = 160, string? watermark = null, string? text = null) =>
         new() { Width = width, Watermark = watermark, Text = text, VerticalAlignment = VerticalAlignment.Center };
 

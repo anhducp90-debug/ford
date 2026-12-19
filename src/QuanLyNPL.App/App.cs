@@ -21,7 +21,10 @@ public sealed class App : Application
         Styles.Add(new FluentTheme());
         Styles.Add(new StyleInclude(new Uri("avares://QuanLyNPL")) { Source = new Uri("avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml") });
         Resources["DataGridSortIconMinWidth"] = 0.0;   // biểu tượng sắp xếp đã ẩn: không chừa 32 px mỗi tiêu đề cột
-        Resources["SystemAccentColor"] = Color.Parse("#0A7FA0");   // viền ô đang nhập, ô đánh dấu, dòng chọn (teal–cyan)
+        Resources["SystemAccentColor"] = Color.Parse("#0A7FA0");
+        // Một phông duy nhất (Inter đã có đủ chữ Việt, Nga): không dùng phông ghép "Inter, Segoe UI" – trên Windows ô nhập
+        // vẽ chữ Cyrillic bằng mã ký tự của phông dự phòng nên ra chữ lạ (vd. "Республика" thành "Pecny6n,,a").
+        Resources["ContentControlThemeFontFamily"] = Ui.AppFont;   // viền ô đang nhập, ô đánh dấu, dòng chọn (teal–cyan)
         Theme.Add(Styles);
     }
 
@@ -120,7 +123,7 @@ static class Theme
             (ContentPresenter.BackgroundProperty, B("#33FFFFFF")), (ContentPresenter.ForegroundProperty, Brushes.White)));
 
         // Ô nhập
-        styles.Add(S<TextBox>(x => x.OfType<TextBox>(), (TextBox.CornerRadiusProperty, new CornerRadius(8)), (TextBox.MinHeightProperty, 34.0)));
+        styles.Add(S<TextBox>(x => x.OfType<TextBox>(), (TextBox.CornerRadiusProperty, new CornerRadius(8)), (TextBox.MinHeightProperty, 34.0), (TextBox.FontFamilyProperty, Ui.AppFont)));
         styles.Add(S<ComboBox>(x => x.OfType<ComboBox>(), (ComboBox.CornerRadiusProperty, new CornerRadius(8)), (ComboBox.MinHeightProperty, 34.0)));
         styles.Add(S<CalendarDatePicker>(x => x.OfType<CalendarDatePicker>(), (CalendarDatePicker.CornerRadiusProperty, new CornerRadius(8))));
         styles.Add(S<Expander>(x => x.OfType<Expander>(), (Expander.CornerRadiusProperty, new CornerRadius(12))));

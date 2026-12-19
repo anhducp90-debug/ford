@@ -611,3 +611,11 @@ Chủ dự án yêu cầu làm 3 mục còn thiếu: báo cáo theo khoảng th�
    - Một phiếu xuất: chỉ các thùng / kiện của lần giao đó.
    - Nội dung: các thùng cùng loại + cùng quy cách gom một dòng (dãy số gọn), cột số bộ theo từng size, bộ / thùng, số thùng, tổng bộ, dòng tổng theo size, chữ ký. Từ 8 size trở lên in khổ ngang.
    - Đầu trang ghi khách hàng (địa chỉ, điện thoại), mã hàng, số bộ đơn, hạn giao.
+
+## 49. Phông chữ: chỉ dùng Inter, không ghép phông dự phòng (12/2026)
+
+Lỗi chủ dự án báo: trên Windows, ô nhập hiện địa chỉ tiếng Nga thành chữ lạ ("Республика" thành "Pecny6n,,a"), trong khi bảng danh sách vẫn đúng. Dữ liệu lưu đúng UTF-8.
+Nguyên nhân: phông ghép "Inter, Segoe UI". Ô nhập (TextBox) dựng chữ Cyrillic theo một phông nhưng vẽ bằng phông kia; chữ Latin / tiếng Việt không lộ lỗi.
+Sửa:
+- Toàn ứng dụng dùng một phông `Ui.AppFont` = `fonts:Inter#Inter` (Inter nhúng sẵn có đủ Latin, tiếng Việt, Cyrillic): cửa sổ chính, `ContentControlThemeFontFamily` (hộp thoại), kiểu TextBox.
+- Nâng Avalonia 11.2.3 → 11.2.8 (bản vá cùng nhánh).
