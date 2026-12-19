@@ -16,6 +16,7 @@ public static class SizeRules
 {
     /// <summary>
     /// Đọc một trục: danh sách "110; 120; 130" hoặc dải "110-150/10" (từ 110 đến 150, bước 10). Có thể kết hợp: "100; 110-130/10".
+    /// Không có "/bước" thì là một giá trị (vd. vóc "80-84" = nhãn vòng ngực 80–84, size "80-84/146").
     /// </summary>
     public static List<string> ParseAxis(string? text, string name)
     {
@@ -30,14 +31,18 @@ public static class SizeRules
                 if ((b - a) / step > 60) throw new BusinessException($"{name}: dải \"{raw}\" sinh quá nhiều giá trị.");
                 for (var v = a; v <= b; v += step) result.Add(v.ToString("0.##", CultureInfo.InvariantCulture));
             }
-            else if (System.Text.RegularExpressions.Regex.IsMatch(raw, @"^[0-9A-Za-z.]+$")) result.Add(raw);
-            else throw new BusinessException($"{name}: giá trị \"{raw}\" không hợp lệ (chỉ chữ số/chữ cái; dải viết 110-150/10).");
+            else if (IsValue(raw)) result.Add(raw);   // giá trị đơn, kể cả nhãn dạng khoảng như "80-84" (không có /bước)
+            else throw new BusinessException($"{name}: giá trị \"{raw}\" không hợp lệ (chữ số, chữ cái, dấu . - +; không dùng / * – dải số viết 110-150/10).");
         }
         if (result.Count == 0) throw new BusinessException($"Chưa nhập {name}.");
         var dup = result.GroupBy(x => x).FirstOrDefault(g => g.Count() > 1);
         if (dup is not null) throw new BusinessException($"{name}: trùng giá trị {dup.Key}.");
         return result;
     }
+
+    /// <summary>Một giá trị trục: chữ số / chữ cái và . - + (vd. 110, 80-84, 3XL, 5+); không có /, *, khoảng trắng; không bắt đầu / kết thúc bằng dấu.</summary>
+    static bool IsValue(string v) => v.Length > 0 && v.All(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '+')
+        && char.IsLetterOrDigit(v[0]) && (char.IsLetterOrDigit(v[^1]) || v[^1] == '+');
 
     public static string Code(string voc, string cao) => $"{voc}/{cao}";
 

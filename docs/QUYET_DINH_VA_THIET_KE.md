@@ -619,3 +619,12 @@ Nguyên nhân: phông ghép "Inter, Segoe UI". Ô nhập (TextBox) dựng chữ 
 Sửa:
 - Toàn ứng dụng dùng một phông `Ui.AppFont` = `fonts:Inter#Inter` (Inter nhúng sẵn có đủ Latin, tiếng Việt, Cyrillic): cửa sổ chính, `ContentControlThemeFontFamily` (hộp thoại), kiểu TextBox.
 - Nâng Avalonia 11.2.3 → 11.2.8 (bản vá cùng nhánh).
+
+## 50. Vóc / chiều cao dạng khoảng, vd. "80-84" (12/2026)
+
+Lỗi chủ dự án báo: khai báo lưới size với dải vóc "80-84; 88-92…" bị chặn ("giá trị 80-84 không hợp lệ").
+Sửa quy tắc đọc trục:
+- Chỉ dạng có bước "a-b/bước" mới là dải số (110-150/10).
+- Không có "/bước" thì là một giá trị nguyên vẹn, vd. "80-84" (nhãn vòng ngực), cho size "80-84/146".
+- Giá trị trục gồm chữ số, chữ cái, dấu . - +; không dùng / * khoảng trắng; không bắt đầu / kết thúc bằng dấu.
+- Định mức BOM theo vóc dùng như cũ, vd. "V:80-84".

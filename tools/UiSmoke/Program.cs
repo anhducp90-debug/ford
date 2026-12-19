@@ -97,6 +97,12 @@ Shot(w, "900b_luoi_size_ma_tran");
 Click("Lưu lưới mới");
 var mt = x.Q.Grids().FirstOrDefault(g => g.Code == "G_MT");
 Expect(mt is not null && x.Cat.GridItems(mt.Id).Count == 8 && x.Cat.GridItems(mt.Id).All(i => i.IsMatrix), "tạo lưới ma trận 3 vóc × 3 chiều cao bỏ 130/56 → 8 size");
+// Vóc dạng khoảng (vòng ngực 80-84)
+Go("Lưới size"); Type("Mã lưới", "G_KHOANG"); Type("Tên lưới", "Vóc khoảng");
+Type("vd. 100-150/10 hoặc 100; 110; 120", "80-84;88-92;136-140"); Type("vd. 52-68/4 hoặc 52; 56; 60", "146;152"); Click("Tạo ma trận");
+Click("Lưu lưới mới");
+var gk = x.Q.Grids().FirstOrDefault(g => g.Code == "G_KHOANG");
+Expect(gk is not null && x.Cat.GridItems(gk.Id).Count == 6 && x.Cat.GridItems(gk.Id).Any(i => i.Code == "80-84/146"), "lưới size: vóc dạng khoảng 80-84 → size 80-84/146 (6 size)");
 Go("Đơn hàng"); Shot(w, "900c_don_hang_ma_tran");
 
 Go("BOM & định mức"); Click("Lưu phiên bản mới");

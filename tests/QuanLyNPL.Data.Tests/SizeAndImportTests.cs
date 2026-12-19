@@ -13,6 +13,23 @@ public class SizeAndImportTests
         Assert.Throws<BusinessException>(() => SizeRules.ParseAxis("130-110/10", "Vóc"));
         Assert.Throws<BusinessException>(() => SizeRules.ParseAxis("110;110", "Vóc"));
         Assert.Throws<BusinessException>(() => SizeRules.ParseAxis("", "Vóc"));
+        // Vóc dạng khoảng (vòng ngực 80–84): không có /bước thì là một giá trị, không phải dải số
+        Assert.Equal(new[] { "80-84", "88-92", "100", "110", "120" }, SizeRules.ParseAxis("80-84; 88-92; 100-120/10", "Vóc"));
+        Assert.Equal(new[] { "3XL", "5+" }, SizeRules.ParseAxis("3XL;5+", "Vóc"));
+        foreach (var bad in new[] { "80-", "-84", "80*84", "80--/2x" }) Assert.Throws<BusinessException>(() => SizeRules.ParseAxis(bad, "Vóc"));
+    }
+
+    [Fact]
+    public void RangeLabelVoc_GridAndBomScope()
+    {
+        var f = new Fixture();
+        var items = SizeRules.Matrix(SizeRules.ParseAxis("80-84;88-92", "Vóc"), SizeRules.ParseAxis("146;152", "Chiều cao"), (_, _) => true);
+        Assert.Equal("80-84/146", items[0].Code);
+        SizeRules.Validate(items);
+        var g = f.Cat.AddGrid("VC", "Vóc khoảng", items.Select(i => (i.Code, (string?)i.Voc, (string?)i.Cao)));
+        Assert.Equal(4, f.Cat.GridItems(g).Count);
+        Assert.Equal(1, BomScope.Rank(BomScope.Voc("80-84"), "80-84/146"));       // định mức theo vóc "80-84"
+        Assert.Equal(2, BomScope.Rank(BomScope.Cao("146"), "80-84/146"));
     }
 
     [Fact]

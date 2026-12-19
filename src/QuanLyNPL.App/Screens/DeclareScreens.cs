@@ -258,7 +258,7 @@ public sealed class GridScreen : Screen
                         _on.Clear(); foreach (var v in _vocs) foreach (var h in _caos) _on.Add(SizeRules.Code(v, h));
                         Reload();
                     }, "Đã tạo ma trận: bỏ tích các ô không có size."))),
-                Ui.Hint("Dải viết từ-đến/bước (110-150/10 = 110, 120, 130, 140, 150) hoặc liệt kê cách nhau bằng dấu chấm phẩy. Sau khi tạo ma trận, bỏ tích ô nào không sản xuất; bấm tên hàng/cột để tích hoặc bỏ cả hàng/cột."),
+                Ui.Hint("Dải viết từ-đến/bước (110-150/10 = 110, 120, 130, 140, 150) hoặc liệt kê cách nhau bằng dấu chấm phẩy. Vóc dạng khoảng ghi không có /bước, vd. 80-84; 88-92 (size 80-84/146). Sau khi tạo ma trận, bỏ tích ô nào không sản xuất; bấm tên hàng/cột để tích hoặc bỏ cả hàng/cột."),
                 _vocs.Count == 0 ? null : MatrixPicker());
         }
         else
