@@ -75,7 +75,7 @@ Nguyên tắc: mỗi màn khai báo chỉ chọn **đối tượng cấp trên**
 | Khai báo | Người dùng chọn | Khách hàng | Ràng buộc chính |
 |---|---|---|---|
 | Khách hàng | – | (gốc) | Mã không trùng; đã phát sinh dữ liệu thì chỉ ngừng sử dụng |
-| Lưới size | – | dùng chung mọi khách hàng | Đã dùng thì khóa cấu trúc, sao chép thành lưới mới |
+| Lưới size | – | dùng chung mọi khách hàng | Đã dùng: chỉ thêm size mới (mục 51); không xóa / đổi size đã có |
 | Mã hàng | Khách hàng, lưới size | trực tiếp | Khách hàng phải đang sử dụng; lưới size dùng cho đơn hàng, mọi chủng loại và BOM |
 | Chủng loại | Mã hàng | theo mã hàng | Dùng lưới size của mã hàng; không có quy đổi size |
 | NPL | Khách hàng | trực tiếp | **Mã NPL duy nhất toàn hệ thống**; đã dùng thì không đổi khách hàng |
@@ -628,3 +628,15 @@ Sửa quy tắc đọc trục:
 - Không có "/bước" thì là một giá trị nguyên vẹn, vd. "80-84" (nhãn vòng ngực), cho size "80-84/146".
 - Giá trị trục gồm chữ số, chữ cái, dấu . - +; không dùng / * khoảng trắng; không bắt đầu / kết thúc bằng dấu.
 - Định mức BOM theo vóc dùng như cũ, vd. "V:80-84".
+
+## 51. Thêm size vào lưới đang dùng (12/2026)
+
+Chủ dự án: "cho thêm size vào lưới đang dùng". Trước đây lưới đã gắn mã hàng thì khóa toàn bộ cấu trúc.
+1. **Được thêm size mới** vào lưới đang dùng: Lưới size › chọn lưới › thẻ "Thêm size vào lưới …".
+   - Lưới ma trận: nhập vóc × chiều cao, sinh mọi tổ hợp chưa có, có xem trước.
+   - Lưới size chữ: nhập danh sách.
+   - Ghi nhật ký "Thêm size (lưới đang dùng)".
+2. **Vẫn khóa:** xóa, đổi size đã có; trộn size chữ với size Vóc/Chiều cao; trùng size.
+3. **Đơn lập trước khi thêm size** đặt được size mới bằng Điều chỉnh đơn. Cấu hình đơn chụp trước đó chưa có size mới thì dùng đúng size của mã hàng (hệ thống không quy đổi size). Định mức theo nền / vóc / chiều cao tự áp dụng cho size mới.
+4. **Gói cấu hình** có size mới cho lưới đang dùng: thêm size đó (trước đây báo lỗi, đòi phát hành gói với mã lưới mới).
+5. Size thêm sau nằm cuối danh sách của lưới size chữ. Lưới ma trận vẫn xếp theo vóc / chiều cao.

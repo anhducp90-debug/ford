@@ -183,6 +183,8 @@ public sealed class OrderService(SqliteConnection c)
         snap = snap with { Boms = snap.Boms.Where(b => b.VersionId is not null || !IssueScopes.Optional(b.Type)).ToList() };
         var map = new SizeMap();
         foreach (var m in snap.Maps) map.Add(m.Variant, m.DefaultSize, m.VariantSize);
+        // Size thêm vào lưới sau khi lập đơn (cấu hình đơn chụp trước đó chưa có): dùng đúng size của mã hàng (hệ thống không quy đổi size)
+        foreach (var l in lines) foreach (var v in snap.Variants) if (map.Resolve(v.Code, l.DefaultSize) is null) map.Add(v.Code, l.DefaultSize, l.DefaultSize);
         var result = DemandCalculator.Calculate(lines,
             snap.Variants.Select(v => new VariantConfig(v.Code, v.QtyPerSet)), map,
             snap.Boms.Select(b => new Bom(b.Id, b.ScopeVariant, b.PerSet, b.Name)),

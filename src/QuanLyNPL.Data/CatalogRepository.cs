@@ -179,17 +179,30 @@ public sealed class CatalogRepository(SqliteConnection c)
     public bool IsGridUsed(long gridId) =>
         Convert.ToInt32(Db.Scalar(c, "SELECT (SELECT COUNT(*) FROM product WHERE default_grid_id=$g)+(SELECT COUNT(*) FROM variant WHERE grid_id=$g)", null, ("$g", gridId))) > 0;
 
-    /// <summary>Lưới đã dùng thì không sửa cấu trúc; phải sao chép thành lưới mới.</summary>
-    public void AddGridItem(long gridId, string size)
+    /// <summary>
+    /// Thêm size vào lưới – được cả khi lưới đang dùng (thêm size không làm sai đơn / BOM cũ; size đã có thì không xóa, không đổi).
+    /// Đúng kiểu lưới (Vóc/Chiều cao hoặc size chữ), không trùng size đã có.
+    /// </summary>
+    public void AddGridItem(long gridId, string size) => AddGridItems(gridId, new[] { size });
+
+    /// <summary>Thêm nhiều size một lần (một giao dịch, một dòng nhật ký). Trả về số size đã thêm.</summary>
+    public int AddGridItems(long gridId, IEnumerable<string> sizes)
     {
         MasterData.Require("sửa lưới size");
-        if (IsGridUsed(gridId)) throw new BusinessException("Lưới size đã được sử dụng, không sửa cấu trúc. Hãy tạo lưới mới.");
-        var item = SizeRules.ParseList(size).SingleOrDefault() ?? throw new BusinessException("Mã size không hợp lệ.");
-        SizeRules.Validate(GridItems(gridId).Append(item).ToList());
+        var items = sizes.SelectMany(s => SizeRules.ParseList(s)).ToList();
+        if (items.Count == 0) throw new BusinessException("Chưa nhập size cần thêm.");
+        var have = GridItems(gridId);
+        var dup = items.Where(i => have.Any(h => string.Equals(h.Code, i.Code, StringComparison.OrdinalIgnoreCase))).Select(i => i.Code).ToList();
+        if (dup.Count > 0) throw new BusinessException("Lưới đã có size: " + string.Join(", ", dup));
+        SizeRules.Validate(have.Concat(items).ToList());
+        var used = IsGridUsed(gridId);
         using var tx = Db.Begin(c);   // ghi dữ liệu + nhật ký trong cùng giao dịch
-        Db.Exec(c, "INSERT INTO size_grid_item(grid_id,size_code,voc,chieu_cao) VALUES($g,$s,$v,$h)", null, ("$g", gridId), ("$s", item.Code), ("$v", item.Voc), ("$h", item.Cao));
-        AuditLog.Write(c, "size_grid", "Thêm size", Db.Scalar(c, "SELECT code FROM size_grid WHERE id=$g", null, ("$g", gridId)) as string, null, size, entityId: gridId);
+        foreach (var item in items)
+            Db.Exec(c, "INSERT INTO size_grid_item(grid_id,size_code,voc,chieu_cao) VALUES($g,$s,$v,$h)", tx, ("$g", gridId), ("$s", item.Code), ("$v", item.Voc), ("$h", item.Cao));
+        AuditLog.Write(c, "size_grid", used ? "Thêm size (lưới đang dùng)" : "Thêm size", Db.Scalar(c, "SELECT code FROM size_grid WHERE id=$g", tx, ("$g", gridId)) as string, null,
+            string.Join("; ", items.Select(i => i.Code)), entityId: gridId, tx: tx);
         tx.Commit();
+        return items.Count;
     }
 
     public long CopyGrid(long gridId, string newCode, string newName)

@@ -223,10 +223,10 @@ public sealed class MaterialScreen : Screen
 public sealed class GridScreen : Screen
 {
     public override string Title => "Lưới size";
-    public override string Subtitle => "Khai báo một lần, dùng chung cho mọi khách hàng và mã hàng. Size quần áo trẻ em/đồng phục: chọn kiểu Vóc × Chiều cao, nhập dải vóc và dải chiều cao rồi tích các ô có size – mã size tự sinh đúng quy tắc Vóc/Chiều cao (vd. 110/56). Lưới đã dùng không sửa cấu trúc: sao chép thành lưới mới.";
+    public override string Subtitle => "Khai báo một lần, dùng chung cho mọi khách hàng và mã hàng. Size quần áo trẻ em/đồng phục: chọn kiểu Vóc × Chiều cao, nhập dải vóc và dải chiều cao rồi tích các ô có size – mã size tự sinh đúng quy tắc Vóc/Chiều cao (vd. 110/56). Lưới đang dùng: chỉ THÊM được size mới (chọn lưới trong danh sách); size đã có không xóa, không đổi.";
     SizeGridRow? _sel;
     bool _matrix = true;
-    string _code = "", _name = "", _vocText = "", _caoText = "", _list = "";
+    string _code = "", _name = "", _vocText = "", _caoText = "", _list = "", _addVoc = "", _addCao = "", _addList = "";
     List<string> _vocs = new(), _caos = new();
     readonly HashSet<string> _on = new();
 
@@ -295,9 +295,51 @@ public sealed class GridScreen : Screen
             Ui.SearchList("grids", X.Q.Grids(), new (string, Func<SizeGridRow, string>, bool)[]
             {
                 ("Mã", g => g.Code, false), ("Tên", g => g.Name, false), ("Các size", g => g.Sizes, false),
-                ("Tình trạng", g => g.Used ? "Đã dùng – khóa cấu trúc" : "Chưa dùng", false), ("Trạng thái", g => g.Active ? "Đang dùng" : "Ngừng sử dụng", false)
+                ("Tình trạng", g => g.Used ? "Đã dùng – chỉ thêm size" : "Chưa dùng", false), ("Trạng thái", g => g.Active ? "Đang dùng" : "Ngừng sử dụng", false)
             }, g => { if (g is not null && g.Id != _sel?.Id) { _sel = g; Reload(); } }, 300, g => g.Id == _sel?.Id),
-            _sel is null ? null : Ui.Card($"Cấu trúc lưới {_sel.Code}", View(X.Cat.GridItems(_sel.Id))));
+            _sel is null ? null : Ui.Card($"Cấu trúc lưới {_sel.Code}", View(X.Cat.GridItems(_sel.Id))),
+            _sel is null ? null : AdminOnly(AddCard(_sel)));
+    }
+
+    /// <summary>Thêm size vào lưới đang chọn (kể cả lưới đang dùng): lưới ma trận nhập vóc × chiều cao, lưới size chữ nhập danh sách.</summary>
+    Control AddCard(SizeGridRow g)
+    {
+        var have = X.Cat.GridItems(g.Id);
+        var matrix = have.Count > 0 && have.All(i => i.IsMatrix);
+        List<string> New()
+        {
+            if (!matrix) return SizeRules.ParseList(_addList).Select(i => i.Code).ToList();
+            var vs = SizeRules.ParseAxis(_addVoc, "Vóc"); var hs = SizeRules.ParseAxis(_addCao, "Chiều cao");
+            return vs.SelectMany(v => hs.Select(h => SizeRules.Code(v, h))).Where(code => have.All(i => !string.Equals(i.Code, code, StringComparison.OrdinalIgnoreCase))).ToList();
+        }
+        var preview = new TextBlock { Foreground = Ui.Muted, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        void Show() { try { var n = New(); preview.Text = n.Count == 0 ? "Không có size mới (đã có trong lưới)." : $"Sẽ thêm {n.Count} size: {string.Join(", ", n)}"; } catch (BusinessException ex) { preview.Text = ex.Message; } }
+        Control inputs;
+        if (matrix)
+        {
+            var v = Ui.Input(260, "vd. 112-116 hoặc 140; 150", _addVoc); v.TextChanged += (_, _) => { _addVoc = v.Text ?? ""; Show(); };
+            var h = Ui.Input(260, "vd. 146-152; 158-164", _addCao); h.TextChanged += (_, _) => { _addCao = h.Text ?? ""; Show(); };
+            inputs = Ui.Row(Ui.Label("Vóc", true), v, Ui.Label("Chiều cao", true), h);
+        }
+        else
+        {
+            var l = Ui.Input(360, "vd. XS; 3XL", _addList); l.TextChanged += (_, _) => { _addList = l.Text ?? ""; Show(); };
+            inputs = Ui.Row(Ui.Label("Size thêm", true), l);
+        }
+        if (matrix ? _addVoc.Length + _addCao.Length > 0 : _addList.Length > 0) Show();
+        return Ui.Card($"Thêm size vào lưới {g.Code}",
+            g.Used ? Ui.Banner("Lưới đang dùng: chỉ thêm được size mới. Size đã có không xóa, không đổi. Đơn đã lập muốn đặt size mới: Điều chỉnh đơn.", "info") : null,
+            inputs,
+            matrix ? Ui.Hint("Sinh mọi tổ hợp vóc × chiều cao chưa có trong lưới (vd. thêm vóc mới cho mọi chiều cao đang có: ghi đủ các chiều cao). Dải số viết 110-150/10; vóc dạng khoảng ghi 80-84.") : null,
+            preview,
+            Ui.Row(Ui.Btn("Thêm size", () => Ui.Try(() =>
+            {
+                var n = New();
+                if (n.Count == 0) throw new BusinessException("Không có size mới để thêm.");
+                X.Cat.AddGridItems(g.Id, n);
+                _addVoc = _addCao = _addList = ""; Reload();
+                App.Main.Status($"Đã thêm {n.Count} size vào lưới {g.Code}.", "ok");
+            }), primary: true)));
     }
 
     /// <summary>Ma trận tích chọn: hàng = vóc, cột = chiều cao. Bấm tiêu đề hàng/cột để đảo cả hàng/cột.</summary>

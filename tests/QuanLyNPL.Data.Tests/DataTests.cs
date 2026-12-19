@@ -150,14 +150,27 @@ public class DataTests : IClassFixture<Fixture>
     }
 
     [Fact]
-    public void UsedGrid_CannotBeChanged_ButCanBeCopied()
+    public void UsedGrid_CanAddSizes_NotDuplicateOrMixed_OldOrdersUseNewSize()
     {
+        var f = new Fixture();   // lưới riêng: không đụng lưới dùng chung của các test khác
+        f.BomAll(new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 10) });
         Assert.True(f.Cat.IsGridUsed(f.Grid));
-        Assert.Throws<BusinessException>(() => f.Cat.AddGridItem(f.Grid, "130/60"));
+        Assert.Equal(2, f.Cat.AddGridItems(f.Grid, new[] { "130/60; 130/64" }));                   // lưới đang dùng: thêm được
+        Assert.Equal(5, f.Cat.GridSizes(f.Grid).Count);
+        Assert.Contains("Lưới đã có size", Assert.Throws<BusinessException>(() => f.Cat.AddGridItem(f.Grid, "110/56")).Message);
+        Assert.Throws<BusinessException>(() => f.Cat.AddGridItem(f.Grid, "XL"));                    // không trộn size chữ vào lưới Vóc/Chiều cao
+        Assert.Equal(1L, Db.Scalar(f.C, "SELECT COUNT(*) FROM audit_log WHERE action='Thêm size (lưới đang dùng)'"));
+        // Đơn lập trước khi thêm size: điều chỉnh đơn thêm size mới, nhu cầu tính được (không quy đổi size)
+        var adj = new OrderAdjustmentService(f.C, f.Orders, f.Stock);
+        var pv = adj.Preview(o, new[] { new OrderLine("110/56", 10), new OrderLine("130/64", 5) });
+        Assert.True(pv.CanApply);
+        adj.Apply(o, new[] { new OrderLine("110/56", 10), new OrderLine("130/64", 5) }, "Khách đặt thêm size lớn");
+        Assert.Equal(30m, f.Orders.CalculateDemand(o).TotalByMaterial["VAI"]);
+        var o2 = f.Orders.CreateOrder(f.Prod, "DH2", DateTime.Today, new[] { new OrderLine("130/60", 2) });   // đơn mới dùng size mới
+        Assert.True(f.Orders.CalculateDemand(o2).IsComplete);
         var copy = f.Cat.CopyGrid(f.Grid, "G_VOC_2", "Vóc/Cao v2");
-        f.Cat.AddGridItem(copy, "130/60");
-        Assert.Equal(4, f.Cat.GridSizes(copy).Count);
-        Assert.Equal(3, f.Cat.GridSizes(f.Grid).Count);
+        Assert.Equal(5, f.Cat.GridSizes(copy).Count);
     }
 
     [Fact]

@@ -356,3 +356,10 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      * Một lần giao: Xuất thành phẩm > chọn phiếu > "Packing list ... (phiếu đã chọn)".
      * Mỗi dòng gom các thùng cùng loại + cùng quy cách (dãy số viết gọn), cột số bộ theo từng size,
        bộ / thùng, số thùng, tổng bộ; dòng tổng theo size; chữ ký. Nhiều size thì in khổ ngang.
+
+25. Thêm size vào lưới đang dùng (Danh mục & định mức > Lưới size):
+   - Chọn lưới trong danh sách > thẻ "Thêm size vào lưới ...". Lưới Vóc/Chiều cao: nhập vóc và chiều cao
+     (vd. vóc 140, chiều cao 60;64 -> thêm 140/60, 140/64); lưới size chữ: nhập vd. XS; 3XL. Xem trước rồi bấm "Thêm size".
+   - Lưới đang dùng chỉ THÊM được size; size đã có không xóa, không đổi.
+   - Đơn đã lập muốn đặt size mới: Đơn hàng sản xuất > Điều chỉnh đơn. Định mức theo nền / vóc / chiều cao tự áp dụng
+     cho size mới; định mức riêng từng size thì khai thêm ở BOM & định mức.

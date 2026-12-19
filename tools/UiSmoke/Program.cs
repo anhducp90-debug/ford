@@ -103,6 +103,22 @@ Type("vd. 100-150/10 hoặc 100; 110; 120", "80-84;88-92;136-140"); Type("vd. 52
 Click("Lưu lưới mới");
 var gk = x.Q.Grids().FirstOrDefault(g => g.Code == "G_KHOANG");
 Expect(gk is not null && x.Cat.GridItems(gk.Id).Count == 6 && x.Cat.GridItems(gk.Id).Any(i => i.Code == "80-84/146"), "lưới size: vóc dạng khoảng 80-84 → size 80-84/146 (6 size)");
+// Thêm size vào lưới đang dùng (G_VOC của MH-2204)
+{
+    Go("Lưới size");
+    var gg = All<DataGrid>().First();
+    for (var i = 0; i < 20 && !All<TextBlock>().Any(t => t.Text == "Thêm size vào lưới G_VOC"); i++) { gg.SelectedIndex = i; Pump(); gg = All<DataGrid>().First(); }
+    Expect(All<TextBlock>().Any(t => t.Text == "Thêm size vào lưới G_VOC") && All<TextBlock>().Any(t => (t.Text ?? "").StartsWith("Lưới đang dùng: chỉ thêm")), "lưới size: lưới đang dùng có thẻ Thêm size");
+    Type("vd. 112-116 hoặc 140; 150", "140"); Type("vd. 146-152; 158-164", "60;64");
+    Expect(All<TextBlock>().Any(t => t.Text == "Sẽ thêm 2 size: 140/60, 140/64"), "lưới size: xem trước size sẽ thêm");
+    { var h0 = w.Height; w.Height = 1700; Pump(); Shot(w, "900b2_them_size_luoi_dang_dung"); w.Height = h0; Pump(); }
+    Click("Thêm size");
+    var gv = x.Q.Grids().First(g => g.Code == "G_VOC");
+    Expect(x.Cat.GridSizes(gv.Id).Contains("140/64") && x.Cat.GridSizes(gv.Id).Count == 6, "lưới size: thêm 2 size vào lưới đang dùng (G_VOC → 6 size)");
+    var o13 = x.Q.Orders().First(o => o.No == "DH-0413");
+    var lines13 = x.Orders.LoadLines(o13.Id).Append(new OrderLine("140/64", 3)).ToList();
+    Expect(x.Adjust.Preview(o13.Id, lines13).CanApply, "lưới size: đơn lập trước đặt thêm size mới được (điều chỉnh đơn)");
+}
 Go("Đơn hàng"); Shot(w, "900c_don_hang_ma_tran");
 
 Go("BOM & định mức"); Click("Lưu phiên bản mới");

@@ -321,8 +321,6 @@ public sealed class ConfigService(SqliteConnection c)
             var have = cat.GridItems(grid.Id).Select(i => i.Code).ToHashSet();
             var missing = d.GridItems.Where(i => !have.Contains(i.Size)).Select(i => i.Size).ToList();
             if (missing.Count == 0) same.Add($"Lưới size {d.GridCode}");
-            else if (cat.IsGridUsed(grid.Id))
-                errs.Add($"Lưới size {d.GridCode} đã dùng và thiếu size {string.Join(", ", missing)} – không sửa được lưới đang dùng. Nhà cung cấp cần phát hành gói với mã lưới mới.");
             else upd.Add($"Lưới size {d.GridCode}: thêm size {string.Join(", ", missing)}");
             var extra = have.Except(d.GridItems.Select(i => i.Size)).ToList();
             if (extra.Count > 0) notes.Add($"Lưới size {d.GridCode} trong ứng dụng có thêm size {string.Join(", ", extra)} (giữ nguyên).");
