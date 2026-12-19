@@ -521,11 +521,12 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     TextBox Nth(string cls, int i) => All<TextBox>().Where(t => t.Classes.Contains(cls)).ElementAt(i);
     ComboBox SizeBox(int i) => All<ComboBox>().Where(cb => cb.Classes.Contains("fg-size")).ElementAt(i);
     Go("Đóng thùng / kiện"); Pick(ComboWith("DH-0412"), "DH-0412");
+    foreach (var ex in All<Expander>()) ex.IsExpanded = true; Pump();   // khai báo nâng cao (dòng tự do)
     // Khai báo 3 dòng: thùng 1-2 size z1; thùng 3 hai size (z1 + z2, cùng số ở 2 dòng); kiện 1 size z1
     TypeBox(Nth("fg-nums", 0), "1-2"); Pick(SizeBox(0), z1); TypeBox(Nth("fg-sets", 0), per.ToString());
     Click("+ Thêm dòng"); TypeBox(Nth("fg-nums", 1), "3"); Pick(SizeBox(1), z1); TypeBox(Nth("fg-sets", 1), "1");
     Click("+ Thêm dòng"); TypeBox(Nth("fg-nums", 2), "3"); Pick(SizeBox(2), z2); TypeBox(Nth("fg-sets", 2), "1");
-    Click("+ Thêm dòng"); Pick(ComboWith("Kiện", 3), "Kiện"); TypeBox(Nth("fg-nums", 3), "1"); Pick(SizeBox(3), z1); TypeBox(Nth("fg-sets", 3), per.ToString());
+    Click("+ Thêm dòng"); Pick(ComboWith("Kiện", 4), "Kiện"); TypeBox(Nth("fg-nums", 3), "1"); Pick(SizeBox(3), z1); TypeBox(Nth("fg-sets", 3), per.ToString());
     RShot(Num() + "_tp_khai_bao_nhieu_dong");
     Click("Khai báo");
     var packs = x.Fg.Packs(o);
@@ -540,7 +541,7 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
         Expect(x.Fg.Packs(o).All(p => p.PackedAt is null) && Dialog.LastMessage!.Contains("sai quy cách"), "thành phẩm: xác nhận đóng sai size so với khai báo bị chặn");
     }
     TypeBox(Nth("fg-nums", 1), "1-2"); Pick(SizeBox(1), z1); TypeBox(Nth("fg-sets", 1), per.ToString());
-    Click("+ Thêm dòng", 1); Pick(ComboWith("Kiện", 2), "Kiện"); TypeBox(Nth("fg-nums", 2), "1"); Pick(SizeBox(2), z1);
+    Click("+ Thêm dòng", 1); Pick(ComboWith("Kiện", 3), "Kiện"); TypeBox(Nth("fg-nums", 2), "1"); Pick(SizeBox(2), z1);
     Click("Xác nhận đã đóng");
     Expect(x.Fg.Packs(o).Count(p => p.PackedAt is not null) == 3 && HasTextAny("còn phải đóng 1 (3)"), "thành phẩm: xác nhận đóng thùng 1-2, kiện 1; báo còn phải đóng thùng 3");
     RShot(Num() + "_tp_dong_thung_kien");
@@ -584,6 +585,25 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     RShot(Num() + "_tp_bao_cao_theo_don");
     using (var ms = new MemoryStream()) { FgVoucherPdf.GeneratePacking(x.C, x.Fg, o, FgVoucherPdf.Ru, ms); File.WriteAllBytes(Path.Combine(repDir, "packing_list_DH-0412_RU.pdf"), ms.ToArray()); }
     using (var ms = new MemoryStream()) { FgVoucherPdf.GeneratePacking(x.C, x.Fg, o, FgVoucherPdf.Vi, ms); File.WriteAllBytes(Path.Combine(repDir, "packing_list_DH-0412.pdf"), ms.ToArray()); }
+
+    // Bảng đóng thùng theo size: bộ / thùng + số thùng → đóng ngay, nhớ bộ / thùng
+    Go("Đóng thùng / kiện"); Pick(ComboWith("DH-0412"), "DH-0412");
+    var info = x.FgPlan.Sizes(o).Where(z => z.Available(true) > 0).ToList();
+    Expect(info.Count > 0 && All<TextBlock>().Any(t => t.Text == "1. Đóng thùng theo size"), $"đóng thùng theo size: bảng size của đơn ({info.Count} size còn tồn chưa đóng)");
+    if (info.Count > 0)
+    {
+        var zz = info[0]; var before = x.Fg.Packs(o).Count; var next = x.FgPlan.NextNo(o, "THUNG");
+        TypeBox(All<TextBox>().First(t => t.Classes.Contains("plan-pp") && (string?)t.Tag == zz.Size), "1");
+        var pcnt = All<TextBox>().First(t => t.Classes.Contains("plan-count") && (string?)t.Tag == zz.Size);
+        Expect(pcnt.Text == FgPlanSize.CanPack(zz.Available(true), 1).ToString(), $"đóng thùng theo size: gõ bộ / thùng = 1 → tự điền đóng được {pcnt.Text} thùng (tồn {zz.Available(true)})");
+        TypeBox(pcnt, "1");
+        Expect(All<TextBlock>().Any(t => (t.Text ?? "").StartsWith($"Sẽ đóng 1 thùng ({next})")), $"đóng thùng theo size: xem trước thùng số {next}");
+        RShot(Num() + "_tp_dong_thung_theo_size");
+        Click("Đóng thùng");
+        var np = x.Fg.Packs(o).FirstOrDefault(p => p.Kind == "THUNG" && p.No == next);
+        Expect(x.Fg.Packs(o).Count == before + 1 && np?.PackedAt is not null && x.FgPlan.Remembered(x.Q.Orders().First(q => q.Id == o).ProductId, zz.Size) == 1,
+            $"đóng thùng theo size: đóng ngay thùng {next} (khai báo + xác nhận một bước), nhớ bộ / thùng");
+    }
 }
 
 // Khóa tự động
@@ -683,6 +703,30 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
 
 Go("Sao lưu / Phục hồi");
 Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains("data.db")), "ẩn đường dẫn: màn Sao lưu không hiện tệp / thư mục dữ liệu");
+// ---- Nhập đơn hàng loạt từ Excel ----
+{
+    Go("Đơn hàng");
+    Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("MH-2204"))), "MH-2204");
+    var tpl = Path.Combine(outDir, "mau_don_hang.xlsx");
+    Ui.NextPath = tpl; Click("Tải file mẫu (MH-2204)");
+    Expect(File.Exists(tpl), "nhập đơn Excel: tải file mẫu theo lưới size của mã hàng");
+    using (var wb = new ClosedXML.Excel.XLWorkbook(tpl))
+    {
+        var ws = wb.Worksheet("MH-2204");
+        ws.Cell(4, 1).Value = "DH-XL1"; ws.Cell(4, 5).Value = 12; ws.Cell(4, 6).Value = 8;
+        ws.Cell(5, 1).Value = "DH-XL2"; ws.Cell(5, 3).Value = "20/01/2027"; ws.Cell(5, 5).Value = 5;
+        ws.Cell(6, 1).Value = "DH-XL2"; ws.Cell(6, 4).Value = "AO_DO"; ws.Cell(6, 5).Value = 7;
+        wb.SaveAs(Path.Combine(outDir, "don_hang_loat.xlsx"));
+    }
+    Ui.NextPath = Path.Combine(outDir, "don_hang_loat.xlsx"); Click("Chọn file Excel…");
+    Expect(All<TextBlock>().Any(t => (t.Text ?? "").StartsWith("Đọc được 2 đơn, tổng 25 bộ")), "nhập đơn Excel: xem trước 2 đơn, 25 bộ");
+    { var h0 = w.Height; w.Height = 2000; Pump(); RShot(Num() + "_nhap_don_hang_loat_excel"); w.Height = h0; Pump(); }
+    Click("Tạo 2 đơn");
+    var xl2 = x.Q.Orders().FirstOrDefault(o => o.No == "DH-XL2");
+    Expect(x.Q.Orders().Any(o => o.No == "DH-XL1" && o.TotalSets == 20) && xl2 is not null && xl2.DueDate == new DateTime(2027, 1, 20)
+        && x.Orders.LoadLines(xl2.Id).Single().PiecesOf("AO_DO", 1) == 7, "nhập đơn Excel: tạo 2 đơn (số bộ, ngày giao, số chiếc riêng áo đỏ)");
+}
+
 // ---- Đơn đặt số lượng khác nhau theo chủng loại (bản full) ----
 {
     Go("Đơn hàng");

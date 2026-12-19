@@ -278,9 +278,11 @@ var fz = fgSt.First(z => z.Synced >= 10);
 TextBox FgBox(string cls, int i) => All<TextBox>().Where(t => t.Classes.Contains(cls)).ElementAt(i);
 ComboBox FgSize(int i) => All<ComboBox>().Where(cb => cb.Classes.Contains("fg-size")).ElementAt(i);
 Go("Đóng thùng / kiện");
-TypeBox(FgBox("fg-nums", 0), "1-2"); Pick(FgSize(0), fz.Size); TypeBox(FgBox("fg-sets", 0), "5"); Click("Khai báo");
-TypeBox(FgBox("fg-nums", 1), "1-2"); Pick(FgSize(1), fz.Size); Click("Xác nhận đã đóng");
-Ok(x.Fg.Packs(oid).Count(p => p.PackedAt is not null) == 2, $"khai báo + xác nhận đóng thùng 1-2 ({fz.Size} × 5 bộ)");
+// Bảng đóng thùng theo size: gõ bộ / thùng + số thùng, một nút Đóng thùng (khai báo + xác nhận đóng)
+TypeBox(All<TextBox>().First(t => t.Classes.Contains("plan-pp") && (string?)t.Tag == fz.Size), "5");
+TypeBox(All<TextBox>().First(t => t.Classes.Contains("plan-count") && (string?)t.Tag == fz.Size), "2");
+Click("Đóng thùng");
+Ok(x.Fg.Packs(oid).Count(p => p.PackedAt is not null) == 2 && x.Fg.Packs(oid).Select(p => p.No).OrderBy(n => n).SequenceEqual(new[] { 1, 2 }), $"đóng thùng theo size: thùng 1-2 ({fz.Size} × 5 bộ) – một bước khai báo + xác nhận đóng");
 Shot("tp_dong_thung");
 Go("Xuất thành phẩm");
 Ok(Shows(x.Fg.CustomerName(oid)), "phiếu xuất: nơi nhận là khách hàng của đơn");

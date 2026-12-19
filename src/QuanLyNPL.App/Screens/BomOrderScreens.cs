@@ -392,6 +392,7 @@ public sealed class OrderScreen : Screen
     long? _prod; OrderRow? _sel; bool _openOnly = true; ReportTable? _cmp; long? _cmpOrder; bool _byVariant;
     readonly Dictionary<string, string> _sets = new();
     readonly Dictionary<(string v, string s), string> _pieces = new();
+    OrderImport? _imp; string _impFile = "";
 
     public OrderScreen(long? orderId = null) { if (orderId is long id) _sel = X.Q.Orders().FirstOrDefault(o => o.Id == id); }
 
@@ -400,7 +401,7 @@ public sealed class OrderScreen : Screen
         var prods = Opts.Products();
         _prod ??= prods.FirstOrDefault()?.Value;
         // Đơn đang chọn (các chặng + việc tiếp theo) lên trên; lập đơn mới ở dưới
-        return Ui.Col(ListCard(), _sel is null ? null : DetailCard(_sel), NewOrderCard(prods));
+        return Ui.Col(ListCard(), _sel is null ? null : DetailCard(_sel), NewOrderCard(prods), ImportCard());
     }
 
     Control NewOrderCard(List<Opt<long?>> prods)
@@ -441,6 +442,56 @@ public sealed class OrderScreen : Screen
                 _sets.Clear(); _pieces.Clear(); _byVariant = false; _sel = X.Q.Orders().First(o => o.Id == id); Reload();
                 App.Main.Status("Đã lưu đơn hàng.", "ok");
             }, primary: true)));
+    }
+
+    /// <summary>Nhập đơn hàng loạt từ Excel theo lưới size: tải file mẫu (mỗi mã hàng một sheet), đọc file, xem trước, tạo tất cả trong một lần.</summary>
+    Control ImportCard()
+    {
+        var p = _prod is long pid ? X.Q.Products().FirstOrDefault(x => x.Id == pid) : null;
+        async Task Tpl(IEnumerable<long> ids, string name)
+        {
+            var path = await Ui.SavePath("Lưu file mẫu đơn hàng", name, "xlsx", "Bảng tính Excel");
+            if (path is null) return;
+            await using (var fs = File.Create(path)) OrderExcel.WriteTemplate(X.C, fs, ids);
+            App.Main.Status("Đã lưu file mẫu: " + Path.GetFileName(path), "ok");
+        }
+        Control? preview = null;
+        if (_imp is not null)
+        {
+            var bomNote = Edition.IsLite ? null : _imp.Orders.ToDictionary(o => o.No, o =>
+            {
+                var d = OrderService.Calculate(X.Orders.BuildSnapshot(o.ProductId, o.OrderDate), o.Lines);
+                return d.IsComplete ? "" : "BOM chưa đủ – chưa cấp phát được";
+            });
+            var t = new ReportTable($"Đơn đọc từ {_impFile}", Array.Empty<string>(),
+                new[] { "Sheet", "Dòng", "Số đơn", "Mã hàng", "Khách hàng", "Ngày đặt", "Ngày giao", "Số size", "Tổng bộ", "Số chiếc riêng theo chủng loại", "Ghi chú" },
+                _imp.Orders.Select(o => new object?[] { o.Sheet, o.Row.ToString(), o.No, o.ProductCode, o.CustomerCode, o.OrderDate, o.DueDate, o.Lines.Count.ToString(), o.TotalSets,
+                    o.CustomPieces ? "Có" : "", bomNote?.GetValueOrDefault(o.No) ?? "" }).ToList());
+            preview = Ui.Col(
+                _imp.Errors.Count > 0 ? Ui.Banner($"File có {_imp.Errors.Count} lỗi – chưa tạo đơn nào. Sửa file rồi chọn lại:\n" + string.Join("\n", _imp.Errors.Take(25)) + (_imp.Errors.Count > 25 ? $"\n… và {_imp.Errors.Count - 25} lỗi khác" : ""), "bad")
+                    : Ui.Banner($"Đọc được {_imp.Orders.Count} đơn, tổng {Ui.N(_imp.Orders.Sum(o => o.TotalSets))} bộ. Kiểm tra rồi bấm Tạo đơn.", "ok"),
+                _imp.Orders.Count == 0 ? null : Ui.Table(t, maxHeight: 360),
+                Ui.Row(_imp.Ok ? Ui.Btn($"Tạo {_imp.Orders.Count} đơn", () => Ui.Try(() =>
+                    {
+                        var ids = OrderExcel.Create(X.C, X.Orders, _imp);
+                        App.Main.Status($"Đã tạo {ids.Count} đơn từ {_impFile}.", "ok");
+                        _imp = null; _sel = X.Q.Orders().FirstOrDefault(o => o.Id == ids[0]); Reload();
+                    }), primary: true) : null,
+                    Ui.Btn("Bỏ file này", () => { _imp = null; Reload(); })));
+        }
+        return Ui.Card("Nhập đơn hàng loạt từ Excel",
+            Ui.Hint("Tải file mẫu: mỗi mã hàng một sheet, cột size đúng lưới size. Mỗi dòng một đơn (số bộ theo size); thêm dòng cùng Số đơn, ghi mã chủng loại để đặt số chiếc riêng của chủng loại đó. Có lỗi thì không tạo đơn nào."),
+            Ui.Row(
+                p is null ? null : Ui.BtnAsync($"Tải file mẫu ({p.Code})", () => Tpl(new[] { p.Id }, $"Mau don hang {p.Code}")),
+                p is null ? null : Ui.BtnAsync($"Tải file mẫu (mọi mã hàng của {p.CustomerCode})", () => Tpl(X.Q.Products(p.CustomerId).Where(x => x.Active).Select(x => x.Id), $"Mau don hang {p.CustomerCode}")),
+                Ui.BtnAsync("Chọn file Excel…", async () =>
+                {
+                    var path = await Ui.OpenPath("Chọn file đơn hàng", "xlsx", "Bảng tính Excel");
+                    if (path is null) return;
+                    await using (var fs = File.OpenRead(path)) _imp = OrderExcel.Read(X.C, fs);
+                    _impFile = Path.GetFileName(path); Reload();
+                }, primary: _imp is null)),
+            preview);
     }
 
     Control ListCard()

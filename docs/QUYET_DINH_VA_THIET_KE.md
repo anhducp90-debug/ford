@@ -640,3 +640,37 @@ Chủ dự án: "cho thêm size vào lưới đang dùng". Trước đây lướ
 3. **Đơn lập trước khi thêm size** đặt được size mới bằng Điều chỉnh đơn. Cấu hình đơn chụp trước đó chưa có size mới thì dùng đúng size của mã hàng (hệ thống không quy đổi size). Định mức theo nền / vóc / chiều cao tự áp dụng cho size mới.
 4. **Gói cấu hình** có size mới cho lưới đang dùng: thêm size đó (trước đây báo lỗi, đòi phát hành gói với mã lưới mới).
 5. Size thêm sau nằm cuối danh sách của lưới size chữ. Lưới ma trận vẫn xếp theo vóc / chiều cao.
+
+## 52. Bảng đóng thùng theo size; nhập đơn hàng loạt từ Excel (12/2026)
+
+Chủ dự án duyệt đề xuất. Chốt các điểm: giữ cả hai cách (đóng ngay / chỉ khai báo trước); nhớ bộ / thùng; gom phần lẻ có ô tích; nhập đơn hàng loạt.
+
+### 52a. Đóng thùng theo size (`FgPackPlanner`, bản full và Lite)
+1. **Bảng theo size đang hoạt động:** số bộ đơn, đã khai báo (chờ), tồn chưa đóng, bộ / thùng, đóng được, lẻ, thùng lần này, cách đánh số, số thùng.
+   - Còn đóng được: đóng ngay = min(tồn đồng bộ − thùng đang chờ, đơn − đã khai báo); khai báo trước = đơn − đã khai báo.
+2. **Bộ / thùng nhớ theo mã hàng × size** (`app_setting` khóa `fg_ppk|mã hàng|size`). Đơn sau tự điền, kèm số thùng = đóng được.
+3. **Đánh số:**
+   - Tự tiếp: sau số lớn nhất của loại, nối các size theo thứ tự.
+   - Dãy: số bắt đầu, số kết thúc tự tính.
+   - Số cố định: danh sách, số lượng phải bằng số thùng.
+   - Trùng số đã có thì báo lỗi.
+4. **Gom phần lẻ (ô tích):** phần lẻ các size xếp lần lượt vào thùng ghép size. Sức chứa = ô nhập, mặc định bằng bộ / thùng lớn nhất. Đánh số tiếp sau.
+5. **Ghi:**
+   - Đóng ngay: khai báo + xác nhận đóng trong một giao dịch; lỗi ở bước đóng thì không khai báo gì.
+   - Chỉ khai báo trước: chỉ khai báo.
+   - Kiểm tra cũ giữ nguyên: tồn đồng bộ, số bộ đơn, NPL đóng gói (lý do + PIN, bản full).
+6. **Xác nhận nhanh** thùng khai báo trước theo dãy từ / đến; gợi ý dãy đang chờ đầu tiên.
+7. Khai báo dòng tự do (thùng nhiều size quy cách riêng) chuyển vào mục "Khai báo nâng cao".
+
+### 52b. Nhập đơn hàng loạt từ Excel (`OrderExcel`)
+1. **File mẫu:** mỗi mã hàng một sheet (B1 = mã hàng). Dòng 3 là tiêu đề: Số đơn | Ngày đặt | Ngày giao | Chủng loại | các size của lưới. Kèm sheet Hướng dẫn liệt kê chủng loại và SL / bộ.
+2. **Dòng dữ liệu:**
+   - Chủng loại trống = số bộ theo size; ghi mã chủng loại = số chiếc riêng của chủng loại đó.
+   - Nhiều dòng cùng Số đơn trong một sheet = một đơn.
+   - Số chiếc bằng số bộ × SL / bộ thì không lưu riêng.
+3. **Kiểm tra toàn bộ trước khi ghi**, báo theo sheet / dòng / cột:
+   - mã hàng không có / đã ngừng; cột size không có trong lưới (gợi ý thêm size); trùng cột size;
+   - số không nguyên ≥ 0; thiếu số đơn; ngày sai;
+   - chủng loại lạ; hai dòng số bộ, hai dòng cùng chủng loại cho một đơn;
+   - số đơn đã có hoặc trùng giữa các sheet; đơn không có số lượng.
+4. **Xem trước** danh sách đơn (bản full ghi chú "BOM chưa đủ"). "Tạo N đơn" tạo tất cả trong một giao dịch, ghi nhật ký "Nhập đơn từ Excel".

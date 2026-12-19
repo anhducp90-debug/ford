@@ -251,8 +251,14 @@ public static class Ui
     }
 
     // ---------- Tệp ----------
+    static string? _nextPath;
+    /// <summary>Kiểm thử tự động: đường dẫn trả về cho lần chọn tệp kế tiếp (một lần). Chỉ có hiệu lực khi QLNPL_UITEST=1.</summary>
+    public static string? NextPath { get => _nextPath; set => _nextPath = Environment.GetEnvironmentVariable("QLNPL_UITEST") == "1" ? value : null; }
+    static string? TakeNext() { var p = _nextPath; _nextPath = null; return p; }
+
     public static async Task<string?> SavePath(string title, string suggested, string ext, string typeName)
     {
+        if (TakeNext() is string tp) return tp;
         var f = await App.Main.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = title, SuggestedFileName = suggested, DefaultExtension = ext,
@@ -269,6 +275,7 @@ public static class Ui
 
     public static async Task<string?> OpenPath(string title, string ext, string typeName)
     {
+        if (TakeNext() is string tp) return tp;
         var fs = await App.Main.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = title, AllowMultiple = false, FileTypeFilter = new[] { new FilePickerFileType(typeName) { Patterns = new[] { "*." + ext } } }

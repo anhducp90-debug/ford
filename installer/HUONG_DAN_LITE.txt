@@ -60,3 +60,24 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
      (vd. vóc 140, chiều cao 60;64 -> thêm 140/60, 140/64); lưới size chữ: nhập vd. XS; 3XL. Xem trước rồi bấm "Thêm size".
    - Lưới đang dùng chỉ THÊM được size; size đã có không xóa, không đổi.
    - Đơn đã lập muốn đặt size mới: Đơn hàng sản xuất > Điều chỉnh đơn.
+
+9. Đóng thùng theo size (Kho thành phẩm > Đóng thùng / kiện > "1. Đóng thùng theo size"):
+   - Chọn đơn. Mỗi size một dòng: số bộ đơn, đã khai báo (chờ = khai báo chưa đóng), tồn chưa đóng, bộ / thùng,
+     đóng được (số thùng), lẻ, thùng lần này, cách đánh số, số thùng sẽ dùng.
+   - Bộ / thùng nhập một lần, phần mềm NHỚ theo mã hàng x size cho đơn sau (tự điền sẵn số thùng đóng được).
+   - Đánh số: "Tự đánh số tiếp" (sau số lớn nhất đã có), "Dãy: số bắt đầu" (số kết thúc tự tính theo số thùng),
+     "Số cố định" (vd. 3, 7, 12 - số lượng số phải bằng số thùng).
+   - "Đóng ngay": khai báo + xác nhận đã đóng một bước (lấy từ tồn đồng bộ). "Chỉ khai báo trước": để in tem thùng
+     khi chưa có hàng; khi có hàng dùng "Xác nhận nhanh" theo dãy (phần mềm gợi ý dãy đang chờ).
+   - Tích "Gom phần lẻ vào thùng ghép size": phần bộ lẻ của các size gom thành thùng nhiều size (sức chứa mặc định
+     = bộ / thùng lớn nhất, sửa được). Bỏ tích thì không gom.
+   - Nút "Điền tất cả theo tồn" / "Bỏ trống". Dòng xem trước báo số thùng, dãy số, tổng bộ; sai thì báo đỏ, không ghi.
+   - Thùng nhiều size quy cách riêng / dãy số tự do: "Khai báo nâng cao".
+
+10. Nhập đơn hàng loạt từ Excel (Đơn hàng sản xuất > Đơn hàng > "Nhập đơn hàng loạt từ Excel"):
+   - "Tải file mẫu (mã hàng)" hoặc "(mọi mã hàng của khách)": mỗi mã hàng một sheet, cột size đúng lưới size.
+   - Mỗi dòng: Số đơn | Ngày đặt | Ngày giao | Chủng loại | số lượng từng size.
+     Chủng loại trống = số bộ; ghi mã chủng loại (vd. AO) = số chiếc riêng của chủng loại đó (thêm dòng cùng Số đơn).
+   - "Chọn file Excel...": phần mềm đọc, kiểm tra toàn bộ và hiện danh sách đơn để xem trước; bấm "Tạo N đơn".
+   - Có lỗi (size không có trong lưới, số không nguyên, trùng số đơn, chủng loại lạ, ngày sai...) thì báo theo
+     sheet / dòng / cột và KHÔNG tạo đơn nào.
