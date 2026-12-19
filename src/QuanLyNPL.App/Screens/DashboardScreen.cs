@@ -335,7 +335,7 @@ public sealed class DashboardScreen : Screen
                 var body = new StackPanel { Spacing = 6 };
                 foreach (var m in msgs) body.Children.Add(new TextBlock { Text = "•  " + m, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Ink });
                 return new Detail($"Đơn {o.No}", "Cần bổ sung", body,
-                    Act("Mở đơn hàng", () => App.Main.Open("Đơn hàng", new OrderScreen(o.Id))),
+                    Act("Mở đơn hàng", () => OrderScreen.OpenDetail(o.Id)),
                     Act("Khai báo BOM", () => App.Main.Open("BOM & định mức", new BomScreen(X.Q.Orders().First(x => x.Id == o.Id).ProductId)), true));
             })).ToList());
 

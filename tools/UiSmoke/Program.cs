@@ -703,6 +703,23 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
 
 Go("Sao lưu / Phục hồi");
 Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains("data.db")), "ẩn đường dẫn: màn Sao lưu không hiện tệp / thư mục dữ liệu");
+// ---- Chi tiết đơn hàng (màn riêng) và sửa hạn giao ----
+{
+    Go("Đơn hàng");
+    var og = All<DataGrid>().First(); og.SelectedIndex = 0; Pump();
+    var shown = x.Q.Orders(status: "OPEN").First();
+    Expect(All<TextBlock>().Any(t => t.Text == QuanLyNPL.App.Screens.OrderDetailScreen.ScreenTitle) && All<TextBlock>().Any(t => t.Text == "Hạn giao"), "chi tiết đơn: chọn đơn trong danh sách → màn Chi tiết đơn hàng có Hạn giao");
+    RShot(Num() + "_chi_tiet_don_hang");
+    var o12 = x.Q.Orders().First(o => o.No == "DH-0412");
+    Go("Điều chỉnh đơn"); Pick(All<ComboBox>().First(), "DH-0412");
+    All<CalendarDatePicker>().ElementAt(1).SelectedDate = new DateTime(2027, 1, 1); Pump();
+    Type("Lý do (vd. khách đổi lịch giao)", "Khách đổi lịch"); Click("Lưu thông tin đơn");
+    Expect(x.Q.Orders().First(o => o.No == "DH-0412").DueDate == new DateTime(2027, 1, 1), "điều chỉnh đơn: sửa hạn giao (có lý do, ghi nhật ký)");
+    RShot(Num() + "_dieu_chinh_thong_tin_don");
+    QuanLyNPL.App.Screens.OrderScreen.OpenDetail(o12.Id); Pump();
+    Expect(All<Border>().Any(b => b.Child is TextBlock tb && (tb.Text ?? "").StartsWith("01/01/2027")), "chi tiết đơn: hiện hạn giao mới 01/01/2027");
+}
+
 // ---- Nhập đơn hàng loạt từ Excel ----
 {
     Go("Đơn hàng");

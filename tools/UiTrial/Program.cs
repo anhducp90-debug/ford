@@ -384,7 +384,7 @@ Shot("khoa_so_kiem_tra");
 // ---------------- 17. Dọn dữ liệu chạy thử ----------------
 Step("17. Xóa đơn hàng và dọn toàn bộ dữ liệu chạy thử");
 var o2del = x.Q.Orders(status: null).First(o => o.Id != oid);
-w.Open("Đơn hàng", new OrderScreen(o2del.Id)); Pump();
+OrderScreen.OpenDetail(o2del.Id); Pump();
 Click("Xóa đơn hàng…");
 Ok(x.Q.Orders(status: null).All(o => o.Id != o2del.Id), "xóa đơn hàng đã có phiếu cấp (lý do + PIN, tự sao lưu)");
 Ok(Directory.GetFiles(x.BackupDir, "TruocXoa_*.db").Length > 0, "có bản sao lưu trước khi xóa");

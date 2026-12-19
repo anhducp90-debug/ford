@@ -138,3 +138,24 @@ public class FgStandaloneTests
         Assert.Equal("CLOSED", Db.Scalar(f.C, "SELECT status FROM \"order\" WHERE id=" + o));
     }
 }
+
+public class OrderInfoTests
+{
+    [Fact]
+    public void UpdateInfo_DatesWithReason_Audited_RulesChecked()
+    {
+        var f = new Fixture();
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", new DateTime(2026, 12, 1), new[] { new OrderLine("110/56", 10) }, new DateTime(2027, 1, 1));
+        Assert.Throws<BusinessException>(() => f.Orders.UpdateInfo(o, new DateTime(2026, 12, 1), new DateTime(2026, 12, 25), " "));          // thiếu lý do
+        Assert.Throws<BusinessException>(() => f.Orders.UpdateInfo(o, new DateTime(2026, 12, 1), new DateTime(2026, 11, 30), "x"));         // hạn trước ngày đặt
+        Assert.Throws<BusinessException>(() => f.Orders.UpdateInfo(o, new DateTime(2026, 12, 1), new DateTime(2027, 1, 1), "x"));           // không đổi
+        f.Orders.UpdateInfo(o, new DateTime(2026, 12, 2), new DateTime(2026, 12, 25), "Khách giao sớm");
+        var r = new Queries(f.C).Orders().Single();
+        Assert.Equal((new DateTime(2026, 12, 2), (DateTime?)new DateTime(2026, 12, 25)), (r.OrderDate, r.DueDate));
+        Assert.Equal("Ngày đặt 01/12/2026; hạn giao 01/01/2027", Db.Scalar(f.C, "SELECT before_json FROM audit_log WHERE action='Sửa thông tin đơn'"));
+        f.Orders.UpdateInfo(o, new DateTime(2026, 12, 2), null, "Bỏ hạn");
+        Assert.Null(new Queries(f.C).Orders().Single().DueDate);
+        f.Orders.SetStatus(o, false);
+        Assert.Throws<BusinessException>(() => f.Orders.UpdateInfo(o, new DateTime(2026, 12, 2), new DateTime(2027, 1, 5), "x"));           // đơn đã đóng
+    }
+}

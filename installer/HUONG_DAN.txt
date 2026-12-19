@@ -384,3 +384,11 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - "Chọn file Excel...": phần mềm đọc, kiểm tra toàn bộ và hiện danh sách đơn để xem trước; bấm "Tạo N đơn".
    - Có lỗi (size không có trong lưới, số không nguyên, trùng số đơn, chủng loại lạ, ngày sai...) thì báo theo
      sheet / dòng / cột và KHÔNG tạo đơn nào.
+
+28. Chi tiết đơn hàng và Điều chỉnh đơn (Đơn hàng sản xuất):
+   - Màn Đơn hàng: danh sách (bấm một đơn để xem chi tiết), lập đơn mới, nhập đơn hàng loạt từ Excel.
+   - Màn Chi tiết đơn hàng (riêng): số đơn, khách hàng, mã hàng, ngày đặt, HẠN GIAO (còn / quá bao nhiêu ngày),
+     trạng thái, tổng số bộ; bảng số bộ theo size + số chiếc từng chủng loại; tình hình giao hàng;
+     các chặng và nút thao tác (kiểm tra, cấp phát / nhập thành phẩm, quyết toán, đóng đơn, xóa).
+   - Màn Điều chỉnh đơn: thẻ "Thông tin đơn" sửa ngày đặt, hạn giao (bắt buộc lý do, ghi nhật ký; hạn giao không trước
+     ngày đặt; đơn đã đóng không sửa); bên dưới sửa số bộ / số chiếc như cũ.

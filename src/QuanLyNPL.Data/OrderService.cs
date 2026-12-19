@@ -146,6 +146,24 @@ public sealed class OrderService(SqliteConnection c)
             open ? "Đã đóng" : "Đang mở", open ? "Đang mở" : "Đã đóng", entityId: orderId);
     }
 
+    /// <summary>
+    /// Sửa thông tin đơn: ngày đặt, hạn giao (bắt buộc lý do, ghi nhật ký trước / sau). Đơn đang mở mới sửa được.
+    /// Đổi ngày đặt không đổi cấu hình / phiên bản BOM đã chụp của đơn (muốn áp dụng BOM mới: Điều chỉnh đơn › áp dụng BOM mới).
+    /// </summary>
+    public void UpdateInfo(long orderId, DateTime orderDate, DateTime? dueDate, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) throw new BusinessException("Phải nhập lý do sửa thông tin đơn.");
+        RequireOpen(c, orderId);
+        var old = Db.Query(c, "SELECT order_no,order_date,due_date FROM \"order\" WHERE id=$o", r => (no: r.GetString(0), d: Db.Date(r.GetString(1)), due: r.IsDBNull(2) ? (DateTime?)null : Db.Date(r.GetString(2))), null, ("$o", orderId)).Single();
+        if (dueDate is DateTime du && du.Date < orderDate.Date) throw new BusinessException("Hạn giao không được trước ngày đặt.");
+        if (old.d.Date == orderDate.Date && old.due?.Date == dueDate?.Date) throw new BusinessException("Thông tin đơn không thay đổi.");
+        static string T(DateTime d, DateTime? du) => $"Ngày đặt {d:dd/MM/yyyy}; hạn giao {(du is DateTime x ? x.ToString("dd/MM/yyyy") : "chưa có")}";
+        using var tx = Db.Begin(c);
+        Db.Exec(c, "UPDATE \"order\" SET order_date=$d, due_date=$du WHERE id=$o", tx, ("$d", Db.Date(orderDate.Date)), ("$du", dueDate is DateTime v ? Db.Date(v.Date) : null), ("$o", orderId));
+        AuditLog.Write(c, "order", "Sửa thông tin đơn", old.no, T(old.d, old.due), T(orderDate, dueDate), reason.Trim(), orderId, tx);
+        tx.Commit();
+    }
+
     public static void RequireOpen(SqliteConnection c, long orderId)
     {
         var st = Db.Scalar(c, "SELECT status FROM \"order\" WHERE id=$o", null, ("$o", orderId)) as string ?? throw new BusinessException("Đơn hàng không tồn tại.");

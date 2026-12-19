@@ -43,7 +43,7 @@ public sealed class IssueScreen : Screen
         // Phiếu nháp đang chọn hiện NGAY dưới ô đơn hàng (không phải cuộn tìm ô thực cấp)
         var draft = _sel is { Status: "DRAFT" } ? DraftCard(_sel) : null;
         return Ui.Col(
-            Ui.Row(Ui.Label("Đơn hàng"), orderCb, Ui.Btn("Xem đơn & các chặng", () => App.Main.Open("Đơn hàng", new OrderScreen(o)))),
+            Ui.Row(Ui.Label("Đơn hàng"), orderCb, Ui.Btn("Xem đơn & các chặng", () => OrderScreen.OpenDetail(o))),
             draft,
             places.Count == 0
                 ? Ui.Banner("Chưa có nơi nhận. Khai báo ở Quản trị → Nơi xuất / Nơi nhận (ví dụ Nhà cắt, Tổ may 1, Tổ hoàn thiện).", "warn")

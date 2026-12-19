@@ -78,7 +78,7 @@ public sealed class HomeScreen : Screen
             case "config": App.Main.Go("Gói cấu hình mã hàng"); break;
             case "otherout": App.Main.Open("Xuất khác", new OtherOutScreen(t.DocId)); break;
             case "transfer": App.Main.Go("Chuyển NPL giữa khách hàng"); break;
-            case "order": App.Main.Open("Đơn hàng", new OrderScreen(t.OrderId)); break;
+            case "order": { if (t.OrderId is long tid) OrderScreen.OpenDetail(tid); }; break;
             case "settle": App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(t.OrderId)); break;
         }
     }

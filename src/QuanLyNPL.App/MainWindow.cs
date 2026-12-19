@@ -30,7 +30,7 @@ public sealed class MainWindow : Window
     static Module[] BuildLite() => new[]
     {
         new Module("Tổng quan", new NavItem[] { new("Tiến độ đóng gói", () => new FgDashboardScreen()) }, "home"),
-        new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()) }, "orders"),
+        new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new(OrderDetailScreen.ScreenTitle, () => new OrderDetailScreen(), true), new("Điều chỉnh đơn", () => new AdjustScreen()) }, "orders"),
         new Module("Kho thành phẩm", new NavItem[] { new("Nhập thành phẩm", () => new FgReceiptScreen()), new("Đóng thùng / kiện", () => new FgPackScreen()),
             new("Xuất thành phẩm", () => new FgShipScreen()), new("Tồn thành phẩm", () => new FgStockScreen()), new("Báo cáo thành phẩm", () => new FgReportScreen()) }, "box"),
         new Module("Danh mục", new NavItem[] { new("Khách hàng", () => new CustomerScreen()), new("Mã hàng", () => new ProductScreen()), new("Chủng loại", () => new VariantScreen()),
@@ -43,7 +43,7 @@ public sealed class MainWindow : Window
     {
         new Module("Tổng quan", new NavItem[] { new("Tổng quan đơn hàng & NPL", () => new DashboardScreen()), new("Việc cần làm", () => new HomeScreen(), true), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home"),
         // Vòng đời đơn: lập đơn → kiểm tra đủ NPL → điều chỉnh → quyết toán & đóng.
-        new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new("Kiểm tra đáp ứng", () => new CheckScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()),
+        new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new(OrderDetailScreen.ScreenTitle, () => new OrderDetailScreen(), true), new("Kiểm tra đáp ứng", () => new CheckScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()),
             new("Quyết toán & đóng đơn", () => new SettleScreen()), R("max", true), R("demand", true), R("fulfil", true) }, "orders"),
         // NPL ra xưởng theo đơn: cấp → trả / cấp bổ sung → điều chuyển dư → cân đối, tiến độ, hao hụt của tổ.
         new Module("Cấp phát cho tổ", new NavItem[] { new("Cấp phát cho tổ", () => new IssueScreen()), new(ReturnScreen.ScreenTitle, () => new ReturnScreen()),

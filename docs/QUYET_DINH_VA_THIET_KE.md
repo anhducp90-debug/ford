@@ -674,3 +674,18 @@ Chủ dự án duyệt đề xuất. Chốt các điểm: giữ cả hai cách (
    - chủng loại lạ; hai dòng số bộ, hai dòng cùng chủng loại cho một đơn;
    - số đơn đã có hoặc trùng giữa các sheet; đơn không có số lượng.
 4. **Xem trước** danh sách đơn (bản full ghi chú "BOM chưa đủ"). "Tạo N đơn" tạo tất cả trong một giao dịch, ghi nhật ký "Nhập đơn từ Excel".
+
+## 53. Màn Chi tiết đơn hàng riêng; sửa hạn giao ở Điều chỉnh đơn (12/2026)
+
+Chủ dự án báo: danh sách đơn có ngày đặt và hạn giao, nhưng phần chi tiết đơn không có hạn giao. Yêu cầu: "Cần có chế độ xem chi tiết đơn hàng riêng và Điều chỉnh đơn riêng".
+1. **Màn Đơn hàng** chỉ còn danh sách, lập đơn mới, nhập hàng loạt. Bấm một đơn → mở màn **Chi tiết đơn hàng** (`OrderDetailScreen`, mục ẩn trong menu Đơn hàng sản xuất).
+2. **Chi tiết đơn hàng** gồm:
+   - Thông tin: số đơn, khách hàng, mã hàng (tên), ngày đặt, hạn giao (chip còn / quá N ngày), trạng thái, tổng số bộ, có đặt số chiếc riêng không.
+   - Bảng size × (số bộ, số chiếc từng chủng loại).
+   - Giao hàng: tình trạng, đã giao / còn lại, các đợt.
+   - Các chặng, thao tác, đối chiếu tổng vật tư, phân rã.
+   - Mọi chỗ "mở đơn" (Việc cần làm, Tra cứu, Tổng quan, Cấp phát) mở màn này.
+3. **Điều chỉnh đơn** thêm thẻ "Thông tin đơn" (`OrderService.UpdateInfo`):
+   - Sửa ngày đặt, hạn giao; bắt buộc lý do; ghi nhật ký "Sửa thông tin đơn" trước / sau.
+   - Hạn giao không trước ngày đặt; đơn đã đóng không sửa.
+   - Đổi ngày đặt không đổi BOM đã chụp.

@@ -389,19 +389,20 @@ public sealed class OrderScreen : Screen
     public override string Title => "Đơn hàng";
     public override string Subtitle => Edition.IsLite ? "Chọn mã hàng (khách hàng tự lấy theo mã hàng), nhập số bộ theo size; chủng loại đặt số lượng khác thì bật \"" + VariantQty.Toggle + "\". Số lượng đơn là giới hạn nhập thành phẩm."
         : "Chọn mã hàng (khách hàng tự lấy theo mã hàng), nhập số bộ theo size. Hệ thống tự phân rã theo chủng loại và chụp cấu hình + phiên bản BOM tại ngày lập đơn.";
-    long? _prod; OrderRow? _sel; bool _openOnly = true; ReportTable? _cmp; long? _cmpOrder; bool _byVariant;
+    long? _prod; bool _openOnly = true; bool _byVariant;
     readonly Dictionary<string, string> _sets = new();
     readonly Dictionary<(string v, string s), string> _pieces = new();
     OrderImport? _imp; string _impFile = "";
 
-    public OrderScreen(long? orderId = null) { if (orderId is long id) _sel = X.Q.Orders().FirstOrDefault(o => o.Id == id); }
+    /// <summary>Mở chi tiết một đơn (màn riêng).</summary>
+    public static void OpenDetail(long orderId) => App.Main.Open(OrderDetailScreen.ScreenTitle, new OrderDetailScreen(orderId));
 
     protected override Control Build()
     {
         var prods = Opts.Products();
         _prod ??= prods.FirstOrDefault()?.Value;
-        // Đơn đang chọn (các chặng + việc tiếp theo) lên trên; lập đơn mới ở dưới
-        return Ui.Col(ListCard(), _sel is null ? null : DetailCard(_sel), NewOrderCard(prods), ImportCard());
+        // Danh sách (chọn một đơn → màn Chi tiết đơn hàng riêng), lập đơn mới, nhập hàng loạt
+        return Ui.Col(ListCard(), NewOrderCard(prods), ImportCard());
     }
 
     Control NewOrderCard(List<Opt<long?>> prods)
@@ -439,7 +440,8 @@ public sealed class OrderScreen : Screen
                         "Đơn sẽ ở trạng thái CHƯA ĐỦ DỮ LIỆU và chưa cấp phát được:\n" + string.Join("\n", preview.Issues.Select(i => "  • " + i.Message).Distinct().Take(12)) +
                         (preview.Issues.Count > 12 ? "\n  …" : "") + "\n\nNên khai báo đủ BOM trước. Vẫn lưu đơn?", "Vẫn lưu đơn")) return;
                 var id = X.Orders.CreateOrder(p.Id, Ui.Req(no, "số đơn"), orderDate, lines, due.SelectedDate);
-                _sets.Clear(); _pieces.Clear(); _byVariant = false; _sel = X.Q.Orders().First(o => o.Id == id); Reload();
+                _sets.Clear(); _pieces.Clear(); _byVariant = false;
+                OpenDetail(id);
                 App.Main.Status("Đã lưu đơn hàng.", "ok");
             }, primary: true)));
     }
@@ -475,7 +477,7 @@ public sealed class OrderScreen : Screen
                     {
                         var ids = OrderExcel.Create(X.C, X.Orders, _imp);
                         App.Main.Status($"Đã tạo {ids.Count} đơn từ {_impFile}.", "ok");
-                        _imp = null; _sel = X.Q.Orders().FirstOrDefault(o => o.Id == ids[0]); Reload();
+                        _imp = null; Reload();
                     }), primary: true) : null,
                     Ui.Btn("Bỏ file này", () => { _imp = null; Reload(); })));
         }
@@ -503,7 +505,70 @@ public sealed class OrderScreen : Screen
             {
                 ("Số đơn", o => o.No, false), ("Khách hàng", o => o.CustomerCode, false), ("Mã hàng", o => o.ProductCode, false), ("Ngày đặt", o => Ui.D(o.OrderDate), false),
                 ("Ngày giao", o => o.DueDate is DateTime d ? Ui.D(d) : "", false), ("Tổng số bộ", o => Ui.N(o.TotalSets), true), ("Trạng thái", o => o.Status == "OPEN" ? "Đang mở" : "Đã đóng", false)
-            }, o => { if (o is not null && o.Id != _sel?.Id) { _sel = o; Reload(); } }, 300, o => o.Id == _sel?.Id));
+            }, o => { if (o is not null) OpenDetail(o.Id); }, 300),
+            Ui.Hint("Bấm một đơn để xem chi tiết (hạn giao, số lượng theo size / chủng loại, các chặng, giao hàng) và điều chỉnh."));
+    }
+
+}
+
+/// <summary>
+/// Chi tiết một đơn hàng (màn riêng): thông tin đơn (ngày đặt, hạn giao, trạng thái, khách hàng, mã hàng), số lượng theo size / chủng loại,
+/// tình hình giao hàng, các chặng và thao tác. Sửa thông tin / số lượng ở màn Điều chỉnh đơn.
+/// </summary>
+public sealed class OrderDetailScreen : Screen
+{
+    public const string ScreenTitle = "Chi tiết đơn hàng";
+    public override string Title => ScreenTitle;
+    public override string Subtitle => "Xem đầy đủ một đơn. Sửa hạn giao, ngày đặt, số lượng: bấm Điều chỉnh đơn.";
+    readonly long? _id; ReportTable? _cmp; long? _cmpOrder;
+
+    public OrderDetailScreen(long? orderId = null) { _id = orderId; }
+
+    protected override Control Build()
+    {
+        var o = _id is long id ? X.Q.Orders().FirstOrDefault(x => x.Id == id) : null;
+        if (o is null) return Ui.Col(Ui.Banner("Chưa chọn đơn hàng – chọn một đơn trong danh sách đơn hàng.", "info"), Ui.Row(Ui.Btn("Danh sách đơn hàng", () => App.Main.Go("Đơn hàng"), primary: true)));
+        return DetailCard(o);
+    }
+
+    /// <summary>Thông tin đơn: các trường chính (có hạn giao, còn / quá bao nhiêu ngày), số bộ theo size và số chiếc từng chủng loại, tình hình giao.</summary>
+    Control InfoCard(OrderRow o, List<OrderLine> lines, bool custom)
+    {
+        var prod = X.Q.Products().FirstOrDefault(p => p.Id == o.ProductId);
+        var cust = X.Q.Customers().FirstOrDefault(k => k.Id == o.CustomerId);
+        var vars = X.Q.Variants(o.ProductId);
+        var today = DateTime.Today;
+        string DueText() => o.DueDate is not DateTime d ? "chưa có" : Ui.D(d) + (o.Status != "OPEN" ? "" : d.Date < today ? $" – QUÁ HẠN {(today - d.Date).Days} ngày" : d.Date == today ? " – hôm nay" : $" – còn {(d.Date - today).Days} ngày");
+        var dueKind = o.DueDate is DateTime dd && o.Status == "OPEN" ? (dd.Date < today ? "bad" : (dd.Date - today).TotalDays <= 7 ? "warn" : "ok") : "muted";
+        var g = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+        g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto)); g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        g.ColumnDefinitions.Add(new ColumnDefinition(40, GridUnitType.Pixel));
+        g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto)); g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        var fields = new (string k, Control v)[]
+        {
+            ("Số đơn", Ui.Text(o.No, Ui.Navy, true)), ("Trạng thái", Ui.Chip(o.Status == "OPEN" ? "Đang mở" : "Đã đóng", o.Status == "OPEN" ? "ok" : "muted")),
+            ("Khách hàng", Ui.Text(cust is null ? o.CustomerCode : $"{cust.Code} – {cust.Name}")), ("Mã hàng", Ui.Text(prod is null ? o.ProductCode : $"{prod.Code} – {prod.Name}")),
+            ("Ngày đặt", Ui.Text(Ui.D(o.OrderDate))), ("Hạn giao", Ui.Chip(DueText(), dueKind)),
+            ("Tổng số bộ", Ui.Text(Ui.N(o.TotalSets) + " bộ", Ui.Ink, true)), ("Số chiếc theo chủng loại", Ui.Text(custom ? "Có đặt riêng" : "Theo số bộ × SL/bộ")),
+        };
+        for (var i = 0; i < fields.Length; i++)
+        {
+            var r = i / 2; var col = i % 2 == 0 ? 0 : 3;
+            while (g.RowDefinitions.Count <= r) g.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var k = new TextBlock { Text = fields[i].k, Foreground = Ui.Muted, Margin = new Avalonia.Thickness(0, 4, 14, 4), VerticalAlignment = VerticalAlignment.Center };
+            var v = fields[i].v; v.Margin = new Avalonia.Thickness(0, 4, 0, 4); v.HorizontalAlignment = HorizontalAlignment.Left;
+            Grid.SetRow(k, r); Grid.SetColumn(k, col); Grid.SetRow(v, r); Grid.SetColumn(v, col + 1); g.Children.Add(k); g.Children.Add(v);
+        }
+        var heads = new[] { "Size", "Số bộ" }.Concat(vars.Select(v => $"{v.Code} (chiếc)")).ToList();
+        var qty = new ReportTable($"Số lượng đơn {o.No}", Array.Empty<string>(), heads,
+            lines.Select(l => new object?[] { l.DefaultSize, l.Sets }.Concat(vars.Select(v => (object?)l.PiecesOf(v.Code, v.QtyPerSet))).ToArray()).ToList());
+        var dl = X.FgRep.Deliveries(orderId: o.Id).Rows.FirstOrDefault();
+        return Ui.Card($"Đơn {o.No} – {o.ProductCode} ({o.CustomerCode})",
+            g,
+            Ui.Row(Ui.Btn("Điều chỉnh đơn (hạn giao, số lượng)", () => App.Main.Open("Điều chỉnh đơn", new AdjustScreen(o.Id)), primary: o.Status == "OPEN"),
+                Ui.Btn("Danh sách đơn hàng", () => App.Main.Go("Đơn hàng"))),
+            Ui.Text("Số lượng theo size:", Ui.Muted), Ui.Table(qty, maxHeight: 300),
+            dl is null ? null : Ui.Text($"Giao hàng (kho thành phẩm): {dl[3]} · đã giao {Ui.Cell(dl[6])} / {Ui.N(o.TotalSets)} bộ · còn {Ui.Cell(dl[7])} bộ" + (dl[12] is string sh && sh.Length > 0 ? " · các đợt: " + sh : ""), Ui.Ink));
     }
 
     /// <summary>Vòng đời đơn: 7 chặng, trạng thái từng chặng và nút việc tiếp theo (mở phiếu điền sẵn).</summary>
@@ -544,15 +609,12 @@ public sealed class OrderScreen : Screen
 
     Control DetailCard(OrderRow o)
     {
-        o = X.Q.Orders().First(x => x.Id == o.Id);
         var d = X.Orders.CalculateDemand(o.Id);
         var lines = X.Orders.LoadLines(o.Id);
         var names = X.Q.Variants(o.ProductId).ToDictionary(v => v.Code, v => v.Name);
         var custom = OrderService.HasCustomPieces(X.Orders.LoadSnapshot(o.Id), lines);
-        return Ui.Card($"Đơn {o.No} – {o.ProductCode} ({o.CustomerCode})",
-            Ui.Row(Ui.Chip(o.Status == "OPEN" ? "Đang mở" : "Đã đóng", o.Status == "OPEN" ? "ok" : "muted"),
-                custom ? Ui.Chip("Số chiếc riêng theo chủng loại", "info") : null,
-                Ui.Text($"Ngày đặt {Ui.D(o.OrderDate)} · Số bộ: " + string.Join(", ", lines.Select(l => $"{l.DefaultSize}: {Ui.N(l.Sets)}"))),
+        return Ui.Col(InfoCard(o, lines, custom), Ui.Card("Thao tác & tiến trình",
+            Ui.Row(
                 Edition.IsLite ? null : Ui.Btn("Kiểm tra đáp ứng", () => App.Main.Open("Kiểm tra đáp ứng", new CheckScreen(o.Id))),
                 Ui.Btn("Điều chỉnh đơn", () => App.Main.Open("Điều chỉnh đơn", new AdjustScreen(o.Id))),
                 Edition.IsLite ? Ui.Btn("Nhập thành phẩm", () => App.Main.Open("Nhập thành phẩm", new FgReceiptScreen(o.Id))) : Ui.Btn("Cấp phát", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(o.Id))),
@@ -571,7 +633,7 @@ public sealed class OrderScreen : Screen
                     {
                         if (!await Dialog.GuardedDelete("Xóa đơn kèm phiếu đã xác nhận", ex.Message + " Phiếu nhập gắn với đơn được giữ lại.", r => X.Delete.DeleteOrder(o.Id, true, r))) return;
                     }
-                    _sel = null; Reload(); App.Main.Status($"Đã xóa đơn {o.No}.", "ok");
+                    App.Main.Status($"Đã xóa đơn {o.No}.", "ok"); App.Main.Go("Đơn hàng");
                 }, danger: true)),
             Edition.IsLite ? null : Stages(o),
             Edition.IsLite ? null : Ui.Row(
@@ -600,16 +662,16 @@ public sealed class OrderScreen : Screen
             Ui.List(d.Breakdown, new (string, Func<BreakdownRow, string>, bool)[]
             {
                 ("Chủng loại", b => $"{b.Variant} – {names.GetValueOrDefault(b.Variant, "")}", false), ("Size", b => b.VariantSize, false), ("Số lượng", b => Ui.N(b.Qty), true)
-            }, maxHeight: 320));
+            }, maxHeight: 320)));
     }
 }
 
 public sealed class AdjustScreen : Screen
 {
     public override string Title => "Điều chỉnh đơn";
-    public override string Subtitle => Edition.IsLite ? "Sửa số bộ / số chiếc theo chủng loại của đơn; bắt buộc có lý do, ghi nhật ký. Số lượng mới là giới hạn nhập thành phẩm."
-        : "Xem chênh lệch nhu cầu trước khi lưu; bắt buộc có lý do. Phiếu đã xác nhận không bị thay đổi, chỉ nhu cầu còn lại thay đổi (phiếu cấp sau tự bù theo sổ cân đối).";
-    long? _order; bool _rebind; AdjustmentPreview? _preview; string _reason = ""; bool _byVariant; long? _loadedFor;
+    public override string Subtitle => Edition.IsLite ? "Sửa ngày đặt, hạn giao và số bộ / số chiếc theo chủng loại của đơn; bắt buộc có lý do, ghi nhật ký. Số lượng mới là giới hạn nhập thành phẩm."
+        : "Sửa ngày đặt, hạn giao; sửa số lượng thì xem chênh lệch nhu cầu trước khi lưu. Bắt buộc có lý do. Phiếu đã xác nhận không bị thay đổi, chỉ nhu cầu còn lại thay đổi (phiếu cấp sau tự bù theo sổ cân đối).";
+    long? _order; bool _rebind; AdjustmentPreview? _preview; string _reason = "", _infoReason = ""; bool _byVariant; long? _loadedFor;
     readonly Dictionary<string, string> _sets = new();
     readonly Dictionary<(string v, string s), string> _pieces = new();
 
@@ -638,8 +700,19 @@ public sealed class AdjustScreen : Screen
         var reason = Ui.Input(420, "Lý do điều chỉnh (bắt buộc)", _reason); reason.TextChanged += (_, _) => _reason = reason.Text ?? "";
         List<OrderLine> NewLines() => VariantQty.Lines(sizes, _sets, _pieces, _byVariant);
 
+        var od = Ui.DateBox(o.OrderDate); var du = Ui.DateBox(o.DueDate);
+        var ir = Ui.Input(360, "Lý do (vd. khách đổi lịch giao)", _infoReason); ir.TextChanged += (_, _) => _infoReason = ir.Text ?? "";
+        var info = Ui.Card("Thông tin đơn: ngày đặt, hạn giao",
+            Ui.Row(Ui.Label("Ngày đặt", true), od, Ui.Label("Hạn giao"), du, Ui.Label("Lý do", true), ir,
+                Ui.Btn("Lưu thông tin đơn", () => Ui.Try(() =>
+                {
+                    X.Orders.UpdateInfo(o.Id, od.SelectedDate ?? o.OrderDate, du.SelectedDate, _infoReason);
+                    _infoReason = ""; Reload();
+                }, "Đã lưu thông tin đơn và ghi nhật ký."), primary: true)),
+            Ui.Hint("Đổi ngày đặt không đổi phiên bản BOM đã chụp của đơn. Hạn giao để trống = chưa có hạn."));
         return Ui.Col(
-            Ui.Row(Ui.Label("Đơn hàng", true), orderCb),
+            Ui.Row(Ui.Label("Đơn hàng", true), orderCb, Ui.Btn("Xem chi tiết đơn", () => OrderScreen.OpenDetail(o.Id))),
+            info,
             Ui.Card("Số bộ mới", warnView, grid, vars.Count > 1 || _byVariant ? vqView : null, Edition.IsLite ? null : rebind, Ui.Row(Ui.Label("Lý do", true), reason),
                 Ui.Row(Edition.IsLite ? null : Ui.Btn("Xem chênh lệch", () => Ui.Try(() => { _preview = X.Adjust.Preview(o.Id, NewLines(), _rebind); Reload(); })),
                     Ui.Btn("Lưu điều chỉnh", () => Ui.Try(() =>

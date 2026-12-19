@@ -96,7 +96,7 @@ public sealed class SearchScreen : Screen
         var X = App.X;
         switch (h.Kind)
         {
-            case "Đơn hàng": App.Main.Open("Đơn hàng", new OrderScreen(h.Id)); break;
+            case "Đơn hàng": OrderScreen.OpenDetail(h.Id); break;
             case "NPL": App.Main.Open("Thẻ kho", new ReportScreen("card") { Material = h.Title }); break;
             case "Mã hàng": App.Main.Open("BOM & định mức", new BomScreen(h.Id)); break;
             case "Nơi nhận": App.Main.Go("Cân đối tổ"); break;
