@@ -48,6 +48,16 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
         string Age(DateTime t) { var d = (int)(now - t).TotalDays; return d <= 0 ? "hôm nay" : $"{d} ngày trước"; }
         if (MachineLock.ViewOnly)
             items.Add(new("An toàn dữ liệu", "bad", "Chỉ xem: dữ liệu có gói cấu hình không cấp cho máy này", MachineLock.Reason ?? "", "Mở", Target: "config"));
+        if (Features.Enforced)
+            foreach (var f in Features.States())
+            {
+                if (!f.Licensed && f.Code == Features.Core)
+                    items.Add(new("Gói tính năng", "bad", "Chưa cài gói tính năng – các màn hình chỉ xem", "Gửi Mã máy cho nhà cung cấp để nhận gói tính năng (Core, Kho NPL, Kho thành phẩm).", "Mở", Target: "config"));
+                else if (f.Licensed && f.Expired)
+                    items.Add(new("Gói tính năng", "bad", $"Tính năng {f.Name} đã hết hạn ngày {f.Expires:dd/MM/yyyy}", "Màn hình của tính năng chỉ xem. Liên hệ nhà cung cấp để gia hạn.", "Mở", Target: "config"));
+                else if (f.Licensed && f.DaysLeft is int d && d <= Features.WarnDays)
+                    items.Add(new("Gói tính năng", "warn", $"Tính năng {f.Name} sắp hết hạn: còn {d} ngày", $"Dùng được đến hết {f.Expires:dd/MM/yyyy}. Liên hệ nhà cung cấp để gia hạn.", "Mở", Target: "config"));
+            }
         if (IntegrityService.LastResult is { } ir && ir.Any(i => i.Level == "Lỗi"))
             items.Add(new("An toàn dữ liệu", "bad", $"Kiểm tra dữ liệu phát hiện {ir.Count(i => i.Level == "Lỗi")} lỗi số liệu",
                 string.Join("; ", ir.Where(i => i.Level == "Lỗi").Select(i => i.Message).Take(2)) + (ir.Count(i => i.Level == "Lỗi") > 2 ? " …" : ""), "Xem", Target: "control"));

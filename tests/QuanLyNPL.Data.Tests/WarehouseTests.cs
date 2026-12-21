@@ -31,14 +31,14 @@ public class WarehouseTests
     public void MaterialInfo_EditableInCustomerEdition_AndValidated()
     {
         using var f = new Fixture(); var w = new WarehouseInfoService(f.C);
-        MasterData.Locked = true;
+        MasterData.Locked = true; MasterData.Bound = true;
         try
         {
             w.SetMaterialInfo("VAI", new MaterialInfo("Vải", "Xanh navy", "Khổ 1m5", null, 50m, 500m, "K1-T2"));
             Assert.Throws<BusinessException>(() => w.SetMaterialInfo("VAI", new MaterialInfo(MinQty: 10m, MaxQty: 5m)));
             Assert.Throws<BusinessException>(() => w.SetMaterialInfo("VAI", new MaterialInfo(MinQty: -1m)));
         }
-        finally { MasterData.Locked = false; }
+        finally { MasterData.Locked = false; MasterData.Bound = false; }
         var m = new Queries(f.C).Materials().Single(x => x.Code == "VAI");
         Assert.Equal(("Vải", "Xanh navy", "Khổ 1m5", 50m, 500m, "K1-T2"), (m.Group, m.Color, m.Spec, m.MinQty, m.MaxQty, m.Location));
         Assert.Equal(new[] { "Vải" }, w.Groups());

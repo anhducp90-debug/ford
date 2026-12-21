@@ -742,3 +742,20 @@ Chủ dự án duyệt: "Áp dụng cho kho NPL luôn" (giữ "P. TGĐ").
 3. Báo cáo theo một đơn (Báo cáo: quyết toán, tiến độ cấp, nhu cầu, kiểm tra đáp ứng, số bộ tối đa, lịch sử cấu hình; lịch sử giao dịch / hao hụt khi chọn đơn; màn Quyết toán, Kiểm tra đáp ứng, các khung đơn ở Tổng quan) có khung thông tin đơn, hiện cả trên màn hình.
 4. Dòng Cộng trong file theo đúng quy tắc dòng tổng trên màn hình: chỉ cộng khi một ĐVT; không cộng cột "Tồn" lũy kế, cột %, cột "tối đa"; bỏ dòng "Tồn đầu kỳ" / "Cộng…" có sẵn. Nhiều ĐVT: không có dòng Cộng, ghi chú cách lọc.
 5. Nhật ký thay đổi: bộ phận "Quản trị hệ thống".
+
+## 59. Gói tính năng và gói cấu hình nhiều mã hàng (12/2026)
+
+Chủ dự án: "Tôi muốn có chức năng mới gói cấu hình theo tính năng của ứng dụng"; duyệt: 3 gói Core / Kho NPL / Kho TP; thời hạn vĩnh viễn hoặc đến ngày; tính năng chưa mua "hiện để khách biết… click vào vẫn hiện màn hình nhưng ko thao tác đc"; bản Lite không áp dụng; chưa có khách hàng thật; làm luôn gói nhiều mã "có lựa chọn xuất gói theo khách hàng (kèm theo mọi thông tin, dữ liệu thuộc khách hàng đó)". Bổ sung: "Khi mua gói tính năng thì mở toàn bộ tính năng của gói đó, bao gồm cả khai báo định mức, lưới size, npl".
+
+**Gói tính năng** (`Features`, Data):
+1. `FeatureLicense` (Format `QLNPL-FEATURE`): số gói (tăng theo máy), máy, danh sách `FeatureGrant(Code, Expires)`; Core bắt buộc. Ký ECDSA bằng khóa nhà cung cấp, chữ ký gắn máy `Token("TINH-NANG", số gói, máy)`, mã hóa cho máy (như gói cấu hình). Lưu bản đã ký trong `app_setting feature_license`, kiểm lại mỗi lần mở (sửa dữ liệu / máy khác → coi như chưa cấp).
+2. Hạn dùng: dùng được hết ngày hết hạn; ngày xét = max(hôm nay, ngày lớn nhất đã thấy `feature_seen`) → lùi đồng hồ không gia hạn được. Kho NPL / Kho TP cần Core còn hạn. Gói mới thay gói cũ, không cài gói số nhỏ hơn.
+3. Chặn: menu theo tính năng (`Module.Feature`, `NavItem.Feature`); mục khóa mờ + chú thích; màn hình khóa có dòng "KHÓA TÍNH NĂNG", tắt nút (trừ Xuất Excel / PDF, In, Packing list, Cột, Lọc), ô nhập chỉ đọc (trừ ô tìm). Tầng dữ liệu (`Features.Guard` trong `Db.Exec`): không INSERT vào bảng chứng từ của tính năng bị khóa (sửa / xóa không chặn để đóng đơn, xóa đơn… vẫn chạy). `MachineLock.Unlock` (cài gói, phục hồi, nâng cấp) mở cả khóa tính năng.
+4. Quyền khai báo theo gói: `MasterData.Locked` = không có Core; `MasterData.NplLocked` = không có Kho NPL (NPL, BOM); `MasterData.Bound` = bản Khách hàng (gói gắn máy, chỉ xem khi dữ liệu sang máy khác, không xóa chứng từ đã xác nhận). Tự khai báo khi có gói tính năng của máy này không làm "chỉ xem"; dữ liệu chép sang máy khác (gói tính năng không hợp lệ) → chỉ xem.
+5. Có Kho TP không có Kho NPL: `Fg.Standalone` (nhập theo số lượng đơn như bản Lite). Việc cần làm: chưa cài gói, hết hạn, còn ≤ 15 ngày.
+6. Bản Quản trị: thẻ "Gói tính năng" (máy, tính năng, Vĩnh viễn / ngày, tên) → `Features.Export`. Bản Quản trị và Lite không áp dụng gói tính năng.
+
+**Gói nhiều mã hàng** (`ConfigBundle`, Format `QLNPL-BUNDLE`):
+1. Một tệp nhiều `ConfigData` (mỗi mã định danh, phiên bản riêng); `SignedConfig.MachineSigs` = chữ ký gắn máy từng mã → `config_install`, `MachineLock` vẫn theo từng mã.
+2. Theo khách hàng: mọi mã hàng có BOM (mã chưa có BOM bỏ qua, báo lại), mọi NPL đang dùng của khách (gắn vào mã đầu), địa chỉ / điện thoại (`ConfigData.CustomerAddress/Phone`, chỉ điền khi máy khách chưa có). Không gồm đơn hàng, tồn, chứng từ.
+3. Cài: `PreviewBundle` → `ApplyMany` trong một giao dịch (mã nào lỗi → không cài mã nào); `Apply` = `ApplyMany` một mã. `ConfigService.Open` dùng chung cho mọi loại gói (giải mã theo máy + chữ ký + Format).

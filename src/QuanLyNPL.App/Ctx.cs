@@ -38,6 +38,16 @@ public sealed class Ctx
     /// <summary>Thông báo sau khi mã hóa dữ liệu cũ (hiện một lần khi mở).</summary>
     public List<string> StartupNotes { get; } = new();
 
+    /// <summary>
+    /// Sau khi đổi bản / cài gói tính năng: bản Khách hàng có Kho TP mà không có Kho NPL thì kho thành phẩm chạy độc lập
+    /// (nhập theo số lượng đơn như bản Lite, không cần NPL đã cấp).
+    /// </summary>
+    public void RefreshFeatures()
+    {
+        Fg.Standalone = Edition.IsLite || (Features.Enforced && !Features.Has(Features.Npl) && Features.Has(Features.Tp));
+        Edition.ApplyRights();
+    }
+
     public static string DefaultDataDir() =>
         Environment.GetEnvironmentVariable("QLNPL_DATA_DIR") is { Length: > 0 } d ? d
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Edition.DataFolder);
@@ -61,6 +71,8 @@ public sealed class Ctx
         Config = new(C); Delete = new(C); Wh = new(C); Dash = new(C, Stock); Pulse = new(C, Orders, Stock, Issue, Reports);
         Fg = new(C, Orders, Issue) { Standalone = Edition.IsLite };
         FgRep = new(C, Fg); FgPlan = new(C, Fg); Dlv = new(C, Orders, FgRep);
+        Features.Load(C);
+        RefreshFeatures();
         if (vault is not null)
         {
             var migrated = vault.MigrationNotes.Count > 0;

@@ -91,6 +91,7 @@ public sealed class BackupService(SqliteConnection c)
         // Ghi vào dữ liệu vừa phục hồi để biết dữ liệu đã được thay từ đâu và bản an toàn nằm ở đâu.
         using (MachineLock.Unlock())
             AuditLog.Write(c, "backup", "Phục hồi", Path.GetFileName(sourcePath), "Dữ liệu trước khi phục hồi: " + Path.GetFileName(safety), Path.GetFileName(sourcePath));
+        Features.Load(c);       // gói tính năng nằm trong dữ liệu phục hồi (gắn máy: của máy khác thì không dùng được)
         MachineLock.Check(c);   // dữ liệu phục hồi có thể là của máy khác → chỉ xem
         return safety;
     }

@@ -24,9 +24,9 @@ public class TrialTests
     static void As(MachineIdentity m, Action a)
     {
         var old = MachineIdentity.Current;
-        MachineIdentity.Current = m; MasterData.Locked = true;
+        MachineIdentity.Current = m; MasterData.Locked = true; MasterData.Bound = true;
         try { a(); }
-        finally { MachineIdentity.Current = old; MasterData.Locked = false; MachineLock.Reset(); }
+        finally { MachineIdentity.Current = old; MasterData.Locked = false; MasterData.Bound = false; MachineLock.Reset(); }
     }
 
     [Fact]

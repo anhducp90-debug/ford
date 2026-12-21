@@ -263,7 +263,7 @@ public sealed class DeleteService(SqliteConnection c)
     /// </summary>
     void RequireCanDeleteConfirmed(int confirmed, string what)
     {
-        if (confirmed > 0 && MasterData.Locked)
+        if (confirmed > 0 && MasterData.Bound)
             throw new BusinessException($"Bản Khách hàng không xóa {what} đã xác nhận ({confirmed} phiếu): chứng từ đã xác nhận là khóa. " +
                 "Dùng \"Hủy phiếu đã xác nhận\" (phiếu đảo, có lịch sử); muốn xóa hẳn dữ liệu chạy thử, dùng bản Quản trị.");
     }

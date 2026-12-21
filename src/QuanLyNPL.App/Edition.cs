@@ -20,7 +20,11 @@ public static class Edition
     public static bool IsLite { get; set; } = false;
 #endif
     /// <summary>Tự khai báo danh mục (khách hàng, mã hàng, chủng loại, lưới size): bản Quản trị và bản Lite.</summary>
-    public static bool CanDeclare => IsAdmin || IsLite;
+    public static bool CanDeclare => IsAdmin || IsLite || !QuanLyNPL.Data.Features.Enforced || QuanLyNPL.Data.Features.Has(QuanLyNPL.Data.Features.Core) && QuanLyNPL.Data.Features.Current is not null;
+    /// <summary>Tự khai báo NPL, nhà cung cấp, BOM & định mức: bản Quản trị, hoặc bản Khách hàng có gói Kho NPL.</summary>
+    public static bool CanDeclareNpl => IsAdmin || (!IsLite && CanDeclare && QuanLyNPL.Data.Features.Has(QuanLyNPL.Data.Features.Npl));
+    /// <summary>Bản Khách hàng (gói tính năng, gói cấu hình gắn máy).</summary>
+    public static bool IsCustomer => !IsAdmin && !IsLite;
     public static string Name => IsAdmin ? "GarmentStock - Quản trị cấu hình" : IsLite ? "GarmentStock Lite – Kho thành phẩm" : "GarmentStock - Quản Lý Nguyên Phụ Liệu";
     public static string ShortLabel => IsAdmin ? "BẢN QUẢN TRỊ" : IsLite ? "BẢN LITE" : "BẢN KHÁCH HÀNG";
     /// <summary>Dòng phụ dưới tên GarmentStock (menu trái, màn khóa).</summary>
@@ -28,5 +32,18 @@ public static class Edition
     /// <summary>Thư mục dữ liệu riêng cho từng bản (cài nhiều bản trên một máy không lẫn dữ liệu).</summary>
     public static string DataFolder => IsAdmin ? "QuanLyNPL_Admin" : IsLite ? "GarmentStock_Lite" : "QuanLyNPL";
     /// <summary>Đặt khóa dữ liệu khai báo ở tầng dữ liệu theo bản đang chạy.</summary>
-    public static void Apply() => QuanLyNPL.Data.MasterData.Locked = !CanDeclare;
+    public static void Apply()
+    {
+        QuanLyNPL.Data.MasterData.Bound = IsCustomer;
+        QuanLyNPL.Data.Features.Enforced = IsCustomer;   // gói tính năng chỉ áp dụng bản Khách hàng
+        ApplyRights();
+        if (App.X is { } x) x.RefreshFeatures();
+    }
+
+    /// <summary>Quyền khai báo theo gói tính năng (gọi lại sau khi cài gói / phục hồi dữ liệu): Core → khách hàng, mã hàng, chủng loại, lưới size; Kho NPL → NPL, BOM.</summary>
+    public static void ApplyRights()
+    {
+        QuanLyNPL.Data.MasterData.Locked = !CanDeclare;
+        QuanLyNPL.Data.MasterData.NplLocked = !CanDeclareNpl && !IsLite;
+    }
 }

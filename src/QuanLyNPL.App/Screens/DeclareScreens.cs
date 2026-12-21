@@ -80,7 +80,7 @@ public sealed class MaterialScreen : Screen
         var unassigned = X.Cat.UnassignedMaterials();
         return Ui.Col(
             unassigned.Count > 0 ? Ui.Banner($"Có {unassigned.Count} NPL chưa gán khách hàng: {string.Join(", ", unassigned.Take(10))}. Chọn NPL, chọn khách hàng rồi bấm \"Gán khách hàng\".", "warn") : null,
-            ReadOnlyNote("Danh mục NPL"), AdminOnly(Ui.Col(
+            ReadOnlyNote("Danh mục NPL", true), NplOnly(Ui.Col(
             Ui.Card("Khai báo / sửa NPL",
                 Ui.Row(Ui.Label("Khách hàng", true), cust, Ui.Label("Mã", true), code, Ui.Label("Tên", true), name, Ui.Label("ĐVT", true), unit, Ui.Label("Ghi chú"), note),
                 Ui.Row(
@@ -142,9 +142,9 @@ public sealed class MaterialScreen : Screen
                     }, primary: false)),
                 Ui.Hint("Cột: Mã NPL, Tên, ĐVT tồn, Ghi chú, Đơn vị nhập phụ (vd. kg), Hệ số quy đổi. Kiểm tra toàn bộ file trước khi ghi: có lỗi ở dòng nào thì báo theo số dòng và không ghi dòng nào.")))),
             WarehouseCard(),
-            AdminOnly(ConversionCard()),
+            NplOnly(ConversionCard()),
             Ui.Row(Ui.Label("Lọc theo khách hàng"), Ui.Combo(Opts.Customers(false, "Tất cả khách hàng"), _filter, 260, v => { _filter = v; Reload(); }),
-                _filter is not long fk || !Edition.IsAdmin ? null : Ui.BtnAsync("Xóa mọi NPL chưa dùng của khách hàng này", async () =>
+                _filter is not long fk || !Edition.CanDeclareNpl ? null : Ui.BtnAsync("Xóa mọi NPL chưa dùng của khách hàng này", async () =>
                 {
                     var kc = X.Q.Customers().First(k => k.Id == fk).Code;
                     if (!await Dialog.Confirm("Xóa NPL chưa dùng", $"Xóa hẳn mọi NPL của khách hàng {kc} CHƯA dùng ở BOM, phiếu kho, kiểm kê…?\nNPL đã dùng được giữ lại. Dùng khi nhập nhầm danh mục.", "Xóa", danger: true)) return;

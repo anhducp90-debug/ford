@@ -437,3 +437,27 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Dòng Cộng chỉ có khi các dòng cùng một ĐVT (không cộng lẫn m / cái / cuộn); nhiều ĐVT thì file ghi chú cách lọc.
      Không cộng cột tồn lũy kế, cột %, cột "tối đa"; bỏ qua dòng "Tồn đầu kỳ" / "Cộng..." có sẵn trong báo cáo.
    - Nhật ký thay đổi xuất với bộ phận "Quản trị hệ thống".
+
+33. Gói tính năng (bản Khách hàng) – Danh mục & định mức > Gói cấu hình mã hàng:
+   - 3 gói: Core (đơn hàng sản xuất, danh mục khách hàng / mã hàng / chủng loại / lưới size / nơi xuất - nhận,
+     việc cần làm), Kho NPL (NPL, BOM & định mức, nhập / xuất NPL, cấp phát cho tổ, kiểm kê, quyết toán,
+     báo cáo kho NPL, tổng quan NPL), Kho thành phẩm (nhập, đóng thùng / kiện, xuất, tồn, báo cáo TP).
+   - Mua gói nào thì mở toàn bộ tính năng của gói đó, gồm cả tự khai báo: Core -> khách hàng, mã hàng, chủng loại,
+     lưới size; Kho NPL -> NPL, nhà cung cấp, BOM & định mức. Vẫn cài được gói cấu hình của nhà cung cấp.
+   - Mỗi tính năng: vĩnh viễn hoặc đến ngày. Kho NPL / Kho TP dùng kèm Core (Core hết hạn thì cả hai tạm khóa).
+   - Tính năng chưa mua / hết hạn: menu vẫn hiện (mờ); bấm vào vẫn mở màn hình để xem, lọc, xuất Excel / PDF, nhưng
+     không lập / sửa chứng từ, không khai báo (nút bị khóa, có dòng "KHÓA TÍNH NĂNG"). Dữ liệu không mất.
+   - Việc cần làm báo trước 15 ngày khi sắp hết hạn, và báo khi đã hết hạn.
+   - Có Kho TP mà không có Kho NPL: kho thành phẩm nhập theo số lượng đơn (như bản Lite).
+   - Cài gói: "Chọn gói cấu hình (.qlnpl)..." -> chọn tệp gói tính năng -> xem trước -> "Cài gói tính năng".
+     Gói mới thay toàn bộ gói cũ; không cài lại gói cũ hơn. Gói gắn với máy: chép dữ liệu sang máy khác thì chỉ xem.
+   - Bản Quản trị: thẻ "Gói tính năng" – chọn máy, tích tính năng, Vĩnh viễn hoặc ngày hết hạn -> "Xuất gói tính năng...".
+
+34. Gói cấu hình nhiều mã hàng / theo khách hàng (bản Quản trị xuất, bản Khách hàng cài):
+   - "Theo mã hàng": tích một hoặc nhiều mã hàng (lọc theo khách hàng, Chọn tất cả / Bỏ chọn). 1 mã = gói lẻ như cũ
+     (có thể dùng thử); nhiều mã = một tệp, mỗi mã tăng phiên bản riêng.
+   - "Theo khách hàng": mọi mã hàng có BOM của khách + mọi NPL của khách (kể cả chưa dùng) + địa chỉ, điện thoại.
+     Mã hàng chưa có BOM được bỏ qua và báo lại. Đơn hàng, tồn kho, chứng từ không nằm trong gói.
+   - Cài: xem trước từng mã (mới / cập nhật vN / giống bản đã cài / lỗi) -> "Cài N mã hàng". Sao lưu trước khi cài;
+     mã nào lỗi thì không cài mã nào. Lịch sử cài ghi từng mã; về sau cập nhật lẻ một mã vẫn được.
+   - Liên hệ khách hàng chỉ điền khi máy khách chưa có (không ghi đè liên hệ khách tự sửa).

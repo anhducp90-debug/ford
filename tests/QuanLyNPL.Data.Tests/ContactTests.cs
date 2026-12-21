@@ -49,14 +49,14 @@ public class ContactTests
         using var f = new Fixture();
         var id = f.Cat.AddCustomer("KH_LH", "Khách liên hệ", "Quận 1", "0901234567");
         Assert.Equal(("Quận 1", "0901234567"), Contacts.OfCustomer(f.C, id));
-        MasterData.Locked = true;
+        MasterData.Locked = true; MasterData.Bound = true;
         try
         {
             Assert.Throws<BusinessException>(() => f.Cat.AddCustomer("KH_X", "Không được thêm"));
             f.Cat.UpdateCustomerContact(id, "Quận 3", "0281234567");
             Assert.Throws<BusinessException>(() => f.Cat.UpdateCustomerContact(id, null, "xyz"));
         }
-        finally { MasterData.Locked = false; }
+        finally { MasterData.Locked = false; MasterData.Bound = false; }
         var row = new Queries(f.C).Customers().Single(x => x.Id == id);
         Assert.Equal(("Quận 3", "0281234567"), (row.Address, row.Phone));
         Assert.Contains(new Queries(f.C).Audit(new AuditFilter()), a => a.Action == "Sửa liên hệ");

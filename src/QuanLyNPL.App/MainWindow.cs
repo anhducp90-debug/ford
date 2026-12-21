@@ -12,12 +12,18 @@ using QuanLyNPL.Core;
 namespace QuanLyNPL.App;
 
 /// <param name="Hidden">Không hiện ở menu trái (vẫn mở được từ cảnh báo / nút / tra cứu); hiện tạm khi đang mở.</param>
-public sealed record NavItem(string Title, Func<Screen> Make, bool Hidden = false);
-public sealed record Module(string Title, NavItem[] Items, string Icon = "");
+/// <param name="Feature">Tính năng cần có (gói tính năng, bản Khách hàng); null = theo phân hệ; "" = luôn dùng được.</param>
+public sealed record NavItem(string Title, Func<Screen> Make, bool Hidden = false, string? Feature = null);
+/// <param name="Feature">Tính năng của cả phân hệ (Core / Kho NPL / Kho TP); null = luôn dùng được.</param>
+public sealed record Module(string Title, NavItem[] Items, string Icon = "", string? Feature = null)
+{
+    public string? FeatureOf(NavItem i) => i.Feature is "" ? null : i.Feature ?? Feature;
+}
 
 public sealed class MainWindow : Window
 {
-    static NavItem R(string id, bool hidden = false) => new(ReportScreen.Kinds.First(k => k.Id == id).Title, () => new ReportScreen(id), hidden);
+    static NavItem R(string id, bool hidden = false, string? feature = null) => new(ReportScreen.Kinds.First(k => k.Id == id).Title, () => new ReportScreen(id), hidden, feature);
+    const string Core = QuanLyNPL.Data.Features.Core, Npl = QuanLyNPL.Data.Features.Npl, Tp = QuanLyNPL.Data.Features.Tp;
 
     /// <summary>
     /// Kiến trúc menu theo phân hệ nghiệp vụ kho NPL (cùng cây cho hai bản; bản Khách hàng xem danh mục định mức, nhận từ gói cấu hình).
@@ -41,26 +47,26 @@ public sealed class MainWindow : Window
 
     static Module[] Build(bool admin) => new[]
     {
-        new Module("Tổng quan", new NavItem[] { new("Tổng quan đơn hàng & NPL", () => new DashboardScreen()), new("Việc cần làm", () => new HomeScreen(), true), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home"),
+        new Module("Tổng quan", new NavItem[] { new("Tổng quan đơn hàng & NPL", () => new DashboardScreen(), Feature: Npl), new("Việc cần làm", () => new HomeScreen(), true), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home", Core),
         // Vòng đời đơn: lập đơn → kiểm tra đủ NPL → điều chỉnh → quyết toán & đóng.
-        new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new(OrderDetailScreen.ScreenTitle, () => new OrderDetailScreen(), true), new("Kiểm tra đáp ứng", () => new CheckScreen()), new("Điều chỉnh đơn", () => new AdjustScreen()),
-            new("Quyết toán & đóng đơn", () => new SettleScreen()), R("max", true), R("demand", true), R("fulfil", true) }, "orders"),
+        new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new(OrderDetailScreen.ScreenTitle, () => new OrderDetailScreen(), true), new("Kiểm tra đáp ứng", () => new CheckScreen(), Feature: Npl), new("Điều chỉnh đơn", () => new AdjustScreen()),
+            new("Quyết toán & đóng đơn", () => new SettleScreen(), Feature: Npl), R("max", true, Npl), R("demand", true, Npl), R("fulfil", true, Npl) }, "orders", Core),
         // NPL ra xưởng theo đơn: cấp → trả / cấp bổ sung → điều chuyển dư → cân đối, tiến độ, hao hụt của tổ.
         new Module("Cấp phát cho tổ", new NavItem[] { new("Cấp phát cho tổ", () => new IssueScreen()), new(ReturnScreen.ScreenTitle, () => new ReturnScreen()),
-            new("Điều chuyển NPL dư", () => new SurplusScreen()), new("Cân đối tổ", () => new BalanceScreen()), R("progress"), R("loss"), new("Cân đối cấp phát", () => new CarryScreen(), true) }, "out"),
+            new("Điều chuyển NPL dư", () => new SurplusScreen()), new("Cân đối tổ", () => new BalanceScreen()), R("progress"), R("loss"), new("Cân đối cấp phát", () => new CarryScreen(), true) }, "out", Npl),
         // Chứng từ kho NPL không theo tổ: nhập, xuất khác, chuyển khách hàng, kiểm kê.
         new Module("Kho NPL", new NavItem[] { new("Phiếu nhập", () => new ReceiptScreen()), new("Xuất khác", () => new OtherOutScreen()), new("Chuyển NPL giữa khách hàng", () => new TransferScreen()),
-            new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()) }, "in"),
+            new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()) }, "in", Npl),
         new Module("Báo cáo kho NPL", new NavItem[] { R("stock"), R("inout"), R("card"), R("hist"), R("receipt"), R("issue"), R("low"),
-            R("group", true), R("over", true), R("slow", true), R("supplier", true) }, "chart"),
+            R("group", true), R("over", true), R("slow", true), R("supplier", true) }, "chart", Npl),
         new Module("Kho thành phẩm", new NavItem[] { new("Tiến độ đóng gói", () => new FgDashboardScreen()), new("Nhập thành phẩm", () => new FgReceiptScreen()),
             new("Đóng thùng / kiện", () => new FgPackScreen()), new("Xuất thành phẩm", () => new FgShipScreen()), new("Tồn thành phẩm", () => new FgStockScreen()),
-            new("Báo cáo thành phẩm", () => new FgReportScreen()) }, "box"),
-        new Module("Danh mục & định mức", new NavItem[] { new("Khách hàng", () => new CustomerScreen()), new("Nguyên phụ liệu", () => new MaterialScreen()), new("Nhà cung cấp", () => new SupplierScreen(), true),
+            new("Báo cáo thành phẩm", () => new FgReportScreen()) }, "box", Tp),
+        new Module("Danh mục & định mức", new NavItem[] { new("Khách hàng", () => new CustomerScreen()), new("Nguyên phụ liệu", () => new MaterialScreen(), Feature: Npl), new("Nhà cung cấp", () => new SupplierScreen(), true, Npl),
             new("Nơi xuất / Nơi nhận", () => new PlaceScreen()), new("Mã hàng", () => new ProductScreen()), new("Chủng loại", () => new VariantScreen()), new("Lưới size", () => new GridScreen()),
-            new("BOM & định mức", () => new BomScreen()), R("norm"), new("Gói cấu hình mã hàng", () => new ConfigScreen()) }, "catalog"),
+            new("BOM & định mức", () => new BomScreen(), Feature: Npl), R("norm", false, Npl), new("Gói cấu hình mã hàng", () => new ConfigScreen(), Feature: "") }, "catalog", Core),
         new Module("Quản trị", new NavItem[] { new("Sao lưu / Phục hồi", () => new BackupScreen()), new("Bảo mật & khóa PIN", () => new SecurityScreen()),
-            new("Khóa sổ & kiểm tra dữ liệu", () => new ControlScreen()), new("Nhật ký thay đổi", () => new AuditScreen()), R("cfg"), new("Dọn dữ liệu", () => new PurgeScreen()) }, "admin"),
+            new("Khóa sổ & kiểm tra dữ liệu", () => new ControlScreen(), Feature: Npl), new("Nhật ký thay đổi", () => new AuditScreen()), R("cfg", false, Core), new("Dọn dữ liệu", () => new PurgeScreen()) }, "admin"),
     };
 
     /// <summary>Bộ icon nét (24×24) thống nhất cho menu.</summary>
@@ -360,6 +366,11 @@ public sealed class MainWindow : Window
                 };
                 b.Classes.Add("nav");
                 if (active) b.Classes.Add("active");
+                if (Modules[i].FeatureOf(Modules[i].Items[j]) is string nf && !QuanLyNPL.Data.Features.Has(nf))
+                {   // tính năng chưa cấp phép / hết hạn: vẫn hiện để khách biết, mờ đi
+                    b.Opacity = 0.55; b.Classes.Add("feature-locked");
+                    ToolTip.SetTip(b, QuanLyNPL.Data.Features.LockText(nf));
+                }
                 b.Click += (_, _) => Navigate(module, idx);
                 var bar = new Border { Width = 3, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 6, 6, 6), Background = active ? Ui.Teal : Brushes.Transparent };
                 items.Children.Add(new DockPanel { Children = { Dock(bar, Avalonia.Controls.Dock.Left), b } });
@@ -369,6 +380,7 @@ public sealed class MainWindow : Window
         _crumbMod.Text = Modules[module].Title;
         _crumbItem.Text = Modules[module].Items[item].Title;
         var s = screen ?? Modules[module].Items[item].Make();
+        s.Feature = Modules[module].FeatureOf(Modules[module].Items[item]);
         s.Reload();
         _content.Content = s;
     }

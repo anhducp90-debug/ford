@@ -63,7 +63,8 @@ public sealed class BackupScreen : Screen
                     var safety = X.Backup.Restore(p, X.BackupDir, code);
                     App.Main.Status("Đã phục hồi. Dữ liệu trước khi phục hồi được giữ ở bản sao lưu " + Path.GetFileName(safety) + (X.Vault is not null && code is not null ? " · dữ liệu đã mã hóa lại theo mã khôi phục của máy này." : "."), "ok");
                     App.Main.RefreshMachineLock();
-                    Reload();
+                    X.RefreshFeatures();   // gói tính năng của dữ liệu vừa phục hồi
+                    App.Main.Go("Sao lưu / Phục hồi");
                 }, danger: true))),
             Ui.Card("Các bản sao lưu tự động",
                 Ui.List(autos, new (string, Func<string, string>, bool)[] { ("Tệp", f => Path.GetFileName(f), false), ("Thời gian", f => Ui.DT(File.GetLastWriteTime(f)), false), ("KB", f => (new FileInfo(f).Length / 1024).ToString("#,##0"), true) }, maxHeight: 240)));

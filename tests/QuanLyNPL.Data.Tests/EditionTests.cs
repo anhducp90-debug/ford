@@ -14,7 +14,7 @@ public class EditionTests
         var (priv, pub) = ConfigService.NewKeyPair();
         var pkg = new ConfigService(vendor.C).Export(vendor.Prod, "MH1", null, priv, machineCode: MachineIdentity.Current.Code);
         using var cust = new Fixture();
-        MasterData.Locked = true;
+        MasterData.Locked = true; MasterData.Bound = true;
         try
         {
             Assert.Contains("Bản Khách hàng", Assert.Throws<BusinessException>(() => cust.Cat.AddMaterial("X", "X", "m", cust.Cust)).Message);
@@ -38,7 +38,7 @@ public class EditionTests
             Assert.Throws<BusinessException>(() => cust.Cat.SetProductActive(cust.Prod, false));
             Assert.Throws<BusinessException>(() => cust.Cat.SetMaterialActive("VAI", false));
         }
-        finally { MasterData.Locked = false; }
+        finally { MasterData.Locked = false; MasterData.Bound = false; }
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class EditionTests
         var inDoc = Convert.ToInt64(Db.Scalar(f.C, "SELECT id FROM stock_doc WHERE doc_no='N1'"));
         var d = f.IssueDraft(o, "X1"); f.Iss.FillActualFromSuggested(d); f.Stock.Confirm(d);
         var del = new DeleteService(f.C);
-        MasterData.Locked = true;
+        MasterData.Locked = true; MasterData.Bound = true;
         try
         {
             Assert.Contains("đã xác nhận", Assert.Throws<BusinessException>(() => del.DeleteOrder(o, true, "thử")).Message);
@@ -63,7 +63,7 @@ public class EditionTests
             f.Stock.Reverse(d, "Cấp nhầm", "H1");                                       // cách đúng: hủy bằng phiếu đảo
             Assert.Equal(100m, f.Stock.OnHand("VAI"));
         }
-        finally { MasterData.Locked = false; }
+        finally { MasterData.Locked = false; MasterData.Bound = false; }
         del.DeleteOrder(o, true, "Dữ liệu chạy thử");                                   // bản Quản trị: vẫn dọn được
     }
 }

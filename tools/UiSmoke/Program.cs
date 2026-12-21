@@ -325,6 +325,37 @@ Go("Cân đối tổ"); Shot(w, "901g_can_doi_to");
     cs.LoadPackage(pkgPath); Pump();   // khóa phát hành thật không khớp khóa thử → từ chối
     Expect((Dialog.LastMessage ?? w.StatusText).Contains("không do nhà cung cấp phát hành"), "gói ký bằng khóa không tin cậy bị từ chối");
     Shot(w, "907b_goi_cau_hinh_da_cai");
+
+    // Gói nhiều mã hàng: tích nhiều mã → một tệp; khách cài một lần (tất cả hoặc không mã nào)
+    Go("Gói cấu hình mã hàng"); cs = All<QuanLyNPL.App.Screens.ConfigScreen>().First();
+    var withBom = x.Q.Products().Where(p => x.Q.Boms(p.Id).Any(b => x.Q.BomVersions(b.Id).Count > 0)).ToList();
+    foreach (var cb in All<CheckBox>().Where(c => c.Classes.Contains("cfg-prod") && c.IsEnabled).Take(2).ToList()) { cb.IsChecked = true; Pump(); }
+    Expect(All<Button>().Any(b => b.Content as string == "Xuất gói…") && w.GetVisualDescendantsTexts().Any(t => t.StartsWith("2 mã hàng: xuất một tệp gói nhiều mã")), "gói nhiều mã: tích 2 mã hàng → xuất một tệp");
+    Shot(w, "907c_xuat_goi_nhieu_ma");
+    var multiPath = Path.Combine(dataDir, "goi_nhieu_ma.qlnpl");
+    var two = withBom.Take(2).Select(p => p.Id).ToList();
+    cs = All<QuanLyNPL.App.Screens.ConfigScreen>().First();
+    cs.ExportBundleTo(two, null, keyPath, multiPath, mThis.Code); Pump();
+    Expect(File.Exists(multiPath) && w.StatusText.StartsWith("Đã xuất gói 2 mã hàng"), "gói nhiều mã: đã xuất " + w.StatusText);
+    cs.LoadPackage(multiPath, new[] { pub }); Pump();
+    Shot(w, "907d_goi_nhieu_ma_xem_truoc");
+    var before = x.Config.Installed().Count;
+    Click("Cài 2 mã hàng");
+    Expect(x.Config.Installed().Count == before + 2, "gói nhiều mã: cài một lần, ghi lịch sử từng mã");
+    // Gói theo khách hàng: mọi mã hàng có BOM + mọi NPL + liên hệ của khách
+    Click("Theo khách hàng"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("KH01"))), "KH01");
+    Expect(w.GetVisualDescendantsTexts().Any(t => t.StartsWith("Gói gồm: khách hàng KH01")), "gói theo khách hàng: tóm tắt nội dung gói");
+    { var (w0, h0) = (w.Width, w.Height); w.Height = 2600; Pump(); Shot(w, "907e_xuat_goi_khach_hang"); w.Width = w0; w.Height = h0; Pump(); }
+    var custPath = Path.Combine(dataDir, "goi_khach_hang.qlnpl");
+    cs = All<QuanLyNPL.App.Screens.ConfigScreen>().First();
+    cs.ExportBundleTo(Array.Empty<long>(), x.Q.Customers().First(k => k.Code == "KH01").Id, keyPath, custPath, mThis.Code); Pump();
+    cs.LoadPackage(custPath, new[] { pub }); Pump();
+    Expect(w.GetVisualDescendantsTexts().Any(t => t.StartsWith("Gói ") && t.Contains("mã hàng – Khách hàng KH01")), "gói theo khách hàng: xem trước từng mã hàng");
+    Click("Hủy");
+    // Gói tính năng: chọn tính năng + hạn dùng (bản Quản trị)
+    Expect(All<CheckBox>().Any(c => c.Classes.Contains("feat-" + Features.Core) && !c.IsEnabled && c.IsChecked == true), "gói tính năng: Core bắt buộc");
+    { var (w0, h0) = (w.Width, w.Height); w.Height = 2600; Pump(); Shot(w, "907f_xuat_goi_tinh_nang"); w.Width = w0; w.Height = h0; Pump(); }
+    File.WriteAllText(Path.Combine(dataDir, "khoa_thu.pub"), pub);
 }
 // Xóa dữ liệu khai báo: NPL chưa dùng xóa được; NPL đã dùng bị chặn, nêu lý do
 {
@@ -704,6 +735,43 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Go("Gói cấu hình mã hàng"); RShot(Num() + "_ban_khach_hang_goi_cau_hinh");
     Expect(!HasBtn("Xuất gói…") && HasBtn("Chọn gói cấu hình (.qlnpl)…"), "bản Khách hàng: chỉ cài gói, không có xuất gói");
     Go("Cấp phát cho tổ"); RShot(Num() + "_ban_khach_hang_cap_phat");
+    // ---- Gói tính năng: chưa cài → mọi phần hiện trên menu nhưng màn hình chỉ xem ----
+    var fpub = File.ReadAllText(Path.Combine(dataDir, "khoa_thu.pub")); var fkey = File.ReadAllText(Path.Combine(dataDir, "khoa_thu.pem"));
+    Features.Load(x.C, new[] { fpub }); x.RefreshFeatures(); w.RefreshMachineLock();
+    Go("Phiếu nhập");
+    Expect(HasText("KHÓA TÍNH NĂNG") && All<Button>().Where(b => (b.Content as string ?? "").StartsWith("Lưu") || (b.Content as string ?? "").StartsWith("Xác nhận")).All(b => !b.IsEnabled)
+        && All<Button>().Any(b => b.Classes.Contains("primary") && !b.IsEnabled)
+        && All<Button>().Any(b => b.Classes.Contains("feature-locked")), "gói tính năng: chưa cài → menu vẫn hiện (mờ), màn hình chỉ xem, nút thao tác bị khóa");
+    RShot(Num() + "_tinh_nang_chua_cai");
+    try { x.Stock.CreateDraft("IN", "TN-01", new[] { (x.Q.Materials().First().Code, 1m) }); Expect(false, "gói tính năng: tầng dữ liệu chặn"); }
+    catch (BusinessException ex) { Expect(ex.Message.Contains("chưa được cấp phép"), "gói tính năng: tầng dữ liệu chặn lập phiếu NPL khi chưa có gói"); }
+    string InstallLicense(IEnumerable<FeatureGrant> g, string file)
+    {
+        var path = Path.Combine(dataDir, file);
+        File.WriteAllBytes(path, Features.Export(x.C, MachineIdentity.Current.Code, g, "Gói thử", null, fkey));
+        Go("Gói cấu hình mã hàng");
+        All<QuanLyNPL.App.Screens.ConfigScreen>().First().LoadPackage(path, new[] { fpub }); Pump();
+        return path;
+    }
+    // Core + Kho TP (TP còn 10 ngày), chưa có Kho NPL
+    InstallLicense(new[] { new FeatureGrant(Features.Core, null), new FeatureGrant(Features.Tp, DateTime.Today.AddDays(10)) }, "tn1.qlnpl");
+    RShot(Num() + "_tinh_nang_xem_truoc");
+    Click("Cài gói tính năng");
+    Expect(Features.Has(Features.Core) && Features.Has(Features.Tp) && !Features.Has(Features.Npl) && x.Fg.Standalone,
+        "gói tính năng Core + Kho TP: cài xong; không có Kho NPL → kho thành phẩm nhập theo số lượng đơn");
+    RShot(Num() + "_tinh_nang_da_cai");
+    Expect(x.Flow.Safety().Any(t => t.Title.Contains("Kho thành phẩm sắp hết hạn: còn 10 ngày")), "gói tính năng: Việc cần làm báo sắp hết hạn");
+    Go("Nhập thành phẩm"); Expect(!HasText("KHÓA TÍNH NĂNG"), "gói tính năng: Kho TP dùng được");
+    Go("Phiếu nhập"); Expect(HasText("KHÓA TÍNH NĂNG"), "gói tính năng: Kho NPL vẫn chỉ xem");
+    Go("Khách hàng"); Expect(HasBtn("Lưu khách hàng"), "gói tính năng Core: tự khai báo khách hàng, mã hàng, lưới size");
+    Go("Nguyên phụ liệu"); Expect(!HasBtn("Lưu NPL mới") && HasText("KHÓA TÍNH NĂNG"), "gói tính năng: chưa có Kho NPL → NPL chỉ xem");
+    // Đủ 3 tính năng, vĩnh viễn
+    InstallLicense(new[] { new FeatureGrant(Features.Core, null), new FeatureGrant(Features.Npl, null), new FeatureGrant(Features.Tp, null) }, "tn2.qlnpl");
+    Click("Cài gói tính năng");
+    Expect(Features.Has(Features.Npl) && !x.Fg.Standalone, "gói tính năng đủ: Kho NPL dùng được, kho TP nhập theo NPL đã cấp");
+    Go("Nguyên phụ liệu"); Expect(HasBtn("Lưu NPL mới") && !HasText("KHÓA TÍNH NĂNG"), "gói tính năng Kho NPL: tự khai báo NPL");
+    Go("BOM & định mức"); Expect(!HasText("chỉ xem – nhận từ gói cấu hình"), "gói tính năng Kho NPL: tự khai báo BOM & định mức");
+    RShot(Num() + "_tinh_nang_khai_bao_bom");
     // Ảnh cho website: giao diện thật của bản Khách hàng (không chỉnh sửa; chọn màn hình thể hiện kết quả, không chụp phần khai báo định mức)
     var webDir = Path.Combine(outDir, "web"); Directory.CreateDirectory(webDir);
     foreach (var (screen, file) in new[] { ("Việc cần làm", "viec-can-lam"), ("Đơn hàng", "don-hang"), ("Định mức một bộ", "bom-ma-tran"), ("Cấp phát cho tổ", "cap-phat"),
@@ -746,6 +814,8 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     }
     Go("Số bộ tối đa sản xuất được"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))), "DH-0412");
     Expect(!All<TextBlock>().Any(t => (t.Text ?? "").Contains("Đáp ứng %:") || (t.Text ?? "").Contains("Số bộ tối đa theo mã:")), "số bộ tối đa: không cộng cột % và số bộ tối đa");
+    // bỏ gói tính năng: các kiểm tra bên dưới là bản Khách hàng chưa mua gói (chỉ nhận dữ liệu từ gói cấu hình)
+    Db.Exec(x.C, "DELETE FROM app_setting WHERE key='feature_license'"); Features.Load(x.C, new[] { fpub }); x.RefreshFeatures();
     Go("Việc cần làm"); Expect(x.Flow.Setup().Any(st => st.Title.StartsWith("Gửi Mã máy cho nhà cung cấp, cài gói cấu hình")), "bản Khách hàng: hướng dẫn bắt đầu = cài gói cấu hình");
     var kid = x.Q.Customers().First().Id;
     try { x.Cat.AddMaterial("KH_CHAN", "Thử", "m", kid); Expect(false, "bản Khách hàng: tầng dữ liệu chặn thêm NPL"); }

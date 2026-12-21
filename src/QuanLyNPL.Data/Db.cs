@@ -168,6 +168,7 @@ public static class Db
     public static int Exec(SqliteConnection c, string sql, SqliteTransaction? tx = null, params (string, object?)[] p)
     {
         MachineLock.Guard(sql);
+        Features.Guard(sql);
         using var cmd = Cmd(c, sql, tx, p);
         try { return cmd.ExecuteNonQuery(); }
         catch (SqliteException ex) when (ex.SqliteErrorCode == 19 && ex.Message.Contains("UNIQUE"))

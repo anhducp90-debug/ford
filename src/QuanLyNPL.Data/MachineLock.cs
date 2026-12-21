@@ -39,7 +39,7 @@ public static class MachineLock
     public static void Check(SqliteConnection c, IEnumerable<string>? trusted = null)
     {
         ViewOnly = false; Reason = null; Missing = new();
-        if (!MasterData.Locked) return;
+        if (!MasterData.Bound) return;
         var me = MachineIdentity.Current;
         var latest = Db.Query(c, """
             SELECT config_id, version, machine, machine_sig FROM config_install ci
@@ -55,7 +55,7 @@ public static class MachineLock
                                         $"Dữ liệu này có gói cấu hình không cấp cho máy này ({me.Short})") +
                      $" – chỉ xem. Cần gói cấp cho máy này: {string.Join(", ", Missing)}.";
         }
-        else if (latest.Count == 0 && Convert.ToInt64(Db.Scalar(c, "SELECT COUNT(*) FROM product")) > 0)
+        else if (latest.Count == 0 && Features.Current is null && Convert.ToInt64(Db.Scalar(c, "SELECT COUNT(*) FROM product")) > 0)   // tự khai báo khi có gói tính năng của máy này: hợp lệ
             Reason = $"Dữ liệu có mã hàng nhưng không có gói cấu hình nào cấp cho máy này ({me.Short}) – chỉ xem. Cần cài gói cấu hình cấp cho máy này.";
         ViewOnly = Reason is not null;
     }
@@ -64,8 +64,8 @@ public static class MachineLock
     public static void Reset() { ViewOnly = false; Reason = null; Missing = new(); }
 
     /// <summary>Mở tạm khi cài gói cấu hình (cài gói cấp cho máy này là cách thoát chế độ chỉ xem).</summary>
-    public static IDisposable Unlock() { Interlocked.Increment(ref _open); return new Scope(); }
-    sealed class Scope : IDisposable { bool _done; public void Dispose() { if (!_done) { _done = true; Interlocked.Decrement(ref _open); } } }
+    public static IDisposable Unlock() { Interlocked.Increment(ref _open); return new Scope(Features.Unlock()); }
+    sealed class Scope(IDisposable f) : IDisposable { bool _done; public void Dispose() { if (!_done) { _done = true; Interlocked.Decrement(ref _open); f.Dispose(); } } }
 
     /// <summary>Chặn câu lệnh ghi khi chỉ xem (trừ thiết lập giao diện trong app_setting, PRAGMA, VACUUM sao lưu).</summary>
     internal static void Guard(string sql)
