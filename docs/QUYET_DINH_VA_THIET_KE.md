@@ -714,7 +714,7 @@ Chủ dự án báo (ảnh màn Đóng thùng / kiện): size đầu chọn dãy
 
 Chủ dự án yêu cầu: "kiểm tra form mẫu báo cáo khi xuất file của KHO TP, cần có đầy đủ thông tin như một phiếu báo cáo hoàn chỉnh". Trước đây file xuất chỉ có tiêu đề, dòng lọc và bảng.
 1. `ReportTable` thêm `Dept` (bộ phận) và `Signers` (chức danh ký). Bảng có `Dept` thì `ReportExporter` xuất theo mẫu đầy đủ; báo cáo khác giữ như cũ.
-2. Mẫu: tên đơn vị / địa chỉ / điện thoại (`ReportOrg` từ Thông tin đơn vị), bộ phận, ngày giờ lập, số dòng; tên báo cáo in hoa giữa trang; kỳ / phạm vi lọc; bảng có STT, kẻ khung, dòng Cộng (bỏ cột %, cột số thứ tự thùng); khối ký "ngày .. tháng .. năm .." + Người lập biểu, Thủ kho thành phẩm, Kế toán trưởng, Giám đốc.
+2. Mẫu: tên đơn vị / địa chỉ / điện thoại (`ReportOrg` từ Thông tin đơn vị), bộ phận, ngày giờ lập, số dòng; tên báo cáo in hoa giữa trang; kỳ / phạm vi lọc; bảng có STT, kẻ khung, dòng Cộng (bỏ cột %, cột số thứ tự thùng); khối ký "ngày .. tháng .. năm .." + Người lập, Thủ kho, Kế hoạch, P. TGĐ (đổi ở mục 57).
 3. Báo cáo tồn ghi "Số liệu tại thời điểm lập" và phạm vi đơn hàng ("Mọi đơn hàng" hoặc số đơn – mã hàng).
 4. Excel: dòng Cộng là công thức SUM, cố định dòng tiêu đề, in A4 ngang vừa 1 trang ngang, lặp tiêu đề cột, số trang ở chân trang.
 5. Chủ dự án bổ sung: "Trên báo cáo phải có thông tin Khách hàng, Mã hàng, Đơn hàng, ngày đặt, hạn giao".
@@ -722,3 +722,14 @@ Chủ dự án yêu cầu: "kiểm tra form mẫu báo cáo khi xuất file củ
    - `ReportTable.Info`: khi lọc một đơn, đầu báo cáo (file xuất và màn hình) có khung Khách hàng (mã – tên), Mã hàng (mã – tên), Đơn hàng, Ngày đặt, Hạn giao, Số bộ đơn; lọc một khách thì ghi khách hàng. Packing list luôn có khung này.
    - Mã đọc báo cáo dùng `ReportTable.Val(row, "tên cột")`, không phụ thuộc vị trí cột.
 6. Đề xuất (chưa làm, chờ duyệt): áp dụng cùng mẫu cho các báo cáo kho NPL.
+
+## 57. Chân chữ ký thống nhất theo loại phiếu / báo cáo (12/2026)
+
+Chủ dự án: "Thay toàn bộ chân chữ ký bao gồm: Người lập / Thủ Kho / Kế Hoạch / P. TGD / Bên nhận. Tùy vào loại báo cáo, loại phiếu để sử dụng chân chữ ký phù hợp".
+1. Một nơi khai báo: `Signatures` (Data). Bỏ các chức danh cũ (Người lập phiếu, Người giao hàng, Người nhận hàng, Phụ trách bộ phận, Tổ trưởng nhận, Người cắt / cấp, Người lập biểu, Kế toán trưởng, Giám đốc).
+2. Bộ chữ ký:
+   - `Issue` – phiếu xuất có hàng giao đi (cấp phát, xuất bù, chuyển NPL – phiếu xuất, xuất thành phẩm): Người lập, Thủ kho, Kế hoạch, P. TGĐ, Bên nhận.
+   - `Receipt` – phiếu nhập kho (nhập NPL, nhận chuyển, trả về kho, điều chỉnh tăng / giảm, nhập thành phẩm): Người lập, Thủ kho, Kế hoạch, P. TGĐ (kho là bên nhận).
+   - `Report` – mọi báo cáo xuất theo mẫu đầy đủ: Người lập, Thủ kho, Kế hoạch, P. TGĐ.
+   - `Handover` – phiếu cắt kèm cấp phát, packing list: Người lập, Thủ kho, Bên nhận.
+3. "P. TGD" trong yêu cầu hiểu là P. TGĐ (Phó Tổng giám đốc). Tiếng Nga: Составил, Кладовщик, Отдел планирования, Зам. ген. директора, Получатель.

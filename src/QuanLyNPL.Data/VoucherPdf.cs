@@ -157,7 +157,7 @@ public static class VoucherPdf
                 }
                 col.Item().PaddingTop(26).Row(r =>
                 {
-                    foreach (var who in new[] { "Người lập phiếu", isIn ? "Người giao hàng" : "Thủ kho", isIn ? "Thủ kho" : "Người nhận hàng", "Phụ trách bộ phận" })
+                    foreach (var who in isIn || d.Type == "ADJUST_DOWN" ? Signatures.Receipt : Signatures.Issue)
                         r.RelativeItem().Column(cc =>
                         {
                             cc.Item().AlignCenter().Text(who).Bold();
@@ -241,7 +241,7 @@ public static class VoucherPdf
             col.Item().PaddingTop(4).Text("SL cần cắt / cấp = SL / SP × số sản phẩm của phiếu, theo định mức (chưa gồm hao hụt). Thực cấp (đã gồm hao hụt) ghi dưới tên NPL.").Italic().FontSize(8).FontColor(Colors.Grey.Darken2);
             col.Item().PaddingTop(16).Row(r =>
             {
-                foreach (var who in new[] { "Thủ kho", "Tổ trưởng nhận", "Người cắt / cấp" })
+                foreach (var who in Signatures.Handover)
                     r.RelativeItem().Column(cc =>
                     {
                         cc.Item().AlignCenter().Text(who).Bold();

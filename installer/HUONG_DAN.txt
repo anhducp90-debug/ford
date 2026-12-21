@@ -418,5 +418,12 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      đầu báo cáo có thêm khung: Khách hàng (mã - tên), Mã hàng (mã - tên), Đơn hàng, Ngày đặt, Hạn giao, Số bộ đơn;
      chọn một khách hàng thì khung ghi tên khách hàng.
    - Bảng: cột STT, kẻ khung, dòng "Cộng" các cột số lượng (Excel dùng công thức SUM), tiêu đề cột lặp lại mỗi trang.
-   - Cuối báo cáo: "......., ngày .. tháng .. năm ..", chữ ký Người lập biểu - Thủ kho thành phẩm - Kế toán trưởng - Giám đốc.
+   - Cuối báo cáo: "......., ngày .. tháng .. năm ..", chữ ký Người lập - Thủ kho - Kế hoạch - P. TGĐ.
    - Excel đặt sẵn in khổ A4 ngang, vừa 1 trang chiều ngang, số trang ở chân trang.
+
+31. Chân chữ ký trên phiếu và báo cáo (chức danh: Người lập / Thủ kho / Kế hoạch / P. TGĐ / Bên nhận):
+   - Phiếu xuất có hàng giao đi (cấp phát, xuất bù, chuyển NPL, xuất thành phẩm): Người lập, Thủ kho, Kế hoạch, P. TGĐ, Bên nhận.
+   - Phiếu nhập kho (nhập NPL, nhận chuyển, trả về kho, nhập thành phẩm), phiếu điều chỉnh: Người lập, Thủ kho, Kế hoạch, P. TGĐ.
+   - Báo cáo xuất file: Người lập, Thủ kho, Kế hoạch, P. TGĐ.
+   - Phiếu cắt kèm cấp phát, packing list (đi theo hàng): Người lập, Thủ kho, Bên nhận.
+   - Phiếu / packing list tiếng Nga: Составил, Кладовщик, Отдел планирования, Зам. ген. директора, Получатель.

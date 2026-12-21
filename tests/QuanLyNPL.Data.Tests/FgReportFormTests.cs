@@ -42,7 +42,11 @@ public class FgReportFormTests
         Assert.Contains(mv.Title.ToUpperInvariant(), all);
         Assert.Contains("STT", all);
         Assert.Contains("Cộng", all);
-        Assert.Contains("Thủ kho thành phẩm", all);
+        Assert.Equal(new[] { "Người lập", "Thủ kho", "Kế hoạch", "P. TGĐ" }, mv.Signers);
+        foreach (var who in Signatures.Report) Assert.Contains(who, all);
+        Assert.DoesNotContain("Bên nhận", all);                                                  // báo cáo không có bên nhận
+        Assert.Equal(new[] { "Người lập", "Thủ kho", "Kế hoạch", "P. TGĐ", "Bên nhận" }, Signatures.Issue);
+        Assert.Equal("Зам. ген. директора", Signatures.Ru(Signatures.PTgd));
         Assert.Contains("(Ký, ghi rõ họ tên)", all);
         var sumCell = ws.CellsUsed().First(c => c.HasFormula);
         Assert.Equal(120m, (decimal)sumCell.Value.GetNumber());                                  // Cộng nhập (chiếc) = 60 áo + 60 quần

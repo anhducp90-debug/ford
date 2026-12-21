@@ -39,10 +39,6 @@ public static class FgVoucherPdf
         ["qty"] = ("Số lượng (chiếc)", "Количество (шт.)"),
         ["THUNG"] = ("Thùng", "Коробка"),
         ["KIEN"] = ("Kiện", "Тюк"),
-        ["s1"] = ("Người lập phiếu", "Составил"),
-        ["s2"] = ("Thủ kho", "Кладовщик"),
-        ["s3"] = ("Người nhận hàng", "Получил"),
-        ["s3in"] = ("Người giao hàng", "Сдал"),
         ["sign"] = ("(Ký, ghi rõ họ tên)", "(подпись, Ф.И.О.)"),
         ["summary"] = ("Tổng: {0} thùng/kiện, {1} bộ", "Итого: мест – {0}, комплектов – {1}"),
         ["delivery"] = ("Đợt giao:", "Партия поставки:"),
@@ -67,6 +63,7 @@ public static class FgVoucherPdf
     public static void GeneratePacking(SqliteConnection c, FinishedGoodsService fg, long orderId, string lang, Stream output, long? docId = null)
     {
         string L(string k) => lang == Ru ? T[k].ru : T[k].vi;
+        string Who(string w) => lang == Ru ? Signatures.Ru(w) : w;
         var company = new CompanyInfo(c);
         var o = new Queries(c).Orders().FirstOrDefault(x => x.Id == orderId) ?? throw new BusinessException("Đơn hàng không tồn tại.");
         var product = Db.Query(c, "SELECT p.code||' – '||p.name FROM product p WHERE p.id=$p", r => r.GetString(0), null, ("$p", o.ProductId)).FirstOrDefault() ?? o.ProductCode;
@@ -156,7 +153,7 @@ public static class FgVoucherPdf
                 col.Item().PaddingTop(4).Text(string.Format(L("summary"), N(packs.Count), N(packs.Sum(x => x.Sets)))).Italic().FontSize(9);
                 col.Item().PaddingTop(28).Row(r =>
                 {
-                    foreach (var who in new[] { L("s1"), L("s2"), L("s3") })
+                    foreach (var who in Signatures.Handover.Select(Who))
                         r.RelativeItem().Column(cc =>
                         {
                             cc.Item().AlignCenter().Text(who).Bold();
@@ -171,6 +168,7 @@ public static class FgVoucherPdf
     public static void Generate(SqliteConnection c, FinishedGoodsService fg, long docId, string lang, Stream output)
     {
         string L(string k) => lang == Ru ? T[k].ru : T[k].vi;
+        string Who(string w) => lang == Ru ? Signatures.Ru(w) : w;
         var d = fg.Docs().FirstOrDefault(x => x.Id == docId) ?? throw new BusinessException("Phiếu không tồn tại.");
         var company = new CompanyInfo(c);
         var o = new Queries(c).Orders().First(x => x.Id == d.OrderId);
@@ -288,7 +286,7 @@ public static class FgVoucherPdf
                 }
                 col.Item().PaddingTop(28).Row(r =>
                 {
-                    foreach (var who in new[] { L("s1"), d.Type == "OUT" ? L("s2") : L("s3in"), d.Type == "OUT" ? L("s3") : L("s2") })
+                    foreach (var who in (d.Type == "OUT" ? Signatures.Issue : Signatures.Receipt).Select(Who))
                         r.RelativeItem().Column(cc =>
                         {
                             cc.Item().AlignCenter().Text(who).Bold();

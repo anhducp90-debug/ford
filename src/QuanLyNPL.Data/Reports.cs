@@ -8,7 +8,7 @@ public sealed record ReportTable(string Title, IReadOnlyList<string> Filters, IR
 {
     /// <summary>Bộ phận lập báo cáo (vd. "Kho thành phẩm"). Có giá trị thì file xuất theo mẫu báo cáo đầy đủ: thông tin đơn vị, ngày lập, STT, dòng Cộng, chữ ký.</summary>
     public string? Dept { get; init; }
-    /// <summary>Các chức danh ký cuối báo cáo (mặc định: Người lập biểu, Thủ kho, Kế toán trưởng, Giám đốc).</summary>
+    /// <summary>Các chức danh ký cuối báo cáo (mặc định: Signatures.Report).</summary>
     public IReadOnlyList<string>? Signers { get; init; }
     /// <summary>Khối thông tin in đầu báo cáo (vd. Khách hàng, Mã hàng, Đơn hàng, Ngày đặt, Hạn giao khi báo cáo cho một đơn).</summary>
     public IReadOnlyList<(string Label, string Value)>? Info { get; init; }

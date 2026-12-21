@@ -68,7 +68,7 @@ public static class ReportExporter
     }
 
     // ---------- Mẫu báo cáo đầy đủ (báo cáo có bộ phận, vd. Kho thành phẩm) ----------
-    public static readonly string[] DefaultSigners = { "Người lập biểu", "Thủ kho", "Kế toán trưởng", "Giám đốc" };
+    public static IReadOnlyList<string> DefaultSigners => Signatures.Report;
 
     /// <summary>Cột cộng được: toàn số, không phải tỷ lệ % / số thứ tự.</summary>
     internal static bool[] Summable(ReportTable t) => t.Headers.Select((h, i) =>

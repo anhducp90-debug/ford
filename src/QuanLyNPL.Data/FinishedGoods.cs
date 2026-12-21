@@ -703,7 +703,7 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
     /// <summary>Tồn theo chủng loại × size (chiếc chưa đóng thùng).</summary>
     /// <summary>Báo cáo kho thành phẩm xuất theo mẫu đầy đủ (thông tin đơn vị, ngày lập, STT, dòng Cộng, chữ ký).</summary>
     public const string ReportDept = "Kho thành phẩm";
-    public static readonly string[] ReportSigners = { "Người lập biểu", "Thủ kho thành phẩm", "Kế toán trưởng", "Giám đốc" };
+    public static IReadOnlyList<string> ReportSigners => Signatures.Report;
 
     /// <summary>Năm cột thông tin đơn đứng đầu mọi báo cáo kho thành phẩm.</summary>
     public static readonly string[] OrderHeads = { "Khách hàng", "Mã hàng", "Đơn hàng", "Ngày đặt", "Hạn giao" };
