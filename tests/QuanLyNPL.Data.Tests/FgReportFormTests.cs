@@ -85,7 +85,7 @@ public class FgReportFormTests
         ReportExporter.ToPdf(mv, pdf, org);
         Assert.True(pdf.Length > 1000);
         if (Environment.GetEnvironmentVariable("QLNPL_SAMPLE_DIR") is { Length: > 0 } dir) { File.WriteAllBytes(Path.Combine(dir, "mau_bc_tp.pdf"), pdf.ToArray()); File.WriteAllBytes(Path.Combine(dir, "mau_bc_tp.xlsx"), ms.ToArray()); }   // xem mẫu bằng mắt
-        // Báo cáo khác (không có bộ phận) vẫn xuất như cũ
+        // Bảng không gắn bộ phận vẫn xuất theo mẫu (bỏ dòng bộ phận)
         using var plain = new MemoryStream();
         ReportExporter.ToExcel(new ReportTable("X", Array.Empty<string>(), new[] { "A" }, new List<object?[]> { new object?[] { 1m } }), plain);
         Assert.True(plain.Length > 0);

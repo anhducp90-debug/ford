@@ -6,6 +6,11 @@ using Xunit;
 /// <summary>Cấp phát theo nơi nhận + loại BOM + số lượng sản phẩm theo size (không vượt đơn), cân đối theo nơi nhận, bù, trả, điều chuyển dư, quyết toán.</summary>
 public class PlaceBalanceTests
 {
+    /// <summary>Lượng đã cấp ròng cho đơn trên mọi nơi nhận (sổ cân đối: cấp − hao hụt).</summary>
+    static decimal IssuedNet(Microsoft.Data.Sqlite.SqliteConnection c, long orderId, string code) =>
+        Db.Query(c, "SELECT l.issued,l.loss FROM carry_ledger l JOIN material m ON m.id=l.material_id WHERE l.order_id=$o AND m.code=$c",
+            r => Db.D(r.GetString(0)) - Db.D(r.GetString(1)), null, ("$o", orderId), ("$c", code)).Sum();
+
     // Đơn 10 bộ size 110/56. BOM: Tổ cắt VAI 1/SP (áo, quần) → 2/bộ; Sản xuất áo CHI 0,5/SP; Đóng gói theo bộ KHOA 1/bộ.
     static (Fixture f, IssueService iss, long o) Setup(decimal sets = 10, bool quanSx = false)
     {
@@ -164,7 +169,7 @@ public class PlaceBalanceTests
         var b2 = iss.CreateSupplement(d1, "B2", new[] { ("VAI", 3m) }, SupplementKind.BuHaoHut, "Hỏng hóc"); f.Stock.Confirm(b2);   // cắt hỏng
         Assert.Equal(0m, f.Closing(o, "VAI", "CAT"));                            // hao hụt không làm số dư dương
         Assert.Equal(477m, f.Stock.OnHand("VAI"));                              // nhưng vẫn trừ tồn kho
-        Assert.Equal(20m, f.Stock.IssuedNet(o, "VAI"));                         // đã cấp ròng không tính phần hao hụt
+        Assert.Equal(20m, IssuedNet(f.C, o, "VAI"));                         // đã cấp ròng không tính phần hao hụt
         var loss = new ReportService(f.C, f.Orders, f.Stock).LossReport(new ReportFilter(OrderId: o)).Rows.Single();
         Assert.Equal((3m, 15m), ((decimal)loss[7]!, (decimal)loss[8]!));        // 3/20 = 15%
         Assert.Equal("Hỏng hóc", loss[9]);
@@ -373,7 +378,7 @@ public class PlaceBalanceTests
         Db.Migrate(c);
         var st = new StockService(c);
         Assert.Equal(2m, st.CarryClosing(1, 1, "ALL", null));
-        Assert.Equal(12m, st.IssuedNet(1, "M"));
+        Assert.Equal(12m, IssuedNet(c, 1, "M"));
         var s = new IssueService(c, new OrderService(c), st).Settlement(1).Single();
         Assert.Equal((10m, 2m), (s.Demand, s.Balance));
     }

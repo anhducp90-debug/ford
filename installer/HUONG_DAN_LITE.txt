@@ -124,3 +124,6 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
    - Báo cáo xuất file: Người lập, Thủ kho, Kế hoạch, P. TGĐ.
    - Phiếu cắt kèm cấp phát, packing list (đi theo hàng): Người lập, Thủ kho, Bên nhận.
    - Phiếu / packing list tiếng Nga: Составил, Кладовщик, Отдел планирования, Зам. ген. директора, Получатель.
+
+14. Mẫu xuất file thống nhất: mọi bảng xuất Excel / PDF có tên đơn vị, bộ phận "Kho thành phẩm", ngày lập,
+   tên báo cáo theo tiêu đề khung, STT, dòng Cộng, chữ ký. Phiếu PDF cùng đầu phiếu và chân trang (dấu máy, số trang).

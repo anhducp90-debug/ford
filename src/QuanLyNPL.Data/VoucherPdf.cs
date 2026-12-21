@@ -57,14 +57,12 @@ public static class VoucherPdf
             {
                 r.RelativeItem().Column(col =>
                 {
-                    col.Item().Text(company.Name.Length > 0 ? company.Name : "(Tên đơn vị – khai báo ở Quản trị)").Bold();
-                    if (company.Address.Length > 0) col.Item().Text(company.Address);
-                    if (company.Phone.Length > 0) col.Item().Text("ĐT: " + company.Phone);
+                    PdfForm.Company(col, company);
                 });
                 r.ConstantItem(170).AlignRight().Column(col =>
                 {
                     col.Item().AlignRight().Text($"Số: {d.DocNo}").Bold();
-                    col.Item().AlignRight().Text($"Ngày {date:dd} tháng {date:MM} năm {date:yyyy}");
+                    col.Item().AlignRight().Text(PdfForm.Date(date));
                     if (d.Status == "DRAFT") col.Item().AlignRight().Text("BẢN NHÁP – CHƯA XÁC NHẬN").FontColor(Colors.Red.Medium).Bold();
                 });
             });
@@ -165,7 +163,7 @@ public static class VoucherPdf
                         });
                 });
             });
-            p.Footer().Row(fr => { fr.RelativeItem().Text(MachineIdentity.Stamp).FontSize(7).FontColor(Colors.Grey.Medium); fr.RelativeItem().AlignRight().Text(x => { x.Span("Trang ").FontSize(8); x.CurrentPageNumber().FontSize(8); x.Span(" / ").FontSize(8); x.TotalPages().FontSize(8); }); });
+            PdfForm.Footer(p);
         });
         if (cuts.Count > 0) doc.Page(p => CutPage(p, d, company, qtyText, cuts, lines));
         }).GeneratePdf(output);
@@ -249,6 +247,6 @@ public static class VoucherPdf
                     });
             });
         });
-        p.Footer().Row(fr => { fr.RelativeItem().Text(MachineIdentity.Stamp).FontSize(7).FontColor(Colors.Grey.Medium); fr.RelativeItem().AlignRight().Text(x => { x.Span($"{d.DocNo} · trang ").FontSize(8); x.CurrentPageNumber().FontSize(8); x.Span(" / ").FontSize(8); x.TotalPages().FontSize(8); }); });
+        PdfForm.Footer(p, d.DocNo);
     }
 }

@@ -590,7 +590,7 @@ public sealed class FgShipScreen : Screen
     {
         if (!App.X.Dlv.HasSchedule(orderId)) return null;
         var st = App.X.Dlv.Status(orderId);
-        var next = st.FirstOrDefault(s => s.Left > 0);
+        var next = App.X.Dlv.NextOpen(orderId);
         var opts = new List<Opt<long?>> { new("Tự động – " + (next is null ? "đã giao đủ mọi đợt" : $"{next.Plan.Label}, còn {Ui.N(next.Left)} bộ"), null) };
         opts.AddRange(st.Select(s => new Opt<long?>($"{s.Plan.Label} – còn {Ui.N(s.Left)} / {Ui.N(s.Plan.Total)} bộ", DeliveryService.ChoiceId(s.Plan))));
         var cb = Ui.Combo(opts, current, 420, changed); cb.Classes.Add("dlv-pick");

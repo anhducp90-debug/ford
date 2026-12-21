@@ -85,14 +85,12 @@ public static class FgVoucherPdf
             {
                 r.RelativeItem().Column(col =>
                 {
-                    col.Item().Text(company.Name.Length > 0 ? company.Name : "—").Bold();
-                    if (company.Address.Length > 0) col.Item().Text(company.Address);
-                    if (company.Phone.Length > 0) col.Item().Text($"{L("phone")} {company.Phone}");
+                    PdfForm.Company(col, company, lang == Ru);
                 });
                 r.ConstantItem(170).AlignRight().Column(col =>
                 {
                     col.Item().AlignRight().Text($"{L("order")} {o.No}").Bold();
-                    col.Item().AlignRight().Text($"{L("date")}: {(doc?.CreatedAt ?? DateTime.Now):dd.MM.yyyy}");
+                    col.Item().AlignRight().Text(PdfForm.Date(doc?.CreatedAt ?? DateTime.Now, lang == Ru));
                 });
             });
             p.Content().PaddingTop(14).Column(col =>
@@ -107,8 +105,8 @@ public static class FgVoucherPdf
                     Pair(L("phone"), contact.phone ?? "……………………");
                     Pair(L("product"), product);
                     Pair(L("ordered"), N(o.TotalSets));
-                    Pair(L("due"), o.DueDate?.ToString("dd.MM.yyyy"));
-                    if (doc is not null) Pair(L("shipdoc"), $"{doc.DocNo} – {doc.CreatedAt:dd.MM.yyyy}");
+                    Pair(L("due"), o.DueDate?.ToString(lang == Ru ? "dd.MM.yyyy" : "dd/MM/yyyy"));
+                    if (doc is not null) Pair(L("shipdoc"), $"{doc.DocNo} – {doc.CreatedAt.ToString(lang == Ru ? "dd.MM.yyyy" : "dd/MM/yyyy")}");
                 });
                 if (packs.Count == 0) { col.Item().PaddingTop(12).Text(L("nopacks")).Italic(); return; }
                 IContainer Cell(TableDescriptor t) => t.Cell().Border(0.5f).BorderColor(Colors.Grey.Darken1).PaddingVertical(3).PaddingHorizontal(4).AlignMiddle();
@@ -161,7 +159,7 @@ public static class FgVoucherPdf
                         });
                 });
             });
-            p.Footer().AlignRight().Text(x => { x.CurrentPageNumber(); x.Span(" / "); x.TotalPages(); });
+            PdfForm.Footer(p, $"Packing list {o.No}", lang == Ru);
         })).GeneratePdf(output);
     }
 
@@ -190,18 +188,17 @@ public static class FgVoucherPdf
         Document.Create(doc => doc.Page(p =>
         {
             p.Size(PageSizes.A4); p.Margin(28); p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(10));
+            PdfForm.Footer(p, d.DocNo, lang == Ru);
             p.Header().Row(r =>
             {
                 r.RelativeItem().Column(col =>
                 {
-                    col.Item().Text(company.Name.Length > 0 ? company.Name : "—").Bold();
-                    if (company.Address.Length > 0) col.Item().Text(company.Address);
-                    if (company.Phone.Length > 0) col.Item().Text($"{L("phone")} {company.Phone}");
+                    PdfForm.Company(col, company, lang == Ru);
                 });
                 r.ConstantItem(170).AlignRight().Column(col =>
                 {
                     col.Item().AlignRight().Text($"{L("no")}: {d.DocNo}").Bold();
-                    col.Item().AlignRight().Text($"{L("date")}: {d.CreatedAt:dd.MM.yyyy}");
+                    col.Item().AlignRight().Text(PdfForm.Date(d.CreatedAt, lang == Ru));
                     if (d.Cancelled) col.Item().AlignRight().Text(L("cancelled")).FontColor(Colors.Red.Medium).Bold();
                 });
             });

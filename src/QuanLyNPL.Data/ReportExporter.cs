@@ -7,67 +7,13 @@ namespace QuanLyNPL.Data;
 
 public static class ReportExporter
 {
-    public static void ToExcel(ReportTable t, Stream output, ReportOrg? org = null)
-    {
-        if (t.Dept is not null) { FormExcel(t, output, org); return; }
-        using var wb = new XLWorkbook();
-        var ws = wb.AddWorksheet(Sheet(t.Title));
-        ws.Cell(1, 1).SetValue(t.Title).Style.Font.SetBold().Font.SetFontSize(14);
-        var r = 2;
-        foreach (var f in t.Filters) ws.Cell(r++, 1).SetValue(f);
-        r++;
-        for (var i = 0; i < t.Headers.Count; i++)
-            ws.Cell(r, i + 1).SetValue(t.Headers[i]).Style.Font.SetBold().Fill.SetBackgroundColor(XLColor.LightGray);
-        foreach (var row in t.Rows)
-        {
-            r++;
-            for (var i = 0; i < row.Length; i++)
-            {
-                var cell = ws.Cell(r, i + 1);
-                switch (row[i])
-                {
-                    case decimal d: cell.SetValue(d); cell.Style.NumberFormat.Format = "#,##0.00"; break;
-                    case null: break;
-                    default: cell.SetValue(row[i]!.ToString()); break;
-                }
-            }
-        }
-        ws.Columns().AdjustToContents();
-        wb.SaveAs(output);
-    }
+    /// <summary>Xuất Excel theo mẫu báo cáo đầy đủ (mọi bảng trong ứng dụng dùng chung một mẫu).</summary>
+    public static void ToExcel(ReportTable t, Stream output, ReportOrg? org = null) => FormExcel(t, output, org);
 
-    public static void ToPdf(ReportTable t, Stream output, ReportOrg? org = null)
-    {
-        if (t.Dept is not null) { FormPdf(t, output, org); return; }
-        QuestPDF.Settings.License = LicenseType.Community;
-        QuestPDF.Settings.CheckIfAllTextGlyphsAreAvailable = false;   // máy không có font vẫn xuất được (thiếu dấu thay vì lỗi)
-        Document.Create(doc => doc.Page(p =>
-        {
-            p.Size(PageSizes.A4.Landscape()); p.Margin(25); p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(9));   // Arial hỗ trợ tiếng Việt trên Windows
-            p.Header().Column(col =>
-            {
-                col.Item().Text(t.Title).Bold().FontSize(15);
-                foreach (var f in t.Filters) col.Item().Text(f);
-            });
-            p.Content().PaddingTop(8).Table(tb =>
-            {
-                // cột số canh phải (cả tiêu đề) để dễ so hàng đơn vị
-                var num = t.Headers.Select((_, i) => t.Rows.Any(r => i < r.Length && r[i] is decimal or int or long or double)).ToArray();
-                tb.ColumnsDefinition(cd => { foreach (var _ in t.Headers) cd.RelativeColumn(); });
-                tb.Header(h => { for (var i = 0; i < t.Headers.Count; i++) { var hc = h.Cell().Background(Colors.Grey.Lighten2).Padding(3); (num[i] ? hc.AlignRight() : hc).Text(t.Headers[i]).Bold(); } });
-                foreach (var row in t.Rows)
-                    for (var i = 0; i < row.Length; i++)
-                    {
-                        var v = row[i];
-                        var cell = tb.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(3);
-                        (i < num.Length && num[i] ? cell.AlignRight() : cell).Text(v switch { decimal d => AuditLog.N(d), double db => AuditLog.N((decimal)db), _ => v?.ToString() ?? "" });
-                    }
-            });
-            p.Footer().Row(fr => { fr.RelativeItem().Text(MachineIdentity.Stamp).FontSize(7).FontColor(Colors.Grey.Medium); fr.RelativeItem().AlignRight().Text(x => { x.Span("Trang "); x.CurrentPageNumber(); x.Span(" / "); x.TotalPages(); }); });
-        })).GeneratePdf(output);
-    }
+    /// <summary>Xuất PDF theo mẫu báo cáo đầy đủ.</summary>
+    public static void ToPdf(ReportTable t, Stream output, ReportOrg? org = null) => FormPdf(t, output, org);
 
-    // ---------- Mẫu báo cáo đầy đủ (báo cáo có bộ phận, vd. Kho thành phẩm) ----------
+    // ---------- Mẫu báo cáo đầy đủ: đơn vị, bộ phận, ngày lập, tên báo cáo, phạm vi, STT, dòng Cộng, chữ ký ----------
     public static IReadOnlyList<string> DefaultSigners => Signatures.Report;
 
     /// <summary>Cột cộng được: toàn số, không phải tỷ lệ % / số thứ tự.</summary>
@@ -114,10 +60,8 @@ public static class ReportExporter
                 {
                     r.RelativeItem().Column(c =>
                     {
-                        c.Item().Text(string.IsNullOrWhiteSpace(org?.Name) ? "(Chưa khai báo tên đơn vị – Quản trị › Thông tin đơn vị)" : org!.Name.ToUpperInvariant()).Bold().FontSize(10.5f);
-                        if (!string.IsNullOrWhiteSpace(org?.Address)) c.Item().Text("Địa chỉ: " + org!.Address);
-                        if (!string.IsNullOrWhiteSpace(org?.Phone)) c.Item().Text("Điện thoại: " + org!.Phone);
-                        c.Item().Text("Bộ phận: " + t.Dept).Italic();
+                        PdfForm.Company(c, org?.Name, org?.Address, org?.Phone);
+                        if (t.Dept is not null) c.Item().Text("Bộ phận: " + t.Dept).Italic();
                     });
                     r.ConstantItem(220).AlignRight().Column(c =>
                     {
@@ -186,7 +130,7 @@ public static class ReportExporter
                     });
                 });
             });
-            p.Footer().Row(fr => { fr.RelativeItem().Text(MachineIdentity.Stamp).FontSize(7).FontColor(Colors.Grey.Medium); fr.RelativeItem().AlignRight().Text(x => { x.Span($"{t.Title} · trang "); x.CurrentPageNumber(); x.Span(" / "); x.TotalPages(); }); });
+            PdfForm.Footer(p, t.Title);
         })).GeneratePdf(output);
     }
 
@@ -200,11 +144,11 @@ public static class ReportExporter
         var cols = t.Headers.Count + 1;                    // + STT
         var last = Math.Max(cols, signers.Count * 2);
         var r = 1;
-        ws.Cell(r, 1).SetValue(string.IsNullOrWhiteSpace(org?.Name) ? "(Chưa khai báo tên đơn vị)" : org!.Name.ToUpperInvariant()).Style.Font.SetBold();
+        ws.Cell(r, 1).SetValue(string.IsNullOrWhiteSpace(org?.Name) ? PdfForm.NoName : org!.Name.ToUpperInvariant()).Style.Font.SetBold();
         ws.Cell(r, cols).SetValue(Created(now)).Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Right); r++;
         if (!string.IsNullOrWhiteSpace(org?.Address)) ws.Cell(r++, 1).SetValue("Địa chỉ: " + org!.Address);
         if (!string.IsNullOrWhiteSpace(org?.Phone)) ws.Cell(r++, 1).SetValue("Điện thoại: " + org!.Phone);
-        ws.Cell(r++, 1).SetValue("Bộ phận: " + t.Dept).Style.Font.SetItalic();
+        if (t.Dept is not null) ws.Cell(r++, 1).SetValue("Bộ phận: " + t.Dept).Style.Font.SetItalic();
         r++;
         var title = ws.Range(r, 1, r, cols).Merge(); title.Value = t.Title.ToUpperInvariant();
         title.Style.Font.SetBold().Font.SetFontSize(15).Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center); r++;

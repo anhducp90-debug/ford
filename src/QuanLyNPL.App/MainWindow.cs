@@ -29,8 +29,8 @@ public sealed class MainWindow : Window
     /// Kiến trúc menu theo phân hệ nghiệp vụ kho NPL (cùng cây cho hai bản; bản Khách hàng xem danh mục định mức, nhận từ gói cấu hình).
     /// Mỗi chức năng chỉ có một mục; tên mục giữ nguyên để Go/Open và kiểm thử tìm theo tên.
     /// </summary>
-    public static Module[] Modules => Edition.IsLite ? _lite ??= BuildLite() : Edition.IsAdmin ? _admin ??= Build(true) : _cust ??= Build(false);
-    static Module[]? _admin, _cust, _lite;
+    public static Module[] Modules => Edition.IsLite ? _lite ??= BuildLite() : _full ??= Build();
+    static Module[]? _full, _lite;
 
     /// <summary>Bản Lite – Kho thành phẩm: chỉ đơn hàng, kho thành phẩm, danh mục mã hàng, quản trị. Tên mục trùng bản full để dùng chung màn hình.</summary>
     static Module[] BuildLite() => new[]
@@ -45,7 +45,7 @@ public sealed class MainWindow : Window
             new("Nhật ký thay đổi", () => new AuditScreen()), new("Dọn dữ liệu", () => new PurgeScreen()) }, "admin"),
     };
 
-    static Module[] Build(bool admin) => new[]
+    static Module[] Build() => new[]
     {
         new Module("Tổng quan", new NavItem[] { new("Tổng quan đơn hàng & NPL", () => new DashboardScreen(), Feature: Npl), new("Việc cần làm", () => new HomeScreen(), true), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home", Core),
         // Vòng đời đơn: lập đơn → kiểm tra đủ NPL → điều chỉnh → quyết toán & đóng.
@@ -384,6 +384,9 @@ public sealed class MainWindow : Window
         s.Reload();
         _content.Content = s;
     }
+
+    /// <summary>Màn hình đang mở (bộ phận in trên báo cáo xuất file).</summary>
+    public Screen? CurrentScreen => _content.Content as Screen;
 
     /// <summary>Mở màn hình mặc định của một mục theo tên.</summary>
     public void Go(string itemTitle)

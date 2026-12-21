@@ -759,3 +759,17 @@ Chủ dự án: "Tôi muốn có chức năng mới gói cấu hình theo tính 
 1. Một tệp nhiều `ConfigData` (mỗi mã định danh, phiên bản riêng); `SignedConfig.MachineSigs` = chữ ký gắn máy từng mã → `config_install`, `MachineLock` vẫn theo từng mã.
 2. Theo khách hàng: mọi mã hàng có BOM (mã chưa có BOM bỏ qua, báo lại), mọi NPL đang dùng của khách (gắn vào mã đầu), địa chỉ / điện thoại (`ConfigData.CustomerAddress/Phone`, chỉ điền khi máy khách chưa có). Không gồm đơn hàng, tồn, chứng từ.
 3. Cài: `PreviewBundle` → `ApplyMany` trong một giao dịch (mã nào lỗi → không cài mã nào); `Apply` = `ApplyMany` một mã. `ConfigService.Open` dùng chung cho mọi loại gói (giải mã theo máy + chữ ký + Format).
+
+## 60. Audit mã nguồn + đồng bộ mẫu bảng biểu, báo cáo (12/2026)
+
+Chủ dự án: "Audit toàn diện code, loại bỏ code dư thừa và các hàm chức năng ko dùng đến, sau đó kiểm tra toàn bộ mẫu bảng biểu, báo cáo để đồng bộ form mẫu."
+1. **Dọn mã** (bật tạm cảnh báo IDE0005/0051/0052/0059/0060 + dò tham chiếu public toàn giải pháp):
+   - Xóa hàm không dùng: `DeliveryService.LeftOf / Scheduled / DocDeliveries / DocDeliveryLabel`, `FgProgress.InStock`, `WarehouseInfoService.ReceiptParties`, các hàm private thừa (`ReportService.Materials`, `FgReportService.CustomerName`), trường `ConfigScreen._prod`, tham số thừa, 10 `using` thừa; hai bộ menu Quản trị / Khách hàng trùng nhau gộp một.
+   - Hàm chỉ test gọi (giao diện không dùng) – xóa, test chuyển sang đường thật: `FinishedGoodsService.DeclarePacks` (trùng logic `DeclareRows`), `StockService.IssuedNet`, `MaxSetsSummary.Bottleneck`.
+   - Đường xuất "trơn" của `ReportExporter` bỏ: mọi tệp xuất dùng một mẫu.
+   - Giữ: các móc kiểm thử giao diện (FilterGrid, MainWindow, `Ui.NextPath`, `Dialog.AutoAnswer`); `StockService.SetInvoice` (số hóa đơn – xem mục chờ quyết). Sửa công cụ `tools/BomScreenCheck` (hỏng từ khi tách màn Chi tiết đơn hàng).
+2. **Mẫu xuất file thống nhất** (`Ui.Export` → `Ui.Form` → `ReportExporter`): mọi bảng (báo cáo và danh sách) xuất Excel / PDF đều có đơn vị, bộ phận, ngày lập, tên báo cáo, phạm vi, STT, dòng Cộng (theo ĐVT), chữ ký Người lập – Thủ kho – Kế hoạch – P. TGĐ.
+   - Tên báo cáo của bảng danh sách = tiêu đề khung chứa bảng (trước đây "Danh sách"); cột số xuất thành số thật.
+   - Bộ phận theo phân hệ đang mở (`Ui.DeptOf`): Kho NPL, Kho thành phẩm, Kế hoạch (đơn hàng, danh mục), Quản trị hệ thống; bản Lite: Kho thành phẩm.
+3. **Phiếu PDF đồng bộ** (`PdfForm`): khối đơn vị "TÊN (in hoa) / Địa chỉ: / Điện thoại:" (tiếng Nga Адрес / Телефон); ngày "Ngày dd tháng MM năm yyyy" (tiếng Nga "Дата: dd.MM.yyyy"; trong thân phiếu tiếng Việt dd/MM/yyyy); chân trang dấu máy + "[số phiếu ·] Trang x / y". Trước đây: phiếu NPL ghi "ĐT:", phiếu TP / packing list tiếng Việt ghi ngày kiểu Nga, packing list không có dấu máy, phiếu xuất TP không có chân trang.
+4. Mẫu nhập Excel (tải mẫu đơn hàng, NPL, BOM, mã hàng, phiếu nhập, tổng vật tư) giữ dạng bảng trơn – là tệp để điền và nhập lại.

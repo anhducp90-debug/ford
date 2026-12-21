@@ -98,9 +98,4 @@ public sealed class WarehouseInfoService(SqliteConnection c)
 
     /// <summary>Danh sách nhóm NPL đã dùng (gợi ý khi khai báo, lọc báo cáo).</summary>
     public List<string> Groups() => Db.Query(c, "SELECT DISTINCT grp FROM material WHERE grp IS NOT NULL ORDER BY grp", r => r.GetString(0));
-
-    // ---------------- Phiếu nhập: giao nhận (chỉ đọc dữ liệu cũ) ----------------
-
-    public (long? supplierId, string? deliverer, string? receiver) ReceiptParties(long docId) =>
-        Db.Query(c, "SELECT supplier_id,deliverer,receiver FROM stock_doc WHERE id=$i", r => (r.IsDBNull(0) ? (long?)null : r.GetInt64(0), S(r, 1), S(r, 2)), null, ("$i", docId)).Single();
 }

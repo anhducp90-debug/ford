@@ -239,10 +239,6 @@ public sealed class StockService(SqliteConnection c)
         Db.Query(c, $"SELECT demand FROM carry_ledger WHERE {Key}",
             r => Db.D(r.GetString(0)), tx, ("$o", orderId), ("$m", materialId), ("$s", scope), ("$p", placeId)).Sum();
 
-    /// <summary>Lượng đã cấp ròng cho đơn trên mọi nơi nhận (cấp + bù thiếu − trả, không tính phần bù hao hụt đã tiêu hao).</summary>
-    public decimal IssuedNet(long orderId, string materialCode) =>
-        Db.Query(c, "SELECT l.issued,l.loss FROM carry_ledger l JOIN material m ON m.id=l.material_id WHERE l.order_id=$o AND m.code=$c",
-            r => Db.D(r.GetString(0)) - Db.D(r.GetString(1)), null, ("$o", orderId), ("$c", materialCode)).Sum();
 
     /// <summary>Lượng một nơi nhận đã nhận ròng (cấp + bù − trả − chuyển đi) – giới hạn cho phiếu trả.</summary>
     public decimal CarryIssued(long orderId, long materialId, string scope, long? placeId, SqliteTransaction? tx = null) =>
@@ -399,20 +395,20 @@ public sealed class StockService(SqliteConnection c)
             ledger.Where(x => x.code == m).Sum(x => x.l), -otherIn.GetValueOrDefault(m))).ToList();
     }
 
+    /// <summary>Ghi số hóa đơn / chứng từ gốc của phiếu (khi còn nháp). Chưa có ô nhập trên màn Phiếu nhập – chờ chủ dự án quyết (báo cáo audit 12/2026).</summary>
+    public void SetInvoice(long docId, string? invoiceNo)
+    {
+        var st = Db.Scalar(c, "SELECT status FROM stock_doc WHERE id=$i", null, ("$i", docId)) as string ?? throw new BusinessException("Phiếu không tồn tại.");
+        if (st != "DRAFT") throw new BusinessException("Phiếu đã xác nhận, không sửa số hóa đơn.");
+        Db.Exec(c, "UPDATE stock_doc SET invoice_no=$n WHERE id=$i", null, ("$n", string.IsNullOrWhiteSpace(invoiceNo) ? null : invoiceNo.Trim()), ("$i", docId));
+    }
+
     /// <summary>Ghi chú / lý do của phiếu (khi còn nháp).</summary>
     public void SetNote(long docId, string? note)
     {
         var st = Db.Scalar(c, "SELECT status FROM stock_doc WHERE id=$i", null, ("$i", docId)) as string ?? throw new BusinessException("Phiếu không tồn tại.");
         if (st != "DRAFT") throw new BusinessException("Phiếu đã xác nhận, không sửa ghi chú.");
         Db.Exec(c, "UPDATE stock_doc SET note=$n WHERE id=$i", null, ("$n", string.IsNullOrWhiteSpace(note) ? null : note.Trim()), ("$i", docId));
-    }
-
-    /// <summary>Ghi số hóa đơn / chứng từ gốc của phiếu (khi còn nháp).</summary>
-    public void SetInvoice(long docId, string? invoiceNo)
-    {
-        var st = Db.Scalar(c, "SELECT status FROM stock_doc WHERE id=$i", null, ("$i", docId)) as string ?? throw new BusinessException("Phiếu không tồn tại.");
-        if (st != "DRAFT") throw new BusinessException("Phiếu đã xác nhận, không sửa số hóa đơn.");
-        Db.Exec(c, "UPDATE stock_doc SET invoice_no=$n WHERE id=$i", null, ("$n", string.IsNullOrWhiteSpace(invoiceNo) ? null : invoiceNo.Trim()), ("$i", docId));
     }
 
     /// <summary>

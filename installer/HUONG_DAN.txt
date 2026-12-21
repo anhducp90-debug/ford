@@ -461,3 +461,10 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Cài: xem trước từng mã (mới / cập nhật vN / giống bản đã cài / lỗi) -> "Cài N mã hàng". Sao lưu trước khi cài;
      mã nào lỗi thì không cài mã nào. Lịch sử cài ghi từng mã; về sau cập nhật lẻ một mã vẫn được.
    - Liên hệ khách hàng chỉ điền khi máy khách chưa có (không ghi đè liên hệ khách tự sửa).
+
+35. Mẫu xuất file thống nhất (mọi bảng có nút Xuất Excel / Xuất PDF):
+   - Mọi bảng báo cáo và danh sách đều xuất theo một mẫu: tên đơn vị, địa chỉ, điện thoại; bộ phận (Kho NPL,
+     Kho thành phẩm, Kế hoạch, Quản trị hệ thống – theo màn đang mở); ngày lập; tên báo cáo (lấy theo tiêu đề khung);
+     phạm vi lọc; STT; dòng Cộng; chữ ký Người lập - Thủ kho - Kế hoạch - P. TGĐ.
+   - Phiếu PDF (nhập / xuất NPL, phiếu cắt, phiếu xuất TP, packing list): cùng đầu phiếu "Địa chỉ:", "Điện thoại:",
+     ngày "Ngày .. tháng .. năm ..", chân trang có dấu máy và "Trang x / y".

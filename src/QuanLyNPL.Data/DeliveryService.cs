@@ -14,7 +14,6 @@ public sealed record DeliveryStatus(DeliveryPlan Plan, IReadOnlyDictionary<strin
 {
     public decimal ShippedTotal => Shipped.Values.Sum();
     public decimal Left => Math.Max(0, Plan.Total - ShippedTotal);
-    public decimal LeftOf(string size) => Math.Max(0, (Plan.Sets.FirstOrDefault(s => s.Size == size)?.Sets ?? 0) - Shipped.GetValueOrDefault(size));
     public string State(DateTime today) => Left == 0 ? "Đã giao đủ" : Plan.Due is DateTime d && d.Date < today ? "Quá hạn" : ShippedTotal > 0 ? "Đang giao" : "Chưa giao";
 }
 
@@ -88,18 +87,12 @@ public sealed class DeliveryService(SqliteConnection c, OrderService orders, FgR
         tx.Commit();
     }
 
-    /// <summary>Tổng số bộ đã chia vào các đợt khai báo, theo size (để chặn giảm đơn dưới số đã chia).</summary>
-    public Dictionary<string, decimal> Scheduled(long orderId) =>
-        Db.Query(c, "SELECT l.default_size_code,l.sets FROM order_delivery_line l JOIN order_delivery d ON d.id=l.delivery_id WHERE d.order_id=$o",
-            r => (r.GetString(0), Db.D(r.GetString(1))), null, ("$o", orderId)).GroupBy(x => x.Item1).ToDictionary(g => g.Key, g => g.Sum(x => x.Item2));
 
     /// <summary>
     /// Phân bổ các phiếu xuất (theo thời gian) vào đợt: phiếu chọn đợt thì trừ đợt đó trước, phần vượt (và phiếu không chọn) trừ đợt sớm nhất còn thiếu của size đó.
     /// </summary>
     public List<DeliveryStatus> Status(long orderId) => Allocate(orderId).status;
 
-    /// <summary>Phiếu xuất được trừ vào đợt nào (theo phân bổ): các nhãn đợt, vd. "Đợt 1 – 25/12/2026".</summary>
-    public List<string> DocDeliveries(long orderId, long docId) => DocPlans(orderId, docId).Select(p => p.Label).ToList();
 
     /// <summary>Mọi phiếu xuất của đơn → nhãn đợt được trừ (tính một lần cho cả danh sách phiếu).</summary>
     public Dictionary<long, List<DeliveryPlan>> DocMap(long orderId)
@@ -146,10 +139,4 @@ public sealed class DeliveryService(SqliteConnection c, OrderService orders, FgR
     /// <summary>Có chia đợt chưa (ít nhất một đợt khai báo).</summary>
     public bool HasSchedule(long orderId) => Db.Scalar(c, "SELECT COUNT(*) FROM order_delivery WHERE order_id=$o", null, ("$o", orderId)) is long n && n > 0;
 
-    /// <summary>Đợt giao đã chọn của một phiếu xuất (null = tự trừ).</summary>
-    public string? DocDeliveryLabel(long docId)
-    {
-        var r = Db.Query(c, "SELECT delivery_id,order_id FROM fg_doc WHERE id=$d", x => (x.IsDBNull(0) ? (long?)null : x.GetInt64(0), x.GetInt64(1)), null, ("$d", docId)).FirstOrDefault();
-        return r.Item1 is long dv ? Plans(r.Item2).FirstOrDefault(p => dv == 0 ? p.Remainder : p.Id == dv)?.Label : null;
-    }
 }

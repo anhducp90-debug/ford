@@ -25,6 +25,10 @@ public class FinishedGoodsTests
         return (f, o, new FinishedGoodsService(f.C, f.Orders, iss), iss);
     }
 
+    /// <summary>Khai báo dãy thùng / kiện cùng quy cách qua DeclareRows (đường giao diện dùng): mỗi size một dòng cùng dãy số.</summary>
+    static int Declare(FinishedGoodsService fg, long o, string kind, string nums, IEnumerable<FgSizeSets> spec) =>
+        fg.DeclareRows(o, spec.Select(s => new FgPackRow(kind, nums, s.Size, s.Sets)).ToArray());
+
     static long Give(Fixture f, IssueService iss, long o, string no, string place, string[] types, string[]? vars, params (string, decimal)[] sets) =>
         iss.IssueNow(o, f.Place(place), types, vars ?? new[] { "AO", "QUAN" }, sets.Select(s => new OrderLine(s.Item1, s.Item2)).ToList(), no);
 
@@ -75,11 +79,11 @@ public class FinishedGoodsTests
         Assert.Equal(4m, st[A].Synced); Assert.Equal("QUAN", st[A].Limiting);
         Assert.Equal(0m, st[B].Synced);
 
-        Assert.Equal(3, fg.DeclarePacks(o, FinishedGoodsService.Thung, "1-3", new[] { new FgSizeSets(A, 2) }));
-        Assert.Equal(1, fg.DeclarePacks(o, FinishedGoodsService.Thung, "4", new[] { new FgSizeSets(A, 1), new FgSizeSets(B, 1) }));   // thùng nhiều size
-        Assert.Equal(1, fg.DeclarePacks(o, FinishedGoodsService.Kien, "1", new[] { new FgSizeSets(A, 1) }));    // kiện: dãy số riêng
-        Assert.Contains("đã khai báo", Assert.Throws<BusinessException>(() => fg.DeclarePacks(o, FinishedGoodsService.Thung, "3-5", new[] { new FgSizeSets(A, 1) })).Message);
-        Assert.Throws<BusinessException>(() => fg.DeclarePacks(o, FinishedGoodsService.Thung, "9", new[] { new FgSizeSets("120/60", 1) }));   // size không có trong đơn
+        Assert.Equal(3, Declare(fg, o, FinishedGoodsService.Thung, "1-3", new[] { new FgSizeSets(A, 2) }));
+        Assert.Equal(1, Declare(fg, o, FinishedGoodsService.Thung, "4", new[] { new FgSizeSets(A, 1), new FgSizeSets(B, 1) }));   // thùng nhiều size
+        Assert.Equal(1, Declare(fg, o, FinishedGoodsService.Kien, "1", new[] { new FgSizeSets(A, 1) }));    // kiện: dãy số riêng
+        Assert.Contains("Đã khai báo", Assert.Throws<BusinessException>(() => Declare(fg, o, FinishedGoodsService.Thung, "3-5", new[] { new FgSizeSets(A, 1) })).Message);
+        Assert.Throws<BusinessException>(() => Declare(fg, o, FinishedGoodsService.Thung, "9", new[] { new FgSizeSets("120/60", 1) }));   // size không có trong đơn
 
         Assert.Contains("chưa khai báo", Assert.Throws<BusinessException>(() => fg.ConfirmPacked(o, FinishedGoodsService.Thung, "1-5")).Message);
         fg.ConfirmPacked(o, FinishedGoodsService.Thung, "1-2");                                  // 4 bộ size 110/56
@@ -132,7 +136,7 @@ public class FinishedGoodsTests
         var (f, o, fg, iss) = Setup();
         Give(f, iss, o, "X1", "CHUYEN1", new[] { T, SX }, null, (A, 10));   // chưa cấp NPL đóng gói
         fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 4), L("QUAN", A, 4) }, "NTP1");
-        fg.DeclarePacks(o, FinishedGoodsService.Thung, "1-2", new[] { new FgSizeSets(A, 2) });
+        Declare(fg, o, FinishedGoodsService.Thung, "1-2", new[] { new FgSizeSets(A, 2) });
         var ex = Assert.Throws<PackagingShortException>(() => fg.ConfirmPacked(o, FinishedGoodsService.Thung, "1"));
         Assert.Contains("đã cấp NPL đóng gói cho 0 bộ", ex.Message);
         Assert.Contains(fg.Progress().Single().Problems, p => p.StartsWith("Thiếu NPL đóng gói"));
@@ -149,7 +153,7 @@ public class FinishedGoodsTests
         var (f, o, fg, iss) = Setup(packaging: false);
         Give(f, iss, o, "X1", "CHUYEN1", new[] { T, SX }, null, (A, 2));
         fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 2), L("QUAN", A, 2) }, "NTP1");
-        fg.DeclarePacks(o, FinishedGoodsService.Thung, "1", new[] { new FgSizeSets(A, 2) });
+        Declare(fg, o, FinishedGoodsService.Thung, "1", new[] { new FgSizeSets(A, 2) });
         fg.ConfirmPacked(o, FinishedGoodsService.Thung, "1");
         Assert.Null(fg.SizeStock(o).First().PackagingSets);
     }
@@ -161,7 +165,7 @@ public class FinishedGoodsTests
         Assert.Empty(fg.Progress());                                          // chưa có gì về thành phẩm
         Give(f, iss, o, "X1", "CHUYEN1", AZ, null, (A, 10), (B, 6));
         fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 10), L("QUAN", A, 8), L("AO", B, 6), L("QUAN", B, 6) }, "NTP1");
-        fg.DeclarePacks(o, FinishedGoodsService.Thung, "1-4", new[] { new FgSizeSets(A, 2) });
+        Declare(fg, o, FinishedGoodsService.Thung, "1-4", new[] { new FgSizeSets(A, 2) });
         fg.ConfirmPacked(o, FinishedGoodsService.Thung, "1-4");
         fg.Ship(o, "XTP1", fg.Packs(o).Take(2).Select(p => p.Id));
         var r = fg.Progress().Single();
@@ -187,7 +191,7 @@ public class FinishedGoodsTests
         var (f, o, fg, iss) = Setup();
         Give(f, iss, o, "X1", "CHUYEN1", AZ, null, (A, 2));
         fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 2), L("QUAN", A, 2) }, "NTP1");
-        fg.DeclarePacks(o, FinishedGoodsService.Thung, "1", new[] { new FgSizeSets(A, 2) });
+        Declare(fg, o, FinishedGoodsService.Thung, "1", new[] { new FgSizeSets(A, 2) });
         var del = new DeleteService(f.C);
         Assert.Equal(2, del.OrderInfo(o).Confirmed);                         // 1 phiếu cấp + 1 phiếu nhập thành phẩm
         Assert.Contains("phiếu nhập thành phẩm", Assert.Throws<BusinessException>(() => del.DeletePlace(f.Place("CHUYEN1"))).Message);
@@ -200,7 +204,7 @@ public class FinishedGoodsTests
     {
         var (f, o, fg, iss) = Setup();
         f.Orders.SetStatus(o, false);
-        Assert.Contains("Đơn đã đóng", Assert.Throws<BusinessException>(() => fg.DeclarePacks(o, FinishedGoodsService.Thung, "1", new[] { new FgSizeSets(A, 1) })).Message);
+        Assert.Contains("Đơn đã đóng", Assert.Throws<BusinessException>(() => Declare(fg, o, FinishedGoodsService.Thung, "1", new[] { new FgSizeSets(A, 1) })).Message);
     }
 
     static FgPackRow R(string kind, string nums, string size, decimal? sets) => new(kind, nums, size, sets);
@@ -268,7 +272,7 @@ public class FinishedGoodsTests
         var ex = Assert.Throws<BusinessException>(() => fg.DeclareRows(o, new[] { R("THUNG", "4", A, 2) }));
         Assert.Contains("Khai báo vượt số bộ đơn", ex.Message);
         Assert.Contains("còn khai được 1", ex.Message);
-        Assert.Throws<BusinessException>(() => fg.DeclarePacks(o, "KIEN", "1-4", new[] { new FgSizeSets(B, 2) }));   // 8 > 6
+        Assert.Throws<BusinessException>(() => Declare(fg, o, "KIEN", "1-4", new[] { new FgSizeSets(B, 2) }));   // 8 > 6
         fg.DeclareRows(o, new[] { R("THUNG", "4", A, 1), R("KIEN", "1-3", B, 2) });            // vừa đủ 10 / 6
         Assert.Equal(7, fg.Packs(o).Count);
     }

@@ -1,5 +1,4 @@
 using Microsoft.Data.Sqlite;
-using QuanLyNPL.Core;
 
 namespace QuanLyNPL.Data;
 

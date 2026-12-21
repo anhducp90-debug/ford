@@ -14,7 +14,7 @@ public sealed class ConfigScreen : Screen
         "Gói tính năng mở các phần của ứng dụng: Core, Kho NPL, Kho thành phẩm. Mọi gói ký bằng khóa nhà cung cấp và chỉ cài được trên máy được cấp.";
 
     ConfigPreview? _pv; BundlePreview? _bpv; FeatureLicense? _fpv; byte[]? _fFile; IEnumerable<string>? _trusted;
-    long? _prod; string _title = "", _note = "", _newCode = "", _newLabel = ""; string? _machine; bool _trial;
+    string _title = "", _note = "", _newCode = "", _newLabel = ""; string? _machine; bool _trial;
     string _mode = "prod"; long? _cust; readonly HashSet<long> _sel = new();
     readonly Dictionary<string, (bool on, DateTime? until)> _grant = new() { [Features.Core] = (true, null), [Features.Npl] = (true, null), [Features.Tp] = (true, null) };
     string _fTitle = "";
@@ -289,7 +289,6 @@ public sealed class ConfigScreen : Screen
                 list.Children.Add(cb);
             }
             var one = _sel.Count == 1 ? _sel.First() : (long?)null;
-            _prod = one;
             var ver = Ui.Input(70, null, one is long pid ? X.Config.NextVersion(pid).ToString() : "");
             body = Ui.Col(
                 Ui.Row(Ui.Label("Khách hàng"), custBox, Ui.Btn("Chọn tất cả", () => { foreach (var p in prods.Where(p => HasBom(p.Id))) _sel.Add(p.Id); Reload(); }),

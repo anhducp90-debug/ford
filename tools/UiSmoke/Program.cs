@@ -863,6 +863,22 @@ Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains
     Expect(All<Border>().Any(b => b.Child is TextBlock tb && (tb.Text ?? "").StartsWith("01/01/2027")), "chi tiết đơn: hiện hạn giao mới 01/01/2027");
 }
 
+// ---- Đồng bộ mẫu xuất file: bảng danh sách cũng theo mẫu đầy đủ (tên khung, bộ phận theo phân hệ, STT, chữ ký) ----
+{
+    string[] Cells(string path) { using var wb = new ClosedXML.Excel.XLWorkbook(path); return wb.Worksheets.First().CellsUsed().Select(c => c.GetString()).ToArray(); }
+    Go("Đơn hàng");
+    var lp = Path.Combine(outDir, "xuat_danh_sach_don.xlsx");
+    Ui.NextPath = lp; Click("Xuất Excel");
+    var cells = File.Exists(lp) ? Cells(lp) : Array.Empty<string>();
+    Expect(cells.Contains("Bộ phận: Kế hoạch") && cells.Contains("STT") && cells.Contains("P. TGĐ") && !cells.Contains("DANH SÁCH") && cells.Any(c => c.StartsWith("Ngày lập: ")),
+        "mẫu xuất file: danh sách đơn hàng theo mẫu đầy đủ, tên lấy theo khung (" + string.Join(" | ", cells.Take(6)) + ")");
+    Go("Xuất thành phẩm"); Pick(ComboWith("DH-0412"), "DH-0412");
+    var lp2 = Path.Combine(outDir, "xuat_danh_sach_phieu_tp.xlsx");
+    Ui.NextPath = lp2; Click("Xuất Excel");
+    var c2 = File.Exists(lp2) ? Cells(lp2) : Array.Empty<string>();
+    Expect(c2.Contains("Bộ phận: Kho thành phẩm") && c2.Contains("PHIẾU XUẤT THÀNH PHẨM CỦA ĐƠN"), "mẫu xuất file: danh sách phiếu xuất TP – bộ phận Kho thành phẩm, tên theo khung");
+}
+
 // ---- Nhập đơn hàng loạt từ Excel ----
 {
     Go("Đơn hàng");

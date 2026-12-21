@@ -60,10 +60,7 @@ public sealed record FgSizeStock(string Size, decimal OrderedSets, IReadOnlyDict
 /// <summary>Tiến độ đóng gói của một đơn (đơn vị: bộ).</summary>
 public sealed record FgProgress(long OrderId, string OrderNo, string Customer, string Product, DateTime? Due, decimal Ordered,
     decimal Issued, decimal Received, decimal Packed, decimal Shipped, decimal PacksDeclared, decimal PacksPacked, decimal PacksShipped,
-    IReadOnlyList<string> Problems, string Severity)
-{
-    public decimal InStock => Received - Shipped;
-}
+    IReadOnlyList<string> Problems, string Severity);
 
 /// <summary>Bản Lite: nhập thành phẩm vượt số lượng đơn – cần lý do + PIN quản lý.</summary>
 public sealed class FgOverOrderException(string message) : BusinessException(message);
@@ -313,34 +310,6 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
             parts.Add(j == i ? l[i].ToString() : $"{l[i]}-{l[j]}"); i = j + 1;
         }
         return string.Join(", ", parts);
-    }
-
-    /// <summary>Khai báo dãy số thùng / kiện cùng quy cách size × số bộ (một thùng có thể nhiều size).</summary>
-    public int DeclarePacks(long orderId, string kind, string numbers, IEnumerable<FgSizeSets> spec)
-    {
-        RequireOpen(orderId);
-        if (kind is not (Thung or Kien)) throw new BusinessException("Loại phải là Thùng hoặc Kiện.");
-        var nums = ParseNumbers(numbers);
-        var lines = spec.Where(l => l.Sets != 0).ToList();
-        if (lines.Count == 0) throw new BusinessException("Chưa nhập số bộ theo size của thùng / kiện.");
-        if (lines.Any(l => l.Sets < 0 || l.Sets != Math.Floor(l.Sets))) throw new BusinessException("Số bộ mỗi size phải là số nguyên dương.");
-        var sizes = Sizes(orderId).Select(s => s.Size).ToHashSet();
-        if (lines.FirstOrDefault(l => !sizes.Contains(l.Size)) is { } bad) throw new BusinessException($"Size {bad.Size} không có trong đơn.");
-        if (lines.GroupBy(l => l.Size).Any(g => g.Count() > 1)) throw new BusinessException("Mỗi size chỉ một dòng trong quy cách.");
-        var exist = Packs(orderId).Where(p => p.Kind == kind).Select(p => p.No).ToHashSet();
-        var dup = nums.Where(exist.Contains).ToList();
-        if (dup.Count > 0) throw new BusinessException($"{KindLabel(kind)} số {Ranges(dup)} đã khai báo.");
-        RequireWithinOrder(orderId, nums.SelectMany(_ => lines));
-        using var tx = Db.Begin(c);
-        foreach (var n in nums)
-        {
-            var id = Db.Insert(c, "INSERT INTO fg_pack(order_id,kind,no) VALUES($o,$k,$n)", tx, ("$o", orderId), ("$k", kind), ("$n", n));
-            foreach (var l in lines) Db.Exec(c, "INSERT INTO fg_pack_line(pack_id,size_code,sets) VALUES($p,$s,$q)", tx, ("$p", id), ("$s", l.Size), ("$q", Db.D(l.Sets)));
-        }
-        AuditLog.Write(c, "order", "Khai báo " + KindLabel(kind).ToLowerInvariant(), OrderNo(orderId, tx), null,
-            $"{KindLabel(kind)} {Ranges(nums)}: " + string.Join(" + ", lines.Select(l => $"{l.Size} × {AuditLog.N(l.Sets)}")), null, orderId, tx);
-        tx.Commit();
-        return nums.Count;
     }
 
     /// <summary>Khách hàng của đơn – nơi nhận của phiếu xuất thành phẩm.</summary>

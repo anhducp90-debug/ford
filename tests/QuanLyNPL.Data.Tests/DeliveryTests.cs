@@ -58,7 +58,7 @@ public class DeliveryTests
         st = dl.Status(o);
         Assert.Equal((10m, 20m, 0m), (st[0].ShippedTotal, st[1].ShippedTotal, st[1].Left));
         var x2 = fg.Docs(o, "OUT").Single(d => d.DocNo == "X2").Id;
-        Assert.Equal(new[] { "Đợt 2 – 28/12/2026" }, dl.DocDeliveries(o, x2));
+        Assert.Equal(new[] { "Đợt 2 – 28/12/2026" }, dl.DocMap(o)[x2].Select(p => p.Label));
         Pack(fg, o, "4-5", A, 10);
         fg.ShipRows(o, "X3", new[] { new FgShipRow(T, A, "4-5") }, deliveryId: d2);                        // đợt 2 đã đủ → vượt tự trừ đợt 1, rồi phần còn lại
         st = dl.Status(o);

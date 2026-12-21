@@ -34,8 +34,6 @@ public sealed record StageMax(string Type, decimal Own, decimal Done, IReadOnlyL
 /// <summary>Kết quả tóm tắt số bộ tối đa theo cơ cấu size của đơn.</summary>
 public sealed record MaxSetsSummary(bool Complete, decimal OrderedSets, decimal MaxSets, decimal Ratio, IReadOnlyList<string> Limiting, IReadOnlyList<StageMax>? Stages = null)
 {
-    /// <summary>Khâu đầu tiên không đủ NPL cho cả đơn (null = mọi khâu đủ) – dùng cho trạng thái: thiếu NPL cắt thì chưa bắt đầu được.</summary>
-    public StageMax? Bottleneck => Stages?.FirstOrDefault(s => s.Own < OrderedSets);
     /// <summary>Khâu quyết định số bộ làm hết được (ít bộ nhất; bằng nhau thì khâu trước) – dùng cho "hụt N bộ, giới hạn bởi …".</summary>
     public StageMax? Binding => Stages?.Where(s => s.Own < OrderedSets).OrderBy(s => s.Own).FirstOrDefault();
     /// <summary>"khâu Cắt (VAI_XANH), khâu Sản xuất (NUT)" – mọi khâu không đủ NPL cho cả đơn.</summary>
@@ -515,9 +513,6 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     }
 
     // ---- helpers ----
-    List<(string code, string name, string unit, string cust)> Materials(string? code, long? customerId = null) =>
-        Db.Query(c, "SELECT m.code,m.name,m.unit,COALESCE(k.code,'(chưa gán)') FROM material m LEFT JOIN customer k ON k.id=m.customer_id WHERE ($c IS NULL OR m.code=$c) AND ($k IS NULL OR m.customer_id=$k) ORDER BY m.code",
-            r => (r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3)), null, ("$c", code), ("$k", customerId));
 
     string MatName(string code) => (string)Db.Scalar(c, "SELECT name FROM material WHERE code=$c", null, ("$c", code))!;
 

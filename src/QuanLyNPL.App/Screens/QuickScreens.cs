@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
-using QuanLyNPL.Core;
 using QuanLyNPL.Data;
 
 namespace QuanLyNPL.App.Screens;

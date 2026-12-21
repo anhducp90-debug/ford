@@ -5,7 +5,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
-using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using QuanLyNPL.Data;
@@ -124,8 +123,8 @@ public sealed class FilterGrid
         _search.TextChanged += (_, _) => { _st.Search = _search.Text ?? ""; _st.Page = 0; Apply(); };
         _clear = Ui.Btn("Xóa mọi bộ lọc", () => { _st.Clear(); _search.Text = ""; Apply(); });
         // Một thanh công cụ duy nhất cho bảng: Tìm · số dòng · Xuất Excel · Xuất PDF (bảng báo cáo) · Cột – xuất đúng các dòng đang lọc
-        var exportBtn = _export is null ? null : Ui.BtnAsync("Xuất Excel", () => Ui.Export(_export(Visible()), false), primary: pdf);
-        var pdfBtn = _export is null || !pdf ? null : Ui.BtnAsync("Xuất PDF", () => Ui.Export(_export(Visible()), true));
+        var exportBtn = _export is null ? null : Ui.BtnAsync("Xuất Excel", () => Ui.Export(Titled(_export(Visible())), false), primary: pdf);
+        var pdfBtn = _export is null || !pdf ? null : Ui.BtnAsync("Xuất PDF", () => Ui.Export(Titled(_export(Visible())), true));
         if (exportBtn is not null) ToolTip.SetTip(exportBtn, "Xuất đúng các dòng đang hiện (theo bộ lọc)");
         var colsBtn = Ui.Btn("Cột ▾", () => { });
         colsBtn.Click += (_, _) => OpenColumns(colsBtn);
@@ -305,6 +304,16 @@ public sealed class FilterGrid
                     string.Join(" · ", cols.Select(c => $"{_headers[c]}: {AuditLog.N(data.Select(r => Num(r.C[c])).Where(v => v is not null).Sum(v => v!.Value))}"));
             _sum.IsVisible = _sum.Text.Length > 0;
         }
+    }
+
+    /// <summary>Bảng danh sách (chưa có tên): lấy tiêu đề khung chứa bảng, không có thì tên màn hình.</summary>
+    ReportTable Titled(ReportTable t)
+    {
+        if (t.Title != Ui.ListTitle) return t;
+        var title = Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(View).OfType<StackPanel>()
+            .Select(p => p.Children.OfType<TextBlock>().FirstOrDefault(b => b.Classes.Contains("card-title"))?.Text).FirstOrDefault(x => x is not null)
+            ?? App.Main.CurrentScreen?.Title ?? t.Title;
+        return t with { Title = title };
     }
 
     bool _pendingJump = true;

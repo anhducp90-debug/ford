@@ -66,7 +66,7 @@ if (inDir is not null)
     // Các màn khác với lưới 106 size
     var sizes = items.Select(i => new QuanLyNPL.Core.OrderLine(i.Code, 10)).ToList();
     var oid = x.Orders.CreateOrder(x.Q.Products().Single().Id, "DH-307", DateTime.Today, sizes);
-    Timed("Đơn hàng", () => w.Open("Đơn hàng", new OrderScreen(oid))); Errors(); Shot("don_hang");
+    Timed("Đơn hàng", () => w.Open(OrderDetailScreen.ScreenTitle, new OrderDetailScreen(oid))); Errors(); Shot("don_hang");
     Timed("Kiểm tra đáp ứng", () => w.Open("Kiểm tra đáp ứng", new CheckScreen(oid))); Errors();
     x.Places.Add("TO1", "Tổ sản xuất 1", PlaceKind.CaHai);
     Timed("Cấp phát cho tổ", () => w.Open("Cấp phát cho tổ", new IssueScreen(oid))); Errors();

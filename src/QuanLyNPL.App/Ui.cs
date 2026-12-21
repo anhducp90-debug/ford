@@ -1,7 +1,6 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -134,7 +133,7 @@ public static class Ui
     public static Border Card(string? title, params Control?[] items)
     {
         var s = Col(items);
-        if (title is not null) s.Children.Insert(0, H3(title));
+        if (title is not null) { var h = H3(title); h.Classes.Add("card-title"); s.Children.Insert(0, h); }
         var card = new Border { Child = s, Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(20, 16), Margin = new Thickness(0, 0, 0, 16),
             BoxShadow = CardShadow };
         // Enter trong ô nhập = bấm nút chính của khung (Lưu / Tạo phiếu…)
@@ -196,7 +195,8 @@ public static class Ui
     public static Control Table(IReadOnlyList<string> headers, IEnumerable<GridRow> rows, ISet<int>? numeric = null, double maxHeight = 460, Action<object?>? onSelect = null,
         Func<object?, bool>? isSelected = null, string? key = null, Func<List<GridRow>, ReportTable>? export = null, bool totals = false, bool alwaysToolbar = false, bool pdf = false) =>
         new FilterGrid(key ?? "t|" + string.Join("|", headers), headers, rows, numeric, maxHeight, onSelect, isSelected,
-            export ?? (vis => new ReportTable("Danh sách", Array.Empty<string>(), headers, vis.Select(r => r.C.Cast<object?>().ToArray()).ToList())), totals, alwaysToolbar, pdf: pdf).View;
+            export ?? (vis => new ReportTable(ListTitle, Array.Empty<string>(), headers,
+                vis.Select(r => r.C.Select((v, i) => numeric?.Contains(i) == true && Num.TryDec(v, out var d) ? (object?)d : v).ToArray()).ToList())), totals, alwaysToolbar, pdf: pdf).View;
 
     /// <summary>
     /// Mẫu báo cáo đầy đủ khi xuất file (thông tin đơn vị, bộ phận, ngày lập, STT, dòng Cộng, chữ ký). Báo cáo chưa gắn bộ phận lấy bộ phận của bản đang chạy
@@ -225,7 +225,7 @@ public static class Ui
         for (var i = 0; i < t.Headers.Count; i++) if (t.Rows.Count > 0 && t.Rows.All(r => r[i] is decimal or null) && t.Rows.Any(r => r[i] is decimal)) numeric.Add(i);
         return Table(t.Headers, t.Rows.Select(r => new GridRow(r.Select(Cell).ToArray(), r)), numeric, maxHeight,
             onSelect is null ? null : o => onSelect(o as object?[]), key: "r|" + t.Title + "|" + string.Join("|", t.Headers),
-            export: vis => { var ft = Form(t); return ft with { Filters = ft.Filters.Concat(vis.Count == t.Rows.Count ? Array.Empty<string>() : new[] { $"Đang lọc: {vis.Count}/{t.Rows.Count} dòng" }).ToList(),
+            export: vis => { var ft = t; return ft with { Filters = ft.Filters.Concat(vis.Count == t.Rows.Count ? Array.Empty<string>() : new[] { $"Đang lọc: {vis.Count}/{t.Rows.Count} dòng" }).ToList(),
                 Rows = vis.Select(r => (object?[])r.Tag!).ToList() }; },
             totals: true, alwaysToolbar: true, pdf: true);
     }
@@ -303,8 +303,20 @@ public static class Ui
         return fs.Count > 0 ? fs[0].TryGetLocalPath() : null;
     }
 
+    /// <summary>Tên tạm của bảng danh sách; khi xuất thay bằng tiêu đề khung chứa bảng (hoặc tên màn hình).</summary>
+    public const string ListTitle = "Danh sách";
+
+    /// <summary>Bộ phận in trên báo cáo theo phân hệ đang mở: Kho NPL, Kho thành phẩm, Kế hoạch (đơn hàng, danh mục), Quản trị hệ thống.</summary>
+    public static string DeptOf(string? feature) => Edition.IsLite ? QuanLyNPL.Data.FinishedGoodsService.ReportDept : feature switch
+    {
+        QuanLyNPL.Data.Features.Npl => "Kho NPL", QuanLyNPL.Data.Features.Tp => QuanLyNPL.Data.FinishedGoodsService.ReportDept,
+        QuanLyNPL.Data.Features.Core => "Kế hoạch", _ => "Quản trị hệ thống"
+    };
+
+    /// <summary>Mọi bảng xuất Excel / PDF theo cùng một mẫu: thông tin đơn vị, bộ phận, ngày lập, tên báo cáo, STT, dòng Cộng, chữ ký.</summary>
     public static async Task Export(ReportTable t, bool pdf)
     {
+        t = Form(t, dept: DeptOf(App.Main.CurrentScreen?.Feature));
         var name = $"{new string(t.Title.Where(ch => char.IsLetterOrDigit(ch) || ch == ' ').ToArray()).Trim()} {DateTime.Now:yyyy-MM-dd}";
         var path = await SavePath(pdf ? "Xuất PDF" : "Xuất Excel", name, pdf ? "pdf" : "xlsx", pdf ? "Tệp PDF" : "Bảng tính Excel");
         if (path is null) return;

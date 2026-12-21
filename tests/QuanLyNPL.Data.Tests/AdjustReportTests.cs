@@ -230,7 +230,13 @@ public class ReportTests
         var xl = new MemoryStream(); ReportExporter.ToExcel(t, xl);
         Assert.True(xl.Length > 1000);
         using (var wb = new ClosedXML.Excel.XLWorkbook(new MemoryStream(xl.ToArray())))
-            Assert.Equal(100m, (decimal)wb.Worksheets.First().Cell(6, 6).GetDouble());   // dòng 1 tiêu đề, 3 header, dữ liệu từ dòng 4 theo mã: CHI, KHOA, VAI
+        {   // mẫu báo cáo đầy đủ: tìm ô theo tiêu đề cột "Tồn thực tế", dòng dữ liệu đầu tiên ngay dưới tiêu đề
+            var ws = wb.Worksheets.First();
+            var head = ws.CellsUsed().First(c => c.GetString() == "Tồn thực tế");
+            var vai = ws.CellsUsed().First(c => c.GetString() == "VAI").WorksheetRow();
+            Assert.Equal(100m, (decimal)vai.Cell(head.Address.ColumnNumber).GetDouble());
+            Assert.Contains(ws.CellsUsed(), c => c.GetString() == "STT");
+        }
         var pdf = new MemoryStream(); ReportExporter.ToPdf(t, pdf);
         Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf.ToArray(), 0, 4));
     }

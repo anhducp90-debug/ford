@@ -20,7 +20,6 @@ public sealed class FgReportService(SqliteConnection c, FinishedGoodsService fg)
     List<OrderRow> Orders(long? customerId, long? orderId) =>
         new Queries(c).Orders(customerId).Where(o => orderId is null || o.Id == orderId).ToList();
 
-    string CustomerName(long id) => Db.Scalar(c, "SELECT code||' – '||name FROM customer WHERE id=$k", null, ("$k", id)) as string ?? "";
 
     List<string> Filters(DateTime? from, DateTime? to, long? customerId, long? orderId)
     {

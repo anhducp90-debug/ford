@@ -156,12 +156,12 @@ public sealed class BomScreen : Screen
         if (_version is long vv)
         {
             var exp = new Expander { Header = "Xem định mức đã tra theo size (ưu tiên size → V:vóc → C:chiều cao → *)", IsExpanded = _showResolved, HorizontalAlignment = HorizontalAlignment.Stretch };
-            if (_showResolved) exp.Content = ResolvedView(vv, sizes, mats);
+            if (_showResolved) exp.Content = ResolvedView(vv, sizes);
             exp.PropertyChanged += (_, e) =>
             {
                 if (e.Property != Expander.IsExpandedProperty) return;
                 _showResolved = exp.IsExpanded;
-                if (exp.IsExpanded && exp.Content is null) exp.Content = ResolvedView(vv, sizes, mats);
+                if (exp.IsExpanded && exp.Content is null) exp.Content = ResolvedView(vv, sizes);
             };
             resolved = exp;
         }
@@ -353,7 +353,7 @@ public sealed class BomScreen : Screen
     }
 
     /// <summary>Lưới lớn (&gt; 20 size): xem định mức theo từng size + xuất Excel ma trận đầy đủ (bảng 100+ cột làm màn hình rất chậm).</summary>
-    Control ResolvedView(long versionId, List<string> sizes, List<Opt<string>> mats)
+    Control ResolvedView(long versionId, List<string> sizes)
     {
         if (sizes.Count <= 20) return Resolved(versionId, sizes);
         if (_viewSize is null || !sizes.Contains(_viewSize)) _viewSize = sizes.FirstOrDefault();
