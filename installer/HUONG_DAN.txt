@@ -427,3 +427,13 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Báo cáo xuất file: Người lập, Thủ kho, Kế hoạch, P. TGĐ.
    - Phiếu cắt kèm cấp phát, packing list (đi theo hàng): Người lập, Thủ kho, Bên nhận.
    - Phiếu / packing list tiếng Nga: Составил, Кладовщик, Отдел планирования, Зам. ген. директора, Получатель.
+
+32. Mẫu báo cáo kho NPL khi xuất file (Excel / PDF):
+   - Mọi báo cáo kho NPL (Tồn hiện tại, Nhập - xuất - tồn, Thẻ kho, Quyết toán, Tiến độ cấp phát, Kiểm tra đáp ứng,
+     báo cáo nhập / xuất kho...) xuất theo cùng mẫu đầy đủ như kho thành phẩm: tên đơn vị, bộ phận "Kho NPL",
+     ngày lập, tên báo cáo, kỳ / phạm vi lọc, STT, dòng Cộng, chữ ký Người lập - Thủ kho - Kế hoạch - P. TGĐ.
+   - Báo cáo theo một đơn (quyết toán, tiến độ cấp, nhu cầu, kiểm tra đáp ứng, số bộ tối đa...): khung thông tin đơn
+     (khách hàng, mã hàng, đơn hàng, ngày đặt, hạn giao, số bộ đơn) ở đầu báo cáo, hiện cả trên màn hình.
+   - Dòng Cộng chỉ có khi các dòng cùng một ĐVT (không cộng lẫn m / cái / cuộn); nhiều ĐVT thì file ghi chú cách lọc.
+     Không cộng cột tồn lũy kế, cột %, cột "tối đa"; bỏ qua dòng "Tồn đầu kỳ" / "Cộng..." có sẵn trong báo cáo.
+   - Nhật ký thay đổi xuất với bộ phận "Quản trị hệ thống".

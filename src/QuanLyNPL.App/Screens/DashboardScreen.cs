@@ -283,7 +283,7 @@ public sealed class DashboardScreen : Screen
             new Item($"{o.No} · {o.Product}",
                 $"Hụt {Ui.N(o.OrderedSets - (o.MaxSets ?? 0))} bộ · giới hạn bởi {o.Limiting}" + (o.LimitStage.Length > 0 ? $" (khâu {o.LimitStage})" : ""), $"{Sets(o.MaxSets)}/{Ui.N(o.OrderedSets)}", o.Max?.Severity is "warn" ? "warn" : "bad", () =>
             {
-                var t = X.Reports.MaxSets(o.Id).ByOrderMix;
+                var t = Ui.Form(X.Reports.MaxSets(o.Id).ByOrderMix, o.Id);
                 var lim = t.Rows.Where(r => r[6] is decimal pct && pct < 100).OrderBy(r => r[7] as decimal? ?? 0m);   // mã giới hạn số bộ nhiều nhất lên đầu
                 var body = Ui.Col(
                     Stats(new[] { Stat("Số bộ đơn", Ui.N(o.OrderedSets)) }.Concat(StageStats(o)).Append(Stat("Hụt", Ui.N(o.OrderedSets - (o.MaxSets ?? 0)) + " bộ", o.Max?.Severity is "warn" ? Ui.Warn : Ui.Bad)).ToArray()),
@@ -317,7 +317,7 @@ public sealed class DashboardScreen : Screen
             var days = (int)((o.Due ?? DateTime.Today).Date - DateTime.Today).TotalDays;
             return new Item($"{o.No} · {o.Product}", $"Hạn {Ui.D(o.Due ?? DateTime.Today)} · đã cấp {Ui.N(o.IssuedPct)}%", days < 0 ? $"quá {-days} ngày" : $"còn {days} ngày", days < 0 ? "bad" : "warn", () =>
             {
-                var t = X.Reports.IssueProgress(o.Id);
+                var t = Ui.Form(X.Reports.IssueProgress(o.Id), o.Id);
                 var open = t.Rows.Where(r => r[6] is decimal rem && rem > 0);
                 var body = Plain(new[] { "Loại BOM", "Chủng loại", "Size", "Số lượng đơn", "Đã cấp", "Còn lại" },
                     open.Select(r => new[] { Ui.Cell(r[0]), Ui.Cell(r[1]), Ui.Cell(r[2]), Ui.Cell(r[3]), Ui.Cell(r[4]), Ui.Cell(r[6]) }), new HashSet<int> { 3, 4, 5 }, 5, Ui.Warn);
@@ -343,7 +343,7 @@ public sealed class DashboardScreen : Screen
         MasterDetail("Đơn chờ quyết toán", "Đã cấp đủ số lượng đơn, không còn phiếu nháp, các tổ đã cân đối.", rows.Select(o =>
             new Item($"{o.No} · {o.Product}", $"Khách {o.Customer} · {Ui.N(o.OrderedSets)} bộ", "sẵn sàng", "ok", () =>
             {
-                var t = X.Reports.SettlementReport(o.Id);
+                var t = Ui.Form(X.Reports.SettlementReport(o.Id), o.Id);
                 var body = Plain(new[] { "Nơi nhận", "Mã NPL", "ĐVT", "Nhu cầu", "Đã cấp", "Cấp thêm ngoài ĐM", "Trả" },
                     t.Rows.Select(r => new[] { Ui.Cell(r[0]), Ui.Cell(r[1]), Ui.Cell(r[3]), Ui.Cell(r[4]), Ui.Cell(r[5]), Ui.Cell(r[6]), Ui.Cell(r[7]) }), new HashSet<int> { 3, 4, 5, 6 });
                 return new Detail($"Đơn {o.No}", "Tóm tắt cấp – dùng – trả", body,

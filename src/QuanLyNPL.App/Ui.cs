@@ -198,6 +198,26 @@ public static class Ui
         new FilterGrid(key ?? "t|" + string.Join("|", headers), headers, rows, numeric, maxHeight, onSelect, isSelected,
             export ?? (vis => new ReportTable("Danh sách", Array.Empty<string>(), headers, vis.Select(r => r.C.Cast<object?>().ToArray()).ToList())), totals, alwaysToolbar, pdf: pdf).View;
 
+    /// <summary>
+    /// Mẫu báo cáo đầy đủ khi xuất file (thông tin đơn vị, bộ phận, ngày lập, STT, dòng Cộng, chữ ký). Báo cáo chưa gắn bộ phận lấy bộ phận của bản đang chạy
+    /// (Kho NPL; bản Lite: Kho thành phẩm). Có đơn / khách thì thêm khung thông tin (khách hàng, mã hàng, đơn, ngày đặt, hạn giao) và bỏ dòng lọc trùng.
+    /// </summary>
+    public static ReportTable Form(ReportTable t, long? orderId = null, long? customerId = null, string? dept = null)
+    {
+        var info = t.Info ?? FinishedGoodsService.ReportInfo(App.X.C, customerId, orderId);
+        var labels = info?.Select(i => i.Label + ":").ToList() ?? new();
+        return t with
+        {
+            Dept = t.Dept ?? dept ?? (Edition.IsLite ? FinishedGoodsService.ReportDept : "Kho NPL"),
+            Signers = t.Signers ?? Signatures.Report, Info = info,
+            Filters = t.Filters.Where(f => !labels.Any(l => f.StartsWith(l))).ToList()
+        };
+    }
+
+    /// <summary>Khung thông tin đầu báo cáo trên màn hình (giống file xuất).</summary>
+    public static Control? InfoLine(ReportTable t) => t.Info is not { Count: > 0 } info ? null
+        : new TextBlock { Text = string.Join("   ·   ", info.Select(x => $"{x.Label}: {x.Value}")), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, Foreground = Navy };
+
     /// <summary>Bảng báo cáo: lọc kiểu Excel, dòng tổng các cột số theo dòng đang lọc, xuất Excel đúng các dòng đang lọc (giữ kiểu số).</summary>
     public static Control Table(ReportTable t, Action<object?[]?>? onSelect = null, double maxHeight = 460)
     {
@@ -205,8 +225,8 @@ public static class Ui
         for (var i = 0; i < t.Headers.Count; i++) if (t.Rows.Count > 0 && t.Rows.All(r => r[i] is decimal or null) && t.Rows.Any(r => r[i] is decimal)) numeric.Add(i);
         return Table(t.Headers, t.Rows.Select(r => new GridRow(r.Select(Cell).ToArray(), r)), numeric, maxHeight,
             onSelect is null ? null : o => onSelect(o as object?[]), key: "r|" + t.Title + "|" + string.Join("|", t.Headers),
-            export: vis => t with { Filters = t.Filters.Concat(vis.Count == t.Rows.Count ? Array.Empty<string>() : new[] { $"Đang lọc: {vis.Count}/{t.Rows.Count} dòng" }).ToList(),
-                Rows = vis.Select(r => (object?[])r.Tag!).ToList() },
+            export: vis => { var ft = Form(t); return ft with { Filters = ft.Filters.Concat(vis.Count == t.Rows.Count ? Array.Empty<string>() : new[] { $"Đang lọc: {vis.Count}/{t.Rows.Count} dòng" }).ToList(),
+                Rows = vis.Select(r => (object?[])r.Tag!).ToList() }; },
             totals: true, alwaysToolbar: true, pdf: true);
     }
 

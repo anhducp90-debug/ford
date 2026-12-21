@@ -115,8 +115,7 @@ static class Fg
 
     /// <summary>Danh sách phiếu kho thành phẩm của đơn, có nút hủy (lý do + PIN).</summary>
     /// <summary>Khối thông tin đầu báo cáo (khách hàng, mã hàng, đơn, ngày đặt, hạn giao) – giống file xuất.</summary>
-    public static Control? InfoLine(ReportTable t) => t.Info is not { Count: > 0 } info ? null
-        : new TextBlock { Text = string.Join("   ·   ", info.Select(x => $"{x.Label}: {x.Value}")), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, Foreground = Ui.Navy };
+    public static Control? InfoLine(ReportTable t) => Ui.InfoLine(t);
 
     public static Control DocList(long orderId, string type, Action reload)
     {

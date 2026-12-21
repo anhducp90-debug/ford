@@ -721,7 +721,7 @@ Chủ dự án yêu cầu: "kiểm tra form mẫu báo cáo khi xuất file củ
    - Mọi báo cáo kho thành phẩm (nhập – xuất, tổng hợp theo đơn, giao hàng theo khách, tồn theo chủng loại / đồng bộ / đóng gói) có 5 cột `FinishedGoodsService.OrderHeads`: Khách hàng, Mã hàng, Đơn hàng, Ngày đặt, Hạn giao (cùng thứ tự).
    - `ReportTable.Info`: khi lọc một đơn, đầu báo cáo (file xuất và màn hình) có khung Khách hàng (mã – tên), Mã hàng (mã – tên), Đơn hàng, Ngày đặt, Hạn giao, Số bộ đơn; lọc một khách thì ghi khách hàng. Packing list luôn có khung này.
    - Mã đọc báo cáo dùng `ReportTable.Val(row, "tên cột")`, không phụ thuộc vị trí cột.
-6. Đề xuất (chưa làm, chờ duyệt): áp dụng cùng mẫu cho các báo cáo kho NPL.
+6. Đã áp dụng cho kho NPL – xem mục 58.
 
 ## 57. Chân chữ ký thống nhất theo loại phiếu / báo cáo (12/2026)
 
@@ -733,3 +733,12 @@ Chủ dự án: "Thay toàn bộ chân chữ ký bao gồm: Người lập / Th�
    - `Report` – mọi báo cáo xuất theo mẫu đầy đủ: Người lập, Thủ kho, Kế hoạch, P. TGĐ.
    - `Handover` – phiếu cắt kèm cấp phát, packing list: Người lập, Thủ kho, Bên nhận.
 3. "P. TGD" trong yêu cầu hiểu là P. TGĐ (Phó Tổng giám đốc). Tiếng Nga: Составил, Кладовщик, Отдел планирования, Зам. ген. директора, Получатель.
+
+## 58. Mẫu báo cáo đầy đủ cho kho NPL (12/2026)
+
+Chủ dự án duyệt: "Áp dụng cho kho NPL luôn" (giữ "P. TGĐ").
+1. `Ui.Form(t, orderId, customerId, dept)`: báo cáo chưa gắn bộ phận nhận bộ phận "Kho NPL" (bản Lite: "Kho thành phẩm"), chữ ký `Signatures.Report`; có đơn / khách thì thêm khung `Info` (dùng chung `FinishedGoodsService.ReportInfo`) và bỏ dòng lọc trùng nhãn.
+2. Mọi bảng báo cáo (`Ui.Table(ReportTable)`) khi xuất Excel / PDF đều qua `Ui.Form` → cùng mẫu. Các bảng xuất để nhập lại (ma trận BOM đầy đủ, đối chiếu tổng vật tư) không đổi.
+3. Báo cáo theo một đơn (Báo cáo: quyết toán, tiến độ cấp, nhu cầu, kiểm tra đáp ứng, số bộ tối đa, lịch sử cấu hình; lịch sử giao dịch / hao hụt khi chọn đơn; màn Quyết toán, Kiểm tra đáp ứng, các khung đơn ở Tổng quan) có khung thông tin đơn, hiện cả trên màn hình.
+4. Dòng Cộng trong file theo đúng quy tắc dòng tổng trên màn hình: chỉ cộng khi một ĐVT; không cộng cột "Tồn" lũy kế, cột %, cột "tối đa"; bỏ dòng "Tồn đầu kỳ" / "Cộng…" có sẵn. Nhiều ĐVT: không có dòng Cộng, ghi chú cách lọc.
+5. Nhật ký thay đổi: bộ phận "Quản trị hệ thống".

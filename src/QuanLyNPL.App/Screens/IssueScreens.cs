@@ -500,13 +500,13 @@ public sealed class SettleScreen : Screen
         var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; Reload(); });
         if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Chưa có đơn hàng.", "warn"));
         var o = X.Q.Orders().First(x => x.Id == _order);
-        var t = X.Reports.SettlementReport(o.Id);
+        var t = Ui.Form(X.Reports.SettlementReport(o.Id), o.Id);
         var dư = t.Rows.Count(r => ((string)r[9]!).StartsWith("Dư")); var thiếu = t.Rows.Count(r => (string)r[9]! == "Thiếu");
         return Ui.Col(
             Ui.Row(Ui.Label("Đơn hàng"), orderCb, Ui.Chip(o.Status == "OPEN" ? "Đang mở" : "Đã đóng", o.Status == "OPEN" ? "ok" : "muted")),
             Ui.Banner(string.Join("\n", t.Filters.Where(f => f.StartsWith("Kết luận") || f.StartsWith("Chưa cấp") || f.StartsWith("Cấp vượt"))), dư > 0 ? "bad" : thiếu > 0 ? "warn" : "ok"),
             t.Rows.Count == 0 ? Ui.Hint("Đơn chưa cấp phát.") : Ui.Table(t, maxHeight: 520),
-            Ui.Card("Tiến độ cấp theo size", Ui.Table(X.Reports.IssueProgress(o.Id), maxHeight: 360)),
+            Ui.Card("Tiến độ cấp theo size", Ui.Table(Ui.Form(X.Reports.IssueProgress(o.Id), o.Id), maxHeight: 360)),
             o.Status != "OPEN" ? null : Actions(o.Id),
             o.Status != "OPEN" ? null : Ui.Row(Ui.BtnAsync("Đóng đơn", async () => await CloseFlow(o.Id, o.No, Reload), primary: true)));
     }

@@ -603,6 +603,19 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     RShot(Num() + "_tp_bao_cao_theo_don");
     using (var ms = new MemoryStream()) { FgVoucherPdf.GeneratePacking(x.C, x.Fg, o, FgVoucherPdf.Ru, ms); File.WriteAllBytes(Path.Combine(repDir, "packing_list_DH-0412_RU.pdf"), ms.ToArray()); }
     using (var ms = new MemoryStream()) { FgVoucherPdf.GeneratePacking(x.C, x.Fg, o, FgVoucherPdf.Vi, ms); File.WriteAllBytes(Path.Combine(repDir, "packing_list_DH-0412.pdf"), ms.ToArray()); }
+    // Mẫu báo cáo kho NPL khi xuất file: cùng mẫu đầy đủ (bộ phận Kho NPL), báo cáo theo đơn có khung thông tin đơn
+    {
+        var org = new ReportOrg("CÔNG TY TNHH MAY MẶC HOÀNG LONG", "Lô B2, KCN Phố Nối A, Hưng Yên", "0221 3 999 888");
+        foreach (var (t, file) in new[] { (QuanLyNPL.App.Ui.Form(x.Reports.CurrentStock()), "bc_npl_ton_hien_tai"), (QuanLyNPL.App.Ui.Form(x.Reports.SettlementReport(o), o), "bc_npl_quyet_toan"),
+            (QuanLyNPL.App.Ui.Form(x.Reports.IssueProgress(o), o), "bc_npl_tien_do_cap") })
+        {
+            Expect(t.Dept == "Kho NPL" && t.Signers!.SequenceEqual(Signatures.Report), $"mẫu báo cáo kho NPL: {t.Title} xuất theo mẫu đầy đủ");
+            using (var fs = File.Create(Path.Combine(repDir, file + ".pdf"))) ReportExporter.ToPdf(t, fs, org);
+            using (var fs = File.Create(Path.Combine(repDir, file + ".xlsx"))) ReportExporter.ToExcel(t, fs, org);
+        }
+        var qt = QuanLyNPL.App.Ui.Form(x.Reports.SettlementReport(o), o);
+        Expect(qt.Info?.Any(i => i.Label == "Hạn giao") == true && !qt.Filters.Any(f => f.StartsWith("Đơn hàng:")), "mẫu báo cáo kho NPL: quyết toán theo đơn có khung thông tin đơn, không lặp dòng lọc");
+    }
     // Mẫu báo cáo kho thành phẩm khi xuất file: thông tin đơn vị, ngày lập, STT, dòng Cộng, chữ ký
     {
         var org = new ReportOrg("CÔNG TY TNHH MAY MẶC HOÀNG LONG", "Lô B2, KCN Phố Nối A, Hưng Yên", "0221 3 999 888");   // thông tin đơn vị mẫu (khai báo ở Quản trị)

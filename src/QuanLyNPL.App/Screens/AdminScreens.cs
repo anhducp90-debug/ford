@@ -151,7 +151,7 @@ public sealed class AuditScreen : Screen
         var kw = Ui.Input(260, "Từ khóa: số phiếu, mã NPL, lý do…", _kw);
         kw.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { _kw = kw.Text ?? ""; Reload(); } };
         var f = new AuditFilter(_from, _to, _group, _kw);
-        var t = X.Reports.AuditReport(f);
+        var t = Ui.Form(X.Reports.AuditReport(f), dept: "Quản trị hệ thống");
         Control F(string label, Control c) => new StackPanel { Children = { Ui.Text(label, Ui.Muted), c } };
         return Ui.Col(
             Ui.Row(F("Từ ngày", from), F("Đến ngày", to), F("Nhóm", Ui.Combo(groups, _group ?? "", 200, v => { _group = v == "" ? null : v; Reload(); })),

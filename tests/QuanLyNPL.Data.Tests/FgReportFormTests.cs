@@ -7,6 +7,36 @@ using Xunit;
 public class FgReportFormTests
 {
     [Fact]
+    public void NplForm_NoMixedUnitTotals_SkipsSummaryRows()
+    {
+        var mixed = new ReportTable("Tồn", Array.Empty<string>(), new[] { "Mã NPL", "ĐVT", "Tồn thực tế" },
+            new List<object?[]> { new object?[] { "VAI", "m", 10m }, new object?[] { "NUT", "cái", 5m } }) { Dept = "Kho NPL" };
+        Assert.True(ReportExporter.MixedUnits(mixed));
+        Assert.All(ReportExporter.Summable(mixed), Assert.False);                                  // không cộng m với cái
+        using (var ms = new MemoryStream())
+        {
+            ReportExporter.ToExcel(mixed, ms, new ReportOrg("A", "", ""));
+            var cells = new XLWorkbook(new MemoryStream(ms.ToArray())).Worksheets.First().CellsUsed().Select(c => c.GetString()).ToList();
+            Assert.DoesNotContain("Cộng", cells);
+            Assert.Contains(cells, x => x.StartsWith("Không có dòng Cộng: báo cáo gồm nhiều đơn vị tính"));
+        }
+        // một ĐVT: cộng, bỏ dòng "Tồn đầu kỳ" / "Cộng phát sinh" có sẵn của báo cáo, không cộng cột tồn lũy kế / tối đa / %
+        var card = new ReportTable("Thẻ kho", Array.Empty<string>(), new[] { "Diễn giải", "ĐVT", "Nhập", "Tồn", "Tồn tối đa", "Đạt %" }, new List<object?[]>
+        {
+            new object?[] { "Tồn đầu kỳ", "m", null, 100m, 500m, 1m }, new object?[] { "Nhập NK1", "m", 20m, 120m, 500m, 2m },
+            new object?[] { "Nhập NK2", "m", 30m, 150m, 500m, 3m }, new object?[] { "Cộng phát sinh", "m", 50m, null, null, null },
+        }) { Dept = "Kho NPL" };
+        Assert.Equal(new[] { false, false, true, false, false, false }, ReportExporter.Summable(card));
+        using (var ms = new MemoryStream())
+        {
+            ReportExporter.ToExcel(card, ms, null);
+            var ws = new XLWorkbook(new MemoryStream(ms.ToArray())).Worksheets.First();
+            var tot = ws.CellsUsed().First(c => c.GetString() == "Cộng").WorksheetRow();
+            Assert.Equal(50m, (decimal)tot.Cell(4).Value.GetNumber());                             // 20 + 30, không tính dòng "Cộng phát sinh"
+        }
+    }
+
+    [Fact]
     public void FgReports_ExportAsCompleteForm_ExcelAndPdf()
     {
         var f = new Fixture();

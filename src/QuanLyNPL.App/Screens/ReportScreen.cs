@@ -142,9 +142,13 @@ public sealed class ReportScreen : Screen
                 else empty = "Chưa có mã hàng."; break;
         }
         if (t is null) return Ui.Col(filters, Ui.Banner(empty ?? "Không có dữ liệu.", "warn"));
+        // khung thông tin đầu báo cáo: báo cáo theo một đơn → thông tin đơn; lọc khách hàng → khách hàng
+        var byOrder = _kind is "settle" or "progress" or "demand" or "short" or "max" or "cfg" || (_kind is "hist" or "loss" && _order is not null);
+        t = Ui.Form(t, byOrder ? _order : null, byOrder || _kind is "norm" or "card" ? null : _cust);
         var notes = t.Filters.Where(x => x.StartsWith("CHƯA ĐỦ") || x.StartsWith("Trạng thái") || x.StartsWith("Theo cơ cấu") || x.StartsWith("Kết luận") || x.StartsWith("Chưa giao")).ToList();
         return Ui.Col(filters,
             notes.Count > 0 ? Ui.Banner(string.Join("\n", notes), notes.Any(n => n.Contains("THIẾU") || n.StartsWith("CHƯA")) ? "warn" : "muted") : null,
+            Ui.InfoLine(t),
             t.Rows.Count == 0 ? Ui.Hint("Không có dòng nào.") : Ui.Table(t, maxHeight: 600));
     }
 }

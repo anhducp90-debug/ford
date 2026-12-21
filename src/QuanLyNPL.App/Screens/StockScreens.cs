@@ -479,7 +479,7 @@ public sealed class CheckScreen : Screen
         var o = _order.Value;
         var r = X.Stock.CheckOrder(o, X.Orders);
         var d = X.Orders.CalculateDemand(o);
-        var table = X.Reports.OrderAvailability(o, _onlyShort);
+        var table = Ui.Form(X.Reports.OrderAvailability(o, _onlyShort), o);
         var only = new CheckBox { Content = "Chỉ mã thiếu", IsChecked = _onlyShort };
         only.IsCheckedChanged += (_, _) => { _onlyShort = only.IsChecked == true; Reload(); };
         var shortL = r.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList();

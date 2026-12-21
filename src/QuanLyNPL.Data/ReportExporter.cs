@@ -71,11 +71,29 @@ public static class ReportExporter
     public static IReadOnlyList<string> DefaultSigners => Signatures.Report;
 
     /// <summary>Cột cộng được: toàn số, không phải tỷ lệ % / số thứ tự.</summary>
-    internal static bool[] Summable(ReportTable t) => t.Headers.Select((h, i) =>
-        !h.Contains('%') && !h.StartsWith("Số thứ tự") && h != "Số" && t.Rows.Any(r => i < r.Length && r[i] is decimal) && t.Rows.All(r => i >= r.Length || r[i] is decimal or null)).ToArray();
+    /// <summary>
+    /// Cột cộng được (giống dòng tổng trên màn hình): toàn số; không cộng tỷ lệ %, cột tồn lũy kế "Tồn", cột "tối đa", số thứ tự thùng.
+    /// Bảng có cột ĐVT với nhiều đơn vị khác nhau thì không cộng (không cộng lẫn m / cái / cuộn).
+    /// </summary>
+    internal static bool[] Summable(ReportTable t)
+    {
+        if (MixedUnits(t)) return t.Headers.Select(_ => false).ToArray();
+        var data = DataRows(t).ToList();
+        return t.Headers.Select((h, i) => !h.Contains('%') && h != "Tồn" && !h.Contains("tối đa", StringComparison.OrdinalIgnoreCase) && !h.StartsWith("Số thứ tự") && h != "Số"
+            && data.Any(r => i < r.Length && r[i] is decimal) && data.All(r => i >= r.Length || r[i] is decimal or null)).ToArray();
+    }
+    /// <summary>Dòng dữ liệu (bỏ dòng tổng hợp sẵn của báo cáo: "Cộng…", "Tồn đầu kỳ").</summary>
+    static IEnumerable<object?[]> DataRows(ReportTable t) => t.Rows.Where(r => !IsSummaryRow(r));
+    static bool IsSummaryRow(object?[] r) => r.Any(x => x is string s && (s.StartsWith("Cộng", StringComparison.Ordinal) || s == "Tồn đầu kỳ"));
+    internal static bool MixedUnits(ReportTable t)
+    {
+        var u = t.Headers.ToList().IndexOf("ĐVT");
+        return u >= 0 && DataRows(t).Select(r => u < r.Length ? r[u] as string : null).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().Count() > 1;
+    }
+    static string MixedNote => "Không có dòng Cộng: báo cáo gồm nhiều đơn vị tính (m, cái, cuộn…) – lọc theo ĐVT hoặc một mã NPL để có tổng.";
 
     static string Text(object? v) => v switch { decimal d => AuditLog.N(d), double db => AuditLog.N((decimal)db), DateTime dt => dt.ToString("dd/MM/yyyy"), _ => v?.ToString() ?? "" };
-    static decimal Sum(ReportTable t, int i) => t.Rows.Sum(r => i < r.Length && r[i] is decimal d ? d : 0);
+    static decimal Sum(ReportTable t, int i) => DataRows(t).Sum(r => i < r.Length && r[i] is decimal d ? d : 0);
     static string Created(DateTime now) => $"Ngày lập: {now:dd/MM/yyyy HH:mm}";
     static string SignDate(DateTime now) => $"......., ngày {now:dd} tháng {now:MM} năm {now:yyyy}";
 
@@ -152,6 +170,7 @@ public static class ReportExporter
                     }
                 });
                 if (t.Rows.Count == 0) body.Item().PaddingTop(6).AlignCenter().Text("Không có dữ liệu trong phạm vi đã chọn.").Italic();
+                else if (MixedUnits(t)) body.Item().PaddingTop(4).Text(MixedNote).Italic().FontSize(8.5f);
                 body.Item().PaddingTop(16).ShowEntire().Column(sg =>
                 {
                     sg.Item().AlignRight().PaddingRight(20).Text(SignDate(now)).Italic();
@@ -238,12 +257,19 @@ public static class ReportExporter
             r++;
             ws.Cell(r, 2).SetValue("Cộng");
             for (var i = 0; i < t.Headers.Count; i++)
-                if (sum[i]) { var c = ws.Cell(r, i + 2); c.FormulaA1 = $"SUM({c.Address.ColumnLetter}{first}:{c.Address.ColumnLetter}{lastData})"; c.Style.NumberFormat.Format = "#,##0.####"; }
+                if (sum[i])
+                {
+                    var c = ws.Cell(r, i + 2);
+                    if (t.Rows.Any(IsSummaryRow)) c.SetValue(Sum(t, i));   // có dòng tổng hợp sẵn: ghi giá trị đã loại các dòng đó
+                    else c.FormulaA1 = $"SUM({c.Address.ColumnLetter}{first}:{c.Address.ColumnLetter}{lastData})";
+                    c.Style.NumberFormat.Format = "#,##0.####";
+                }
             ws.Range(r, 1, r, cols).Style.Font.SetBold().Fill.SetBackgroundColor(XLColor.FromHtml("#EFEFEF"));
         }
         var tbl = ws.Range(head, 1, r, cols);
         tbl.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin).Border.SetInsideBorder(XLBorderStyleValues.Thin);
         if (t.Rows.Count == 0) { r++; ws.Cell(r, 1).SetValue("Không có dữ liệu trong phạm vi đã chọn.").Style.Font.SetItalic(); }
+        else if (MixedUnits(t)) { r++; ws.Cell(r, 1).SetValue(MixedNote).Style.Font.SetItalic(); }
         ws.Columns(2, cols).AdjustToContents(head + 1, Math.Max(head + 1, lastData + 1)); ws.Column(1).Width = 6;   // chỉ theo bảng (không theo dòng tên đơn vị)
         foreach (var c in ws.Columns(2, cols)) { var hw = c.Cell(head).GetString().Split(' ').Max(w => w.Length) + 2; if (c.Width < hw) c.Width = hw; if (c.Width > 45) c.Width = 45; }
         ws.Row(head).Height = 15 * Math.Max(1, ws.Columns(1, cols).Max(c => (int)Math.Ceiling(c.Cell(head).GetString().Length / Math.Max(1, c.Width - 1))));   // đủ dòng cho tiêu đề cột xuống dòng
