@@ -79,8 +79,8 @@ public class DeliveryTests
         Assert.Equal("bad", pr.Severity);
         Assert.Contains(pr.Problems, p => p.StartsWith("Quá hạn Đợt 1") && p.Contains("còn 20 bộ"));
         Assert.Contains(pr.Problems, p => p.StartsWith("Sắp đến hạn Đợt 2"));
-        var row = new FgReportService(f.C, fg).Deliveries().Rows.Single();
-        Assert.Equal("Quá hạn đợt", row[3]);
-        Assert.StartsWith("Đợt 1 – ", (string)row[13]!);
+        var rt = new FgReportService(f.C, fg).Deliveries(); var row = rt.Rows.Single();
+        Assert.Equal("Quá hạn đợt", rt.Val(row, "Tình trạng"));
+        Assert.StartsWith("Đợt 1 – ", (string)rt.Val(row, "Đợt kế tiếp (lịch giao)")!);
     }
 }

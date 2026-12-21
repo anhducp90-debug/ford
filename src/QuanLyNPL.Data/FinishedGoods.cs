@@ -705,10 +705,32 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
     public const string ReportDept = "Kho thành phẩm";
     public static readonly string[] ReportSigners = { "Người lập biểu", "Thủ kho thành phẩm", "Kế toán trưởng", "Giám đốc" };
 
+    /// <summary>Năm cột thông tin đơn đứng đầu mọi báo cáo kho thành phẩm.</summary>
+    public static readonly string[] OrderHeads = { "Khách hàng", "Mã hàng", "Đơn hàng", "Ngày đặt", "Hạn giao" };
+    public static object?[] OrderCols(OrderRow o) => new object?[] { o.CustomerCode, o.ProductCode, o.No, o.OrderDate.Date, o.DueDate?.Date };
+
+    /// <summary>Khối thông tin đầu báo cáo: một đơn → khách hàng, mã hàng, đơn, ngày đặt, hạn giao, số bộ; một khách → khách hàng.</summary>
+    public static List<(string, string)>? ReportInfo(SqliteConnection c, long? customerId, long? orderId)
+    {
+        string? Q(string sql, long id) => Db.Scalar(c, sql, null, ("$i", id)) as string;
+        if (orderId is long oid && new Queries(c).Orders().FirstOrDefault(x => x.Id == oid) is { } o)
+            return new()
+            {
+                ("Khách hàng", Q("SELECT code||' – '||name FROM customer WHERE id=$i", o.CustomerId) ?? o.CustomerCode),
+                ("Mã hàng", Q("SELECT code||' – '||name FROM product WHERE id=$i", o.ProductId) ?? o.ProductCode),
+                ("Đơn hàng", o.No + (o.Status == "OPEN" ? "" : " (đã đóng)")),
+                ("Ngày đặt", o.OrderDate.ToString("dd/MM/yyyy")),
+                ("Hạn giao", o.DueDate is DateTime d ? d.ToString("dd/MM/yyyy") : "chưa có"),
+                ("Số bộ đơn", AuditLog.N(o.TotalSets) + " bộ"),
+            };
+        if (customerId is long k) return new() { ("Khách hàng", Q("SELECT code||' – '||name FROM customer WHERE id=$i", k) ?? "") };
+        return null;
+    }
+
     ReportTable Form(ReportTable t, long? orderId) => t with
     {
-        Dept = ReportDept, Signers = ReportSigners,
-        Filters = t.Filters.Prepend(orderId is long o ? "Đơn hàng: " + (Db.Scalar(c, "SELECT order_no||' – '||(SELECT code FROM product WHERE id=product_id) FROM \"order\" WHERE id=$o", null, ("$o", o)) as string ?? "") : "Mọi đơn hàng")
+        Dept = ReportDept, Signers = ReportSigners, Info = ReportInfo(c, null, orderId),
+        Filters = t.Filters.Prepend(orderId is null ? "Mọi đơn hàng đang mở" : "Một đơn hàng")
             .Prepend($"Số liệu tại thời điểm lập: {DateTime.Now:dd/MM/yyyy HH:mm}").ToList()
     };
 
@@ -724,12 +746,12 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
                     var r = rec.GetValueOrDefault((v.Code, s.Size));
                     var ordered = ord.GetValueOrDefault((v.Code, s.Size));
                     if (r == 0 && s.Pieces[v.Code] == 0) continue;
-                    rows.Add(new object?[] { o.No, o.ProductCode, v.Code, v.Name, s.Size + (vsz.TryGetValue((v.Code, s.Size), out var vs) ? $" ({vs})" : ""),
-                        ordered, r, r - s.Pieces[v.Code], s.Pieces[v.Code] });
+                    rows.Add(OrderCols(o).Concat(new object?[] { v.Code, v.Name, s.Size + (vsz.TryGetValue((v.Code, s.Size), out var vs) ? $" ({vs})" : ""),
+                        ordered, r, r - s.Pieces[v.Code], s.Pieces[v.Code] }).ToArray());
                 }
         }
         return Form(new("Tồn thành phẩm theo chủng loại", new[] { "Đã đóng thùng / xuất lẻ = số bộ đã đóng × SL trong 1 bộ" },
-            new[] { "Đơn hàng", "Mã hàng", "Chủng loại", "Tên", "Size", "Số lượng đơn", "Đã nhập", "Đã đóng thùng / xuất lẻ", "Tồn chưa đóng" }, rows), orderId);
+            OrderHeads.Concat(new[] { "Chủng loại", "Tên", "Size", "Số lượng đơn", "Đã nhập", "Đã đóng thùng / xuất lẻ", "Tồn chưa đóng" }).ToArray(), rows), orderId);
     }
 
     /// <summary>Tồn đồng bộ theo size: số bộ ghép được từ các chủng loại (min), chủng loại đang thiếu.</summary>
@@ -738,10 +760,10 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         var rows = new List<object?[]>();
         foreach (var o in Scope(orderId))
             foreach (var s in SizeStock(o.Id).Where(s => s.ReceivedSynced > 0 || s.Pieces.Values.Any(v => v != 0)))
-                rows.Add(new object?[] { o.No, o.ProductCode, s.Size, s.OrderedSets, s.ReceivedSynced, s.PackedTotal, s.Synced,
-                    s.Limiting.Length > 0 ? "Lệch – chờ " + s.Limiting : "Đồng bộ" });
+                rows.Add(OrderCols(o).Concat(new object?[] { s.Size, s.OrderedSets, s.ReceivedSynced, s.PackedTotal, s.Synced,
+                    s.Limiting.Length > 0 ? "Lệch – chờ " + s.Limiting : "Đồng bộ" }).ToArray());
         return Form(new("Tồn đồng bộ", new[] { "Tồn đồng bộ = min(tồn chưa đóng của từng chủng loại ÷ SL trong 1 bộ)" },
-            new[] { "Đơn hàng", "Mã hàng", "Size", "Số bộ đơn", "Đã nhập (đồng bộ)", "Đã đóng / xuất lẻ", "Tồn đồng bộ", "Tình trạng" }, rows), orderId);
+            OrderHeads.Concat(new[] { "Size", "Số bộ đơn", "Đã nhập (đồng bộ)", "Đã đóng / xuất lẻ", "Tồn đồng bộ", "Tình trạng" }).ToArray(), rows), orderId);
     }
 
     /// <summary>Tồn đóng gói: theo đơn × loại – số thùng / kiện trong kho, số thứ tự, số bộ theo size; đã xuất; chưa đóng.</summary>
@@ -753,11 +775,11 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
             {
                 var inStock = g.Where(p => p.Status == "Đã đóng").ToList();
                 var bySize = inStock.SelectMany(p => p.Lines).GroupBy(l => l.Size).Select(x => $"{x.Key} × {AuditLog.N(x.Sum(l => l.Sets))}");
-                rows.Add(new object?[] { o.No, o.ProductCode, KindLabel(g.Key), (decimal)inStock.Count, Ranges(inStock.Select(p => p.No)), string.Join(" · ", bySize),
-                    inStock.Sum(p => p.Sets), (decimal)g.Count(p => p.Status == "Đã xuất"), (decimal)g.Count(p => p.Status == "Chưa đóng") });
+                rows.Add(OrderCols(o).Concat(new object?[] { KindLabel(g.Key), (decimal)inStock.Count, Ranges(inStock.Select(p => p.No)), string.Join(" · ", bySize),
+                    inStock.Sum(p => p.Sets), (decimal)g.Count(p => p.Status == "Đã xuất"), (decimal)g.Count(p => p.Status == "Chưa đóng") }).ToArray());
             }
         return Form(new("Tồn đóng gói", Array.Empty<string>(),
-            new[] { "Đơn hàng", "Mã hàng", "Loại", "Trong kho", "Số thứ tự", "Bộ theo size", "Tổng bộ", "Đã xuất", "Chưa đóng" }, rows), orderId);
+            OrderHeads.Concat(new[] { "Loại", "Trong kho", "Số thứ tự", "Bộ theo size", "Tổng bộ", "Đã xuất", "Chưa đóng" }).ToArray(), rows), orderId);
     }
 
     /// <summary>Danh sách từng thùng / kiện (packing list).</summary>
@@ -767,7 +789,7 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         var sizes = Sizes(orderId).Select(s => s.Size).ToList();
         var packs = Packs(orderId);
         var headers = new[] { "Loại", "Số" }.Concat(sizes).Concat(new[] { "Số bộ", "Trạng thái", "Phiếu xuất" }).ToArray();
-        return Form(new($"Packing list {o.No}", new[] { $"Đơn {o.No} · {o.ProductCode} · {o.CustomerCode}" }, headers,
+        return Form(new($"Packing list {o.No}", Array.Empty<string>(), headers,
             packs.Select(p => new object?[] { p.KindLabel, (decimal)p.No }
                 .Concat(sizes.Select(z => p.Lines.FirstOrDefault(l => l.Size == z)?.Sets is decimal q ? (object?)q : null))
                 .Concat(new object?[] { p.Sets, p.Status, p.OutDocNo }).ToArray()).ToList()), orderId);

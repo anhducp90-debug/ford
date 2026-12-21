@@ -26,8 +26,7 @@ public sealed class FgReportService(SqliteConnection c, FinishedGoodsService fg)
     {
         var f = new List<string>();
         f.Add(from is null && to is null ? "Mọi thời gian" : $"Từ {(from is DateTime a ? a.ToString("dd/MM/yyyy") : "…")} đến {(to is DateTime b ? b.ToString("dd/MM/yyyy") : "…")}");
-        if (customerId is long k) f.Add("Khách hàng: " + CustomerName(k));
-        if (orderId is long o) f.Add("Đơn hàng: " + (Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$o", null, ("$o", o)) as string ?? ""));
+        if (customerId is null && orderId is null) f.Add("Mọi khách hàng, mọi đơn hàng");   // khách / đơn đã chọn: in ở khối thông tin đầu báo cáo (Info)
         return f;
     }
 
@@ -63,21 +62,21 @@ public sealed class FgReportService(SqliteConnection c, FinishedGoodsService fg)
             if (type is null or "IN")
                 foreach (var d in fg.Docs(o.Id, "IN").Where(d => !d.Cancelled && In(d.CreatedAt, from, to)))
                     foreach (var l in fg.DocLines(d.Id).OrderBy(l => l.Variant).ThenBy(l => order.GetValueOrDefault(l.Size, 999)))
-                        rows.Add((d.CreatedAt, d.Id, new object?[] { d.CreatedAt.Date, d.DocNo, "Nhập", o.No,
-                            $"{l.Variant} – {names.GetValueOrDefault(l.Variant, l.Variant)}", l.Size, l.Qty, null, null, o.ProductCode, o.CustomerCode, d.Place, d.Reason ?? d.Note }));
+                        rows.Add((d.CreatedAt, d.Id, new object?[] { d.CreatedAt.Date, d.DocNo, "Nhập" }.Concat(FinishedGoodsService.OrderCols(o)).Concat(new object?[] {
+                            $"{l.Variant} – {names.GetValueOrDefault(l.Variant, l.Variant)}", l.Size, l.Qty, null, null, d.Place, d.Reason ?? d.Note }).ToArray()));
             if (type is null or "OUT")
             {
                 var docs = fg.Docs(o.Id, "OUT").ToDictionary(d => d.Id);
                 foreach (var s in Shipments(o.Id).Where(s => In(s.At, from, to)))
                     foreach (var z in s.Sets)
-                        rows.Add((s.At, s.DocId, new object?[] { s.At.Date, s.DocNo, "Xuất", o.No,
-                            "(Bộ)", z.Size, null, z.Sets, PackRanges(s.Packs.Where(p => p.Lines.Any(l => l.Size == z.Size))), o.ProductCode, o.CustomerCode, docs[s.DocId].Place, docs[s.DocId].Reason ?? docs[s.DocId].Note }));
+                        rows.Add((s.At, s.DocId, new object?[] { s.At.Date, s.DocNo, "Xuất" }.Concat(FinishedGoodsService.OrderCols(o)).Concat(new object?[] {
+                            "(Bộ)", z.Size, null, z.Sets, PackRanges(s.Packs.Where(p => p.Lines.Any(l => l.Size == z.Size))), docs[s.DocId].Place, docs[s.DocId].Reason ?? docs[s.DocId].Note }).ToArray()));
             }
         }
         var label = type switch { "IN" => "Nhập thành phẩm", "OUT" => "Xuất thành phẩm", _ => "Nhập – xuất thành phẩm" };
         return new ReportTable(label, Filters(from, to, customerId, orderId).Append("Nhập tính theo chiếc; xuất tính theo bộ (thùng / kiện + xuất lẻ); không tính phiếu đã hủy").ToList(),
-            new[] { "Ngày", "Số phiếu", "Loại", "Đơn hàng", "Chủng loại", "Size", "Nhập (chiếc)", "Xuất (bộ)", "Thùng / kiện", "Mã hàng", "Khách hàng", "Nơi giao / nhận", "Ghi chú / lý do" },
-            rows.OrderBy(x => x.at).ThenBy(x => x.id).Select(x => x.r).ToList()) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners };
+            new[] { "Ngày", "Số phiếu", "Loại" }.Concat(FinishedGoodsService.OrderHeads).Concat(new[] { "Chủng loại", "Size", "Nhập (chiếc)", "Xuất (bộ)", "Thùng / kiện", "Nơi giao / nhận", "Ghi chú / lý do" }).ToArray(),
+            rows.OrderBy(x => x.at).ThenBy(x => x.id).Select(x => x.r).ToList()) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners, Info = FinishedGoodsService.ReportInfo(c, customerId, orderId) };
     }
 
     /// <summary>Tổng hợp nhập – xuất theo đơn trong kỳ.</summary>
@@ -89,11 +88,11 @@ public sealed class FgReportService(SqliteConnection c, FinishedGoodsService fg)
             var ins = fg.Docs(o.Id, "IN").Where(d => !d.Cancelled && In(d.CreatedAt, from, to)).ToList();
             var outs = Shipments(o.Id).Where(s => In(s.At, from, to)).ToList();
             if (ins.Count == 0 && outs.Count == 0) continue;
-            rows.Add(new object?[] { o.No, o.ProductCode, o.CustomerCode, o.TotalSets, (decimal)ins.Count, ins.Sum(d => d.Qty), (decimal)outs.Count, outs.Sum(s => s.Total),
-                (decimal)outs.Sum(s => s.Packs.Count), o.Status == "OPEN" ? "Đang mở" : "Đã đóng" });
+            rows.Add(FinishedGoodsService.OrderCols(o).Concat(new object?[] { o.TotalSets, (decimal)ins.Count, ins.Sum(d => d.Qty), (decimal)outs.Count, outs.Sum(s => s.Total),
+                (decimal)outs.Sum(s => s.Packs.Count), o.Status == "OPEN" ? "Đang mở" : "Đã đóng" }).ToArray());
         }
         return new ReportTable("Tổng hợp nhập – xuất thành phẩm theo đơn", Filters(from, to, customerId, orderId),
-            new[] { "Đơn hàng", "Mã hàng", "Khách hàng", "Số bộ đơn", "Phiếu nhập", "Nhập (chiếc)", "Phiếu xuất", "Xuất (bộ)", "Thùng / kiện xuất", "Trạng thái đơn" }, rows) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners };
+            FinishedGoodsService.OrderHeads.Concat(new[] { "Số bộ đơn", "Phiếu nhập", "Nhập (chiếc)", "Phiếu xuất", "Xuất (bộ)", "Thùng / kiện xuất", "Trạng thái đơn" }).ToArray(), rows) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners, Info = FinishedGoodsService.ReportInfo(c, customerId, orderId) };
     }
 
     /// <summary>
@@ -116,13 +115,13 @@ public sealed class FgReportService(SqliteConnection c, FinishedGoodsService fg)
             var late = st?.FirstOrDefault(x => x.Left > 0 && x.Plan.Due is DateTime pd && pd.Date < today);
             var next = st?.FirstOrDefault(x => x.Left > 0);
             var status = left == 0 && o.TotalSets > 0 ? "Đã giao đủ" : late is not null ? "Quá hạn đợt" : st is null && o.DueDate is DateTime due && due.Date < today ? "Quá hạn" : done > 0 ? "Đang giao" : "Chưa giao";
-            rows.Add(new object?[] { o.CustomerCode, o.No, o.ProductCode, status, o.DueDate, o.TotalSets, done, left,
+            rows.Add(FinishedGoodsService.OrderCols(o).Concat(new object?[] { status, o.TotalSets, done, left,
                 o.TotalSets == 0 ? null : Math.Round(done / o.TotalSets * 100, 1), (decimal)sh.Count, inPeriod.Sum(s => s.Total),
                 sh.Count == 0 ? null : sh[^1].At.Date,
                 string.Join("; ", sh.Select(s => $"{s.At:dd/MM}: {AuditLog.N(s.Total)} bộ ({s.DocNo})")),
-                next is null ? (st is null ? "" : "Đã giao đủ mọi đợt") : $"{next.Plan.Label}: còn {AuditLog.N(next.Left)} / {AuditLog.N(next.Plan.Total)} bộ" });
+                next is null ? (st is null ? "" : "Đã giao đủ mọi đợt") : $"{next.Plan.Label}: còn {AuditLog.N(next.Left)} / {AuditLog.N(next.Plan.Total)} bộ" }).ToArray());
         }
         return new ReportTable("Giao hàng theo khách", Filters(from, to, customerId, orderId).Append("Đã giao, còn lại tính lũy kế; \"Giao trong kỳ\" theo khoảng ngày đã chọn").ToList(),
-            new[] { "Khách hàng", "Đơn hàng", "Mã hàng", "Tình trạng", "Hạn giao", "Số bộ đơn", "Đã giao (bộ)", "Còn lại (bộ)", "Đã giao %", "Số đợt", "Giao trong kỳ (bộ)", "Lần giao gần nhất", "Các đợt giao", "Đợt kế tiếp (lịch giao)" }, rows) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners };
+            FinishedGoodsService.OrderHeads.Concat(new[] { "Tình trạng", "Số bộ đơn", "Đã giao (bộ)", "Còn lại (bộ)", "Đã giao %", "Số đợt", "Giao trong kỳ (bộ)", "Lần giao gần nhất", "Các đợt giao", "Đợt kế tiếp (lịch giao)" }).ToArray(), rows) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners, Info = FinishedGoodsService.ReportInfo(c, customerId, orderId) };
     }
 }

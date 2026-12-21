@@ -109,6 +109,13 @@ public static class ReportExporter
                 });
                 body.Item().PaddingTop(10).AlignCenter().Text(t.Title.ToUpperInvariant()).Bold().FontSize(15);
                 foreach (var f in t.Filters) body.Item().AlignCenter().Text(f).Italic();
+                if (t.Info is { Count: > 0 } info)
+                    body.Item().PaddingTop(8).Border(0.5f).BorderColor(Colors.Grey.Medium).Padding(6).Table(it =>
+                    {   // thông tin đơn / khách: 3 cặp nhãn – giá trị mỗi dòng
+                        it.ColumnsDefinition(cd => { for (var k = 0; k < 3; k++) { cd.ConstantColumn(70); cd.RelativeColumn(); } });
+                        foreach (var (label, value) in info) { it.Cell().PaddingVertical(2).Text(label + ":").FontColor(Colors.Grey.Darken2); it.Cell().PaddingVertical(2).PaddingRight(8).Text(value).Bold(); }
+                        for (var k = info.Count % 3; k is > 0 and < 3; k++) { it.Cell().Text(""); it.Cell().Text(""); }
+                    });
                 body.Item().PaddingTop(8).Table(tb =>
                 {
                     // độ rộng cột theo nội dung (tiêu đề tách từ, ô dài nhất), giới hạn để bảng không bị một cột chiếm hết
@@ -186,6 +193,21 @@ public static class ReportExporter
         {
             var fr = ws.Range(r, 1, r, cols).Merge(); fr.Value = f;
             fr.Style.Font.SetItalic().Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center); r++;
+        }
+        if (t.Info is { Count: > 0 } info)
+        {   // thông tin đơn / khách: 3 cặp mỗi dòng, mỗi cặp một khối cột
+            r++;
+            var block = Math.Max(1, cols / 3); var top = r;
+            for (var k = 0; k < info.Count; k++)
+            {
+                var row = top + k / 3; var c1 = 1 + (k % 3) * block; var c2 = k % 3 == 2 ? Math.Max(c1, cols) : c1 + block - 1;
+                var cell = ws.Range(row, c1, row, c2).Merge();
+                cell.FirstCell().GetRichText().AddText(info[k].Label + ": ").SetFontColor(XLColor.DimGray);
+                cell.FirstCell().GetRichText().AddText(info[k].Value).SetBold();
+                r = row;
+            }
+            ws.Range(top, 1, r, cols).Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+            r++;
         }
         r++;
         var head = r;

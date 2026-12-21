@@ -114,6 +114,10 @@ static class Fg
     }
 
     /// <summary>Danh sách phiếu kho thành phẩm của đơn, có nút hủy (lý do + PIN).</summary>
+    /// <summary>Khối thông tin đầu báo cáo (khách hàng, mã hàng, đơn, ngày đặt, hạn giao) – giống file xuất.</summary>
+    public static Control? InfoLine(ReportTable t) => t.Info is not { Count: > 0 } info ? null
+        : new TextBlock { Text = string.Join("   ·   ", info.Select(x => $"{x.Label}: {x.Value}")), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, Foreground = Ui.Navy };
+
     public static Control DocList(long orderId, string type, Action reload)
     {
         var docs = S.Docs(orderId, type);
@@ -701,7 +705,7 @@ public sealed class FgStockScreen : Screen
         var head = Ui.Row(Ui.Label("Đơn hàng"), Ui.Combo(opts, _order, 380, v => { _order = v; Reload(); }), seg);
         if (orders.Count == 0) return Ui.Col(head, Ui.Banner("Chưa có thành phẩm nhập kho.", "info"));
         var table = _view switch { "variant" => Fg.S.StockByVariant(_order), "pack" => Fg.S.StockPacked(_order), _ => Fg.S.StockSynced(_order) };
-        return Ui.Col(head, Ui.Card(table.Title, table.Rows.Count == 0 ? Ui.Hint("Không có dòng tồn.") : Ui.Table(table),
+        return Ui.Col(head, Ui.Card(table.Title, Fg.InfoLine(table), table.Rows.Count == 0 ? Ui.Hint("Không có dòng tồn.") : Ui.Table(table),
             _view == "pack" && _order is long oid ? Ui.Col(Ui.H3("Từng thùng / kiện"), Ui.Table(Fg.S.PackList(oid))) : null));
     }
 }
@@ -736,7 +740,7 @@ public sealed class FgReportScreen : Screen
             _ => X.FgRep.Movements(_from, _to, _cust, _order, _type.Length == 0 ? null : _type)
         };
         return Ui.Col(seg, filters,
-            Ui.Card(table.Title, Ui.Col(table.Filters.Select(x => (Control)Ui.Hint(x)).ToArray()),
+            Ui.Card(table.Title, Fg.InfoLine(table), Ui.Col(table.Filters.Select(x => (Control)Ui.Hint(x)).ToArray()),
                 table.Rows.Count == 0 ? Ui.Hint("Không có dữ liệu trong phạm vi đã chọn.") : Ui.Table(table)),
             _order is long o2 ? Ui.Card("Packing list của đơn", Fg.PackingButtons(o2),
                 Ui.Hint("Mọi thùng / kiện đã đóng của đơn (kể cả đã xuất). Packing list của từng lần giao: Xuất thành phẩm › chọn phiếu › Packing list (phiếu đã chọn).")) : null);

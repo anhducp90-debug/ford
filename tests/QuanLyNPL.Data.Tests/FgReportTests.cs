@@ -29,12 +29,14 @@ public class FgReportTests
         var (f, o, fg, rep) = Setup();
         var t = rep.Movements();
         Assert.Equal(4, t.Rows.Count(r => (string)r[2]! == "Nhập"));                       // NTP2 đã hủy: không tính
-        Assert.Equal(32m, t.Rows.Where(r => (string)r[2]! == "Nhập").Sum(r => (decimal)r[6]!));
+        Assert.Equal(32m, t.Rows.Where(r => (string)r[2]! == "Nhập").Sum(r => (decimal)t.Val(r, "Nhập (chiếc)")!));
         var outs = t.Rows.Where(r => (string)r[2]! == "Xuất").ToList();
-        Assert.Equal(new[] { ("XTP1", A, 9m), ("XTP1", B, 3m), ("XTP2", B, 2m) }, outs.Select(r => ((string)r[1]!, (string)r[5]!, (decimal)r[7]!)));
-        Assert.Equal("Thùng 1-2; Kiện 1", outs[0][8]);                                   // size 110/56 nằm ở thùng 1-2 và kiện 1
-        Assert.Equal("Kiện 1", outs[1][8]);
-        Assert.Equal("Khách lấy mẫu", outs[2][12]);
+        Assert.Equal(new[] { ("XTP1", A, 9m), ("XTP1", B, 3m), ("XTP2", B, 2m) }, outs.Select(r => ((string)r[1]!, (string)t.Val(r, "Size")!, (decimal)t.Val(r, "Xuất (bộ)")!)));
+        Assert.Equal("Thùng 1-2; Kiện 1", t.Val(outs[0], "Thùng / kiện"));               // size 110/56 nằm ở thùng 1-2 và kiện 1
+        Assert.Equal("Kiện 1", t.Val(outs[1], "Thùng / kiện"));
+        Assert.Equal("Khách lấy mẫu", t.Val(outs[2], "Ghi chú / lý do"));
+        Assert.Equal(FinishedGoodsService.OrderHeads, t.Headers.Skip(3).Take(5));           // khách hàng, mã hàng, đơn, ngày đặt, hạn giao
+        Assert.Equal(DateTime.Today.AddDays(-1), t.Val(outs[0], "Hạn giao"));
         Assert.All(rep.Movements(type: "OUT").Rows, r => Assert.Equal("Xuất", r[2]));
         Assert.Empty(rep.Movements(DateTime.Today.AddDays(1)).Rows);                       // kỳ sau: không có
         Assert.Empty(rep.Movements(customerId: f.Cat.AddCustomer("KH9", "Khác")).Rows);
@@ -45,15 +47,19 @@ public class FgReportTests
     public void Summary_And_Deliveries_PerOrder()
     {
         var (f, o, fg, rep) = Setup();
-        var s = Assert.Single(rep.Summary().Rows);
-        Assert.Equal((16m, 1m, 32m, 2m, 14m, 3m), ((decimal)s[3]!, (decimal)s[4]!, (decimal)s[5]!, (decimal)s[6]!, (decimal)s[7]!, (decimal)s[8]!));
-        var d = Assert.Single(rep.Deliveries().Rows);
-        Assert.Equal((16m, 14m, 2m, 87.5m, 2m, 14m), ((decimal)d[5]!, (decimal)d[6]!, (decimal)d[7]!, (decimal)d[8]!, (decimal)d[9]!, (decimal)d[10]!));
-        Assert.Equal("Quá hạn", d[3]);                                                    // hạn hôm qua, còn 2 bộ
-        Assert.Contains("12 bộ (XTP1)", (string)d[12]!);
-        Assert.Equal(0m, (decimal)Assert.Single(rep.Deliveries(DateTime.Today.AddDays(1)).Rows)[10]!);   // đơn đang mở vẫn hiện, giao trong kỳ = 0
+        var st = rep.Summary(); var s = Assert.Single(st.Rows);
+        Assert.Equal((16m, 1m, 32m, 2m, 14m, 3m), ((decimal)st.Val(s, "Số bộ đơn")!, (decimal)st.Val(s, "Phiếu nhập")!, (decimal)st.Val(s, "Nhập (chiếc)")!,
+            (decimal)st.Val(s, "Phiếu xuất")!, (decimal)st.Val(s, "Xuất (bộ)")!, (decimal)st.Val(s, "Thùng / kiện xuất")!));
+        var dt = rep.Deliveries(); var d = Assert.Single(dt.Rows);
+        decimal D(string h) => (decimal)dt.Val(d, h)!;
+        Assert.Equal((16m, 14m, 2m, 87.5m, 2m, 14m), (D("Số bộ đơn"), D("Đã giao (bộ)"), D("Còn lại (bộ)"), D("Đã giao %"), D("Số đợt"), D("Giao trong kỳ (bộ)")));
+        Assert.Equal("Quá hạn", dt.Val(d, "Tình trạng"));                                 // hạn hôm qua, còn 2 bộ
+        Assert.Contains("12 bộ (XTP1)", (string)dt.Val(d, "Các đợt giao")!);
+        Assert.Equal(FinishedGoodsService.OrderHeads, dt.Headers.Take(5));
+        var later = rep.Deliveries(DateTime.Today.AddDays(1));
+        Assert.Equal(0m, (decimal)later.Val(Assert.Single(later.Rows), "Giao trong kỳ (bộ)")!);   // đơn đang mở vẫn hiện, giao trong kỳ = 0
         fg.ShipRows(o, "XTP3", Array.Empty<FgShipRow>(), new[] { new FgSizeSets(B, 1), new FgSizeSets(A, 1) }, "Giao nốt");
-        Assert.Equal("Đã giao đủ", Assert.Single(rep.Deliveries().Rows)[3]);
+        var d2 = rep.Deliveries(); Assert.Equal("Đã giao đủ", d2.Val(Assert.Single(d2.Rows), "Tình trạng"));
         Assert.Equal(3, rep.Shipments(o).Count);
     }
 

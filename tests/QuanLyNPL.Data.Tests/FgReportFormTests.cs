@@ -17,9 +17,16 @@ public class FgReportFormTests
         var org = new ReportOrg("Công ty May Mẫu", "12 Đường A, Quận B", "0909 000 000");
         var tables = new[] { rep.Movements(), rep.Summary(), rep.Deliveries(), fg.StockByVariant(o), fg.StockSynced(), fg.StockPacked(), fg.PackList(o) };
         Assert.All(tables, t => Assert.Equal(FinishedGoodsService.ReportDept, t.Dept));
-        Assert.Contains(fg.StockByVariant(o).Filters, x => x.StartsWith("Đơn hàng: DH1"));
+        // mọi báo cáo nhiều đơn có 5 cột thông tin đơn; báo cáo một đơn có khối thông tin đầu báo cáo
+        Assert.All(tables.Take(6), t => Assert.Equal(FinishedGoodsService.OrderHeads, t.Headers.SkipWhile(h => h != "Khách hàng").Take(5)));
+        var info = fg.StockByVariant(o).Info!;
+        Assert.Equal(new[] { "Khách hàng", "Mã hàng", "Đơn hàng", "Ngày đặt", "Hạn giao", "Số bộ đơn" }, info.Select(i => i.Label));
+        Assert.Equal(("Đơn hàng", "DH1"), info[2]);
+        Assert.Equal(("Ngày đặt", "01/12/2026"), info[3]);
+        Assert.Equal(("Hạn giao", DateTime.Today.AddDays(20).ToString("dd/MM/yyyy")), info[4]);
+        Assert.Null(rep.Movements().Info);                                                       // mọi đơn: không có khối, thông tin nằm ở cột
 
-        var mv = rep.Movements();
+        var mv = rep.Movements(orderId: o);
         using var ms = new MemoryStream();
         ReportExporter.ToExcel(mv, ms, org);
         using var wb = new XLWorkbook(new MemoryStream(ms.ToArray()));
@@ -28,6 +35,9 @@ public class FgReportFormTests
         Assert.Contains("CÔNG TY MAY MẪU", all);
         Assert.Contains("Địa chỉ: 12 Đường A, Quận B", all);
         Assert.Contains("Bộ phận: Kho thành phẩm", all);
+        Assert.Contains(all, x => x.StartsWith("Khách hàng: ") && x.Contains("–"));
+        Assert.Contains("Hạn giao: " + DateTime.Today.AddDays(20).ToString("dd/MM/yyyy"), all);
+        Assert.Contains("Ngày đặt", all);                                                        // cột trong bảng
         Assert.Contains(all, x => x.StartsWith("Ngày lập: "));
         Assert.Contains(mv.Title.ToUpperInvariant(), all);
         Assert.Contains("STT", all);

@@ -111,6 +111,9 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
      Tồn thành phẩm (theo chủng loại, đồng bộ, đóng gói), packing list dạng bảng.
    - Đầu báo cáo: tên đơn vị, địa chỉ, điện thoại (khai báo ở Quản trị > Thông tin đơn vị), bộ phận "Kho thành phẩm",
      ngày giờ lập, số dòng; tên báo cáo in hoa ở giữa; kỳ báo cáo / khách hàng / đơn hàng đã chọn, ghi chú cách tính.
+   - Thông tin đơn hàng: mọi báo cáo có các cột Khách hàng, Mã hàng, Đơn hàng, Ngày đặt, Hạn giao. Khi chọn một đơn,
+     đầu báo cáo có thêm khung: Khách hàng (mã - tên), Mã hàng (mã - tên), Đơn hàng, Ngày đặt, Hạn giao, Số bộ đơn;
+     chọn một khách hàng thì khung ghi tên khách hàng.
    - Bảng: cột STT, kẻ khung, dòng "Cộng" các cột số lượng (Excel dùng công thức SUM), tiêu đề cột lặp lại mỗi trang.
    - Cuối báo cáo: "......., ngày .. tháng .. năm ..", chữ ký Người lập biểu - Thủ kho thành phẩm - Kế toán trưởng - Giám đốc.
    - Excel đặt sẵn in khổ A4 ngang, vừa 1 trang chiều ngang, số trang ở chân trang.

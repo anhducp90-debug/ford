@@ -10,6 +10,10 @@ public sealed record ReportTable(string Title, IReadOnlyList<string> Filters, IR
     public string? Dept { get; init; }
     /// <summary>Các chức danh ký cuối báo cáo (mặc định: Người lập biểu, Thủ kho, Kế toán trưởng, Giám đốc).</summary>
     public IReadOnlyList<string>? Signers { get; init; }
+    /// <summary>Khối thông tin in đầu báo cáo (vd. Khách hàng, Mã hàng, Đơn hàng, Ngày đặt, Hạn giao khi báo cáo cho một đơn).</summary>
+    public IReadOnlyList<(string Label, string Value)>? Info { get; init; }
+    /// <summary>Giá trị ô theo tên cột (không phụ thuộc vị trí cột).</summary>
+    public object? Val(object?[] row, string header) { var i = Headers.ToList().IndexOf(header); return i < 0 ? throw new ArgumentException("Không có cột " + header) : row[i]; }
 }
 
 /// <summary>Thông tin đơn vị in đầu báo cáo (Danh mục › Thông tin công ty).</summary>

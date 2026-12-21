@@ -563,13 +563,13 @@ public sealed class OrderDetailScreen : Screen
         var heads = new[] { "Size", "Số bộ" }.Concat(vars.Select(v => $"{v.Code} (chiếc)")).ToList();
         var qty = new ReportTable($"Số lượng đơn {o.No}", Array.Empty<string>(), heads,
             lines.Select(l => new object?[] { l.DefaultSize, l.Sets }.Concat(vars.Select(v => (object?)l.PiecesOf(v.Code, v.QtyPerSet))).ToArray()).ToList());
-        var dl = X.FgRep.Deliveries(orderId: o.Id).Rows.FirstOrDefault();
+        var dt = X.FgRep.Deliveries(orderId: o.Id); var dl = dt.Rows.FirstOrDefault();
         return Ui.Card($"Đơn {o.No} – {o.ProductCode} ({o.CustomerCode})",
             g,
             Ui.Row(Ui.Btn("Điều chỉnh đơn (hạn giao, số lượng)", () => App.Main.Open("Điều chỉnh đơn", new AdjustScreen(o.Id)), primary: o.Status == "OPEN"),
                 Ui.Btn("Danh sách đơn hàng", () => App.Main.Go("Đơn hàng"))),
             Ui.Text("Số lượng theo size:", Ui.Muted), Ui.Table(qty, maxHeight: 300),
-            dl is null ? null : Ui.Text($"Giao hàng (kho thành phẩm): {dl[3]} · đã giao {Ui.Cell(dl[6])} / {Ui.N(o.TotalSets)} bộ · còn {Ui.Cell(dl[7])} bộ" + (dl[12] is string sh && sh.Length > 0 ? " · các đợt: " + sh : ""), Ui.Ink));
+            dl is null ? null : Ui.Text($"Giao hàng (kho thành phẩm): {dt.Val(dl, "Tình trạng")} · đã giao {Ui.Cell(dt.Val(dl, "Đã giao (bộ)"))} / {Ui.N(o.TotalSets)} bộ · còn {Ui.Cell(dt.Val(dl, "Còn lại (bộ)"))} bộ" + (dt.Val(dl, "Các đợt giao") is string sh && sh.Length > 0 ? " · các đợt: " + sh : ""), Ui.Ink));
     }
 
     /// <summary>Lịch giao: chia đơn thành các đợt giao (ngày + số bộ theo size); phần chưa chia là đợt cuối theo hạn giao của đơn. Xuất thành phẩm tự trừ đợt sớm nhất còn thiếu.</summary>

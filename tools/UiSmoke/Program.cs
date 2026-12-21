@@ -591,12 +591,13 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     All<CalendarDatePicker>().First().SelectedDate = null; Pump();
     RShot(Num() + "_tp_bao_cao_nhap_xuat");
     var mv = x.FgRep.Movements(orderId: o);
-    Expect(mv.Rows.Any(r => (string)r[2]! == "Nhập") && mv.Rows.Any(r => (string)r[2]! == "Xuất") && All<TextBlock>().Any(t => t.Text == "Nhập – xuất thành phẩm"),
+    Expect(mv.Rows.Any(r => (string)r[2]! == "Nhập") && mv.Rows.Any(r => (string)r[2]! == "Xuất") && mv.Info?.Any(i => i.Label == "Hạn giao") == true && All<TextBlock>().Any(t => t.Text == "Nhập – xuất thành phẩm"),
         $"báo cáo thành phẩm: nhập – xuất theo kỳ ({mv.Rows.Count} dòng)");
     Click("Tổng hợp theo đơn"); RShot(Num() + "_tp_bao_cao_tong_hop");
     Click("Giao hàng theo khách"); RShot(Num() + "_tp_bao_cao_giao_hang");
-    var dl = x.FgRep.Deliveries(orderId: o).Rows.Single();
-    Expect((decimal)dl[6]! == pr.Shipped && (decimal)dl[7]! == pr.Ordered - pr.Shipped, $"báo cáo thành phẩm: giao hàng DH-0412 đã giao {dl[6]} / còn {dl[7]} bộ khớp tiến độ");
+    var dlt = x.FgRep.Deliveries(orderId: o); var dl = dlt.Rows.Single();
+    decimal DV(string h) => (decimal)dlt.Val(dl, h)!;
+    Expect(DV("Đã giao (bộ)") == pr.Shipped && DV("Còn lại (bộ)") == pr.Ordered - pr.Shipped, $"báo cáo thành phẩm: giao hàng DH-0412 đã giao {DV("Đã giao (bộ)")} / còn {DV("Còn lại (bộ)")} bộ khớp tiến độ");
     Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(oo => oo.ToString()!.StartsWith("DH-0412"))), "DH-0412");
     Expect(All<Button>().Any(b => b.Content as string == "Packing list tiếng Việt") && All<Button>().Any(b => b.Content as string == "Packing list tiếng Nga"), "báo cáo thành phẩm: nút packing list tiếng Việt / Nga");
     RShot(Num() + "_tp_bao_cao_theo_don");
