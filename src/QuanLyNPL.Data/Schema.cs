@@ -285,6 +285,10 @@ CREATE TABLE IF NOT EXISTS order_delivery_line(id INTEGER PRIMARY KEY, delivery_
 CREATE INDEX IF NOT EXISTS ix_order_delivery ON order_delivery(order_id);
 -- Phiếu xuất thành phẩm chọn đợt giao (trống = tự trừ đợt sớm nhất còn thiếu).
 ALTER TABLE fg_doc ADD COLUMN delivery_id INTEGER;
+",
+@"
+-- Số lần in từng phiếu (NPL, TP, packing list): phiếu in lại ghi ""In lần N"" để chống in trùng.
+CREATE TABLE IF NOT EXISTS doc_print(kind TEXT NOT NULL, doc_id INTEGER NOT NULL, count INTEGER NOT NULL, last_at TEXT NOT NULL, PRIMARY KEY(kind, doc_id));
 "
     };
 }

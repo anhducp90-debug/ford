@@ -10,7 +10,7 @@ namespace QuanLyNPL.Data;
 /// </summary>
 public static class PdfForm
 {
-    public const string NoName = "(Chưa khai báo tên đơn vị – Quản trị › Thông tin đơn vị)";
+    public const string NoName = "(Chưa khai báo tên đơn vị – Danh mục › Nơi xuất / Nơi nhận › Thông tin đơn vị)";
 
     /// <summary>Khối đơn vị ở góc trái đầu trang.</summary>
     public static void Company(ColumnDescriptor col, string? name, string? address, string? phone, bool ru = false, float size = 10.5f)
@@ -36,4 +36,48 @@ public static class PdfForm
                 x.CurrentPageNumber().FontSize(8); x.Span(" / ").FontSize(8); x.TotalPages().FontSize(8);
             });
         });
+
+    /// <summary>
+    /// Khối chữ ký: mỗi chức danh một cột – tên chức danh, "(Ký, ghi rõ họ tên)", chỗ ký; cột "Người lập" in sẵn tên người vận hành (nếu đã khai báo).
+    /// </summary>
+    public static void Signs(IContainer box, IEnumerable<string> roles, string? operatorName, bool ru = false, float space = 48)
+    {
+        box.Row(r =>
+        {
+            foreach (var who in roles)
+                r.RelativeItem().Column(cc =>
+                {
+                    cc.Item().AlignCenter().Text(ru ? Signatures.Ru(who) : who).Bold();
+                    cc.Item().AlignCenter().Text(ru ? "(подпись, Ф.И.О.)" : "(Ký, ghi rõ họ tên)").Italic().FontSize(8.5f);
+                    cc.Item().Height(space);
+                    if (who == Signatures.NguoiLap && !string.IsNullOrWhiteSpace(operatorName)) cc.Item().AlignCenter().Text(operatorName.Trim()).Bold();
+                });
+        });
+    }
+
+    /// <summary>Dòng "In lần N" ở góc phải đầu phiếu (lần 2 trở đi ghi "bản in lại").</summary>
+    public static void PrintMark(ColumnDescriptor col, int n, bool ru = false)
+    {
+        var t = ru ? $"Печать № {n}" + (n > 1 ? " (повторная)" : "") : $"In lần {n}" + (n > 1 ? " – bản in lại" : "");
+        var x = col.Item().AlignRight().Text(t).FontSize(8.5f);
+        if (n > 1) x.FontColor(Colors.Red.Medium).Bold(); else x.FontColor(Colors.Grey.Darken1);
+    }
+}
+
+/// <summary>Đếm số lần in từng phiếu (NPL, TP, packing list) – chống in trùng: lần 2 trở đi in "bản in lại".</summary>
+public static class PrintLog
+{
+    /// <summary>Tăng và trả về số lần in. Ghi nhật ký từ lần in lại. In được cả khi dữ liệu chỉ xem.</summary>
+    public static int Next(Microsoft.Data.Sqlite.SqliteConnection c, string kind, long docId, string? label = null)
+    {
+        using var _ = MachineLock.Unlock();
+        Db.Exec(c, "INSERT INTO doc_print(kind,doc_id,count,last_at) VALUES($k,$d,1,$t) ON CONFLICT(kind,doc_id) DO UPDATE SET count=count+1, last_at=$t", null,
+            ("$k", kind), ("$d", docId), ("$t", Db.Date(DateTime.Now)));
+        var n = Convert.ToInt32(Db.Scalar(c, "SELECT count FROM doc_print WHERE kind=$k AND doc_id=$d", null, ("$k", kind), ("$d", docId)));
+        if (n > 1) AuditLog.Write(c, "print", "In lại phiếu", label ?? $"{kind} {docId}", null, $"lần {n}");
+        return n;
+    }
+
+    public static int Count(Microsoft.Data.Sqlite.SqliteConnection c, string kind, long docId) =>
+        Convert.ToInt32(Db.Scalar(c, "SELECT count FROM doc_print WHERE kind=$k AND doc_id=$d", null, ("$k", kind), ("$d", docId)) ?? 0L);
 }

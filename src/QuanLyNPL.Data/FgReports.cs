@@ -75,7 +75,7 @@ public sealed class FgReportService(SqliteConnection c, FinishedGoodsService fg)
         var label = type switch { "IN" => "Nhập thành phẩm", "OUT" => "Xuất thành phẩm", _ => "Nhập – xuất thành phẩm" };
         return new ReportTable(label, Filters(from, to, customerId, orderId).Append("Nhập tính theo chiếc; xuất tính theo bộ (thùng / kiện + xuất lẻ); không tính phiếu đã hủy").ToList(),
             new[] { "Ngày", "Số phiếu", "Loại" }.Concat(FinishedGoodsService.OrderHeads).Concat(new[] { "Chủng loại", "Size", "Nhập (chiếc)", "Xuất (bộ)", "Thùng / kiện", "Nơi giao / nhận", "Ghi chú / lý do" }).ToArray(),
-            rows.OrderBy(x => x.at).ThenBy(x => x.id).Select(x => x.r).ToList()) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners, Info = FinishedGoodsService.ReportInfo(c, customerId, orderId) };
+            rows.OrderBy(x => x.at).ThenBy(x => x.id).Select(x => x.r).ToList()) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners, Info = FinishedGoodsService.ReportInfo(c, customerId, orderId), OrderId = orderId, CustomerId = customerId };
     }
 
     /// <summary>Tổng hợp nhập – xuất theo đơn trong kỳ.</summary>
@@ -91,7 +91,7 @@ public sealed class FgReportService(SqliteConnection c, FinishedGoodsService fg)
                 (decimal)outs.Sum(s => s.Packs.Count), o.Status == "OPEN" ? "Đang mở" : "Đã đóng" }).ToArray());
         }
         return new ReportTable("Tổng hợp nhập – xuất thành phẩm theo đơn", Filters(from, to, customerId, orderId),
-            FinishedGoodsService.OrderHeads.Concat(new[] { "Số bộ đơn", "Phiếu nhập", "Nhập (chiếc)", "Phiếu xuất", "Xuất (bộ)", "Thùng / kiện xuất", "Trạng thái đơn" }).ToArray(), rows) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners, Info = FinishedGoodsService.ReportInfo(c, customerId, orderId) };
+            FinishedGoodsService.OrderHeads.Concat(new[] { "Số bộ đơn", "Phiếu nhập", "Nhập (chiếc)", "Phiếu xuất", "Xuất (bộ)", "Thùng / kiện xuất", "Trạng thái đơn" }).ToArray(), rows) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners, Info = FinishedGoodsService.ReportInfo(c, customerId, orderId), OrderId = orderId, CustomerId = customerId };
     }
 
     /// <summary>
@@ -121,6 +121,6 @@ public sealed class FgReportService(SqliteConnection c, FinishedGoodsService fg)
                 next is null ? (st is null ? "" : "Đã giao đủ mọi đợt") : $"{next.Plan.Label}: còn {AuditLog.N(next.Left)} / {AuditLog.N(next.Plan.Total)} bộ" }).ToArray());
         }
         return new ReportTable("Giao hàng theo khách", Filters(from, to, customerId, orderId).Append("Đã giao, còn lại tính lũy kế; \"Giao trong kỳ\" theo khoảng ngày đã chọn").ToList(),
-            FinishedGoodsService.OrderHeads.Concat(new[] { "Tình trạng", "Số bộ đơn", "Đã giao (bộ)", "Còn lại (bộ)", "Đã giao %", "Số đợt", "Giao trong kỳ (bộ)", "Lần giao gần nhất", "Các đợt giao", "Đợt kế tiếp (lịch giao)" }).ToArray(), rows) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners, Info = FinishedGoodsService.ReportInfo(c, customerId, orderId) };
+            FinishedGoodsService.OrderHeads.Concat(new[] { "Tình trạng", "Số bộ đơn", "Đã giao (bộ)", "Còn lại (bộ)", "Đã giao %", "Số đợt", "Giao trong kỳ (bộ)", "Lần giao gần nhất", "Các đợt giao", "Đợt kế tiếp (lịch giao)" }).ToArray(), rows) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners, Info = FinishedGoodsService.ReportInfo(c, customerId, orderId), OrderId = orderId, CustomerId = customerId };
     }
 }

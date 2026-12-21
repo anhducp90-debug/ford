@@ -39,7 +39,6 @@ public static class FgVoucherPdf
         ["qty"] = ("Số lượng (chiếc)", "Количество (шт.)"),
         ["THUNG"] = ("Thùng", "Коробка"),
         ["KIEN"] = ("Kiện", "Тюк"),
-        ["sign"] = ("(Ký, ghi rõ họ tên)", "(подпись, Ф.И.О.)"),
         ["summary"] = ("Tổng: {0} thùng/kiện, {1} bộ", "Итого: мест – {0}, комплектов – {1}"),
         ["delivery"] = ("Đợt giao:", "Партия поставки:"),
         ["packing"] = ("PACKING LIST – DANH SÁCH ĐÓNG GÓI", "УПАКОВОЧНЫЙ ЛИСТ"),
@@ -63,8 +62,8 @@ public static class FgVoucherPdf
     public static void GeneratePacking(SqliteConnection c, FinishedGoodsService fg, long orderId, string lang, Stream output, long? docId = null)
     {
         string L(string k) => lang == Ru ? T[k].ru : T[k].vi;
-        string Who(string w) => lang == Ru ? Signatures.Ru(w) : w;
         var company = new CompanyInfo(c);
+        var printNo = PrintLog.Next(c, docId is null ? "PACKO" : "PACK", docId ?? orderId, "Packing list");
         var o = new Queries(c).Orders().FirstOrDefault(x => x.Id == orderId) ?? throw new BusinessException("Đơn hàng không tồn tại.");
         var product = Db.Query(c, "SELECT p.code||' – '||p.name FROM product p WHERE p.id=$p", r => r.GetString(0), null, ("$p", o.ProductId)).FirstOrDefault() ?? o.ProductCode;
         var custName = Db.Scalar(c, "SELECT code||' – '||name FROM customer WHERE id=$k", null, ("$k", o.CustomerId)) as string ?? o.CustomerCode;
@@ -91,6 +90,7 @@ public static class FgVoucherPdf
                 {
                     col.Item().AlignRight().Text($"{L("order")} {o.No}").Bold();
                     col.Item().AlignRight().Text(PdfForm.Date(doc?.CreatedAt ?? DateTime.Now, lang == Ru));
+                    PdfForm.PrintMark(col, printNo, lang == Ru);
                 });
             });
             p.Content().PaddingTop(14).Column(col =>
@@ -149,15 +149,7 @@ public static class FgVoucherPdf
                     if (showOut) Cell(t).Text("");
                 });
                 col.Item().PaddingTop(4).Text(string.Format(L("summary"), N(packs.Count), N(packs.Sum(x => x.Sets)))).Italic().FontSize(9);
-                col.Item().PaddingTop(28).Row(r =>
-                {
-                    foreach (var who in Signatures.Handover.Select(Who))
-                        r.RelativeItem().Column(cc =>
-                        {
-                            cc.Item().AlignCenter().Text(who).Bold();
-                            cc.Item().AlignCenter().Text(L("sign")).Italic().FontSize(8.5f);
-                        });
-                });
+                PdfForm.Signs(col.Item().PaddingTop(28), Signatures.Handover, company.Operator, lang == Ru);
             });
             PdfForm.Footer(p, $"Packing list {o.No}", lang == Ru);
         })).GeneratePdf(output);
@@ -166,9 +158,9 @@ public static class FgVoucherPdf
     public static void Generate(SqliteConnection c, FinishedGoodsService fg, long docId, string lang, Stream output)
     {
         string L(string k) => lang == Ru ? T[k].ru : T[k].vi;
-        string Who(string w) => lang == Ru ? Signatures.Ru(w) : w;
         var d = fg.Docs().FirstOrDefault(x => x.Id == docId) ?? throw new BusinessException("Phiếu không tồn tại.");
         var company = new CompanyInfo(c);
+        var printNo = PrintLog.Next(c, "TP", docId);
         var o = new Queries(c).Orders().First(x => x.Id == d.OrderId);
         var product = Db.Query(c, "SELECT p.code||' – '||p.name FROM product p WHERE p.id=$p", r => r.GetString(0), null, ("$p", o.ProductId)).FirstOrDefault() ?? o.ProductCode;
         var lines = fg.DocLines(docId);
@@ -199,6 +191,7 @@ public static class FgVoucherPdf
                 {
                     col.Item().AlignRight().Text($"{L("no")}: {d.DocNo}").Bold();
                     col.Item().AlignRight().Text(PdfForm.Date(d.CreatedAt, lang == Ru));
+                    PdfForm.PrintMark(col, printNo, lang == Ru);
                     if (d.Cancelled) col.Item().AlignRight().Text(L("cancelled")).FontColor(Colors.Red.Medium).Bold();
                 });
             });
@@ -281,15 +274,7 @@ public static class FgVoucherPdf
                         Cell(t).AlignRight().Text(N(lines.Sum(l => l.Qty))).Bold();
                     });
                 }
-                col.Item().PaddingTop(28).Row(r =>
-                {
-                    foreach (var who in (d.Type == "OUT" ? Signatures.Issue : Signatures.Receipt).Select(Who))
-                        r.RelativeItem().Column(cc =>
-                        {
-                            cc.Item().AlignCenter().Text(who).Bold();
-                            cc.Item().AlignCenter().Text(L("sign")).Italic().FontSize(8.5f);
-                        });
-                });
+                PdfForm.Signs(col.Item().PaddingTop(28), d.Type == "OUT" ? Signatures.Issue : Signatures.Receipt, company.Operator, lang == Ru);
             });
         })).GeneratePdf(output);
     }

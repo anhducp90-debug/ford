@@ -9,24 +9,62 @@ namespace QuanLyNPL.App.Screens;
 public sealed class HomeScreen : Screen
 {
     public override string Title => "Việc cần làm";
-    public override string Subtitle => "Tổng hợp những việc đang chờ: phiếu nháp chưa xác nhận, đơn thiếu dữ liệu hoặc thiếu NPL, nơi nhận đang dư / thiếu, đơn sẵn sàng đóng. Bấm nút ở mỗi dòng để mở đúng việc đó.";
+    public override string Subtitle => "Mở máy là biết việc cần làm ngay, việc đang dở dang và việc cần lưu ý – cả kho NPL và kho thành phẩm. Bấm nút bên phải mỗi việc để mở đúng phiếu / màn hình, dữ liệu điền sẵn.";
+
+    public const string Urgent = "Cần làm ngay", Pending = "Đang dở dang", Notice = "Cần lưu ý";
+
+    /// <summary>
+    /// Việc khi mở máy, chia 3 nhóm: Cần làm ngay (lỗi / thiếu / quá hạn / sắp đến hạn giao ≤ 3 ngày), Đang dở dang (phiếu nháp, thùng khai báo chưa đóng,
+    /// hàng đã đóng chờ xuất), Cần lưu ý (còn lại). Dùng cả cho kiểm thử.
+    /// </summary>
+    public static List<(string Bucket, TodoItem Item)> Items()
+    {
+        var list = new List<(string, TodoItem)>();
+        foreach (var t in X.Flow.Safety()) list.Add((t.Severity == "bad" ? Urgent : Notice, t));
+        if (!Edition.IsLite && Features.Has(Features.Npl))
+            foreach (var t in X.Flow.Todos().Where(t => t.Group is not ("An toàn dữ liệu" or "Gói tính năng")))   // việc an toàn dữ liệu đã lấy ở trên
+                list.Add((t.Group == "Phiếu nháp chờ xác nhận" ? Pending : t.Severity == "bad" ? Urgent : Notice, t));
+        if (Features.Has(Features.Tp))
+        {
+            var today = DateTime.Today;
+            foreach (var p in X.Fg.Progress())
+            {
+                var label = $"{p.OrderNo} – {p.Product} ({p.Customer})";
+                if (p.Severity == "bad")
+                    list.Add((Urgent, new TodoItem("Kho thành phẩm", "bad", label + ": " + p.Problems.First(), string.Join("; ", p.Problems.Skip(1).Take(3)), "Xuất thành phẩm", p.OrderId, Target: "fgship")));
+                else if (p.Due is DateTime due && due.Date >= today && (due.Date - today).TotalDays <= 3 && p.Shipped < p.Ordered)
+                    list.Add((Urgent, new TodoItem("Kho thành phẩm", "warn", $"{label}: hạn giao {due:dd/MM} – còn {AuditLog.N(p.Ordered - p.Shipped)} bộ chưa xuất",
+                        $"Đã đóng {AuditLog.N(p.Packed)} / đã xuất {AuditLog.N(p.Shipped)} / đơn {AuditLog.N(p.Ordered)} bộ", "Xuất thành phẩm", p.OrderId, Target: "fgship")));
+                else if (p.Severity == "warn")
+                    list.Add((Notice, new TodoItem("Kho thành phẩm", "warn", label + ": " + p.Problems.First(), string.Join("; ", p.Problems.Skip(1).Take(3)), "Mở", p.OrderId, Target: "fgdash")));
+                if (p.PacksDeclared > p.PacksPacked)
+                    list.Add((Pending, new TodoItem("Kho thành phẩm", "info", $"{label}: {AuditLog.N(p.PacksDeclared - p.PacksPacked)} thùng / kiện đã khai báo chưa đóng",
+                        "Xác nhận đã đóng khi tổ đóng gói làm xong (checklist đóng gói ở màn Đóng thùng / kiện).", "Đóng thùng", p.OrderId, Target: "fgpack")));
+                if (p.Packed > p.Shipped && p.PacksPacked > p.PacksShipped)
+                    list.Add((Pending, new TodoItem("Kho thành phẩm", "info", $"{label}: {AuditLog.N(p.PacksPacked - p.PacksShipped)} thùng / kiện đã đóng, chờ xuất",
+                        p.Due is DateTime d2 ? $"Hạn giao {d2:dd/MM/yyyy}" : "Chưa có hạn giao", "Xuất thành phẩm", p.OrderId, Target: "fgship")));
+            }
+        }
+        return list;
+    }
 
     protected override Control Build()
     {
-        var setup = X.Flow.Setup();
-        var todos = X.Flow.Todos();
+        var setup = Edition.IsLite ? new List<SetupStep>() : X.Flow.Setup();
+        var items = Items();
         var last = X.LastBackup;
         var parts = new List<Control?>();
         var summary = new WrapPanel();
         void Tile(string n, string label, string kind) => summary.Children.Add(new Border
         {
             Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10), Margin = new Thickness(0, 0, 10, 10), MinWidth = 170,
-            Child = new StackPanel { Children = { new TextBlock { Text = n, FontSize = 22, FontWeight = Avalonia.Media.FontWeight.Bold, Foreground = kind switch { "bad" => Ui.Bad, "warn" => Ui.Warn, "ok" => Ui.Ok, _ => Ui.Ink } }, Ui.Text(label, Ui.Muted) } }
+            Child = new StackPanel { Children = { new TextBlock { Text = n, FontSize = 22, FontWeight = Avalonia.Media.FontWeight.Bold, Foreground = kind switch { "bad" => Ui.Bad, "warn" => Ui.Warn, "ok" => Ui.Ok, _ => Ui.Ink } },
+                new TextBlock { Text = label, Foreground = Ui.Muted, FontSize = 12.5 } } }
         });
-        Tile(todos.Count(t => t.Group == "Phiếu nháp chờ xác nhận").ToString(), "phiếu nháp chờ xác nhận", todos.Any(t => t.Group == "Phiếu nháp chờ xác nhận" && t.Severity == "warn") ? "warn" : "info");
-        Tile(todos.Count(t => t.Group == "Đơn hàng cần xử lý").ToString(), "đơn thiếu dữ liệu / NPL", todos.Any(t => t.Group == "Đơn hàng cần xử lý" && t.Severity == "bad") ? "bad" : todos.Any(t => t.Group == "Đơn hàng cần xử lý") ? "warn" : "ok");
-        Tile(todos.Count(t => t.Group == "Nơi nhận đang thiếu / dư").ToString(), "nơi nhận đang thiếu / dư", todos.Any(t => t.Group == "Nơi nhận đang thiếu / dư") ? "warn" : "ok");
-        Tile(todos.Count(t => t.Group == "Đơn sẵn sàng đóng").ToString(), "đơn sẵn sàng đóng", "ok");
+        int C(string b) => items.Count(x => x.Bucket == b);
+        Tile(C(Urgent).ToString(), "việc cần làm ngay", C(Urgent) > 0 ? "bad" : "ok");
+        Tile(C(Pending).ToString(), "việc đang dở dang", C(Pending) > 0 ? "warn" : "ok");
+        Tile(C(Notice).ToString(), "việc cần lưu ý", C(Notice) > 0 ? "warn" : "ok");
         Tile(last is DateTime b ? Ui.DT(b) : "chưa có", "sao lưu gần nhất", last is DateTime b2 && (DateTime.Now - b2).TotalDays < 2 ? "ok" : "warn");
         parts.Add(summary);
 
@@ -39,18 +77,24 @@ public sealed class HomeScreen : Screen
                     s.Done ? null : Ui.Btn("Mở " + s.Hint, () => App.Main.Go(s.Screen))));
             parts.Add(card);
         }
-        if (todos.Count == 0 && setup.All(s => s.Done)) parts.Add(Ui.Banner("Không có việc tồn đọng. Mọi phiếu đã xác nhận, các nơi nhận đều cân đối.", "ok"));
-        foreach (var g in todos.GroupBy(t => t.Group))
+        if (items.Count == 0 && setup.All(s => s.Done)) parts.Add(Ui.Banner("Không có việc tồn đọng: mọi phiếu đã xác nhận, không có đơn quá hạn hay thiếu hàng.", "ok"));
+        foreach (var (bucket, hint) in new[] { (Urgent, "Lỗi số liệu, thiếu hàng, quá hạn giao, sắp đến hạn giao (≤ 3 ngày) – xử lý trước."),
+                                                (Pending, "Việc đã bắt đầu nhưng chưa xong: phiếu nháp chưa xác nhận, thùng khai báo chưa đóng, hàng đã đóng chờ xuất."),
+                                                (Notice, "Nên xem trong ngày: nơi nhận dư NPL, đơn sẵn sàng đóng, sao lưu, gói tính năng…") })
         {
-            var card = Ui.Card($"{g.Key} ({g.Count()})");
+            var g = items.Where(x => x.Bucket == bucket).Select(x => x.Item).ToList();
+            if (g.Count == 0) continue;
+            var card = Ui.Card($"{bucket} ({g.Count})");
+            card.Classes.Add("home-" + (bucket == Urgent ? "urgent" : bucket == Pending ? "pending" : "notice"));
             var col = (StackPanel)card.Child!;
+            col.Children.Add(Ui.Hint(hint));
             foreach (var t in g)
             {
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 2, 0, 6) };
-                var chip = Ui.Chip(t.Severity switch { "bad" => "Cần xử lý", "warn" => "Lưu ý", "ok" => "Sẵn sàng", _ => "Chờ" }, t.Severity == "info" ? "muted" : t.Severity);
+                var chip = Ui.Chip(t.Group, t.Severity == "info" ? "muted" : t.Severity);
                 chip.Margin = new Thickness(0, 2, 10, 0); chip.VerticalAlignment = VerticalAlignment.Top;
                 var text = new StackPanel { Children = { Ui.Text(t.Title, null, true), Ui.Hint(t.Detail) } };
-                var btn = Ui.Btn(t.Action, () => Open(t), primary: t.Severity is "bad" or "ok");
+                var btn = Ui.Btn(t.Action, () => Open(t), primary: bucket == Urgent);
                 btn.VerticalAlignment = VerticalAlignment.Top;
                 Grid.SetColumn(text, 1); Grid.SetColumn(btn, 2);
                 row.Children.Add(chip); row.Children.Add(text); row.Children.Add(btn);
@@ -80,6 +124,9 @@ public sealed class HomeScreen : Screen
             case "transfer": App.Main.Go("Chuyển NPL giữa khách hàng"); break;
             case "order": { if (t.OrderId is long tid) OrderScreen.OpenDetail(tid); }; break;
             case "settle": App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(t.OrderId)); break;
+            case "fgship": App.Main.Open("Xuất thành phẩm", new FgShipScreen(t.OrderId)); break;
+            case "fgpack": App.Main.Open("Đóng thùng / kiện", new FgPackScreen(t.OrderId)); break;
+            case "fgdash": App.Main.Go("Tiến độ đóng gói"); break;
         }
     }
 }

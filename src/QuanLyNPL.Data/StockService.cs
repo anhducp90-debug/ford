@@ -395,7 +395,7 @@ public sealed class StockService(SqliteConnection c)
             ledger.Where(x => x.code == m).Sum(x => x.l), -otherIn.GetValueOrDefault(m))).ToList();
     }
 
-    /// <summary>Ghi số hóa đơn / chứng từ gốc của phiếu (khi còn nháp). Chưa có ô nhập trên màn Phiếu nhập – chờ chủ dự án quyết (báo cáo audit 12/2026).</summary>
+    /// <summary>Ghi số hóa đơn của khách hàng (chứng từ gốc) cho phiếu nhập khi còn nháp; trống = không có hóa đơn. Nhập ở màn Phiếu nhập.</summary>
     public void SetInvoice(long docId, string? invoiceNo)
     {
         var st = Db.Scalar(c, "SELECT status FROM stock_doc WHERE id=$i", null, ("$i", docId)) as string ?? throw new BusinessException("Phiếu không tồn tại.");

@@ -33,6 +33,8 @@ Pump(); Console.WriteLine("pump ok");
 Shot(w, "00_khoa_pin"); Console.WriteLine("shot ok");
 if (!w.TryUnlock("1234")) throw new Exception("Không mở khóa được");
 Pump();
+var firstScreen = w.CurrentScreen?.Title;
+var docRoot = Path.Combine(outDir, "tai_lieu"); x.Company.ExportRoot = docRoot;   // thư mục lưu tài liệu (lần đầu mở: hộp chọn thư mục – kiểm thử đặt sẵn)
 
 var errors = new List<string>();
 var layout = new List<string>();
@@ -457,7 +459,8 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
     Expect(titles.Count == titles.Distinct().Count(), $"menu: {titles.Count} mục, không trùng tên");
     Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Đơn hàng sản xuất", "Cấp phát cho tổ", "Kho NPL", "Báo cáo kho NPL", "Kho thành phẩm", "Danh mục & định mức", "Quản trị" }),
         "menu: 8 phân hệ theo nghiệp vụ");
-    Expect(MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden)) <= 43, $"menu: {MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden))} mục hiện");
+    Expect(MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden)) <= 45,   // +Việc cần làm (màn mở máy), +Báo cáo ngày
+           $"menu: {MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden))} mục hiện");
     Expect(!titles.Contains("Cảnh báo thiếu") && !titles.Contains("Quyết toán NPL theo đơn"), "menu: bỏ mục trùng (Cảnh báo thiếu, Quyết toán NPL theo đơn)");
     Go("Tổng quan đơn hàng & NPL"); RShot(Num() + "_tong_quan_don_hang_npl");
     var pu = x.Pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today);
@@ -708,6 +711,71 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     w.Open(QuanLyNPL.App.Screens.OrderDetailScreen.ScreenTitle, new QuanLyNPL.App.Screens.OrderDetailScreen(o)); Pump();
     RShot(Num() + "_lich_giao_tinh_trang");
     { var (w0, h0) = (w.Width, w.Height); w.Width = 1366; w.Height = 1900; Pump(); w.CaptureRenderedFrame()?.Save(Path.Combine(repDir, Num() + "_lich_giao_form_day_du.png")); w.Width = w0; w.Height = h0; Pump(); }
+}
+
+// ---- Cải tiến cho thủ kho: mở máy biết việc, phím tắt, số hóa đơn KH, người vận hành, số lần in, checklist, phiếu kiểm kê, báo cáo ngày, thư mục tài liệu ----
+{
+    Expect(firstScreen == "Việc cần làm", $"mở máy: màn đầu tiên là Việc cần làm ({firstScreen})");
+    var oid = x.Q.Orders().First(o => o.No == "DH-0412").Id;
+    Go("Việc cần làm");
+    var items = QuanLyNPL.App.Screens.HomeScreen.Items();
+    Expect(items.Any(i => i.Bucket == QuanLyNPL.App.Screens.HomeScreen.Pending) && w.GetVisualDescendantsTexts().Any(t => t.StartsWith("Đang dở dang (")),
+        $"Việc cần làm: nhóm cần làm ngay {items.Count(i => i.Bucket == "Cần làm ngay")}, đang dở dang {items.Count(i => i.Bucket == "Đang dở dang")}, cần lưu ý {items.Count(i => i.Bucket == "Cần lưu ý")}");
+    Expect(items.Any(i => i.Item.Target is "fgpack" or "fgship"), "Việc cần làm: có việc kho thành phẩm (thùng chưa đóng / chờ xuất)");
+    RShot(Num() + "_viec_can_lam");
+    // phím tắt
+    w.Shortcut(Avalonia.Input.Key.F1, Avalonia.Input.KeyModifiers.None); Pump();
+    Expect(w.ModalOpen && w.ModalTitle == "Phím tắt", "phím tắt: F1 mở bảng phím tắt");
+    RShot(Num() + "_phim_tat"); w.CloseModal(); Pump();
+    w.Shortcut(Avalonia.Input.Key.D3, Avalonia.Input.KeyModifiers.Alt); Pump();
+    Expect(w.CurrentScreen?.Title == MainWindow.Modules[2].Items[0].Make().Title, "phím tắt: Alt+3 mở phân hệ thứ 3");
+    w.Shortcut(Avalonia.Input.Key.F2, Avalonia.Input.KeyModifiers.None); Pump();
+    Expect(w.CurrentScreen is QuanLyNPL.App.Screens.HomeScreen, "phím tắt: F2 về Việc cần làm");
+    Go("Tồn hiện tại");
+    w.Shortcut(Avalonia.Input.Key.E, Avalonia.Input.KeyModifiers.Control); Pump();
+    Expect(w.LastFile is string lf && File.Exists(lf) && lf.StartsWith(Path.Combine(docRoot, "Báo cáo")), "phím tắt: Ctrl+E xuất Excel, lưu vào thư mục tài liệu › Báo cáo (" + w.LastFile + ")");
+    // người vận hành + số hóa đơn KH ở phiếu nhập
+    Go("Nơi xuất / Nơi nhận");
+    var opBox = All<TextBox>().First(t => t.Classes.Contains("company-operator"));
+    TypeBox(opBox, "Trần Văn Thủ Kho");
+    var coCard = Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(opBox).OfType<Border>().First(b => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(b).OfType<Button>().Any(x => x.Content as string == "Lưu"));
+    Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(coCard).OfType<Button>().First(x => x.Content as string == "Lưu").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+    Expect(x.Company.Operator == "Trần Văn Thủ Kho", "thông tin đơn vị: lưu người vận hành");
+    RShot(Num() + "_thong_tin_don_vi");
+    Go("Phiếu nhập");
+    Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("KH01"))), "KH01");
+    TypeBox(All<TextBox>().First(t => t.Watermark as string == "0"), "3");
+    TypeBox(All<TextBox>().First(t => t.Classes.Contains("receipt-invoice")), "HD-KH-778899");
+    RShot(Num() + "_phieu_nhap_so_hoa_don");
+    Click("Lưu nháp");
+    var rd = x.Q.Docs("IN").OrderByDescending(d => d.Id).First();
+    Expect(rd.InvoiceNo == "HD-KH-778899", "phiếu nhập: lưu số hóa đơn của khách hàng (" + rd.InvoiceNo + ")");
+    // số lần in + thư mục tự xếp theo khách hàng
+    var p1 = Path.Combine(outDir, "in_lan_1.pdf"); var p2 = Path.Combine(outDir, "in_lan_2.pdf");
+    using (var f1 = File.Create(p1)) VoucherPdf.Generate(x.C, rd.Id, f1);
+    using (var f2 = File.Create(p2)) VoucherPdf.Generate(x.C, rd.Id, f2);
+    Expect(PrintLog.Count(x.C, "NPL", rd.Id) == 2, "in phiếu: đếm số lần in (lần 2 = bản in lại)");
+    Click("In phiếu (PDF)");
+    Expect(w.LastFile is string vf && vf.Contains(Path.Combine("Phiếu nhập NPL")) && vf.Contains("KH01") && File.Exists(vf), "in phiếu: tự lưu vào thư mục Khách hàng › Phiếu nhập NPL (" + w.LastFile + ")");
+    // checklist đóng gói
+    Go("Đóng thùng / kiện"); Pick(ComboWith("DH-0412"), "DH-0412");
+    var all = All<CheckBox>().First(c => (c.Content as string ?? "").StartsWith("Gồm cả thùng")); all.IsChecked = true; Pump();
+    RShot(Num() + "_checklist_dong_goi_man_hinh");
+    Click("In checklist (PDF)");
+    Expect(w.LastFile is string cf && File.Exists(cf) && cf.Contains(Path.Combine("MH-2204", "DH-0412", "Checklist đóng gói")), "checklist đóng gói: PDF lưu vào Khách hàng › Mã hàng › Đơn › Checklist đóng gói (" + w.LastFile + ")");
+    var cl = x.Fg.PackChecklist(oid, false);
+    using (var fs = File.Create(Path.Combine(repDir, "checklist_dong_goi.pdf"))) ReportExporter.ToPdf(cl, fs, QuanLyNPL.App.Ui.Org);
+    // phiếu kiểm kê
+    Go("Kiểm kê & điều chỉnh tồn");
+    Click("Xuất phiếu kiểm kê Excel");
+    Expect(w.LastFile is string kf && File.Exists(kf) && kf.Contains("Kiểm kê"), "phiếu kiểm kê: xuất Excel vào thư mục Kiểm kê (" + w.LastFile + ")");
+    using (var fs = File.Create(Path.Combine(repDir, "phieu_kiem_ke.pdf"))) ReportExporter.ToPdf(x.Reports.CountSheet(x.Q.Customers().First(k => k.Code == "KH01").Id, true), fs, QuanLyNPL.App.Ui.Org);
+    RShot(Num() + "_kiem_ke_in_phieu");
+    // báo cáo ngày
+    Go(QuanLyNPL.App.Screens.DailyScreen.ScreenTitle);
+    Expect(x.Reports.Daily(DateTime.Today).Rows.Count > 0 && w.GetVisualDescendantsTexts().Any(t => t.StartsWith("Báo cáo ngày ")), "báo cáo ngày: phiếu NPL + thành phẩm trong ngày");
+    RShot(Num() + "_bao_cao_ngay");
+    using (var fs = File.Create(Path.Combine(repDir, "bao_cao_ngay.pdf"))) ReportExporter.ToPdf(x.Reports.Daily(DateTime.Today), fs, QuanLyNPL.App.Ui.Org);
 }
 
 // Khóa tự động

@@ -306,13 +306,13 @@ public sealed class ConfigScreen : Screen
                     {
                         if (!int.TryParse(ver.Text, out var v) || v < 1) throw new BusinessException("Phiên bản phải là số nguyên ≥ 1.");
                         var code = X.Q.Products().First(x => x.Id == p1);
-                        var outPath = await Ui.SavePath("Lưu gói cấu hình", $"{(_trial ? "DungThu_" : "")}{code.CustomerCode}_{code.Code}_v{v}_{SafeName(km.m.Label)}_{km.m.Short}", ConfigService.FileExt, "Gói cấu hình");
+                        var outPath = await Ui.SaveDoc(Ui.KGoi, null, null, $"{(_trial ? "DungThu_" : "")}{code.CustomerCode}_{code.Code}_v{v}_{SafeName(km.m.Label)}_{km.m.Short}", ConfigService.FileExt);
                         if (outPath is null) return;
                         ExportTo(p1, v, km.key, outPath, km.m.Code);
                     }
                     else
                     {
-                        var outPath = await Ui.SavePath("Lưu gói cấu hình nhiều mã hàng", $"{_sel.Count}-ma-hang_{SafeName(km.m.Label)}_{km.m.Short}", ConfigService.FileExt, "Gói cấu hình");
+                        var outPath = await Ui.SaveDoc(Ui.KGoi, null, null, $"{_sel.Count}-ma-hang_{SafeName(km.m.Label)}_{km.m.Short}", ConfigService.FileExt);
                         if (outPath is null) return;
                         ExportBundleTo(_sel.ToList(), null, km.key, outPath, km.m.Code);
                     }
@@ -335,7 +335,7 @@ public sealed class ConfigScreen : Screen
                 {
                     var k = _cust ?? throw new BusinessException("Chọn khách hàng.");
                     if (await KeyAndMachine() is not { } km) return;
-                    var outPath = await Ui.SavePath("Lưu gói cấu hình khách hàng", $"{cust!.Code}_tat-ca_{SafeName(km.m.Label)}_{km.m.Short}", ConfigService.FileExt, "Gói cấu hình");
+                    var outPath = await Ui.SaveDoc(Ui.KGoi, null, null, $"{cust!.Code}_tat-ca_{SafeName(km.m.Label)}_{km.m.Short}", ConfigService.FileExt);
                     if (outPath is null) return;
                     ExportBundleTo(Array.Empty<long>(), k, km.key, outPath, km.m.Code);
                 }, primary: true)));
@@ -370,7 +370,7 @@ public sealed class ConfigScreen : Screen
             Ui.Row(Ui.BtnAsync("Xuất gói tính năng…", async () =>
             {
                 if (await KeyAndMachine() is not { } km) return;
-                var outPath = await Ui.SavePath("Lưu gói tính năng", $"TinhNang_{SafeName(km.m.Label)}_{km.m.Short}", ConfigService.FileExt, "Gói tính năng");
+                var outPath = await Ui.SaveDoc(Ui.KGoi, null, null, $"TinhNang_{SafeName(km.m.Label)}_{km.m.Short}", ConfigService.FileExt);
                 if (outPath is null) return;
                 ExportFeaturesTo(km.key, outPath, km.m.Code);
             }, primary: true)));

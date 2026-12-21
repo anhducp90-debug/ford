@@ -12,12 +12,15 @@ public sealed record ReportTable(string Title, IReadOnlyList<string> Filters, IR
     public IReadOnlyList<string>? Signers { get; init; }
     /// <summary>Khối thông tin in đầu báo cáo (vd. Khách hàng, Mã hàng, Đơn hàng, Ngày đặt, Hạn giao khi báo cáo cho một đơn).</summary>
     public IReadOnlyList<(string Label, string Value)>? Info { get; init; }
+    /// <summary>Đơn / khách hàng của báo cáo (để lưu tệp xuất vào đúng thư mục khách hàng › mã hàng › đơn).</summary>
+    public long? OrderId { get; init; }
+    public long? CustomerId { get; init; }
     /// <summary>Giá trị ô theo tên cột (không phụ thuộc vị trí cột).</summary>
     public object? Val(object?[] row, string header) { var i = Headers.ToList().IndexOf(header); return i < 0 ? throw new ArgumentException("Không có cột " + header) : row[i]; }
 }
 
 /// <summary>Thông tin đơn vị in đầu báo cáo (Danh mục › Thông tin công ty).</summary>
-public sealed record ReportOrg(string Name, string Address, string Phone);
+public sealed record ReportOrg(string Name, string Address, string Phone, string? Operator = null);
 
 public sealed record ReportFilter(DateTime? From = null, DateTime? To = null, long? CustomerId = null, long? ProductId = null,
     long? OrderId = null, string? MaterialCode = null, bool OnlyShortage = false, string? Group = null, long? SupplierId = null, int SlowDays = 90);
@@ -124,6 +127,72 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     /// Tồn hiện tại theo mã NPL: tồn thực tế, đã giữ (giữ kho cho đơn + phiếu xuất nháp), khả dụng = tồn − đã giữ,
     /// mức tồn so với tối thiểu (theo khả dụng) / tối đa (theo tồn thực tế), vị trí.
     /// </summary>
+    /// <summary>
+    /// Phiếu kiểm kê để in / xuất: mỗi NPL một dòng – mã, tên, nhóm, ĐVT, (tồn sổ nếu chọn), ô trống "Số đếm thực tế", "Chênh lệch", "Ghi chú".
+    /// Không kèm tồn sổ = kiểm kê "mù" (người đếm không thấy số sổ).
+    /// </summary>
+    public ReportTable CountSheet(long? customerId, bool withBook)
+    {
+        var st = CurrentStock(new ReportFilter(CustomerId: customerId));
+        var rows = st.Rows.Select(r => (withBook
+            ? new object?[] { st.Val(r, "Mã NPL"), st.Val(r, "Tên"), st.Val(r, "Nhóm"), st.Val(r, "ĐVT"), st.Val(r, "Tồn thực tế"), null, null, "" }
+            : new object?[] { st.Val(r, "Mã NPL"), st.Val(r, "Tên"), st.Val(r, "Nhóm"), st.Val(r, "ĐVT"), null, null, "" })).ToList();
+        var heads = withBook ? new[] { "Mã NPL", "Tên", "Nhóm", "ĐVT", "Tồn sổ", "Số đếm thực tế", "Chênh lệch", "Ghi chú" }
+                             : new[] { "Mã NPL", "Tên", "Nhóm", "ĐVT", "Số đếm thực tế", "Chênh lệch", "Ghi chú" };
+        return new ReportTable("Phiếu kiểm kê", Describe(new ReportFilter(CustomerId: customerId)).Prepend("Ngày kiểm kê: ……/……/………… · Người đếm: ……………………………")
+                .Append(withBook ? "Tồn sổ tại thời điểm in phiếu" : "Không in tồn sổ (kiểm kê đếm độc lập)").ToList(), heads, rows)
+            with { Dept = "Kho NPL", Signers = Signatures.Report, CustomerId = customerId };
+    }
+
+    /// <summary>
+    /// Báo cáo ngày (in / xuất khi cần): phiếu NPL và thành phẩm trong ngày (đã xác nhận / đã hủy) + mọi phiếu NPL nháp còn treo.
+    /// </summary>
+    public ReportTable Daily(DateTime day)
+    {
+        var q = new Queries(c);
+        var rows = new List<(DateTime at, object?[] r)>();
+        string NplType(DocRow d) => d.Kind == TransferService.Kind ? "Chuyển NPL" : d.Type switch
+        {
+            "IN" => "Nhập NPL", "RETURN" => "Trả về kho", "ADJUST_UP" or "ADJUST_DOWN" => "Điều chỉnh tồn",
+            _ => d.Scope is not null && d.RefDocId is null ? "Cấp phát" : d.RefDocId is not null ? "Cấp bổ sung" : "Xuất khác"
+        };
+        foreach (var d in q.Docs())
+        {
+            var draft = d.Status == "DRAFT";
+            if (!draft && d.Date.Date != day.Date) continue;
+            var lines = q.DocLines(d.Id).Where(l => l.Qty != 0).ToList();
+            var content = string.Join(", ", lines.Take(4).Select(l => $"{l.Material} {AuditLog.N(l.Qty)} {l.Unit}")) + (lines.Count > 4 ? $" (+{lines.Count - 4} NPL)" : "");
+            rows.Add((draft ? d.CreatedAt : d.Date, new object?[] { "NPL", (draft ? d.CreatedAt : d.Date).ToString("dd/MM HH:mm"), NplType(d), d.DocNo,
+                draft ? "Nháp – chưa xác nhận" : d.CancelledBy is not null ? "Đã hủy" : "Đã xác nhận", d.CustomerCode, d.OrderNo, content }));
+        }
+        var fg = Db.Query(c, @"SELECT f.id,f.type,f.doc_no,f.created_at,o.order_no,k.code,f.cancelled_at FROM fg_doc f JOIN ""order"" o ON o.id=f.order_id
+                               JOIN product p ON p.id=o.product_id JOIN customer k ON k.id=p.customer_id WHERE substr(f.created_at,1,10)=$d ORDER BY f.created_at",
+            r => (id: r.GetInt64(0), type: r.GetString(1), no: r.GetString(2), at: Db.Date(r.GetString(3)), order: r.GetString(4), cust: r.GetString(5), cancelled: !r.IsDBNull(6)),
+            null, ("$d", day.ToString("yyyy-MM-dd")));
+        foreach (var f in fg)
+        {
+            string content;
+            if (f.type == "IN")
+                content = AuditLog.N(Db.Query(c, "SELECT qty FROM fg_line WHERE doc_id=$i", r => Db.D(r.GetString(0)), null, ("$i", f.id)).Sum()) + " chiếc";
+            else
+            {
+                var packs = Convert.ToInt64(Db.Scalar(c, "SELECT COUNT(*) FROM fg_pack WHERE out_doc_id=$i", null, ("$i", f.id)));
+                var sets = Db.Query(c, "SELECT l.sets FROM fg_pack_line l JOIN fg_pack p ON p.id=l.pack_id WHERE p.out_doc_id=$i", r => Db.D(r.GetString(0)), null, ("$i", f.id)).Sum()
+                         + Db.Query(c, "SELECT qty FROM fg_line WHERE doc_id=$i AND variant_code=$v", r => Db.D(r.GetString(0)), null, ("$i", f.id), ("$v", IssueScopes.SetObject)).Sum();
+                content = $"{packs} thùng / kiện · {AuditLog.N(sets)} bộ";
+            }
+            rows.Add((f.at, new object?[] { "Thành phẩm", f.at.ToString("dd/MM HH:mm"), f.type == "IN" ? "Nhập thành phẩm" : "Xuất thành phẩm", f.no,
+                f.cancelled ? "Đã hủy" : "Đã xác nhận", f.cust, f.order, content }));
+        }
+        var list = rows.OrderBy(x => x.at).Select(x => x.r).ToList();
+        int N(string kho, string loai) => list.Count(r => (string)r[0]! == kho && ((string)r[2]!).StartsWith(loai) && (string)r[4]! != "Nháp – chưa xác nhận");
+        var drafts = list.Count(r => (string)r[4]! == "Nháp – chưa xác nhận");
+        return new ReportTable($"Báo cáo ngày {day:dd/MM/yyyy}",
+            new[] { $"NPL: {N("NPL", "Nhập")} phiếu nhập, {list.Count(r => (string)r[0]! == "NPL" && (string)r[4]! != "Nháp – chưa xác nhận" && !((string)r[2]!).StartsWith("Nhập"))} phiếu xuất / trả / điều chỉnh · " +
+                    $"Thành phẩm: {N("Thành phẩm", "Nhập")} phiếu nhập, {N("Thành phẩm", "Xuất")} phiếu xuất · {drafts} phiếu NPL nháp còn treo" },
+            new[] { "Kho", "Giờ", "Loại phiếu", "Số phiếu", "Trạng thái", "Khách hàng", "Đơn hàng", "Nội dung" }, list) with { Signers = Signatures.Report };
+    }
+
     public ReportTable CurrentStock(ReportFilter? f = null)
     {
         f ??= new();

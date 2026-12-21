@@ -190,9 +190,9 @@ public sealed class BomScreen : Screen
                     _version is long v2 ? Ui.Btn("Nạp lại từ phiên bản đang xem", () => { LoadLines(v2); Reload(); }) : null,
                     Ui.BtnAsync("Tải file mẫu Excel (kèm định mức hiện có)", async () =>
                     {
-                        var path = await Ui.SavePath("Lưu file mẫu BOM", $"Mau BOM {info.Name}", "xlsx", "Bảng tính Excel");
+                        var path = await Ui.SaveDoc(Ui.KMauExcel, null, null, $"Mau BOM {info.Name}", "xlsx");
                         if (path is null) return;
-                        await using (var fs = File.Create(path)) BomExcel.WriteTemplate(X.C, bomId, fs);
+                        using (var fs = File.Create(path)) BomExcel.WriteTemplate(X.C, bomId, fs);
                         App.Main.Status("Đã lưu file mẫu: " + path, "ok");
                     }),
                     Ui.BtnAsync("Nhập từ Excel → phiên bản mới", async () =>
@@ -214,9 +214,9 @@ public sealed class BomScreen : Screen
             Ui.Table(t, maxHeight: 460),
             Ui.Row(Ui.BtnAsync("Xuất Excel định mức (kèm danh sách size, NPL)", async () =>
             {
-                var path = await Ui.SavePath("Lưu định mức", $"Dinh muc {name}", "xlsx", "Bảng tính Excel");
+                var path = await Ui.SaveDoc(Ui.KBaoCao, null, null, $"Dinh muc {name}", "xlsx");
                 if (path is null) return;
-                await using (var fs = File.Create(path)) BomExcel.WriteTemplate(X.C, bomId, fs);
+                using (var fs = File.Create(path)) BomExcel.WriteTemplate(X.C, bomId, fs);
                 App.Main.Status("Đã lưu: " + path, "ok");
             })));
     }
@@ -452,9 +452,9 @@ public sealed class OrderScreen : Screen
         var p = _prod is long pid ? X.Q.Products().FirstOrDefault(x => x.Id == pid) : null;
         async Task Tpl(IEnumerable<long> ids, string name)
         {
-            var path = await Ui.SavePath("Lưu file mẫu đơn hàng", name, "xlsx", "Bảng tính Excel");
+            var path = await Ui.SaveDoc(Ui.KMauExcel, null, null, name, "xlsx");
             if (path is null) return;
-            await using (var fs = File.Create(path)) OrderExcel.WriteTemplate(X.C, fs, ids);
+            using (var fs = File.Create(path)) OrderExcel.WriteTemplate(X.C, fs, ids);
             App.Main.Status("Đã lưu file mẫu: " + Path.GetFileName(path), "ok");
         }
         Control? preview = null;
@@ -711,9 +711,9 @@ public sealed class OrderDetailScreen : Screen
                 }),
                 Ui.BtnAsync("Tải mẫu file tổng vật tư", async () =>
                 {
-                    var path = await Ui.SavePath("Lưu mẫu tổng vật tư", "Mau tong vat tu", "xlsx", "Bảng tính Excel");
+                    var path = await Ui.SaveDoc(Ui.KMauExcel, null, null, "Mau tong vat tu", "xlsx");
                     if (path is null) return;
-                    await using (var fs = File.Create(path)) CustomerTotalsCompare.WriteTemplate(fs);
+                    using (var fs = File.Create(path)) CustomerTotalsCompare.WriteTemplate(fs);
                     App.Main.Status("Đã lưu mẫu: " + path, "ok");
                 }),
                 Ui.Hint("Dùng thẳng file của khách (STT · Tên NPL · Định mức · Đơn vị · SL hàng · Tổng vật tư): phần mềm tự tìm cột, khớp theo mã hoặc tên NPL.")),

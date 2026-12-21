@@ -59,10 +59,10 @@ internal static class DocText
     public static Button PrintButton(long docId) => Ui.BtnAsync("In phiếu (PDF)", async () =>
     {
         var d = App.X.Q.Docs().First(x => x.Id == docId);
-        var path = await Ui.SavePath("Lưu phiếu PDF", $"{d.DocNo} {VoucherPdf.Title(d)}", "pdf", "Tệp PDF");
-        if (path is null) return;
-        await using (var fs = File.Create(path)) VoucherPdf.Generate(App.X.C, docId, fs);
-        App.Main.Status("Đã lưu phiếu: " + path, "ok");
+        var kind = d.Type switch { "IN" => Ui.KPhieuNhapNpl, "OUT" => Ui.KPhieuXuatNpl, _ => Ui.KPhieuTraNpl };
+        var path = await Ui.SaveDoc(kind, d.OrderId, d.CustomerCode, $"{d.DocNo} {VoucherPdf.Title(d)}", "pdf");
+        using (var fs = File.Create(path)) VoucherPdf.Generate(App.X.C, docId, fs);
+        App.Main.StatusFile("Đã lưu phiếu: " + path, path);
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); } catch { /* không có trình xem PDF thì bỏ qua */ }
     });
 
@@ -85,14 +85,14 @@ internal static class DocText
     public static (string, Func<DocRow, string>, bool)[] OrderCols => new (string, Func<DocRow, string>, bool)[]
     {
         ("Số phiếu", d => d.DocNo, false), ("Loại", Type, false), ("Nơi nhận cấp", d => d.IssuePlace, false), ("Loại BOM", d => Scope(d.Scope), false),
-        ("Trạng thái", d => Status(d), false), ("Tạo lúc", d => Ui.DT(d.CreatedAt), false), ("Xác nhận lúc", d => d.ConfirmedAt is DateTime t ? Ui.DT(t) : "", false), ("Ghi chú", d => d.Note ?? "", false)
+        ("Trạng thái", d => Status(d), false), ("Đã in (lần)", d => PrintLog.Count(App.X.C, "NPL", d.Id) is int k && k > 0 ? k.ToString() : "", true), ("Tạo lúc", d => Ui.DT(d.CreatedAt), false), ("Xác nhận lúc", d => d.ConfirmedAt is DateTime t ? Ui.DT(t) : "", false), ("Ghi chú", d => d.Note ?? "", false)
     };
 
     /// <summary>Cột danh sách phiếu nhập (không có cột cấp phát).</summary>
     public static (string, Func<DocRow, string>, bool)[] InCols => new (string, Func<DocRow, string>, bool)[]
     {
         ("Số phiếu", d => d.DocNo, false), ("Ngày CT", d => Ui.D(d.Date), false), ("Loại", Type, false), ("Khách hàng", d => d.CustomerCode, false), ("Số hóa đơn", d => d.InvoiceNo ?? "", false),
-        ("Nơi xuất (bên giao)", d => d.FromPlace, false), ("Nơi nhận", d => d.ToPlace, false), ("Trạng thái", d => Status(d), false),
+        ("Nơi xuất (bên giao)", d => d.FromPlace, false), ("Nơi nhận", d => d.ToPlace, false), ("Trạng thái", d => Status(d), false), ("Đã in (lần)", d => PrintLog.Count(App.X.C, "NPL", d.Id) is int k && k > 0 ? k.ToString() : "", true),
         ("Tạo lúc", d => Ui.DT(d.CreatedAt), false), ("Xác nhận lúc", d => d.ConfirmedAt is DateTime t ? Ui.DT(t) : "", false), ("Ghi chú", d => d.Note ?? "", false)
     };
 }
@@ -106,7 +106,7 @@ public sealed class ReceiptScreen : Screen
     public static readonly string[] Reasons = { "Khách hàng giao NPL", "Khách hàng giao bổ sung", OpeningReason, OtherReason };
     const string OpeningReason = "Tồn đầu kỳ (khởi tạo số liệu)", OtherReason = "Khác (ghi rõ)";
 
-    DocRow? _sel; long? _cust; string _no = "", _reason = Reasons[0], _other = "", _filter = ""; DateTime? _date;
+    DocRow? _sel; long? _cust; string _no = "", _reason = Reasons[0], _other = "", _filter = "", _invoice = ""; DateTime? _date;
     long? _toPlace = App.X.Places.DefaultInTo, _fromPlace;
     readonly List<LineState> _lines = new();
     bool Opening => _reason == OpeningReason;
@@ -126,7 +126,7 @@ public sealed class ReceiptScreen : Screen
             ? new LineState { Mat = l.Material, Qty = Ui.N(l.EntryQty ?? 0), Unit = l.EntryUnit, Factor = Ui.N(l.EntryFactor ?? 0) }
             : new LineState { Mat = l.Material, Qty = Ui.N(l.Qty) }));
         _no = d.DocNo; _cust = X.Q.Customers().FirstOrDefault(c => c.Code == d.CustomerCode)?.Id ?? _cust;
-        _date = d.DocDate; _toPlace = d.ToPlaceId ?? X.Places.DefaultInTo; _fromPlace = d.FromPlaceId;
+        _date = d.DocDate; _toPlace = d.ToPlaceId ?? X.Places.DefaultInTo; _fromPlace = d.FromPlaceId; _invoice = d.InvoiceNo ?? "";
         var note = d.Note ?? "";
         if (d.SubKind == StockService.OpeningKind) _reason = OpeningReason;
         else if (Reasons.Contains(note) && note != OtherReason) _reason = note;
@@ -202,6 +202,7 @@ public sealed class ReceiptScreen : Screen
         var form = Ui.Card(editingDraft ? $"Phiếu nháp {_sel!.DocNo}" : "Phiếu nhập mới",
             Ui.Row(Ui.Label("Bên giao (khách hàng)", true), custCb, Ui.Label("Bên nhận"), receiver),
             Ui.Row(Ui.Label("Lý do nhập", true), reasonCb, _reason == OtherReason ? other : null, Ui.Label("Số phiếu"), no, Ui.Label("Ngày"), date),
+            Opening ? null : Ui.Row(Ui.Label("Số hóa đơn (của khách hàng)"), InvoiceBox(), Ui.Hint("Không có hóa đơn thì để trống. In trên phiếu nhập, tra cứu nhanh tìm được.")),
             Opening ? Ui.Banner("Tồn đầu kỳ: dùng MỘT LẦN khi bắt đầu dùng phần mềm, cho NPL chưa có giao dịch. Báo cáo Nhập – xuất – tồn tính vào cột Tồn đầu kỳ, không tính là Nhập.", "info") : null,
             Lines(mats, Count),
             counter,
@@ -322,9 +323,9 @@ public sealed class ReceiptScreen : Screen
         });
         var tpl = Ui.BtnAsync("Tải mẫu Excel", async () =>
         {
-            var path = await Ui.SavePath("Lưu mẫu phiếu nhập", "Mau phieu nhap", "xlsx", "Bảng tính Excel");
+            var path = await Ui.SaveDoc(Ui.KMauExcel, null, null, "Mau phieu nhap", "xlsx");
             if (path is null) return;
-            await using (var fs = File.Create(path)) ReceiptExcel.WriteTemplate(mats.Values.Where(x => x.Active), fs);
+            using (var fs = File.Create(path)) ReceiptExcel.WriteTemplate(mats.Values.Where(x => x.Active), fs);
             App.Main.Status("Đã lưu mẫu: " + path, "ok");
         });
         return Ui.Col(
@@ -370,20 +371,28 @@ public sealed class ReceiptScreen : Screen
         X.Places.SetDocPlaces(id, _fromPlace, _toPlace);
         if (!Opening) X.Stock.SetNote(id, reason);
         X.Stock.SetDocDate(id, _date);
+        X.Stock.SetInvoice(id, Opening ? null : _invoice);
         X.Stock.ApplyEntries(id, entries);
         tx.Commit();
         _sel = X.Q.Docs("IN").First(x => x.Id == id);
         return id;
     }
 
-    void New() { _sel = null; _lines.Clear(); _no = ""; _reason = Reasons[0]; _other = ""; _fromPlace = null; _toPlace = X.Places.DefaultInTo; _date = null; FillCustomer(); }
+    TextBox InvoiceBox()
+    {
+        var tb = Ui.Input(220, "vd. 0001234 (để trống nếu không có)", _invoice); tb.Classes.Add("receipt-invoice");
+        tb.TextChanged += (_, _) => _invoice = tb.Text ?? "";
+        return tb;
+    }
+
+    void New() { _sel = null; _lines.Clear(); _no = ""; _reason = Reasons[0]; _other = ""; _invoice = ""; _fromPlace = null; _toPlace = X.Places.DefaultInTo; _date = null; FillCustomer(); }
 }
 
 public sealed class CountScreen : Screen
 {
     public override string Title => "Kiểm kê & điều chỉnh tồn";
     public override string Subtitle => "Mỗi phiếu kiểm kê thuộc một khách hàng. Chênh lệch = thực đếm − tồn sổ tại lúc chốt; dương tạo điều chỉnh tăng, âm tạo điều chỉnh giảm, có lưu số trước/sau và lý do.";
-    long? _cust; CountRow? _sel; string _reason = ""; DateTime? _date;
+    long? _cust; CountRow? _sel; string _reason = ""; DateTime? _date; bool _withBook;
     readonly List<LineState> _lines = new();
 
     protected override Control Build()
@@ -396,9 +405,16 @@ public sealed class CountScreen : Screen
         var reason = Ui.Input(320, "Lý do kiểm kê", _reason); reason.TextChanged += (_, _) => _reason = reason.Text ?? "";
         var counts = X.Q.Counts();
         if (_sel is not null) _sel = counts.FirstOrDefault(c => c.Id == _sel.Id);
+        var withBook = new CheckBox { Content = "In kèm tồn sổ", IsChecked = _withBook };
+        withBook.IsCheckedChanged += (_, _) => _withBook = withBook.IsChecked == true;
         return Ui.Col(
             Ui.Card("Lập phiếu kiểm kê",
-                Ui.Row(Ui.Label("Khách hàng", true), Ui.Combo(custs, _cust, 260, v => { _cust = v; _lines.Clear(); Reload(); }),
+                Ui.Row(Ui.Label("Khách hàng", true), Ui.Combo(custs, _cust, 260, v => { _cust = v; _lines.Clear(); Reload(); })),
+                Ui.Row(Ui.Label("Phiếu đếm tại kho"), withBook,
+                    Ui.BtnAsync("In phiếu kiểm kê (PDF)", () => Ui.Export(X.Reports.CountSheet(_cust, _withBook), true)),
+                    Ui.BtnAsync("Xuất phiếu kiểm kê Excel", () => Ui.Export(X.Reports.CountSheet(_cust, _withBook), false))),
+                Ui.Hint("In danh sách NPL của khách hàng, cột \"Số đếm thực tế\" để trống cho người đếm ghi tay, rồi nhập số đếm vào phiếu bên dưới. Bỏ \"In kèm tồn sổ\" để đếm độc lập (người đếm không thấy số sổ)."),
+                Ui.Row(
                     Ui.Btn("Nạp toàn bộ NPL của khách hàng (thực đếm = tồn sổ)", () =>
                     {
                         _lines.Clear();

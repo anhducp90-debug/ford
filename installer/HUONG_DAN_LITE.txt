@@ -127,3 +127,24 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
 
 14. Mẫu xuất file thống nhất: mọi bảng xuất Excel / PDF có tên đơn vị, bộ phận "Kho thành phẩm", ngày lập,
    tên báo cáo theo tiêu đề khung, STT, dòng Cộng, chữ ký. Phiếu PDF cùng đầu phiếu và chân trang (dấu máy, số trang).
+
+15. Công việc hằng ngày của thủ kho (bản 2.20):
+   - Mở máy là vào "Việc cần làm" (F2): 3 nhóm
+     * Cần làm ngay: lỗi số liệu, nơi nhận thiếu NPL, đơn quá hạn / đợt giao quá hạn, sắp đến hạn giao (<= 3 ngày).
+     * Đang dở dang: phiếu nháp chưa xác nhận, thùng đã khai báo chưa đóng, thùng đã đóng chờ xuất.
+     * Cần lưu ý: sao lưu, đơn sắp tới hạn...
+     Bấm nút bên phải mỗi việc để mở đúng phiếu / màn hình.
+   - Phím tắt (bấm F1 hoặc nút "Phím tắt (F1)" để xem bảng): F2 Việc cần làm · Ctrl+K tra cứu · Alt+1..9 mở phân hệ ·
+     Ctrl+S lưu · Ctrl+Enter xác nhận · Enter (trong ô nhập) bấm nút chính · Ctrl+P in · Ctrl+E xuất Excel ·
+     F5 tải lại · Ctrl+L khóa ngay · Esc đóng cửa sổ nổi.
+   - Lần đầu mở: chọn "Thư mục lưu tài liệu". Mọi phiếu / báo cáo xuất ra tự lưu vào thư mục này, chia theo
+     Khách hàng > Mã hàng > Đơn hàng > loại tài liệu (Phiếu nhập NPL, Phiếu xuất NPL, Phiếu nhập / xuất thành phẩm,
+     Packing list, Checklist đóng gói, Kiểm kê, Báo cáo, Mẫu Excel). Không hỏi nơi lưu; thanh dưới cùng có nút
+     "Mở tệp" / "Mở thư mục". Đổi thư mục: Danh mục > Nơi xuất / Nơi nhận > Thông tin đơn vị.
+   - Thông tin đơn vị có thêm "Người vận hành": tên in dưới chữ ký "Người lập" trên mọi phiếu và báo cáo.
+   - Phiếu in lần 2 trở đi ghi "In lần N – bản in lại" (đỏ) ở góc phải; danh sách phiếu có cột "Đã in (lần)".
+   - Checklist đóng gói (Kho thành phẩm > Đóng thùng / kiện): khai báo thùng trước rồi in checklist cho tổ đóng gói –
+     mỗi thùng / kiện một dòng: size x số bộ, số chiếc từng chủng loại, cột tích "Đã đóng", "Đã dán tem KH", ghi chú.
+     Tem thùng in theo mẫu của khách hàng (phần mềm không in tem).
+   - Báo cáo ngày (Tổng quan > Báo cáo ngày): chọn ngày, xem mọi phiếu NPL / thành phẩm trong ngày và phiếu nháp còn
+     treo; in / xuất bằng Xuất PDF / Xuất Excel khi cần.

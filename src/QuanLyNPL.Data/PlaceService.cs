@@ -86,6 +86,10 @@ public sealed class CompanyInfo(SqliteConnection c)
     public string Name { get => Get("company_name") ?? ""; set => Set("company_name", value); }
     public string Address { get => Get("company_address") ?? ""; set => Set("company_address", value); }
     public string Phone { get => Get("company_phone") ?? ""; set => Set("company_phone", value); }
+    /// <summary>Người vận hành phần mềm: in tên dưới chữ ký "Người lập" trên phiếu và báo cáo.</summary>
+    public string Operator { get => Get("company_operator") ?? ""; set => Set("company_operator", value); }
+    /// <summary>Thư mục lưu tài liệu xuất (phiếu, báo cáo…): phần mềm tự tạo thư mục con theo khách hàng / mã hàng / đơn / loại tài liệu.</summary>
+    public string ExportRoot { get => Get("export_root") ?? ""; set => Set("export_root", value); }
     /// <summary>Tỉ lệ hiển thị giao diện: "auto" (theo kích thước màn hình) hoặc phần trăm, vd. "110".</summary>
     public string UiScale { get => Get("ui_scale") ?? "auto"; set => Set("ui_scale", value); }
     /// <summary>

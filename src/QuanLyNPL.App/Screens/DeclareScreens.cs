@@ -122,9 +122,9 @@ public sealed class MaterialScreen : Screen
                     {
                         var k = Ui.Sel<long?>(cust) ?? throw new BusinessException("Chọn khách hàng trước.");
                         var kc = X.Q.Customers().First(c => c.Id == k).Code;
-                        var path = await Ui.SavePath("Lưu file mẫu NPL", $"Mau NPL {kc}", "xlsx", "Bảng tính Excel");
+                        var path = await Ui.SaveDoc(Ui.KMauExcel, null, null, $"Mau NPL {kc}", "xlsx");
                         if (path is null) return;
-                        await using (var fs = File.Create(path)) MaterialExcel.WriteTemplate(X.Q.Materials(k).Where(m => m.CustomerId == k), fs);
+                        using (var fs = File.Create(path)) MaterialExcel.WriteTemplate(X.Q.Materials(k).Where(m => m.CustomerId == k), fs);
                         App.Main.Status("Đã lưu file mẫu: " + path, "ok");
                     }),
                     Ui.BtnAsync("Nhập từ Excel", async () =>
@@ -416,9 +416,9 @@ public sealed class ProductScreen : Screen
                     {
                         var k = Ui.Sel<long?>(cust) ?? throw new BusinessException("Chọn khách hàng trước.");
                         var g = Ui.Sel<long?>(grid) ?? throw new BusinessException("Chọn lưới size trước (file mẫu liệt kê size của lưới).");
-                        var path = await Ui.SavePath("Lưu file mẫu mã hàng", $"Mau ma hang {(code.Text ?? "").Trim()}".Trim(), "xlsx", "Bảng tính Excel");
+                        var path = await Ui.SaveDoc(Ui.KMauExcel, null, null, $"Mau ma hang {(code.Text ?? "").Trim()}".Trim(), "xlsx");
                         if (path is null) return;
-                        await using (var fs = File.Create(path)) ProductExcel.WriteTemplate(fs, X.Cat.GridItems(g), X.Q.Materials(k).Where(m => m.CustomerId == k && m.Active));
+                        using (var fs = File.Create(path)) ProductExcel.WriteTemplate(fs, X.Cat.GridItems(g), X.Q.Materials(k).Where(m => m.CustomerId == k && m.Active));
                         App.Main.Status("Đã lưu file mẫu: " + path, "ok");
                     }),
                     Ui.BtnAsync("Tạo / bổ sung từ file Excel", async () =>

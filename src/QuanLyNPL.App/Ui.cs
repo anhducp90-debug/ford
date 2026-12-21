@@ -303,6 +303,48 @@ public static class Ui
         return fs.Count > 0 ? fs[0].TryGetLocalPath() : null;
     }
 
+    // ---------- Thư mục lưu tài liệu: tự xếp theo khách hàng › mã hàng › đơn hàng › loại tài liệu ----------
+    public const string KPhieuNhapNpl = "Phiếu nhập NPL", KPhieuXuatNpl = "Phiếu xuất NPL", KPhieuTraNpl = "Phiếu trả - điều chỉnh NPL",
+        KPhieuNhapTp = "Phiếu nhập thành phẩm", KPhieuXuatTp = "Phiếu xuất thành phẩm", KPacking = "Packing list", KChecklist = "Checklist đóng gói",
+        KBaoCao = "Báo cáo", KKiemKe = "Kiểm kê", KMauExcel = "Mẫu Excel", KGoi = "Gói cấu hình";
+
+    /// <summary>Thư mục gốc lưu tài liệu: chọn lần đầu mở phần mềm (Quản trị › Thông tin đơn vị); chưa chọn thì Tài liệu\GarmentStock.</summary>
+    public static string ExportRoot => App.X.Company.ExportRoot is { Length: > 0 } r ? r
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GarmentStock");
+
+    static string Safe(string s)
+    {
+        var bad = Path.GetInvalidFileNameChars().Concat(new[] { '/', '\\', ':', '*', '?', '"', '<', '>', '|' }).ToHashSet();
+        var t = new string(s.Select(ch => bad.Contains(ch) ? '-' : ch).ToArray()).Trim().TrimEnd('.');
+        return t.Length == 0 ? "_" : t.Length > 80 ? t[..80].Trim() : t;
+    }
+
+    /// <summary>
+    /// Đường dẫn lưu một tài liệu: gốc / [khách hàng] / [mã hàng] / [đơn hàng] / loại tài liệu / tên tệp. Tự tạo thư mục; trùng tên thì thêm (2), (3)…
+    /// </summary>
+    public static string DocPath(string kind, long? orderId, string? customerCode, string fileName, string ext)
+    {
+        var parts = new List<string> { ExportRoot };
+        var o = orderId is long oid ? App.X.Q.Orders().FirstOrDefault(x => x.Id == oid) : null;
+        var code = o?.CustomerCode ?? customerCode;
+        if (code is { Length: > 0 })
+        {
+            var k = App.X.Q.Customers().FirstOrDefault(c => c.Code == code);
+            parts.Add(Safe(k is null ? code : $"{k.Code} - {k.Name}"));
+        }
+        if (o is not null) { parts.Add(Safe(o.ProductCode)); parts.Add(Safe(o.No)); }
+        parts.Add(kind);
+        var dir = Path.Combine(parts.ToArray());
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, Safe(fileName) + "." + ext);
+        for (var i = 2; File.Exists(path); i++) path = Path.Combine(dir, $"{Safe(fileName)} ({i}).{ext}");
+        return path;
+    }
+
+    /// <summary>Lưu tài liệu vào thư mục tự xếp (không hỏi nơi lưu); kiểm thử tự động dùng đường dẫn đặt sẵn.</summary>
+    public static Task<string> SaveDoc(string kind, long? orderId, string? customerCode, string fileName, string ext) =>
+        Task.FromResult(TakeNext() ?? DocPath(kind, orderId, customerCode, fileName, ext));
+
     /// <summary>Tên tạm của bảng danh sách; khi xuất thay bằng tiêu đề khung chứa bảng (hoặc tên màn hình).</summary>
     public const string ListTitle = "Danh sách";
 
@@ -313,19 +355,19 @@ public static class Ui
         QuanLyNPL.Data.Features.Core => "Kế hoạch", _ => "Quản trị hệ thống"
     };
 
+    /// <summary>Thông tin đơn vị in trên báo cáo (kèm người vận hành).</summary>
+    public static ReportOrg Org => new(App.X.Company.Name, App.X.Company.Address, App.X.Company.Phone, App.X.Company.Operator);
+
     /// <summary>Mọi bảng xuất Excel / PDF theo cùng một mẫu: thông tin đơn vị, bộ phận, ngày lập, tên báo cáo, STT, dòng Cộng, chữ ký.</summary>
     public static async Task Export(ReportTable t, bool pdf)
     {
         t = Form(t, dept: DeptOf(App.Main.CurrentScreen?.Feature));
-        var name = $"{new string(t.Title.Where(ch => char.IsLetterOrDigit(ch) || ch == ' ').ToArray()).Trim()} {DateTime.Now:yyyy-MM-dd}";
-        var path = await SavePath(pdf ? "Xuất PDF" : "Xuất Excel", name, pdf ? "pdf" : "xlsx", pdf ? "Tệp PDF" : "Bảng tính Excel");
-        if (path is null) return;
-        await using (var fs = File.Create(path))
-        {
-            var org = new ReportOrg(App.X.Company.Name, App.X.Company.Address, App.X.Company.Phone);
-            if (pdf) ReportExporter.ToPdf(t, fs, org); else ReportExporter.ToExcel(t, fs, org);
-        }
-        App.Main.Status("Đã xuất: " + path, "ok");
+        var name = System.Text.RegularExpressions.Regex.Replace($"{new string(t.Title.Where(ch => char.IsLetterOrDigit(ch) || ch is ' ' or '-').ToArray()).Trim()} {DateTime.Now:yyyy-MM-dd}", @"\s+", " ");
+        var kind = t.Title.StartsWith("Phiếu kiểm kê") ? KKiemKe : t.Title.StartsWith("Checklist đóng gói") ? KChecklist : KBaoCao;
+        var cust = t.CustomerId is long cid ? App.X.Q.Customers().FirstOrDefault(c => c.Id == cid)?.Code : null;
+        var path = await SaveDoc(kind, t.OrderId, cust, name, pdf ? "pdf" : "xlsx");
+        using (var fs = File.Create(path)) ReportExporter.Write(t, fs, Org, pdf);
+        App.Main.StatusFile((pdf ? "Đã xuất PDF: " : "Đã xuất Excel: ") + path, path);
     }
 }
 

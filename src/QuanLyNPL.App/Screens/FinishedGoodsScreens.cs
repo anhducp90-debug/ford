@@ -91,10 +91,9 @@ static class Fg
     public static async Task Packing(long orderId, string lang, FgDocRow? doc = null)
     {
         var no = doc?.DocNo ?? App.X.Q.Orders().FirstOrDefault(o => o.Id == orderId)?.No ?? "";
-        var path = await Ui.SavePath("Lưu packing list", $"PackingList_{no}{(lang == FgVoucherPdf.Ru ? "_RU" : "")}", "pdf", "Tệp PDF");
-        if (path is null) return;
-        await using (var fs = File.Create(path)) FgVoucherPdf.GeneratePacking(App.X.C, S, orderId, lang, fs, doc?.Id);
-        App.Main.Status("Đã lưu packing list: " + Path.GetFileName(path), "ok");
+        var path = await Ui.SaveDoc(Ui.KPacking, orderId, null, $"PackingList_{no}{(lang == FgVoucherPdf.Ru ? "_RU" : "")}", "pdf");
+        using (var fs = File.Create(path)) FgVoucherPdf.GeneratePacking(App.X.C, S, orderId, lang, fs, doc?.Id);
+        App.Main.StatusFile("Đã lưu packing list: " + path, path);
     }
 
     /// <summary>Hai nút in packing list (tiếng Việt / tiếng Nga).</summary>
@@ -107,10 +106,9 @@ static class Fg
     /// <summary>Lưu phiếu thành phẩm ra PDF (tiếng Việt / tiếng Nga).</summary>
     public static async Task Pdf(FgDocRow d, string lang)
     {
-        var path = await Ui.SavePath("Lưu phiếu PDF", $"{d.DocNo}{(lang == FgVoucherPdf.Ru ? "_RU" : "")}", "pdf", "Tệp PDF");
-        if (path is null) return;
-        await using (var fs = File.Create(path)) FgVoucherPdf.Generate(App.X.C, S, d.Id, lang, fs);
-        App.Main.Status("Đã lưu phiếu: " + path, "ok");
+        var path = await Ui.SaveDoc(d.Type == "IN" ? Ui.KPhieuNhapTp : Ui.KPhieuXuatTp, d.OrderId, null, $"{d.DocNo}{(lang == FgVoucherPdf.Ru ? "_RU" : "")}", "pdf");
+        using (var fs = File.Create(path)) FgVoucherPdf.Generate(App.X.C, S, d.Id, lang, fs);
+        App.Main.StatusFile("Đã lưu phiếu: " + path, path);
     }
 
     /// <summary>Danh sách phiếu kho thành phẩm của đơn, có nút hủy (lý do + PIN).</summary>
@@ -125,10 +123,10 @@ static class Fg
         var dmap = type == "OUT" && App.X.Dlv.HasSchedule(orderId) ? App.X.Dlv.DocMap(orderId) : new();
         var cols = type == "IN"
             ? new (string, Func<FgDocRow, string>, bool)[] { ("Số phiếu", d => d.DocNo, false), ("Ngày", d => Ui.DT(d.CreatedAt), false), ("Nơi xuất", d => d.Place, false),
-                ("Số chiếc", d => Ui.N(d.Qty), true), ("Trạng thái", d => d.Cancelled ? "Đã hủy" : "Đã xác nhận", false), ("Ghi chú / lý do hủy", d => d.CancelReason ?? d.Note ?? "", false) }
+                ("Số chiếc", d => Ui.N(d.Qty), true), ("Trạng thái", d => d.Cancelled ? "Đã hủy" : "Đã xác nhận", false), ("Đã in (lần)", d => PrintLog.Count(App.X.C, "TP", d.Id) is int k && k > 0 ? k.ToString() : "", true), ("Ghi chú / lý do hủy", d => d.CancelReason ?? d.Note ?? "", false) }
             : new (string, Func<FgDocRow, string>, bool)[] { ("Số phiếu", d => d.DocNo, false), ("Ngày", d => Ui.DT(d.CreatedAt), false), ("Nơi nhận", d => d.Place, false), ("Số thùng / kiện", d => Ui.N(d.Packs), true),
                 ("Bộ xuất lẻ", d => d.Qty == 0 ? "" : Ui.N(d.Qty), true), ("Đợt giao", d => d.Cancelled ? "" : string.Join(", ", dmap.GetValueOrDefault(d.Id)?.Select(p => $"Đợt {p.No}") ?? Array.Empty<string>()), false),
-                ("Trạng thái", d => d.Cancelled ? "Đã hủy" : "Đã xác nhận", false),
+                ("Trạng thái", d => d.Cancelled ? "Đã hủy" : "Đã xác nhận", false), ("Đã in (lần)", d => PrintLog.Count(App.X.C, "TP", d.Id) is int k && k > 0 ? k.ToString() : "", true),
                 ("Lý do / ghi chú", d => d.CancelReason ?? d.Reason ?? d.Note ?? "", false) };
         var lines = new TextBlock { Foreground = Ui.Muted, FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
         return Ui.Col(
@@ -569,7 +567,21 @@ public sealed class FgPackScreen : Screen
         var list = Ui.Card("Danh sách thùng / kiện", packs.Count == 0 ? Ui.Hint("Chưa khai báo thùng / kiện cho đơn này.") : Ui.Table(Fg.S.PackList(o)),
             packs.Any(p => p.PackedAt is not null) ? Ui.Col(Fg.PackingButtons(o), Ui.Hint("Packing list in mọi thùng / kiện đã đóng của đơn (kể cả đã xuất), gom dãy số cùng quy cách, cột số bộ theo size.")) : null);
         declare.PropertyChanged += (_, e) => { if (e.Property == Expander.IsExpandedProperty) _adv = declare.IsExpanded; };
-        return Ui.Col(PlanCard(o, orderBox), Ui.Card(null, declare), confirm, list, fix);
+        return Ui.Col(PlanCard(o, orderBox), Ui.Card(null, declare), confirm, ChecklistCard(o), list, fix);
+    }
+
+    bool _ckAll;
+    /// <summary>Checklist cho bộ phận đóng gói (tem in theo mẫu khách hàng – không in từ phần mềm): mỗi thùng một dòng, cột tích đã đóng / đã dán tem.</summary>
+    Control ChecklistCard(long o)
+    {
+        var cl = X.Fg.PackChecklist(o, !_ckAll);
+        var all = new CheckBox { Content = "Gồm cả thùng / kiện đã đóng, đã xuất", IsChecked = _ckAll };
+        all.IsCheckedChanged += (_, _) => { _ckAll = all.IsChecked == true; Reload(); };
+        return Ui.Card("Checklist đóng gói (giao bộ phận đóng gói)",
+            Ui.Hint("Khai báo thùng trước (\"Chỉ khai báo trước\"), rồi in checklist cho tổ đóng gói: mỗi thùng / kiện ghi size × số bộ, số chiếc từng chủng loại, cột tích Đã đóng và Đã dán tem KH. Tem in theo mẫu của khách hàng."),
+            Ui.Row(all, Ui.Text($"{cl.Rows.Count} thùng / kiện", Ui.Muted)),
+            cl.Rows.Count == 0 ? Ui.Hint(_ckAll ? "Đơn chưa khai báo thùng / kiện nào." : "Không có thùng / kiện đã khai báo mà chưa đóng.") :
+            Ui.Row(Ui.BtnAsync("In checklist (PDF)", () => Ui.Export(cl, true), primary: true), Ui.BtnAsync("Xuất checklist Excel", () => Ui.Export(cl, false))));
     }
 }
 

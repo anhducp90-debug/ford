@@ -24,6 +24,7 @@ public static class VoucherPdf
         var d = q.Docs().FirstOrDefault(x => x.Id == docId) ?? throw new BusinessException("Phiếu không tồn tại.");
         var lines = q.DocLines(docId);
         var company = new CompanyInfo(c);
+        var printNo = PrintLog.Next(c, "NPL", docId, d.DocNo);
         var cust = Db.Query(c, "SELECT k.code||' – '||k.name FROM stock_doc s JOIN customer k ON k.id=s.customer_id WHERE s.id=$i", r => r.GetString(0), null, ("$i", docId)).FirstOrDefault() ?? "";
         var custId = Db.Scalar(c, "SELECT customer_id FROM stock_doc WHERE id=$i", null, ("$i", docId)) as long?;
         var custContact = Contacts.OfCustomer(c, custId);
@@ -63,6 +64,7 @@ public static class VoucherPdf
                 {
                     col.Item().AlignRight().Text($"Số: {d.DocNo}").Bold();
                     col.Item().AlignRight().Text(PdfForm.Date(date));
+                    PdfForm.PrintMark(col, printNo);
                     if (d.Status == "DRAFT") col.Item().AlignRight().Text("BẢN NHÁP – CHƯA XÁC NHẬN").FontColor(Colors.Red.Medium).Bold();
                 });
             });
@@ -97,7 +99,7 @@ public static class VoucherPdf
                     }
                     if (isIssue || (d.Scope is not null && d.Scope != IssueScopes.Place)) { Pair("Loại BOM:", Scope(d.Scope)); Pair("", ""); }
                     if (refNo is not null) { Pair("Phiếu gốc:", refNo); Pair("", ""); }
-                    if (d.InvoiceNo is not null) { Pair("Số hóa đơn:", d.InvoiceNo); Pair("", ""); }
+                    if (d.InvoiceNo is not null) { Pair("Số hóa đơn KH:", d.InvoiceNo); Pair("", ""); }
                     if (d.SubKind == "BU_HAO_HUT") Pair("Lý do cấp thêm:", d.Note?.Replace(ExtraIssue.Label + " – ", "")); else Pair(d.Type == "IN" ? "Lý do nhập:" : "Ghi chú:", d.Note); Pair("", "");
                 });
                 if (qtyText.Length > 0)
@@ -153,15 +155,7 @@ public static class VoucherPdf
                     col.Item().PaddingTop(8).Text("Cấp NPL thay thế:").SemiBold();
                     foreach (var s in substs) col.Item().Text("• " + s.Text);
                 }
-                col.Item().PaddingTop(26).Row(r =>
-                {
-                    foreach (var who in isIn || d.Type == "ADJUST_DOWN" ? Signatures.Receipt : Signatures.Issue)
-                        r.RelativeItem().Column(cc =>
-                        {
-                            cc.Item().AlignCenter().Text(who).Bold();
-                            cc.Item().AlignCenter().Text("(Ký, ghi rõ họ tên)").Italic().FontSize(8.5f);
-                        });
-                });
+                PdfForm.Signs(col.Item().PaddingTop(26), isIn || d.Type == "ADJUST_DOWN" ? Signatures.Receipt : Signatures.Issue, company.Operator);
             });
             PdfForm.Footer(p);
         });
@@ -237,15 +231,7 @@ public static class VoucherPdf
                 }
             });
             col.Item().PaddingTop(4).Text("SL cần cắt / cấp = SL / SP × số sản phẩm của phiếu, theo định mức (chưa gồm hao hụt). Thực cấp (đã gồm hao hụt) ghi dưới tên NPL.").Italic().FontSize(8).FontColor(Colors.Grey.Darken2);
-            col.Item().PaddingTop(16).Row(r =>
-            {
-                foreach (var who in Signatures.Handover)
-                    r.RelativeItem().Column(cc =>
-                    {
-                        cc.Item().AlignCenter().Text(who).Bold();
-                        cc.Item().AlignCenter().Text("(Ký, ghi rõ họ tên)").Italic().FontSize(8);
-                    });
-            });
+            PdfForm.Signs(col.Item().PaddingTop(16), Signatures.Handover, company.Operator, space: 36);
         });
         PdfForm.Footer(p, d.DocNo);
     }

@@ -180,6 +180,7 @@ public sealed class PlaceScreen : Screen
         var outFrom = Ui.Combo(DocText.PlaceOpts(true), X.Places.DefaultOutFrom, 260);
         var tol = Ui.Input(80, null, X.Company.CloseTolerancePct.ToString(System.Globalization.CultureInfo.CurrentCulture));
         var cName = Ui.Input(320, "Tên đơn vị", X.Company.Name); var cAddr = Ui.Input(420, "Địa chỉ", X.Company.Address); var cPhone = Ui.Input(180, "Điện thoại", X.Company.Phone);
+        var cOp = Ui.Input(260, "Họ tên người vận hành phần mềm", X.Company.Operator); cOp.Classes.Add("company-operator");
         return Ui.Col(
             Ui.Card(_sel is null ? "Khai báo nơi xuất / nơi nhận" : $"Sửa {_sel.Code}",
                 Ui.Row(Ui.Label("Mã", true), code, Ui.Label("Tên", true), name, Ui.Label("Loại", true), kind),
@@ -204,8 +205,15 @@ public sealed class PlaceScreen : Screen
                     Ui.Btn("Lưu mặc định", () => Ui.Try(() => { X.Places.DefaultInTo = Ui.Sel<long?>(inTo); X.Places.DefaultOutFrom = Ui.Sel<long?>(outFrom); X.Company.CloseTolerancePct = Ui.Dec(tol.Text, "dung sai"); }, "Đã lưu mặc định."), primary: true)),
                 Ui.Hint("Dung sai: dòng dư nhỏ hơn mức này không chặn đóng đơn (vd. 0,5 → dư 0,4 m trên 100 m nhu cầu). Đơn đóng sẽ ghi nhật ký các dòng dư được bỏ qua.")),
             Ui.Card("Thông tin đơn vị (in trên đầu chứng từ)",
-                Ui.Row(Ui.Label("Tên đơn vị"), cName), Ui.Row(Ui.Label("Địa chỉ"), cAddr, Ui.Label("Điện thoại"), cPhone,
-                    Ui.Btn("Lưu", () => Ui.Try(() => { X.Company.Name = cName.Text ?? ""; X.Company.Address = cAddr.Text ?? ""; X.Company.Phone = Contacts.Phone(cPhone.Text) ?? ""; }, "Đã lưu thông tin đơn vị."), primary: true))));
+                Ui.Row(Ui.Label("Tên đơn vị"), cName), Ui.Row(Ui.Label("Địa chỉ"), cAddr, Ui.Label("Điện thoại"), cPhone),
+                Ui.Row(Ui.Label("Người vận hành"), cOp, Ui.Hint("in tên dưới chữ ký \"Người lập\" trên phiếu và báo cáo")),
+                Ui.Row(Ui.Btn("Lưu", () => Ui.Try(() =>
+                {
+                    X.Company.Name = cName.Text ?? ""; X.Company.Address = cAddr.Text ?? ""; X.Company.Phone = Contacts.Phone(cPhone.Text) ?? ""; X.Company.Operator = (cOp.Text ?? "").Trim();
+                }, "Đã lưu thông tin đơn vị."), primary: true)),
+                Ui.Row(Ui.Label("Thư mục lưu tài liệu"), Ui.Text(Ui.ExportRoot, X.Company.ExportRoot.Length == 0 ? Ui.Warn : null),
+                    Ui.BtnAsync("Chọn thư mục…", async () => { if (await Ui.FolderPath("Chọn thư mục lưu tài liệu (phiếu, báo cáo)") is string d) { X.Company.ExportRoot = d; Reload(); } })),
+                Ui.Hint("Phiếu, báo cáo, packing list, checklist, mẫu Excel xuất ra được lưu tự động vào thư mục này, chia theo Khách hàng › Mã hàng › Đơn hàng › loại tài liệu (Phiếu nhập NPL, Phiếu xuất NPL, Phiếu xuất thành phẩm, Báo cáo…).")));
     }
 }
 

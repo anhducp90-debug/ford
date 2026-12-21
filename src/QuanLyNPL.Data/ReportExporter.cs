@@ -10,6 +10,8 @@ public static class ReportExporter
     /// <summary>Xuất Excel theo mẫu báo cáo đầy đủ (mọi bảng trong ứng dụng dùng chung một mẫu).</summary>
     public static void ToExcel(ReportTable t, Stream output, ReportOrg? org = null) => FormExcel(t, output, org);
 
+    public static void Write(ReportTable t, Stream output, ReportOrg? org, bool pdf) { if (pdf) FormPdf(t, output, org); else FormExcel(t, output, org); }
+
     /// <summary>Xuất PDF theo mẫu báo cáo đầy đủ.</summary>
     public static void ToPdf(ReportTable t, Stream output, ReportOrg? org = null) => FormPdf(t, output, org);
 
@@ -118,16 +120,7 @@ public static class ReportExporter
                 body.Item().PaddingTop(16).ShowEntire().Column(sg =>
                 {
                     sg.Item().AlignRight().PaddingRight(20).Text(SignDate(now)).Italic();
-                    sg.Item().PaddingTop(4).Row(r =>
-                    {
-                        foreach (var who in signers)
-                            r.RelativeItem().Column(cc =>
-                            {
-                                cc.Item().AlignCenter().Text(who).Bold();
-                                cc.Item().AlignCenter().Text("(Ký, ghi rõ họ tên)").Italic().FontSize(8.5f);
-                                cc.Item().Height(55);
-                            });
-                    });
+                    PdfForm.Signs(sg.Item().PaddingTop(4), signers, org?.Operator, space: 55);
                 });
             });
             PdfForm.Footer(p, t.Title);
@@ -226,6 +219,10 @@ public static class ReportExporter
             var c1 = 1 + k * span; var c2 = k == signers.Count - 1 ? Math.Max(c1, cols) : c1 + span - 1;
             var a = ws.Range(r, c1, r, c2).Merge(); a.Value = signers[k]; a.Style.Font.SetBold().Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
             var b = ws.Range(r + 1, c1, r + 1, c2).Merge(); b.Value = "(Ký, ghi rõ họ tên)"; b.Style.Font.SetItalic().Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+            if (signers[k] == Signatures.NguoiLap && !string.IsNullOrWhiteSpace(org?.Operator))
+            {   // tên người vận hành dưới chỗ ký của Người lập
+                var op = ws.Range(r + 5, c1, r + 5, c2).Merge(); op.Value = org!.Operator!.Trim(); op.Style.Font.SetBold().Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+            }
         }
         ws.SheetView.FreezeRows(head);
         ws.PageSetup.PageOrientation = XLPageOrientation.Landscape; ws.PageSetup.PaperSize = XLPaperSize.A4Paper;

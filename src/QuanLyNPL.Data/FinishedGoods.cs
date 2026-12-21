@@ -698,7 +698,7 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
 
     ReportTable Form(ReportTable t, long? orderId) => t with
     {
-        Dept = ReportDept, Signers = ReportSigners, Info = ReportInfo(c, null, orderId),
+        Dept = ReportDept, Signers = ReportSigners, Info = ReportInfo(c, null, orderId), OrderId = orderId,
         Filters = t.Filters.Prepend(orderId is null ? "Mọi đơn hàng đang mở" : "Một đơn hàng")
             .Prepend($"Số liệu tại thời điểm lập: {DateTime.Now:dd/MM/yyyy HH:mm}").ToList()
     };
@@ -749,6 +749,28 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
             }
         return Form(new("Tồn đóng gói", Array.Empty<string>(),
             OrderHeads.Concat(new[] { "Loại", "Trong kho", "Số thứ tự", "Bộ theo size", "Tổng bộ", "Đã xuất", "Chưa đóng" }).ToArray(), rows), orderId);
+    }
+
+    /// <summary>
+    /// Checklist đóng gói cho bộ phận đóng gói (thay in tem – tem in theo mẫu khách hàng): mỗi thùng / kiện một dòng – size × số bộ,
+    /// số chiếc từng chủng loại cần cho vào thùng, cột tích "Đã đóng", "Đã dán tem KH", ghi chú.
+    /// </summary>
+    public ReportTable PackChecklist(long orderId, bool onlyPending = true)
+    {
+        var o = new Queries(c).Orders().First(x => x.Id == orderId);
+        var vars = Variants(orderId);
+        var packs = Packs(orderId).Where(p => !onlyPending || p.Status == "Chưa đóng").OrderByDescending(p => p.Kind).ThenBy(p => p.No).ToList();
+        var rows = packs.Select(p => new object?[]
+        {
+            p.KindLabel, p.No.ToString(), p.SizesText,   // số thùng là nhãn (chữ) – không cộng ở dòng Cộng
+            string.Join(" · ", vars.Select(v => $"{v.Code} {AuditLog.N(p.Sets * v.QtyPerSet)}")),
+            p.Sets, p.Status == "Chưa đóng" ? "" : p.Status, "", "", ""
+        }).ToList();
+        return new ReportTable($"Checklist đóng gói – đơn {o.No}",
+            new[] { onlyPending ? "Các thùng / kiện đã khai báo, chưa đóng" : "Mọi thùng / kiện đã khai báo của đơn",
+                    $"{packs.Count} thùng / kiện · {AuditLog.N(packs.Sum(p => p.Sets))} bộ. Đóng đúng size × số bộ và số chiếc từng chủng loại; dán tem theo mẫu khách hàng; tích ✓ từng thùng." },
+            new[] { "Loại", "Số thùng / kiện", "Size × số bộ", "Chủng loại × số chiếc", "Số bộ", "Trạng thái", "Đã đóng (✓)", "Đã dán tem KH (✓)", "Ghi chú" }, rows)
+            with { Dept = ReportDept, Signers = Signatures.Handover, Info = ReportInfo(c, null, orderId), OrderId = orderId, CustomerId = o.CustomerId };
     }
 
     /// <summary>Danh sách từng thùng / kiện (packing list).</summary>

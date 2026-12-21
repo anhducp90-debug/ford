@@ -35,7 +35,7 @@ public sealed class MainWindow : Window
     /// <summary>Bản Lite – Kho thành phẩm: chỉ đơn hàng, kho thành phẩm, danh mục mã hàng, quản trị. Tên mục trùng bản full để dùng chung màn hình.</summary>
     static Module[] BuildLite() => new[]
     {
-        new Module("Tổng quan", new NavItem[] { new("Tiến độ đóng gói", () => new FgDashboardScreen()) }, "home"),
+        new Module("Tổng quan", new NavItem[] { new("Việc cần làm", () => new HomeScreen()), new("Tiến độ đóng gói", () => new FgDashboardScreen()), new(DailyScreen.ScreenTitle, () => new DailyScreen()) }, "home"),
         new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new(OrderDetailScreen.ScreenTitle, () => new OrderDetailScreen(), true), new("Điều chỉnh đơn", () => new AdjustScreen()) }, "orders"),
         new Module("Kho thành phẩm", new NavItem[] { new("Nhập thành phẩm", () => new FgReceiptScreen()), new("Đóng thùng / kiện", () => new FgPackScreen()),
             new("Xuất thành phẩm", () => new FgShipScreen()), new("Tồn thành phẩm", () => new FgStockScreen()), new("Báo cáo thành phẩm", () => new FgReportScreen()) }, "box"),
@@ -47,7 +47,7 @@ public sealed class MainWindow : Window
 
     static Module[] Build() => new[]
     {
-        new Module("Tổng quan", new NavItem[] { new("Tổng quan đơn hàng & NPL", () => new DashboardScreen(), Feature: Npl), new("Việc cần làm", () => new HomeScreen(), true), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home", Core),
+        new Module("Tổng quan", new NavItem[] { new("Tổng quan đơn hàng & NPL", () => new DashboardScreen(), Feature: Npl), new("Việc cần làm", () => new HomeScreen()), new(DailyScreen.ScreenTitle, () => new DailyScreen()), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home", Core),
         // Vòng đời đơn: lập đơn → kiểm tra đủ NPL → điều chỉnh → quyết toán & đóng.
         new Module("Đơn hàng sản xuất", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new(OrderDetailScreen.ScreenTitle, () => new OrderDetailScreen(), true), new("Kiểm tra đáp ứng", () => new CheckScreen(), Feature: Npl), new("Điều chỉnh đơn", () => new AdjustScreen()),
             new("Quyết toán & đóng đơn", () => new SettleScreen(), Feature: Npl), R("max", true, Npl), R("demand", true, Npl), R("fulfil", true, Npl) }, "orders", Core),
@@ -134,6 +134,8 @@ public sealed class MainWindow : Window
 
         // Thanh trên: vị trí hiện tại + tra cứu + khóa
         var lockBtn = Ui.Btn("🔒  Khóa ngay", Lock);
+        var keysBtn = Ui.Btn("Phím tắt (F1)", ShowShortcuts); keysBtn.Margin = new Thickness(0, 0, 10, 0);
+        ToolTip.SetTip(keysBtn, "Bảng phím tắt thao tác nhanh");
         var toggle = new Button { Content = NavIcon("catalog", Ui.Navy, 18), Padding = new Thickness(8, 6), Margin = new Thickness(0, 0, 12, 0), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
         ToolTip.SetTip(toggle, "Thu gọn / mở rộng menu");
         toggle.Click += (_, _) => { _collapsed = !_collapsed; ApplyScale(); Navigate(_mod, _item, _content.Content as Screen); };
@@ -147,6 +149,7 @@ public sealed class MainWindow : Window
                 Children =
                 {
                     Dock(lockBtn, Avalonia.Controls.Dock.Right),
+                    Dock(keysBtn, Avalonia.Controls.Dock.Right),
                     Dock(_bell, Avalonia.Controls.Dock.Right),
                     Dock(_search, Avalonia.Controls.Dock.Right),
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = {
@@ -176,7 +179,8 @@ public sealed class MainWindow : Window
         var left = new Border { Width = 248, Background = Ui.Navy, Child = side };
         _left = left;
         PropertyChanged += (_, e) => { if (e.Property == ClientSizeProperty) ApplyScale(); };
-        var statusBar = new Border { Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = _status };
+        DockPanel.SetDock(_statusFile, Avalonia.Controls.Dock.Right);
+        var statusBar = new Border { Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = new DockPanel { Children = { _statusFile, _status } } };
         var work = new DockPanel { Background = Ui.Bg };
         DockPanel.SetDock(topbar, Avalonia.Controls.Dock.Top); DockPanel.SetDock(_lockBar, Avalonia.Controls.Dock.Top); DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom);
         work.Children.Add(topbar); work.Children.Add(_lockBar); work.Children.Add(statusBar); work.Children.Add(_content);
@@ -196,6 +200,7 @@ public sealed class MainWindow : Window
         {
             if (e.Key == Key.K && e.KeyModifiers.HasFlag(KeyModifiers.Control) && !_lockLayer.IsVisible) { e.Handled = true; _search.Focus(); _search.SelectAll(); }
             if (e.Key == Key.Escape && ModalOpen) { e.Handled = true; CloseModal(); }
+            if (!_lockLayer.IsVisible && !e.Handled && Shortcut(e.Key, e.KeyModifiers)) e.Handled = true;
         }, RoutingStrategies.Tunnel);
         _search.KeyDown += (_, e) =>
         {
@@ -211,7 +216,7 @@ public sealed class MainWindow : Window
         Status("Sẵn sàng.", "muted");
         RefreshMachineLock();
         // Dữ liệu còn trống (mới cài) → mở Việc cần làm để thấy các bước thiết lập ban đầu; đã có NPL → mở Tổng quan đơn hàng & NPL
-        try { if (!Edition.IsLite && Convert.ToInt64(QuanLyNPL.Data.Db.Scalar(App.X.C, "SELECT COUNT(*) FROM material")) == 0) _item = 1; } catch (Exception ex) { Log.Error("Màn đầu", ex); }
+        _item = Math.Max(0, Array.FindIndex(Modules[0].Items, i => i.Title == "Việc cần làm"));   // mở máy: biết ngay việc dở dang, việc cần làm
         if (Edition.IsLite) { _bell.IsVisible = false; _search.IsVisible = false; }   // bản Lite: không có phiếu NPL nháp / tra cứu NPL
         Navigate(_mod, _item);
         ShowLock();
@@ -283,8 +288,25 @@ public sealed class MainWindow : Window
 
     public string StatusText => _status.Text ?? "";
 
+    readonly StackPanel _statusFile = new() { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 12, 2), IsVisible = false };
+
+    /// <summary>Thông báo đã lưu tệp + nút Mở tệp / Mở thư mục.</summary>
+    public void StatusFile(string text, string path)
+    {
+        Status(text, "ok");
+        static void Run(string p) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(p) { UseShellExecute = true }); } catch (Exception ex) { Log.Error("Mở tệp", ex); } }
+        _statusFile.Children.Clear();
+        _statusFile.Children.Add(Ui.Btn("Mở tệp", () => Run(path)));
+        _statusFile.Children.Add(Ui.Btn("Mở thư mục", () => Run(Path.GetDirectoryName(path)!)));
+        _statusFile.IsVisible = true;
+        LastFile = path;
+    }
+    /// <summary>Tệp vừa lưu gần nhất (kiểm thử).</summary>
+    public string? LastFile { get; private set; }
+
     public void Status(string text, string kind)
     {
+        _statusFile.IsVisible = false;
         _status.Text = text;
         _status.Foreground = kind switch { "ok" => Ui.Ok, "bad" => Ui.Bad, "warn" => Ui.Warn, _ => Ui.Muted };
     }
@@ -385,6 +407,73 @@ public sealed class MainWindow : Window
         _content.Content = s;
     }
 
+    /// <summary>Phím tắt toàn cục: (phím, mô tả) – hiện ở bảng F1 và hướng dẫn sử dụng.</summary>
+    public static readonly (string Keys, string What)[] Shortcuts =
+    {
+        ("F1", "Bảng phím tắt này"),
+        ("F2", "Việc cần làm (việc cần làm ngay, đang dở dang)"),
+        ("Ctrl + K", "Tra cứu nhanh: số đơn, mã NPL, số phiếu, số hóa đơn"),
+        ("Alt + 1 … 9", "Mở phân hệ thứ 1 … 9 trên menu"),
+        ("Ctrl + S", "Lưu (nút \"Lưu…\" đầu tiên của màn hình, vd. Lưu nháp)"),
+        ("Ctrl + Enter", "Xác nhận (nút \"Xác nhận…\" của màn hình, không có thì nút chính)"),
+        ("Enter (trong ô nhập)", "Bấm nút chính của khung đang nhập"),
+        ("Ctrl + P", "In phiếu / in PDF của màn hình"),
+        ("Ctrl + E", "Xuất Excel bảng đầu tiên của màn hình"),
+        ("F5", "Tải lại màn hình (cập nhật số liệu)"),
+        ("Ctrl + L", "Khóa ngay (cần PIN để mở)"),
+        ("Esc", "Đóng cửa sổ nổi"),
+    };
+
+    /// <summary>Bảng phím tắt (F1).</summary>
+    public void ShowShortcuts()
+    {
+        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        for (var i = 0; i < Shortcuts.Length; i++)
+        {
+            g.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var k = Ui.Chip(Shortcuts[i].Keys, "muted"); k.Margin = new Thickness(0, 3, 14, 3); k.HorizontalAlignment = HorizontalAlignment.Left;
+            var t = Ui.Text(Shortcuts[i].What); t.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetRow(k, i); Grid.SetRow(t, i); Grid.SetColumn(t, 1); g.Children.Add(k); g.Children.Add(t);
+        }
+        ShowModal("Phím tắt", "Dùng được ở mọi màn hình (trừ khi đang khóa PIN). Nút bị khóa / mờ thì phím tắt không bấm được.", g);
+    }
+
+    /// <summary>Bấm nút đầu tiên của màn hình đang mở thỏa điều kiện (đang hiện, đang bật).</summary>
+    bool ClickFirst(Func<Button, string, bool> pick)
+    {
+        var root = (Control?)(ModalOpen ? _modalLayer.Child : _content.Content);
+        if (root is null) return false;
+        var b = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root).OfType<Button>()
+            .FirstOrDefault(x => x.IsEffectivelyVisible && x.IsEffectivelyEnabled && pick(x, x.Content as string ?? (x.Content as TextBlock)?.Text ?? ""));
+        b?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        return b is not null;
+    }
+
+    bool Found(bool ok) { if (!ok) Status("Màn hình này không có nút cho phím tắt vừa bấm (hoặc nút đang khóa).", "muted"); return true; }
+
+    /// <summary>Xử lý phím tắt; true = đã xử lý.</summary>
+    public bool Shortcut(Key key, KeyModifiers mods)
+    {
+        var ctrl = mods.HasFlag(KeyModifiers.Control); var alt = mods.HasFlag(KeyModifiers.Alt);
+        switch (key)
+        {
+            case Key.F1: ShowShortcuts(); return true;
+            case Key.F2: Go("Việc cần làm"); return true;
+            case Key.F5 when _content.Content is Screen s: s.Reload(); Status("Đã tải lại màn hình.", "muted"); return true;
+            case Key.L when ctrl: Lock(); return true;
+            case Key.S when ctrl: return Found(ClickFirst((_, t) => t.StartsWith("Lưu")));
+            case Key.Enter when ctrl: return Found(ClickFirst((_, t) => t.StartsWith("Xác nhận")) || ClickFirst((b, _) => b.Classes.Contains("primary")));
+            case Key.P when ctrl: return Found(ClickFirst((_, t) => t.StartsWith("In ")));
+            case Key.E when ctrl: return Found(ClickFirst((_, t) => t.StartsWith("Xuất Excel")));
+        }
+        if (alt && key >= Key.D1 && key <= Key.D9)
+        {
+            var m = key - Key.D1;
+            if (m < Modules.Length) { Navigate(m, 0); return true; }
+        }
+        return false;
+    }
+
     /// <summary>Màn hình đang mở (bộ phận in trên báo cáo xuất file).</summary>
     public Screen? CurrentScreen => _content.Content as Screen;
 
@@ -477,6 +566,23 @@ public sealed class MainWindow : Window
         _autoLock = new AutoLock(TimeSpan.FromMinutes(App.X.Pin.IdleMinutes), () => DateTime.Now);
         _autoLock.Unlock();
         if (App.X.Vault is { CodeConfirmed: false } || App.X.StartupNotes.Count > 0) Dispatcher.UIThread.Post(() => _ = AfterUnlock());
+        else if (App.X.Company.ExportRoot.Length == 0 && Environment.GetEnvironmentVariable("QLNPL_UITEST") != "1") Dispatcher.UIThread.Post(AskExportRoot);
+    }
+
+    /// <summary>Lần đầu mở: chọn thư mục lưu tài liệu (phiếu, báo cáo xuất ra) – phần mềm tự chia thư mục theo khách hàng › mã hàng › đơn › loại tài liệu.</summary>
+    public void AskExportRoot()
+    {
+        var def = Ui.ExportRoot;
+        ShowModal("Chọn thư mục lưu tài liệu", "Làm một lần – đổi lại được ở Danh mục › Nơi xuất / Nơi nhận › Thông tin đơn vị.",
+            Ui.Col(Ui.Text("Phiếu, báo cáo, packing list, checklist đóng gói, mẫu Excel xuất ra sẽ được lưu tự động vào thư mục này, chia theo:"),
+                Ui.Hint("Khách hàng › Mã hàng › Đơn hàng › Phiếu nhập NPL / Phiếu xuất NPL / Phiếu nhập – xuất thành phẩm / Packing list / Checklist đóng gói / Báo cáo"),
+                Ui.Hint("Nên chọn ổ dữ liệu (vd. D:\\GarmentStock) hoặc thư mục được sao lưu / đồng bộ (OneDrive, ổ mạng).")),
+            Ui.Row(Ui.BtnAsync("Chọn thư mục…", async () =>
+            {
+                if (await Ui.FolderPath("Chọn thư mục lưu tài liệu") is not string d) return;
+                App.X.Company.ExportRoot = d; CloseModal(); Status("Tài liệu xuất ra sẽ lưu tại: " + d, "ok");
+            }, primary: true),
+                Ui.Btn("Dùng thư mục mặc định", () => { App.X.Company.ExportRoot = def; CloseModal(); Status("Tài liệu xuất ra sẽ lưu tại: " + def, "ok"); })));
     }
 
     /// <summary>Sau khi mở khóa: báo kết quả mã hóa dữ liệu cũ (một lần), hiện mã khôi phục nếu chủ dữ liệu chưa xác nhận đã ghi lại.</summary>
