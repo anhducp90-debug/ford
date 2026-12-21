@@ -4,7 +4,16 @@ using QuanLyNPL.Core;
 namespace QuanLyNPL.Data;
 
 /// <summary>Bảng báo cáo dùng chung cho giao diện, Excel và PDF.</summary>
-public sealed record ReportTable(string Title, IReadOnlyList<string> Filters, IReadOnlyList<string> Headers, IReadOnlyList<object?[]> Rows);
+public sealed record ReportTable(string Title, IReadOnlyList<string> Filters, IReadOnlyList<string> Headers, IReadOnlyList<object?[]> Rows)
+{
+    /// <summary>Bộ phận lập báo cáo (vd. "Kho thành phẩm"). Có giá trị thì file xuất theo mẫu báo cáo đầy đủ: thông tin đơn vị, ngày lập, STT, dòng Cộng, chữ ký.</summary>
+    public string? Dept { get; init; }
+    /// <summary>Các chức danh ký cuối báo cáo (mặc định: Người lập biểu, Thủ kho, Kế toán trưởng, Giám đốc).</summary>
+    public IReadOnlyList<string>? Signers { get; init; }
+}
+
+/// <summary>Thông tin đơn vị in đầu báo cáo (Danh mục › Thông tin công ty).</summary>
+public sealed record ReportOrg(string Name, string Address, string Phone);
 
 public sealed record ReportFilter(DateTime? From = null, DateTime? To = null, long? CustomerId = null, long? ProductId = null,
     long? OrderId = null, string? MaterialCode = null, bool OnlyShortage = false, string? Group = null, long? SupplierId = null, int SlowDays = 90);

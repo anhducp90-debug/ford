@@ -368,7 +368,9 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Chọn đơn. Mỗi size một dòng: số bộ đơn, đã khai báo (chờ = khai báo chưa đóng), tồn chưa đóng, bộ / thùng,
      đóng được (số thùng), lẻ, thùng lần này, cách đánh số, số thùng sẽ dùng.
    - Bộ / thùng nhập một lần, phần mềm NHỚ theo mã hàng x size cho đơn sau (tự điền sẵn số thùng đóng được).
-   - Đánh số: "Tự đánh số tiếp" (sau số lớn nhất đã có), "Dãy: số bắt đầu" (số kết thúc tự tính theo số thùng),
+   - Đánh số: "Tự đánh số tiếp" nối tiếp chuỗi của dòng size phía trên (dòng đầu: sau số lớn nhất đã có; số đã
+     dùng được bỏ qua). Vd. size đầu chọn "Dãy" bắt đầu 100, 5 thùng = 100-104 -> size sau tự đánh 105, 106...
+     "Dãy: số bắt đầu" (số kết thúc tự tính theo số thùng) - bắt đầu chuỗi mới, các dòng tự đánh bên dưới nối theo,
      "Số cố định" (vd. 3, 7, 12 - số lượng số phải bằng số thùng).
    - "Đóng ngay": khai báo + xác nhận đã đóng một bước (lấy từ tồn đồng bộ). "Chỉ khai báo trước": để in tem thùng
      khi chưa có hàng; khi có hàng dùng "Xác nhận nhanh" theo dãy (phần mềm gợi ý dãy đang chờ).
@@ -406,3 +408,12 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Tiến độ đóng gói báo "Quá hạn Đợt N" / "Sắp đến hạn Đợt N"; báo cáo Giao hàng theo khách có cột
      "Đợt kế tiếp (lịch giao)".
    - Giảm số bộ đơn (Điều chỉnh đơn) xuống dưới số đã chia vào các đợt bị chặn: xóa / giảm đợt trước.
+
+30. Mẫu báo cáo kho thành phẩm khi xuất file (Excel / PDF):
+   - Áp dụng cho: Báo cáo thành phẩm (nhập - xuất theo kỳ, tổng hợp theo đơn, giao hàng theo khách),
+     Tồn thành phẩm (theo chủng loại, đồng bộ, đóng gói), packing list dạng bảng.
+   - Đầu báo cáo: tên đơn vị, địa chỉ, điện thoại (khai báo ở Quản trị > Thông tin đơn vị), bộ phận "Kho thành phẩm",
+     ngày giờ lập, số dòng; tên báo cáo in hoa ở giữa; kỳ báo cáo / khách hàng / đơn hàng đã chọn, ghi chú cách tính.
+   - Bảng: cột STT, kẻ khung, dòng "Cộng" các cột số lượng (Excel dùng công thức SUM), tiêu đề cột lặp lại mỗi trang.
+   - Cuối báo cáo: "......., ngày .. tháng .. năm ..", chữ ký Người lập biểu - Thủ kho thành phẩm - Kế toán trưởng - Giám đốc.
+   - Excel đặt sẵn in khổ A4 ngang, vừa 1 trang chiều ngang, số trang ở chân trang.

@@ -702,3 +702,19 @@ Chủ dự án hỏi "tách đơn" (đơn hạn 01/01/2027, khách muốn nhận
    - Phiếu tự động: trừ đợt sớm nhất còn thiếu của size đó.
 5. **Cảnh báo:** đơn có lịch giao thì Tiến độ đóng gói báo theo từng đợt ("Quá hạn Đợt N: còn X bộ", "Sắp đến hạn…"); báo cáo Giao hàng theo khách thêm trạng thái "Quá hạn đợt" và cột "Đợt kế tiếp (lịch giao)". Phiếu xuất PDF in "Đợt giao" (VI/RU).
 6. **Ràng buộc:** Điều chỉnh đơn chặn giảm số bộ size dưới số đã chia vào các đợt. Xóa đơn xóa kèm lịch giao.
+
+## 55. Đánh số thùng "Tự đánh số tiếp" nối chuỗi dòng trên (12/2026)
+
+Chủ dự án báo (ảnh màn Đóng thùng / kiện): size đầu chọn dãy bắt đầu 100 (100-104), các size sau "Tự đánh số tiếp" lại bắt đầu từ 1. Yêu cầu: tự đánh số phải tiếp tục chuỗi của size phía trên, đánh số linh hoạt.
+1. `FgPackPlanner.Plan`: con trỏ số chạy theo thứ tự dòng. Dòng "Dãy" / "Số cố định" đặt con trỏ = số cuối của dòng + 1; dòng "Tự đánh số tiếp" lấy từ con trỏ, bỏ qua số đã có / đã cấp trong lần này.
+2. Dòng đầu tự đánh: sau số lớn nhất đã có của đơn (như cũ). Thùng ghép size (gom lẻ) cũng nối tiếp chuỗi.
+3. Linh hoạt: đổi bất kỳ dòng nào sang "Dãy" để bắt đầu chuỗi mới; các dòng tự đánh bên dưới nối theo. Trùng số đã có vẫn báo lỗi, không ghi.
+
+## 56. Mẫu báo cáo kho thành phẩm khi xuất file (12/2026)
+
+Chủ dự án yêu cầu: "kiểm tra form mẫu báo cáo khi xuất file của KHO TP, cần có đầy đủ thông tin như một phiếu báo cáo hoàn chỉnh". Trước đây file xuất chỉ có tiêu đề, dòng lọc và bảng.
+1. `ReportTable` thêm `Dept` (bộ phận) và `Signers` (chức danh ký). Bảng có `Dept` thì `ReportExporter` xuất theo mẫu đầy đủ; báo cáo khác giữ như cũ.
+2. Mẫu: tên đơn vị / địa chỉ / điện thoại (`ReportOrg` từ Thông tin đơn vị), bộ phận, ngày giờ lập, số dòng; tên báo cáo in hoa giữa trang; kỳ / phạm vi lọc; bảng có STT, kẻ khung, dòng Cộng (bỏ cột %, cột số thứ tự thùng); khối ký "ngày .. tháng .. năm .." + Người lập biểu, Thủ kho thành phẩm, Kế toán trưởng, Giám đốc.
+3. Báo cáo tồn ghi "Số liệu tại thời điểm lập" và phạm vi đơn hàng ("Mọi đơn hàng" hoặc số đơn – mã hàng).
+4. Excel: dòng Cộng là công thức SUM, cố định dòng tiêu đề, in A4 ngang vừa 1 trang ngang, lặp tiêu đề cột, số trang ở chân trang.
+5. Đề xuất (chưa làm, chờ duyệt): áp dụng cùng mẫu cho các báo cáo kho NPL.

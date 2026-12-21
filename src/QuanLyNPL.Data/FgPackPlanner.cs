@@ -98,6 +98,7 @@ public sealed class FgPackPlanner(SqliteConnection c, FinishedGoodsService fg)
                         nums = new List<int>(); for (var i = 0; i < r.Count; i++) { var n = NextFree(); nums.Add(n); taken.Add(n); }
                         break;
                 }
+                if (r.Mode != FgNumbering.Auto && nums.Count > 0) cursor = nums[^1] + 1;   // dòng tự đánh số sau tiếp nối chuỗi của dòng này
                 var clash = nums.Where(n => used.Contains(n) || (r.Mode != FgNumbering.Auto && taken.Contains(n))).ToList();
                 if (clash.Count > 0) errs.Add($"Size {r.Size}: {FinishedGoodsService.KindLabel(kind).ToLowerInvariant()} số {FinishedGoodsService.Ranges(clash)} đã có.");
                 foreach (var n in nums) taken.Add(n);
@@ -113,7 +114,6 @@ public sealed class FgPackPlanner(SqliteConnection c, FinishedGoodsService fg)
             if (cap <= 0 || cap != Math.Floor(cap)) errs.Add("Thùng ghép size: nhập sức chứa (bộ / thùng) là số nguyên dương.");
             else
             {
-                cursor = Math.Max(cursor, taken.DefaultIfEmpty(0).Max() + 1);
                 var queue = new Queue<FgSizeSets>(leftovers);
                 var cur = new List<FgSizeSets>(); decimal room = cap;
                 void Flush() { if (cur.Count == 0) return; var n = NextFree(); taken.Add(n); packs.Add(new FgPlanPack(n, cur.ToList(), true)); cur.Clear(); room = cap; }

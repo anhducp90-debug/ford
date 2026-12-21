@@ -205,8 +205,8 @@ public static class Ui
         for (var i = 0; i < t.Headers.Count; i++) if (t.Rows.Count > 0 && t.Rows.All(r => r[i] is decimal or null) && t.Rows.Any(r => r[i] is decimal)) numeric.Add(i);
         return Table(t.Headers, t.Rows.Select(r => new GridRow(r.Select(Cell).ToArray(), r)), numeric, maxHeight,
             onSelect is null ? null : o => onSelect(o as object?[]), key: "r|" + t.Title + "|" + string.Join("|", t.Headers),
-            export: vis => new ReportTable(t.Title, t.Filters.Concat(vis.Count == t.Rows.Count ? Array.Empty<string>() : new[] { $"Đang lọc: {vis.Count}/{t.Rows.Count} dòng" }).ToList(),
-                t.Headers, vis.Select(r => (object?[])r.Tag!).ToList()),
+            export: vis => t with { Filters = t.Filters.Concat(vis.Count == t.Rows.Count ? Array.Empty<string>() : new[] { $"Đang lọc: {vis.Count}/{t.Rows.Count} dòng" }).ToList(),
+                Rows = vis.Select(r => (object?[])r.Tag!).ToList() },
             totals: true, alwaysToolbar: true, pdf: true);
     }
 
@@ -290,7 +290,8 @@ public static class Ui
         if (path is null) return;
         await using (var fs = File.Create(path))
         {
-            if (pdf) ReportExporter.ToPdf(t, fs); else ReportExporter.ToExcel(t, fs);
+            var org = new ReportOrg(App.X.Company.Name, App.X.Company.Address, App.X.Company.Phone);
+            if (pdf) ReportExporter.ToPdf(t, fs, org); else ReportExporter.ToExcel(t, fs, org);
         }
         App.Main.Status("Đã xuất: " + path, "ok");
     }

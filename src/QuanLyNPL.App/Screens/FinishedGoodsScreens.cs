@@ -390,10 +390,10 @@ public sealed class FgPackScreen : Screen
             left[z.Size] = new TextBlock { Foreground = Ui.Muted }; Put(left[z.Size], ri, 6);
             var cn = Ui.Input(80, "0", r.Count); cn.HorizontalContentAlignment = HorizontalAlignment.Right; cn.Classes.Add("plan-count"); cn.Tag = z.Size; counts[z.Size] = cn;
             cn.TextChanged += (_, _) => { if (cn.Text != r.Count) { r.Count = cn.Text ?? ""; r.CountTouched = true; } Recalc(); }; Put(cn, ri, 7);
-            Put(Ui.Combo(Modes, r.Mode, 160, v => { r.Mode = v; Reload(); }), ri, 8);
-            if (r.Mode == FgNumbering.Range) { var st = Ui.Input(90, "số bắt đầu", r.Start); st.TextChanged += (_, _) => { r.Start = st.Text ?? ""; Recalc(); }; Put(st, ri, 9); }
+            var mcb = Ui.Combo(Modes, r.Mode, 160, v => { r.Mode = v; Reload(); }); mcb.Classes.Add("plan-mode"); mcb.Tag = z.Size; Put(mcb, ri, 8);
+            if (r.Mode == FgNumbering.Range) { var st = Ui.Input(90, "số bắt đầu", r.Start); st.Classes.Add("plan-start"); st.TextChanged += (_, _) => { r.Start = st.Text ?? ""; Recalc(); }; Put(st, ri, 9); }
             else if (r.Mode == FgNumbering.Fixed) { var fx = Ui.Input(150, "vd. 3, 7, 12", r.Fixed); fx.TextChanged += (_, _) => { r.Fixed = fx.Text ?? ""; Recalc(); }; Put(fx, ri, 9); }
-            nums[z.Size] = new TextBlock { Foreground = Ui.Navy, FontWeight = FontWeight.SemiBold }; Put(nums[z.Size], ri, 10);
+            nums[z.Size] = new TextBlock { Foreground = Ui.Navy, FontWeight = FontWeight.SemiBold, Tag = z.Size }; nums[z.Size].Classes.Add("plan-nums"); Put(nums[z.Size], ri, 10);
         }
         Recalc();
         var mode = new WrapPanel();
@@ -429,7 +429,7 @@ public sealed class FgPackScreen : Screen
                     App.Main.Status($"Đã {(_packNow ? "đóng" : "khai báo")} {n} {FinishedGoodsService.KindLabel(_planKind).ToLowerInvariant()}: {FinishedGoodsService.Ranges(plan.Packs.Select(p => p.No))}.", "ok");
                     _plan.Clear(); Reload();
                 }, primary: true)),
-            Ui.Hint("Bộ / thùng được nhớ theo mã hàng × size cho đơn sau. Số thùng tự đánh tiếp sau số lớn nhất đã có; chọn \"Dãy\" để nhập số bắt đầu (số kết thúc tự tính), \"Số cố định\" để nhập danh sách."));
+            Ui.Hint("Bộ / thùng được nhớ theo mã hàng × size cho đơn sau. \"Tự đánh số tiếp\" nối tiếp chuỗi của dòng size phía trên (dòng đầu: sau số lớn nhất đã có), bỏ qua số đã dùng. Chọn \"Dãy\" ở dòng nào để bắt đầu chuỗi mới từ số đó (số kết thúc tự tính) – các dòng tự đánh bên dưới đánh tiếp theo; \"Số cố định\" để nhập danh sách."));
     }
 
     protected override Control Build()

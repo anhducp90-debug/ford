@@ -52,6 +52,23 @@ public class FgPackPlannerTests
     }
 
     [Fact]
+    public void AutoNumbering_ContinuesChainOfRowAbove()
+    {
+        var (_, o, _, pl) = Setup();
+        // Dòng đầu dãy bắt đầu 100 → dòng tự đánh số bên dưới đánh tiếp 105, ... (không quay về 1)
+        var p1 = pl.Plan(o, T, new[] { new FgPlanInput(A, 10, 2, FgNumbering.Range, 100), new FgPlanInput(B, 10, 3) }, true);
+        Assert.Equal(new[] { 100, 101 }, p1.NumbersBySize[A]);
+        Assert.Equal(new[] { 102, 103, 104 }, p1.NumbersBySize[B]);
+        // Dòng giữa đổi dãy → các dòng tự đánh sau nối theo dòng đó; dòng tự đánh trên cùng vẫn sau số lớn nhất đã có
+        var p2 = pl.Plan(o, T, new[] { new FgPlanInput(A, 10, 2), new FgPlanInput(B, 10, 1, FgNumbering.Fixed, Fixed: "50") }, true);
+        Assert.Equal(new[] { 1, 2 }, p2.NumbersBySize[A]);
+        Assert.Equal(new[] { 50 }, p2.NumbersBySize[B]);
+        var p3 = pl.Plan(o, T, new[] { new FgPlanInput(A, 10, 2, FgNumbering.Range, 3), new FgPlanInput(B, 10, 2) }, true);
+        Assert.Equal(new[] { 5, 6 }, p3.NumbersBySize[B]);
+        Assert.True(p1.Ok && p2.Ok && p3.Ok);
+    }
+
+    [Fact]
     public void PreDeclare_ByOrder_ThenFirstPending_Confirm()
     {
         var (_, o, fg, pl) = Setup();

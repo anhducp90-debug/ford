@@ -602,6 +602,17 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     RShot(Num() + "_tp_bao_cao_theo_don");
     using (var ms = new MemoryStream()) { FgVoucherPdf.GeneratePacking(x.C, x.Fg, o, FgVoucherPdf.Ru, ms); File.WriteAllBytes(Path.Combine(repDir, "packing_list_DH-0412_RU.pdf"), ms.ToArray()); }
     using (var ms = new MemoryStream()) { FgVoucherPdf.GeneratePacking(x.C, x.Fg, o, FgVoucherPdf.Vi, ms); File.WriteAllBytes(Path.Combine(repDir, "packing_list_DH-0412.pdf"), ms.ToArray()); }
+    // Mẫu báo cáo kho thành phẩm khi xuất file: thông tin đơn vị, ngày lập, STT, dòng Cộng, chữ ký
+    {
+        var org = new ReportOrg("CÔNG TY TNHH MAY MẶC HOÀNG LONG", "Lô B2, KCN Phố Nối A, Hưng Yên", "0221 3 999 888");   // thông tin đơn vị mẫu (khai báo ở Quản trị)
+        foreach (var (t, file) in new[] { (x.FgRep.Movements(orderId: o), "bc_tp_nhap_xuat"), (x.FgRep.Summary(), "bc_tp_tong_hop"), (x.FgRep.Deliveries(), "bc_tp_giao_hang"),
+            (x.Fg.StockSynced(), "bc_tp_ton_dong_bo"), (x.Fg.StockByVariant(o), "bc_tp_ton_chung_loai") })
+        {
+            Expect(t.Dept == FinishedGoodsService.ReportDept, $"mẫu báo cáo kho thành phẩm: {t.Title} xuất theo mẫu đầy đủ");
+            using (var fs = File.Create(Path.Combine(repDir, file + ".pdf"))) ReportExporter.ToPdf(t, fs, org);
+            using (var fs = File.Create(Path.Combine(repDir, file + ".xlsx"))) ReportExporter.ToExcel(t, fs, org);
+        }
+    }
 
     // Bảng đóng thùng theo size: bộ / thùng + số thùng → đóng ngay, nhớ bộ / thùng
     Go("Đóng thùng / kiện"); Pick(ComboWith("DH-0412"), "DH-0412");
@@ -621,6 +632,23 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
         Expect(x.Fg.Packs(o).Count == before + 1 && np?.PackedAt is not null && x.FgPlan.Remembered(x.Q.Orders().First(q => q.Id == o).ProductId, zz.Size) == 1,
             $"đóng thùng theo size: đóng ngay thùng {next} (khai báo + xác nhận một bước), nhớ bộ / thùng");
     }
+    // Đánh số: size đầu chọn "Dãy" bắt đầu 500 → size sau "Tự đánh số tiếp" nối chuỗi 50x (chỉ xem trước, không ghi)
+    Go("Đóng thùng / kiện"); Pick(ComboWith("DH-0412"), "DH-0412");
+    var info2 = x.FgPlan.Sizes(o).Where(z => z.Available(true) >= 1).ToList();
+    if (info2.Count >= 2)
+    {
+        foreach (var zz in info2.Take(2))
+        {
+            TypeBox(All<TextBox>().First(t => t.Classes.Contains("plan-pp") && (string?)t.Tag == zz.Size), "1");
+            TypeBox(All<TextBox>().First(t => t.Classes.Contains("plan-count") && (string?)t.Tag == zz.Size), "1");
+        }
+        Pick(All<ComboBox>().First(cb => cb.Classes.Contains("plan-mode") && (string?)cb.Tag == info2[0].Size), "Dãy");
+        TypeBox(All<TextBox>().First(t => t.Classes.Contains("plan-start")), "500");
+        string NumsOf(string z) => All<TextBlock>().First(t => t.Classes.Contains("plan-nums") && (string?)t.Tag == z).Text ?? "";
+        Expect(NumsOf(info2[0].Size) == "500" && NumsOf(info2[1].Size) == "501", $"đóng thùng theo size: dãy bắt đầu 500 ở size {info2[0].Size} → size {info2[1].Size} tự đánh số tiếp {NumsOf(info2[1].Size)}");
+        RShot(Num() + "_tp_danh_so_noi_chuoi");
+    }
+    else Console.WriteLine("bỏ qua kiểm tra nối chuỗi số thùng: chưa đủ 2 size còn tồn");
 
     // Lịch giao: chọn đợt khi xuất (thùng 2 giao theo đợt phần còn lại dù đợt 1 đã đủ)
     Go("Xuất thành phẩm"); Pick(ComboWith("DH-0412"), "DH-0412");
