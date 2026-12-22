@@ -53,12 +53,7 @@ public sealed class CustomerScreen : Screen
                     if (_sel is null) throw new BusinessException("Chọn một khách hàng trong danh sách.");
                     X.Cat.UpdateCustomer(_sel.Id, Ui.Req(name, "tên")); Reload();
                 }, "Đã sửa tên khách hàng.")))),
-            Ui.Row(Ui.Btn("Ngừng sử dụng / Dùng lại khách hàng đang chọn", () => Ui.Try(() =>
-            {
-                if (_sel is null) throw new BusinessException("Chọn một khách hàng trong danh sách.");
-                X.Cat.SetCustomerActive(_sel.Id, !_sel.Active); Reload();
-            }, "Đã cập nhật trạng thái.")),
-                Dialog.DeleteBtn("Xóa khách hàng đang chọn", () => _sel is null ? null : $"khách hàng {_sel.Code}", () => X.Delete.DeleteCustomer(_sel!.Id), () => { _sel = null; Reload(); })))),
+            null)),
             // Liên hệ: thông tin vận hành (in trên phiếu), sửa được ở cả bản Khách hàng
             Ui.Card(_sel is null ? "Liên hệ khách hàng (địa chỉ, điện thoại in trên phiếu)" : $"Liên hệ {_sel.Code} – {_sel.Name}",
                 Ui.Row(Ui.Label("Địa chỉ"), addr, Ui.Label("Điện thoại liên hệ"), phone,
@@ -67,12 +62,17 @@ public sealed class CustomerScreen : Screen
                         if (_sel is null) throw new BusinessException("Chọn một khách hàng trong danh sách (khách hàng mới: nhập địa chỉ, điện thoại rồi bấm Lưu khách hàng).");
                         X.Cat.UpdateCustomerContact(_sel.Id, addr.Text, phone.Text); var id = _sel.Id; Reload();
                     }, "Đã lưu liên hệ khách hàng."), primary: true))),
-            Ui.SearchList("customers", X.Q.Customers(), new (string, Func<CustomerRow, string>, bool)[]
+            Ui.Card("Danh sách khách hàng", AdminOnly(Ui.Row(Ui.Btn("Ngừng sử dụng / Dùng lại khách hàng đang chọn", () => Ui.Try(() =>
+            {
+                if (_sel is null) throw new BusinessException("Chọn một khách hàng trong danh sách.");
+                X.Cat.SetCustomerActive(_sel.Id, !_sel.Active); Reload();
+            }, "Đã cập nhật trạng thái.")),
+                Dialog.DeleteBtn("Xóa khách hàng đang chọn", () => _sel is null ? null : $"khách hàng {_sel.Code}", () => X.Delete.DeleteCustomer(_sel!.Id), () => { _sel = null; Reload(); }))), Ui.SearchList("customers", X.Q.Customers(), new (string, Func<CustomerRow, string>, bool)[]
             {
                 ("Mã", c => c.Code, false), ("Tên", c => c.Name, false), ("Địa chỉ", c => c.Address ?? "", false), ("Điện thoại", c => c.Phone ?? "", false),
                 ("Mã hàng", c => X.Q.Products(c.Id).Count.ToString(), true), ("NPL", c => X.Q.Materials(c.Id).Count.ToString(), true),
                 ("Trạng thái", c => c.Active ? "Đang dùng" : "Ngừng sử dụng", false)
-            }.Where(col => !(Edition.IsLite && col.Item1 == "NPL")).ToArray(), c => { _sel = c; if (c is not null) { code.Text = c.Code; name.Text = c.Name; addr.Text = c.Address; phone.Text = c.Phone; } }));
+            }.Where(col => !(Edition.IsLite && col.Item1 == "NPL")).ToArray(), c => { _sel = c; if (c is not null) { code.Text = c.Code; name.Text = c.Name; addr.Text = c.Address; phone.Text = c.Phone; } })));
     }
 }
 
@@ -162,7 +162,7 @@ public sealed class MaterialScreen : Screen
                     _sel = null; Reload();
                     await Dialog.Info("Đã xóa NPL chưa dùng", $"Đã xóa {n} NPL." + (kept.Count > 0 ? $"\nGiữ lại {kept.Count} NPL đang dùng: {string.Join(", ", kept.Take(20))}{(kept.Count > 20 ? " …" : "")}" : ""));
                 }, danger: true)),
-            Ui.SearchList("materials", X.Q.Materials(_filter), new (string, Func<MaterialRow, string>, bool)[]
+            Ui.Card("Danh sách nguyên phụ liệu (chọn để sửa)", Ui.SearchList("materials", X.Q.Materials(_filter), new (string, Func<MaterialRow, string>, bool)[]
             {
                 ("Mã", m => m.Code, false), ("Tên", m => m.Name, false), ("Nhóm", m => m.Group ?? "", false), ("Màu", m => m.Color ?? "", false), ("Quy cách", m => m.Spec ?? "", false),
                 ("Khách hàng", m => m.CustomerCode.Length > 0 ? m.CustomerCode : "(chưa gán)", false), ("ĐVT", m => m.Unit, false),
@@ -170,7 +170,7 @@ public sealed class MaterialScreen : Screen
                 ("Tồn thực tế", m => Ui.N(St(m.Code).oh), true), ("Khả dụng", m => Ui.N(St(m.Code).av), true),
                 ("Tối thiểu", m => m.MinQty is decimal v ? Ui.N(v) : "", true), ("Tối đa", m => m.MaxQty is decimal v ? Ui.N(v) : "", true), ("Mức tồn", m => St(m.Code).lv, false),
                 ("Vị trí", m => m.Location ?? "", false), ("Trạng thái", m => m.Active ? "Đang dùng" : "Ngừng sử dụng", false), ("Ghi chú", m => m.Note ?? "", false)
-            }, m => { if (m is not null && m.Code != _sel?.Code) { _sel = m; _alt = m.AltUnit ?? ""; _factor = m.AltFactor is decimal f ? Ui.N(f) : ""; Reload(); } }, isSelected: m => m.Code == _sel?.Code));
+            }, m => { if (m is not null && m.Code != _sel?.Code) { _sel = m; _alt = m.AltUnit ?? ""; _factor = m.AltFactor is decimal f ? Ui.N(f) : ""; Reload(); } }, isSelected: m => m.Code == _sel?.Code)));
     }
 
     string _alt = "", _factor = "", _gsm = "", _width = "";
@@ -302,11 +302,11 @@ public sealed class GridScreen : Screen
                         X.Cat.SetGridActive(_sel.Id, !_sel.Active); Reload();
                     }, "Đã cập nhật trạng thái.")),
                     Dialog.DeleteBtn("Xóa lưới đang chọn", () => _sel is null ? null : $"lưới size {_sel.Code}", () => X.Delete.DeleteGrid(_sel!.Id), () => { _sel = null; Reload(); }))))),
-            Ui.SearchList("grids", X.Q.Grids(), new (string, Func<SizeGridRow, string>, bool)[]
+            Ui.Card("Danh sách lưới size (chọn để sửa / thêm size)", Ui.SearchList("grids", X.Q.Grids(), new (string, Func<SizeGridRow, string>, bool)[]
             {
                 ("Mã", g => g.Code, false), ("Tên", g => g.Name, false), ("Các size", g => g.Sizes, false),
                 ("Tình trạng", g => g.Used ? "Đã dùng – chỉ thêm size" : "Chưa dùng", false), ("Trạng thái", g => g.Active ? "Đang dùng" : "Ngừng sử dụng", false)
-            }, g => { if (g is not null && g.Id != _sel?.Id) { _sel = g; Reload(); } }, 300, g => g.Id == _sel?.Id),
+            }, g => { if (g is not null && g.Id != _sel?.Id) { _sel = g; Reload(); } }, 300, g => g.Id == _sel?.Id)),
             _sel is null ? null : Ui.Card($"Cấu trúc lưới {_sel.Code}", View(X.Cat.GridItems(_sel.Id))),
             _sel is null ? null : AdminOnly(AddCard(_sel)));
     }
@@ -445,17 +445,17 @@ public sealed class ProductScreen : Screen
                             (r.Notes.Count > 0 ? "\n\n" + string.Join("\n", r.Notes) : ""));
                     }, primary: true)),
                 Ui.Hint("Điền khách hàng, mã, tên, lưới size ở trên → Tải file mẫu → điền sheet \"Chủng loại\" và sheet \"BOM\" dạng BẢNG PHẲNG: mỗi dòng một định mức (phạm vi size: * = nền, V:<vóc>, C:<cao>, mã size, hoặc nhiều size cách nhau bằng ;). Bảng định mức dạng ma trận phải chuyển sang bảng phẳng trước → Tạo từ file. Kiểm tra toàn bộ file trước khi ghi; lỗi dòng nào báo dòng đó, không ghi gì.")),
-            Ui.Row(Ui.Btn("Ngừng sử dụng / Dùng lại mã hàng đang chọn", () => Ui.Try(() =>
+            null)),
+            Ui.Card("Danh sách mã hàng", AdminOnly(Ui.Row(Ui.Btn("Ngừng sử dụng / Dùng lại mã hàng đang chọn", () => Ui.Try(() =>
             {
                 if (_sel is null) throw new BusinessException("Chọn một mã hàng trong danh sách.");
                 X.Cat.SetProductActive(_sel.Id, !_sel.Active); Reload();
             }, "Đã cập nhật trạng thái.")),
-                Dialog.DeleteBtn("Xóa mã hàng đang chọn", () => _sel is null ? null : $"mã hàng {_sel.Code} (kèm chủng loại{(Edition.IsLite ? "" : " và mọi BOM")})", () => X.Delete.DeleteProduct(_sel!.Id), () => { _sel = null; Reload(); })))),
-            Ui.SearchList("products", X.Q.Products(), new (string, Func<ProductRow, string>, bool)[]
+                Dialog.DeleteBtn("Xóa mã hàng đang chọn", () => _sel is null ? null : $"mã hàng {_sel.Code} (kèm chủng loại{(Edition.IsLite ? "" : " và mọi BOM")})", () => X.Delete.DeleteProduct(_sel!.Id), () => { _sel = null; Reload(); }))), Ui.SearchList("products", X.Q.Products(), new (string, Func<ProductRow, string>, bool)[]
             {
                 ("Mã hàng", p => p.Code, false), ("Tên", p => p.Name, false), ("Khách hàng", p => p.CustomerCode, false), ("Lưới size", p => p.GridCode, false),
                 ("Chủng loại", p => p.VariantCount.ToString(), true), ("Trạng thái", p => p.Active ? "Đang dùng" : "Ngừng sử dụng", false)
-            }, p => { _sel = p; if (p is not null) { code.Text = p.Code; name.Text = p.Name; } }));
+            }, p => { _sel = p; if (p is not null) { code.Text = p.Code; name.Text = p.Name; } })));
     }
 }
 

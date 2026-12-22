@@ -99,7 +99,7 @@ public sealed class SecurityScreen : Screen
                     await Recovery.ShowCode(firstTime: true);
                     Reload();
                 }))),
-            Ui.Card("Tự khóa", Ui.Row(Ui.Label("Tự khóa sau"), idle, Ui.Label("phút không thao tác"),
+            Ui.Card("Tự khóa", Ui.Row(Ui.Label("Tự khóa sau"), idle, Ui.Text("phút không thao tác", Ui.Muted),
                 Ui.Btn("Lưu", () => Ui.Try(() =>
                 {
                     var m = (int)Ui.Dec(idle.Text, "số phút");
@@ -193,15 +193,15 @@ public sealed class PlaceScreen : Screen
                     _sel is null ? null : Ui.Btn(_sel.Active ? "Ngừng sử dụng" : "Dùng lại", () => Ui.Try(() => { X.Places.SetActive(_sel.Id, !_sel.Active); _sel = null; Reload(); }, "Đã cập nhật trạng thái.")),
                     _sel is null ? null : Ui.Btn("Khai báo mới", () => { _sel = null; Reload(); }),
                     _sel is null ? null : Dialog.DeleteBtn("Xóa", () => $"nơi {_sel.Code} – {_sel.Name}", () => X.Delete.DeletePlace(_sel!.Id), () => { _sel = null; Reload(); }))),
-            Ui.List(X.Q.Places(), new (string, Func<PlaceRow, string>, bool)[]
+            Ui.Card("Danh sách nơi xuất / nơi nhận (chọn để sửa)", Ui.List(X.Q.Places(), new (string, Func<PlaceRow, string>, bool)[]
             {
                 ("Mã", p => p.Code, false), ("Tên", p => p.Name, false), ("Loại", p => PlaceService.Label(p.Kind), false),
                 ("Địa chỉ", p => p.Address ?? "", false), ("Điện thoại", p => p.Phone ?? "", false), ("Trạng thái", p => p.Active ? "Đang dùng" : "Ngừng sử dụng", false)
-            }, p => { if (p is not null && p.Id != _sel?.Id) { _sel = p; Reload(); } }, 300, p => p.Id == _sel?.Id),
+            }, p => { if (p is not null && p.Id != _sel?.Id) { _sel = p; Reload(); } }, 300, p => p.Id == _sel?.Id)),
             Edition.IsLite ? null : Ui.Card("Mặc định khi lập phiếu",
                 Ui.Row(Ui.Label("Nơi nhận của phiếu nhập / phiếu trả"), inTo),
                 Ui.Row(Ui.Label("Nơi xuất của phiếu xuất / cấp phát"), outFrom),
-                Ui.Row(Ui.Label("Dư nhỏ khi đóng đơn coi là hao hụt, tới"), tol, Ui.Label("% nhu cầu (0 = tắt)"),
+                Ui.Row(Ui.Label("Dư nhỏ khi đóng đơn coi là hao hụt, tới"), tol, Ui.Text("% nhu cầu (0 = tắt)", Ui.Muted),
                     Ui.Btn("Lưu mặc định", () => Ui.Try(() => { X.Places.DefaultInTo = Ui.Sel<long?>(inTo); X.Places.DefaultOutFrom = Ui.Sel<long?>(outFrom); X.Company.CloseTolerancePct = Ui.Dec(tol.Text, "dung sai"); }, "Đã lưu mặc định."), primary: true)),
                 Ui.Hint("Dung sai: dòng dư nhỏ hơn mức này không chặn đóng đơn (vd. 0,5 → dư 0,4 m trên 100 m nhu cầu). Đơn đóng sẽ ghi nhật ký các dòng dư được bỏ qua.")),
             Ui.Card("Thông tin đơn vị (in trên đầu chứng từ)",

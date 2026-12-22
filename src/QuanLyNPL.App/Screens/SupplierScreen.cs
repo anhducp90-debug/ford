@@ -36,14 +36,14 @@ public sealed class SupplierScreen : Screen
         var list = X.Wh.Suppliers();
         var stats = X.Reports.SupplierReport(new ReportFilter()).Rows.ToDictionary(r => (string)r[0]!);
         return Ui.Col(form,
-            Ui.SearchList("suppliers", list, new (string, Func<SupplierRow, string>, bool)[]
+            Ui.Card("Danh sách nhà cung cấp (chọn để sửa)", Ui.SearchList("suppliers", list, new (string, Func<SupplierRow, string>, bool)[]
             {
                 ("Mã", x => x.Code, false), ("Tên", x => x.Name, false), ("Liên hệ", x => string.Join(" · ", new[] { x.Contact, x.Phone }.Where(v => !string.IsNullOrWhiteSpace(v))), false),
                 ("Nhóm NPL", x => x.Groups ?? "", false), ("Số phiếu nhập", x => stats.TryGetValue(x.Code, out var r) ? r[3]!.ToString()! : "0", true),
                 ("Tỷ lệ giao đủ %", x => stats.TryGetValue(x.Code, out var r) && r[7] is decimal p ? Ui.N(p) : "", true),
                 ("Nhập gần nhất", x => stats.TryGetValue(x.Code, out var r) ? (string)r[8]! : "", false),
                 ("Đánh giá", x => x.Rating is int r ? new string('★', r) : "", false), ("Trạng thái", x => x.Active ? "Đang dùng" : "Ngừng sử dụng", false)
-            }, x => { if (x is not null && x.Id != _sel?.Id) { _sel = x; Reload(); } }, isSelected: x => x.Id == _sel?.Id),
+            }, x => { if (x is not null && x.Id != _sel?.Id) { _sel = x; Reload(); } }, isSelected: x => x.Id == _sel?.Id)),
             s is null ? null : Ui.Card($"Lịch sử nhập hàng – {s.Code}",
                 X.Reports.ReceiptReport(new ReportFilter(SupplierId: s.Id)) is { Rows.Count: > 0 } t ? Ui.Table(t, maxHeight: 360) : Ui.Hint("Chưa có phiếu nhập nào ghi nhà cung cấp này.")));
     }
