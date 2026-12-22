@@ -161,7 +161,7 @@ public static class VoucherPdf
             PdfForm.Footer(p);
         });
         var cutHead = issueSets.Count > 0 ? $"{issueScope} · {AuditLog.N(issueSets.Sum(x => x.Item2))} bộ" : qtyText;   // đầu trang 2: gọn, size ở khung trang 1
-        if (cuts.Count > 0) doc.Page(p => CutPage(p, d, company, cutHead, cuts, lines));
+        if (cuts.Count > 0) doc.Page(p => CutPage(p, d, company, cutHead, cuts, lines, issueSets.Select(x => x.Item1).ToList()));
         }).GeneratePdf(output);
     }
 
@@ -170,8 +170,17 @@ public static class VoucherPdf
     /// Trang "Phiếu cắt / cấp theo vị trí" (khổ ngang) giao cho tổ: mỗi NPL một khối; mỗi dòng = vị trí · cắt dài · SL / SP ·
     /// SL cần cắt / cấp · size dùng. Size trùng toàn bộ size của phiếu thì ghi "Mọi size của phiếu" cho gọn.
     /// </summary>
-    static void CutPage(PageDescriptor p, DocRow d, CompanyInfo company, string qtyText, List<CutRow> cuts, List<DocLineRow> lines)
+    /// <summary>Phiếu có tối đa bấy nhiêu size thì trang chi tiết cắt dùng mỗi size một cột (số SP); nhiều hơn thì một cột chữ "Dùng cho size".</summary>
+    public const int CutSizeColumnsMax = 8;
+
+    static void CutPage(PageDescriptor p, DocRow d, CompanyInfo company, string qtyText, List<CutRow> cuts, List<DocLineRow> lines, List<string> sizeOrder)
     {
+        // các size có trong chi tiết cắt, theo thứ tự size của phiếu (lưới size); size lạ (nếu có) xếp sau
+        static Dictionary<string, string> SizeQty(string s) => s.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => x.Split(':')).Where(a => a.Length == 2).GroupBy(a => a[0].Trim()).ToDictionary(g => g.Key, g => g.First()[1].Trim());
+        var used = cuts.SelectMany(c => SizeQty(c.Sizes).Keys).Distinct().ToList();
+        var sizeCols = sizeOrder.Where(used.Contains).Concat(used.Where(z => !sizeOrder.Contains(z))).ToList();
+        var byColumn = sizeCols.Count > 0 && sizeCols.Count <= CutSizeColumnsMax;
         var multiVariant = cuts.Select(x => x.Variant).Distinct().Count() > 1;
         static HashSet<string> SizeSet(string s) => s.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')[0].Trim()).ToHashSet();
         var allSizes = cuts.SelectMany(c => SizeSet(c.Sizes)).ToHashSet();
@@ -196,16 +205,18 @@ public static class VoucherPdf
             {
                 t.ColumnsDefinition(cd =>
                 {
-                    cd.ConstantColumn(24); cd.RelativeColumn(2.3f); cd.RelativeColumn(2.2f); cd.ConstantColumn(62); cd.ConstantColumn(56); cd.ConstantColumn(96); cd.RelativeColumn(2.6f);
+                    cd.ConstantColumn(24); cd.RelativeColumn(2.3f); cd.RelativeColumn(2.2f); cd.ConstantColumn(62); cd.ConstantColumn(56); cd.ConstantColumn(96);
+                    if (byColumn) foreach (var _ in sizeCols) cd.ConstantColumn(46); else cd.RelativeColumn(2.6f);
                 });
                 t.Header(h =>
                 {
-                    void H(string x, bool right = false)
+                    void H(string x, bool right = false, bool size = false)
                     {
-                        var c = h.Cell().Background(Colors.Grey.Lighten2).Border(0.6f).BorderColor(Colors.Grey.Darken2).PaddingVertical(4).PaddingHorizontal(5);
-                        (right ? c.AlignRight() : c.AlignLeft()).Text(x).Bold().FontSize(9);
+                        var c = h.Cell().Background(Colors.Grey.Lighten2).Border(0.6f).BorderColor(Colors.Grey.Darken2).PaddingVertical(4).PaddingHorizontal(size ? 2 : 5);
+                        (size ? c.AlignCenter() : right ? c.AlignRight() : c.AlignLeft()).Text(x).Bold().FontSize(size ? 8.5f : 9);
                     }
-                    H("#"); H("Nguyên phụ liệu"); H(multiVariant ? "Chủng loại · vị trí" : "Vị trí"); H("Cắt dài", true); H("SL / SP", true); H("SL cần cắt / cấp", true); H("Dùng cho size (số SP)");
+                    H("#"); H("Nguyên phụ liệu"); H(multiVariant ? "Chủng loại · vị trí" : "Vị trí"); H("Cắt dài", true); H("SL / SP", true); H("SL cần cắt / cấp", true);
+                    if (byColumn) foreach (var z in sizeCols) H(z, size: true); else H("Dùng cho size (số SP)");
                 });
                 var i = 0;
                 foreach (var g in cuts.GroupBy(x => x.Material))
@@ -228,7 +239,8 @@ public static class VoucherPdf
                         Cell().AlignRight().Text(r.Dim is decimal dm ? $"{N(dm)} {r.DimUnit}" : "—");
                         Cell().AlignRight().Text(PerSp(r));
                         Cell().AlignRight().Text(Need(r)).Bold().FontSize(10);
-                        Cell().Text(Sizes(r)).FontSize(8.5f);
+                        if (byColumn) { var q = SizeQty(r.Sizes); foreach (var z in sizeCols) Cell().AlignRight().Text(q.TryGetValue(z, out var v) ? v : "").FontSize(9); }   // ô trống = không dùng ở size đó
+                        else Cell().Text(Sizes(r)).FontSize(8.5f);
                     }
                 }
             });

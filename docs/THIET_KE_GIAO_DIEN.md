@@ -105,3 +105,4 @@ Chủ dự án: "danh sách size và số lượng trong các phiếu phải đ�
 - **Phiếu xuất thành phẩm (PDF)**: "Bộ xuất lẻ" và "Tổng theo size" dùng cùng khung.
 - **Màn hình** (phiếu nháp và phiếu đã xác nhận ở Cấp phát cho tổ): khu riêng "Số bộ cấp theo size" (`Ui.SizeGrid`) – mỗi size một ô (size trên, số dưới, cùng bề rộng), ô Tổng nền teal nhạt; dòng "Phạm vi cấp" tách riêng.
 - Số liệu, thứ tự size, cách tính giữ nguyên (`IssueService.ScopeAndSets` tách phần đã có của `Describe`).
+- **Trang chi tiết cắt (trang 2 phiếu cấp)**: phiếu có **≤ 8 size** (`VoucherPdf.CutSizeColumnsMax`) thì mỗi size một cột (theo thứ tự size của phiếu), ô ghi số SP, ô trống = không dùng ở size đó; **> 8 size** giữ cột chữ "Dùng cho size (số SP)" (chủ dự án chọn sau khi xem ví dụ 3, 8 và 10 size).
