@@ -807,3 +807,17 @@ Chủ dự án: "tập trung vào các chức năng cốt lõi hiện có và ho
    - Đã giao (báo cáo giao hàng) = đã xuất (tiến độ). Tổng xuất theo kỳ = tổng đã xuất.
    - Đã xuất ≤ đã đóng ≤ đã nhập.
    - Lịch giao: tổng đợt = số bộ đơn, đã giao theo đợt = đã xuất.
+
+## 63. Rà soát và làm đẹp giao diện (12/2026)
+
+Chủ dự án chọn "Rà soát và làm đẹp giao diện". Chỉ chỉnh hiển thị, không đổi nghiệp vụ.
+
+1. **Ô chọn ngày**: thay biểu tượng lịch mặc định (vẽ thiếu nét, chỉ hiện "•22") bằng biểu tượng lịch nét mảnh cùng bộ icon menu (`Ui.DateBox`, icon `calendar`). Ô trống có chữ gợi ý dd/mm/yyyy.
+2. **Bộ lọc báo cáo**: các ô Khách hàng / Mã NPL / Nhóm NPL… có khoảng cách 12 px, không còn dính sát nhau (`ReportScreen`, `AdminScreens`).
+3. **Số âm trong bảng tô đỏ**, ví dụ khả dụng âm hay thiếu, để nhìn là thấy (`FilterGrid`).
+4. **Chữ đơn cạnh ô nhập** (số dòng, số thùng…) căn giữa theo chiều cao ô nhập (`Ui.Row`).
+5. **Thẻ Tổng quan** rộng 300 px; dòng mô tả xuống 2 dòng. Giá trị dạng chữ ("Sao lưu") dùng cỡ vừa; tooltip ghi đủ tiêu đề và mô tả.
+6. **Bỏ chữ thừa**:
+   - Ô thực cấp không lặp "chưa nhập" (đã có ghi chú bên cạnh).
+   - Gợi ý số hóa đơn rút gọn, không bị cắt.
+   - Màn Đóng thùng bỏ dòng "Tồn đồng bộ (bộ):" trống và đổi "in tem" thành "in checklist", theo quyết định không in tem.

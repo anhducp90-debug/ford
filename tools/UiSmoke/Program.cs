@@ -253,7 +253,7 @@ Click("Xác nhận nhập");
 Expect(x.Stock.OnHand("CHI") == 16m, "nhập + xác nhận phiếu nhập (CHI 4 → 16)");
 
 Go("Cấp phát cho tổ"); Pick(All<ComboBox>().First(), "DH-0412");
-var actual = All<TextBox>().Where(t => t.Watermark == "chưa nhập").ToList();
+var actual = All<TextBox>().Where(t => t.Classes.Contains("issue-actual")).ToList();
 foreach (var a in actual) a.Text = "0"; Pump();
 actual[0].Text = "4,8"; Pump();
 Click("Xác nhận xuất");

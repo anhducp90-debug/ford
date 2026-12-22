@@ -320,7 +320,7 @@ public sealed class FgReceiptScreen : Screen
 public sealed class FgPackScreen : Screen
 {
     public override string Title => "Đóng thùng / kiện";
-    public override string Subtitle => "Bảng theo size: tồn chưa đóng, bộ / thùng (nhớ theo mã hàng), số thùng đóng được, đánh số tự tiếp / dãy / cố định – một nút Đóng thùng (hoặc chỉ khai báo trước để in tem). Thùng nhiều size quy cách riêng: Khai báo nâng cao. Thùng đã khai báo trước: xác nhận nhanh theo dãy.";
+    public override string Subtitle => "Bảng theo size: tồn chưa đóng, bộ / thùng (nhớ theo mã hàng), số thùng đóng được, đánh số tự tiếp / dãy / cố định – một nút Đóng thùng (hoặc chỉ khai báo trước để in checklist cho tổ đóng gói). Thùng nhiều size quy cách riêng: Khai báo nâng cao. Thùng đã khai báo trước: xác nhận nhanh theo dãy.";
     long? _order; string _fixKind = FinishedGoodsService.Thung, _fixNums = "";
     readonly List<Fg.Row> _decl = new(), _conf = new();
     /// <summary>Trạng thái từng dòng của bảng đóng thùng theo size.</summary>
@@ -403,7 +403,7 @@ public sealed class FgPackScreen : Screen
         Recalc();
         var mode = new WrapPanel();
         var grp = Ui.Group("pn");
-        foreach (var (v, label) in new[] { (true, "Đóng ngay (khai báo + xác nhận đã đóng)"), (false, "Chỉ khai báo trước (chưa đóng, vd. in tem thùng)") })
+        foreach (var (v, label) in new[] { (true, "Đóng ngay (khai báo + xác nhận đã đóng)"), (false, "Chỉ khai báo trước (chưa đóng, để in checklist đóng gói)") })
         {
             var rb = new RadioButton { Content = label, GroupName = grp, IsChecked = _packNow == v, Margin = new Thickness(0, 0, 16, 0) };
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true && _packNow != v) { _packNow = v; foreach (var x in _plan.Values) x.CountTouched = false; Reload(); } };
@@ -482,7 +482,8 @@ public sealed class FgPackScreen : Screen
         // 2. Xác nhận đóng
         var status = counts.Count == 0 ? (Control)Ui.Hint("Chưa khai báo thùng / kiện.") : Ui.Col(counts.Select(cn =>
             (Control)Ui.Banner(cn.Text + (cn.Pending.Count == 0 ? " – đã đóng hết số đã khai báo, khai báo thêm nếu còn hàng." : ""), cn.Pending.Count == 0 ? "warn" : "info")).ToArray());
-        var stockLine = "Tồn đồng bộ (bộ): " + string.Join(" · ", sizes.Where(s => active.Contains(s.Size)).Select(s => $"{s.Size}: {Ui.N(s.Synced)}" + (s.Limiting.Length > 0 ? $" (chờ {s.Limiting})" : "")));
+        var stockSizes = sizes.Where(s => active.Contains(s.Size)).ToList();
+        var stockLine = stockSizes.Count == 0 ? null : "Tồn đồng bộ (bộ): " + string.Join(" · ", sizes.Where(s => active.Contains(s.Size)).Select(s => $"{s.Size}: {Ui.N(s.Synced)}" + (s.Limiting.Length > 0 ? $" (chờ {s.Limiting})" : "")));
         var pkgShort = sizes.Where(s => active.Contains(s.Size) && s.PackagingSets is decimal pk && pk < s.OrderedSets).ToList();
         var confPreview = new TextBlock { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
         void ConfPreview()
@@ -532,7 +533,7 @@ public sealed class FgPackScreen : Screen
         var confirm = Ui.Card("2. Xác nhận đã đóng (thùng / kiện đã khai báo trước)",
             status,
             quick,
-            Ui.Text(stockLine, Ui.Ink),
+            stockLine is null ? null : Ui.Text(stockLine, Ui.Ink),
             pkgShort.Count > 0 ? Ui.Hint("NPL đóng gói đã cấp (bộ): " + string.Join(" · ", pkgShort.Select(s => $"{s.Size}: {Ui.N(s.PackagingSets ?? 0)}/{Ui.N(s.OrderedSets)}"))) : null,
             packs.Count == 0 ? null : Ui.Hint("Mỗi dòng: số thùng đã đóng + size thực tế trong thùng (số bộ để đối chiếu, bỏ trống thì chỉ kiểm size). Thùng nhiều size: mỗi size một dòng cùng số thùng."),
             packs.Count == 0 ? null : confRows,
@@ -583,7 +584,7 @@ public sealed class FgPackScreen : Screen
         all.IsCheckedChanged += (_, _) => { _ckAll = all.IsChecked == true; Reload(); };
         return Ui.Card("Checklist đóng gói (giao bộ phận đóng gói)",
             Ui.Hint("Khai báo thùng trước (\"Chỉ khai báo trước\"), rồi in checklist cho tổ đóng gói: mỗi thùng / kiện ghi size × số bộ, số chiếc từng chủng loại, cột tích Đã đóng và Đã dán tem KH. Tem in theo mẫu của khách hàng."),
-            Ui.Row(all, Ui.Text($"{cl.Rows.Count} thùng / kiện", Ui.Muted)),
+            Ui.Row(all, new TextBlock { Text = $"{cl.Rows.Count} thùng / kiện", Foreground = Ui.Muted, VerticalAlignment = VerticalAlignment.Center }),
             cl.Rows.Count == 0 ? Ui.Hint(_ckAll ? "Đơn chưa khai báo thùng / kiện nào." : "Không có thùng / kiện đã khai báo mà chưa đóng.") :
             Ui.Row(Ui.BtnAsync("In checklist (PDF)", () => Ui.Export(cl, true), primary: true), Ui.BtnAsync("Xuất checklist Excel", () => Ui.Export(cl, false))));
     }

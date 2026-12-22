@@ -92,7 +92,7 @@ public sealed class DashboardScreen : Screen
         return col;
     }
 
-    static Control F(string label, Control c) => new StackPanel { Children = { Ui.Text(label, Ui.Muted), c } };
+    static Control F(string label, Control c) => new StackPanel { Spacing = 3, Children = { Ui.Text(label, Ui.Muted), c } };
 
     static Control Tile(Alert x)
     {
@@ -102,19 +102,20 @@ public sealed class DashboardScreen : Screen
             Classes = { "kpi" }, Padding = new Thickness(0), Margin = new Thickness(0, 0, 12, 12), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
             Content = new Border
             {
-                Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12), Width = 250, Height = 116,
+                Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12), Width = 300, Height = 132,
                 BoxShadow = Ui.CardShadow,
                 Child = new DockPanel { Children = {
                     Bottom(new TextBlock { Text = "Xem chi tiết ›", Foreground = Ui.Navy, FontSize = 12, FontWeight = FontWeight.SemiBold }),
                     new StackPanel { Spacing = 2, Children = {
                         new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = {
                             new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(5), Background = accent, VerticalAlignment = VerticalAlignment.Center },
-                            new TextBlock { Text = x.Title, Foreground = Ui.Ink, FontSize = 13, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 200 } } },
-                        new TextBlock { Text = x.Value, FontSize = 24, FontWeight = FontWeight.Bold, Foreground = accent },
-                        new TextBlock { Text = x.Sub, Foreground = Ui.Muted, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis } } } } }
+                            new TextBlock { Text = x.Title, Foreground = Ui.Ink, FontSize = 13, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 250 } } },
+                        // số: chữ lớn; chữ (vd. "Sao lưu"): cỡ vừa để không lấn át
+                        new TextBlock { Text = x.Value, FontSize = x.Value.Any(char.IsDigit) ? 24 : 17, FontWeight = FontWeight.Bold, Foreground = accent, Margin = new Thickness(0, x.Value.Any(char.IsDigit) ? 0 : 4, 0, 2) },
+                        new TextBlock { Text = x.Sub, Foreground = Ui.Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis } } } } }
             }
         };
-        ToolTip.SetTip(b, "Xem chi tiết");
+        ToolTip.SetTip(b, x.Title + (string.IsNullOrWhiteSpace(x.Sub) ? "" : "\n" + x.Sub) + "\nBấm để xem chi tiết");
         b.Click += (_, _) => x.Open();
         return b;
     }

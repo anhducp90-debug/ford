@@ -105,6 +105,7 @@ public sealed class FilterGrid
                         VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 3), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis
                     };
                     if (IsLongText(headers[idx])) tb[!ToolTip.TipProperty] = new Binding($"C[{idx}]");
+                    if (right) tb[!TextBlock.ForegroundProperty] = new Binding($"C[{idx}]") { Converter = NegConv };   // số âm (thiếu, khả dụng âm) tô đỏ
                     return tb;
                 }),
                 IsVisible = !_st.Hidden.Contains(idx),
@@ -338,6 +339,8 @@ public sealed class FilterGrid
             Ui.Text("Ẩn / hiện cột", null, true), new ScrollViewer { MaxHeight = 360, Content = list }, reset } } };
         fl.ShowAt(anchor);
     }
+
+    static readonly Avalonia.Data.Converters.FuncValueConverter<string?, IBrush> NegConv = new(t => t is { Length: > 1 } s && s[0] == '-' && char.IsDigit(s[1]) ? Ui.Bad : Ui.Ink);
 
     // ---------- Ô trạng thái dạng nhãn màu ----------
     static bool IsStatusHeader(string h) => h is "Trạng thái" or "Mức tồn" or "Tình trạng" or "Kết luận" || h.StartsWith("Trạng thái", StringComparison.Ordinal);

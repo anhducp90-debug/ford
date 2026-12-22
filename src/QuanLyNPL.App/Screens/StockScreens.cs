@@ -384,7 +384,7 @@ public sealed class ReceiptScreen : Screen
 
     TextBox InvoiceBox()
     {
-        var tb = Ui.Input(220, "vd. 0001234 (để trống nếu không có)", _invoice); tb.Classes.Add("receipt-invoice");
+        var tb = Ui.Input(220, "vd. 0001234", _invoice); tb.Classes.Add("receipt-invoice");
         tb.TextChanged += (_, _) => _invoice = tb.Text ?? "";
         return tb;
     }

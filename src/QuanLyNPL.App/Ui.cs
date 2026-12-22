@@ -116,7 +116,8 @@ public static class Ui
                 input.VerticalAlignment = VerticalAlignment.Top; input.HorizontalAlignment = HorizontalAlignment.Left;
                 i = new StackPanel { Children = { i, input } };
             }
-            i.Margin = new Thickness(0, 0, 12, 8);
+            // chữ đơn (số dòng, ghi chú ngắn) căn giữa theo chiều cao ô nhập 34 px bên cạnh
+            i.Margin = i is TextBlock && !i.Classes.Contains("field-label") ? new Thickness(0, 0, 12, 16) : new Thickness(0, 0, 12, 8);
             i.VerticalAlignment = VerticalAlignment.Bottom;
             w.Children.Add(i);
         }
@@ -188,8 +189,24 @@ public static class Ui
 
     public static T? Sel<T>(ComboBox cb) => cb.SelectedItem is Opt<T> o ? o.Value : default;
 
-    public static CalendarDatePicker DateBox(DateTime? value = null) =>
-        new() { SelectedDate = value, Width = 176, MinWidth = 176, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center };
+    public static CalendarDatePicker DateBox(DateTime? value = null)
+    {
+        var d = new CalendarDatePicker { SelectedDate = value, Width = 176, MinWidth = 176, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center,
+            Watermark = "dd/mm/yyyy" };
+        // nút lịch: biểu tượng lịch rõ ràng (mẫu mặc định vẽ thiếu nét trên một số máy)
+        d.TemplateApplied += (_, e) =>
+        {
+            if (e.NameScope.Find<Button>("PART_Button") is not { } b) return;
+            b.Template = new Avalonia.Controls.Templates.FuncControlTemplate<Button>((btn, _) => new Avalonia.Controls.Presenters.ContentPresenter
+            {
+                Background = Brushes.Transparent, Padding = new Thickness(6, 0), VerticalContentAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center,
+                [!Avalonia.Controls.Presenters.ContentPresenter.ContentProperty] = btn[!ContentControl.ContentProperty]
+            });
+            b.Content = MainWindow.NavIcon("calendar", Muted, 17); b.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
+            ToolTip.SetTip(b, "Chọn ngày");
+        };
+        return d;
+    }
 
     // ---------- Bảng (lọc kiểu Excel: xem FilterGrid) ----------
     public static Control Table(IReadOnlyList<string> headers, IEnumerable<GridRow> rows, ISet<int>? numeric = null, double maxHeight = 460, Action<object?>? onSelect = null,

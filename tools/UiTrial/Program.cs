@@ -173,7 +173,7 @@ var catDoc = x.Q.Docs("OUT", oid).First(d => d.IssuePlace == "Nhà cắt");
 var catLines = x.Q.DocLines(catDoc.Id);
 Note("Đề xuất: " + string.Join(", ", catLines.Select(l => $"{l.Material} {Ui.N(l.Suggested ?? 0)}")));
 Ok(catLines.All(l => l.Entered), "phiếu nháp đã điền sẵn thực cấp = đề xuất");
-var act = All<TextBox>().Where(t => t.Watermark == "chưa nhập").ToList();
+var act = All<TextBox>().Where(t => t.Classes.Contains("issue-actual")).ToList();
 TypeBox(act[0], "550"); TypeBox(act[1], "90");   // cấp tròn cây vải
 Shot("nhap_thuc_cap_nha_cat");
 Click("Xác nhận xuất");
@@ -191,7 +191,7 @@ var may1 = x.Q.Docs("OUT", oid).First(d => d.IssuePlace == "Tổ may 1");
 Ok(may1.Status == "DRAFT" && (Dialog.LastMessage ?? w.StatusText).Contains("chưa xác nhận được"), "Cấp ngay khi thiếu tồn: không mất dữ liệu, giữ phiếu nháp + báo lý do");
 var may1Lines = x.Q.DocLines(may1.Id);
 Note("Đề xuất tổ may 1: " + string.Join(", ", may1Lines.Select(l => $"{l.Material} {Ui.N(l.Suggested ?? 0)}")));
-act = All<TextBox>().Where(t => t.Watermark == "chưa nhập").ToList();
+act = All<TextBox>().Where(t => t.Classes.Contains("issue-actual")).ToList();
 TypeBox(act[1], "1000");   // nút chỉ cấp được 1000
 Shot("tom_may1_thuc_cap");
 Click("Xác nhận xuất");

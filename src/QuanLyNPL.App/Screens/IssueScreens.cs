@@ -239,7 +239,7 @@ public sealed class IssueScreen : Screen
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             if (!_actual.ContainsKey(l.Material)) _actual[l.Material] = l.Entered ? Ui.N(l.Qty) : "";
             var avail = X.Stock.OnHand(l.Material) - X.Stock.ReservedForOthers(l.Material, d.OrderId);
-            var tb = Ui.Input(110, "chưa nhập", _actual[l.Material]); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
+            var tb = Ui.Input(110, "", _actual[l.Material]); tb.Classes.Add("issue-actual"); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
             var mat = l.Material; tb.TextChanged += (_, _) => _actual[mat] = tb.Text ?? "";
             var ci = carry.GetValueOrDefault(l.Material);
             Cell(Ui.Text(l.Material), r, 0); Cell(Ui.Text(l.MaterialName), r, 1); Cell(Ui.Text(Ui.N(Math.Round(ci.demand, 2))), r, 2);
