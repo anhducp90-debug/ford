@@ -192,6 +192,29 @@ public static class Ui
         return card;
     }
 
+    /// <summary>
+    /// Khung phiếu từ danh sách hàng như Card: hàng nút cuối cùng (Ui.Row chỉ có nút, có thể kèm một dòng chú thích sau) chuyển xuống
+    /// thanh thao tác ở đáy khung (nút chính ngoài cùng bên phải). Dùng cho các màn lập phiếu còn lại – cùng bố cục với màn nghiệp vụ chính.
+    /// </summary>
+    public static Border Sheet(string title, string? chip, string chipKind, params Control?[] items)
+    {
+        var list = items.Where(i => i is not null).Cast<Control>().ToList();
+        static bool IsButtons(Control c) => c is WrapPanel wp && wp.Children.Count > 0 && wp.Children.All(x => x is Button);
+        var at = list.FindLastIndex(IsButtons);
+        Control? bar = null;
+        if (at >= 0 && at >= list.Count - 2 && (at == list.Count - 1 || list[^1] is TextBlock))
+        {
+            var wp = (WrapPanel)list[at];
+            var btns = wp.Children.ToList(); wp.Children.Clear();
+            list.RemoveAt(at);
+            TextBlock? note = null;
+            if (at < list.Count && list[at] is TextBlock tb) { note = tb; list.RemoveAt(at); }
+            if (note is not null) { note.MaxWidth = 560; note.Margin = new Thickness(0); }
+            bar = ActionBar(note, btns.ToArray());
+        }
+        return Form(title, chip, chipKind, bar, list.ToArray());
+    }
+
     /// <summary>Một khu trong khung phiếu: nhãn nhóm in hoa + nội dung; cách khu trước bằng đường kẻ mảnh.</summary>
     public static Control Section(string label, params Control?[] items)
     {

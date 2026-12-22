@@ -118,7 +118,8 @@ public sealed class BomScreen : Screen
         var rows = Paste.Parse(text); var unknown = new List<string>(); var n = 0; var at = Math.Max(0, start);
         foreach (var r in rows)
         {
-            string C(int i) => i < r.Length ? r[i].Trim() : "";
+            var o = r.Length >= 9 ? 2 : 0;   // dán từ file mẫu mới: cột 2, 3 = Tên NPL, ĐVT tồn (chỉ đối chiếu)
+            string C(int i) => (i == 0 ? 0 : i + o) is var k && k < r.Length ? r[k].Trim() : "";
             if (C(0).StartsWith("Mã", StringComparison.OrdinalIgnoreCase) || C(0).Length == 0) continue;   // tiêu đề / dòng trống
             var m = mats.FirstOrDefault(o => string.Equals(o.Value, C(0), StringComparison.OrdinalIgnoreCase))
                     ?? mats.FirstOrDefault(o => o.Value.EndsWith("-" + C(0), StringComparison.OrdinalIgnoreCase));
@@ -422,7 +423,7 @@ public sealed class OrderScreen : Screen
         var vars = X.Q.Variants(p.Id);
         var (vqView, vqRefresh) = VariantQty.Panel(vars, sizes, _sets, _pieces, () => _byVariant, on => _byVariant = on);
         var sizesPanel = SizeMatrix.Build(items, _sets, changed: () => { warnUpdate(); vqRefresh(); });
-        return Ui.Card("Lập đơn hàng",
+        return Ui.Sheet("Lập đơn hàng", "Đơn mới", "muted",
             Ui.Row(Ui.Label("Mã hàng", true), prodCb, Ui.Chip("Khách hàng: " + p.CustomerCode, "muted")),
             Ui.Row(Ui.Label("Số đơn", true), no, Ui.Label("Ngày đặt", true), date, Ui.Label("Ngày giao dự kiến"), due),
             Ui.Text(items.All(i => i.IsMatrix) ? "Số bộ theo size (hàng = vóc, cột = chiều cao; ô — là size không có trong lưới):" : "Số bộ theo size:", Ui.Muted), warnView, sizesPanel,
@@ -777,7 +778,7 @@ public sealed class AdjustScreen : Screen
         return Ui.Col(
             Ui.Row(Ui.Label("Đơn hàng", true), orderCb, Ui.Btn("Xem chi tiết đơn", () => OrderScreen.OpenDetail(o.Id))),
             info,
-            Ui.Card("Số bộ mới", warnView, grid, vars.Count > 1 || _byVariant ? vqView : null, Edition.IsLite ? null : rebind, Ui.Row(Ui.Label("Lý do", true), reason),
+            Ui.Sheet("Số bộ mới", "Điều chỉnh", "warn", warnView, grid, vars.Count > 1 || _byVariant ? vqView : null, Edition.IsLite ? null : rebind, Ui.Row(Ui.Label("Lý do", true), reason),
                 Ui.Row(Edition.IsLite ? null : Ui.Btn("Xem chênh lệch", () => Ui.Try(() => { _preview = X.Adjust.Preview(o.Id, NewLines(), _rebind); Reload(); })),
                     Ui.Btn("Lưu điều chỉnh", () => Ui.Try(() =>
                     {

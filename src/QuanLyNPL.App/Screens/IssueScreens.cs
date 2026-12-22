@@ -379,7 +379,7 @@ public sealed class ReturnScreen : Screen
         return Ui.Col(
             Ui.Row(Ui.Label("Đơn hàng"), orderCb),
             selCard is not null && _sel!.Status == "DRAFT" ? selCard : null,
-            Ui.Card("Phiếu trả NPL",
+            Ui.Sheet("Phiếu trả NPL", "Trả về kho", "muted",
                 keys.Count == 0 ? Ui.Hint("Chưa có nơi nhận nào nhận NPL của đơn.") : Ui.Row(Ui.Label("Nơi nhận trả"), Ui.Combo(keys, _key, 420, v => { _key = v; _ret.Clear(); Reload(); }),
                     Ui.Btn("Nạp phần đang dư của nơi nhận", () => { if (_key is long p) { LoadBalance(_ret, o.Id, p, true); Reload(); } })),
                 keys.Count == 0 ? null : Balances(o.Id, _key),
@@ -391,7 +391,7 @@ public sealed class ReturnScreen : Screen
                     X.Places.SetDocPlaces(id, place, X.Places.DefaultInTo == place ? null : X.Places.DefaultInTo);
                     _ret.Clear(); _sel = X.Q.Docs(null, o.Id).First(d => d.Id == id); Reload();
                 }, "Đã tạo phiếu trả nháp – kiểm tra rồi bấm Xác nhận."), primary: true))),
-            Ui.Card("Phiếu cấp bổ sung",
+            Ui.Sheet("Phiếu cấp bổ sung", "Bù thiếu / thay hỏng", "warn",
                 supPlaces.Count == 0 ? Ui.Hint("Đơn chưa có tổ / nơi nhận nào nhận cấp phát (đã xác nhận) để cấp bổ sung.") :
                 Ui.Row(Ui.Label("Tổ / nơi nhận"), Ui.Combo(supPlaces.Select(p => new Opt<long?>(p.Name, p.Id)), _supPlace, 380, v => { _supPlace = v; _sup.Clear(); Reload(); }),
                     Ui.Btn("Nạp phần đang thiếu của nơi nhận", () => { if (_supPlace is long p) { _kind = SupplementKind.BuThieu; LoadBalance(_sup, o.Id, p, false); Reload(); } })),
@@ -451,7 +451,7 @@ public sealed class SurplusScreen : Screen
                 {
                     ("Nơi nhận", r => r.s.Place, false), ("Mã NPL", r => r.s.Material, false), ("Dư", r => Ui.N(r.s.Surplus), true)
                 }, r => { if (r.i != _row) { _row = r.i; _qty = Ui.N(surplus[r.i].Surplus); _toPlace = null; Reload(); } }, 240, r => r.i == _row)),
-            from.Material is null ? null : Ui.Card($"Điều chuyển {from.Material} từ {from.Place} (dư {Ui.N(from.Surplus)})",
+            from.Material is null ? null : Ui.Sheet($"Điều chuyển {from.Material} từ {from.Place}", $"dư {Ui.N(from.Surplus)}", "warn",
                 Ui.Row(Ui.Label("Sang đơn"), Ui.Combo(sameCust, _toOrder, 300, v => { _toOrder = v; Reload(); }),
                     Ui.Label("Nơi nhận"), Ui.Combo(places, _toPlace, 260, v => _toPlace = v)),
                 Ui.Hint("NPL chuyển phải có trong BOM của đơn nhận. Số dư chuyển sang được trừ vào đề xuất của các phiếu cấp sau cho nơi nhận đó."),

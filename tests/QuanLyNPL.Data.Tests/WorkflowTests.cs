@@ -58,8 +58,10 @@ public class WorkflowTests
         using (var wb = new ClosedXML.Excel.XLWorkbook(ms))
         {
             var ws = wb.Worksheet(1);
-            var row = ws.RowsUsed().Skip(1).First(r => r.Cell(1).GetString() == "VAI"); row.Cell(2).Value = 120;
-            ws.RowsUsed().Skip(1).First(r => r.Cell(1).GetString() == "CHI").Cell(2).Value = "4,5";
+            Assert.Equal(new[] { "Mã NPL", "Tên NPL", "ĐVT tồn", "Số lượng" }, Enumerable.Range(1, 4).Select(c => ws.Cell(1, c).GetString()));   // mẫu có tên, ĐVT
+            var row = ws.RowsUsed().Skip(1).First(r => r.Cell(1).GetString() == "VAI"); row.Cell(4).Value = 120;
+            Assert.False(string.IsNullOrEmpty(row.Cell(2).GetString())); Assert.False(string.IsNullOrEmpty(row.Cell(3).GetString()));
+            ws.RowsUsed().Skip(1).First(r => r.Cell(1).GetString() == "CHI").Cell(4).Value = "4,5";
             wb.SaveAs(filled);
         }
         filled.Position = 0;

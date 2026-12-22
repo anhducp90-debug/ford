@@ -412,7 +412,7 @@ public sealed class CountScreen : Screen
         var withBook = new CheckBox { Content = "In kèm tồn sổ", IsChecked = _withBook };
         withBook.IsCheckedChanged += (_, _) => _withBook = withBook.IsChecked == true;
         return Ui.Col(
-            Ui.Card("Lập phiếu kiểm kê",
+            Ui.Sheet("Lập phiếu kiểm kê", "Đang lập", "muted",
                 Ui.Row(Ui.Label("Khách hàng", true), Ui.Combo(custs, _cust, 260, v => { _cust = v; _lines.Clear(); Reload(); })),
                 Ui.Row(Ui.Label("Phiếu đếm tại kho"), withBook,
                     Ui.BtnAsync("In phiếu kiểm kê (PDF)", () => Ui.Export(X.Reports.CountSheet(_cust, _withBook), true)),
@@ -428,7 +428,8 @@ public sealed class CountScreen : Screen
                 editor.View,
                 Ui.Row(Ui.Label("Ngày kiểm kê"), DateBox(),
                     Ui.Hint($"Kiểm kê lùi ngày (tối đa {StockService.MaxBackDays} ngày): tồn sổ tính đến hết ngày đó, điều chỉnh ghi vào ngày đó.")),
-                Ui.Row(Ui.Label("Lý do"), reason,
+                Ui.Row(Ui.Label("Lý do"), reason),
+                Ui.Row(
                     Ui.Btn("Lưu phiếu kiểm kê (nháp)", () => Ui.Try(() =>
                     {
                         var id = X.Count.Create(X.Q.NextNo("KK"), LinesEditor.Read(_lines, "thực đếm"), _reason, _cust);
@@ -565,11 +566,12 @@ public sealed class TransferScreen : Screen
         var transfers = X.Q.Transfers();
         if (_sel is not null) _sel = transfers.FirstOrDefault(t => t.Id == _sel.Id);
         return Ui.Col(
-            Ui.Card("Lập phiếu chuyển",
+            Ui.Sheet("Lập phiếu chuyển NPL giữa khách hàng", "Đang lập", "muted",
                 Ui.Row(Ui.Label("Từ khách hàng (A)", true), Ui.Combo(custs, _from, 240, v => { _from = v; _lines.Clear(); Reload(); }),
                     Ui.Label("Sang khách hàng (B)", true), Ui.Combo(custs, _to, 240, v => { _to = v; _lines.Clear(); Reload(); })),
                 new LinesEditor(_lines, Opts.Materials(_from), "Số lượng", mats2: Opts.Materials(_to), matLabel: "Mã NPL của A (xuất)", mat2Label: "Mã NPL của B (nhập)").View,
-                Ui.Row(Ui.Label("Lý do"), reason, Ui.Btn("Tạo phiếu chuyển nháp", () => Ui.Try(() =>
+                Ui.Row(Ui.Label("Lý do"), reason),
+                Ui.Row(Ui.Btn("Tạo phiếu chuyển nháp", () => Ui.Try(() =>
                 {
                     var lines = _lines.Where(l => !string.IsNullOrEmpty(l.Mat)).Select((l, i) => new TransferLine(l.Mat!,
                         l.Mat2 ?? throw new BusinessException($"Dòng {i + 1}: chưa chọn mã NPL của B."), Ui.Dec(l.Qty, $"số lượng dòng {i + 1}"))).ToList();

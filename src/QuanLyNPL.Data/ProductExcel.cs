@@ -25,14 +25,17 @@ public static class ProductExcel
         v.Row(1).Style.Font.Bold = true;
         v.Cell(2, 1).Value = "AO"; v.Cell(2, 2).Value = "Áo (ví dụ – sửa / xóa)"; v.Cell(2, 3).Value = "Áo"; v.Cell(2, 4).Value = 1;
         var b = wb.AddWorksheet("BOM");
-        var bh = new[] { "Loại BOM (Tổ cắt/Sản xuất/Đóng gói)", "Áp dụng (mã chủng loại hoặc BỘ)" }.Concat(BomFlat.Headers).ToArray();
+        // Loại BOM | Áp dụng | Mã NPL | Tên NPL | ĐVT tồn | Size code | Số lượng | Kích thước | Đơn vị kích thước | Vị trí sử dụng | Hao hụt %
+        var bh = new[] { "Loại BOM (Tổ cắt/Sản xuất/Đóng gói)", "Áp dụng (mã chủng loại hoặc BỘ)", BomFlat.Headers[0], NplColumns.Name, NplColumns.Unit }.Concat(BomFlat.Headers.Skip(1)).ToArray();
         for (var i = 0; i < bh.Length; i++) b.Cell(1, i + 1).Value = bh[i];
         b.Row(1).Style.Font.Bold = true;
+
         var g = wb.AddWorksheet("Hướng dẫn");
         var guide = new[]
         {
             "Sheet Chủng loại: mỗi dòng một chủng loại của mã hàng.",
-            "Sheet BOM: mỗi dòng một định mức: Loại BOM | Áp dụng | Mã NPL | Size code | Số lượng | Kích thước | Đơn vị kích thước | Vị trí sử dụng | Hao hụt % (tùy chọn).",
+            "Tên NPL và ĐVT tồn (sau Mã NPL) chỉ để đối chiếu: gõ Mã NPL là tự hiện từ sheet NPL; khi nhập phần mềm lấy theo Mã NPL.",
+            "Sheet BOM: mỗi dòng một định mức: Loại BOM | Áp dụng | Mã NPL | Tên NPL | ĐVT tồn | Size code | Số lượng | Kích thước | Đơn vị kích thước | Vị trí sử dụng | Hao hụt % (tùy chọn).",
             "Áp dụng = mã chủng loại (BOM theo chủng loại) hoặc BỘ (BOM theo bộ). Đóng gói luôn theo BỘ.",
             "Size code: một size (52/182), nhiều size cùng số liệu cách nhau bằng ; (50/182;52/182), * = mọi size, V:52 = theo vóc, C:182 = theo chiều cao. Ưu tiên: size → vóc → chiều cao → *.",
             "Có Kích thước: định mức = Số lượng × Kích thước quy về ĐVT tồn. Không có Kích thước: Số lượng là định mức theo ĐVT tồn (vd. ke viền 12,97 m; mắt mèo 2 cái).",
@@ -48,6 +51,8 @@ public static class ProductExcel
         var m = wb.AddWorksheet("NPL"); m.Cell(1, 1).Value = "Mã NPL"; m.Cell(1, 2).Value = "Tên"; m.Cell(1, 3).Value = "ĐVT";
         r = 2; foreach (var x in materials) { m.Cell(r, 1).Value = x.Code; m.Cell(r, 2).Value = x.Name; m.Cell(r, 3).Value = x.Unit; r++; }
         foreach (var ws in wb.Worksheets) ws.Columns().AdjustToContents();
+        b.Column(4).Width = 24; b.Column(5).Width = 9;
+        NplColumns.Formulas(b, 3, 2, "NPL");   // gõ Mã NPL là hiện tên, ĐVT (sau khi giãn cột: giãn cột trên ô công thức rất chậm)
         wb.SaveAs(output);
     }
 
@@ -87,39 +92,41 @@ public static class ProductExcel
             vars.Add(new(n, code, row.Cell(2).GetString().Trim() is { Length: > 0 } nm ? nm : code, grp.Length == 0 ? "Khác" : grp, q));
         }
         var bomSheet = Sheet("BOM");
-        var legacy = bomSheet.Cell(1, 5).GetString().Trim().StartsWith("Định mức", StringComparison.OrdinalIgnoreCase);   // định dạng cũ: …| Phạm vi | Định mức | Hao hụt | Vị trí | SL | KT | ĐV
+        var o = NplColumns.Offset(bomSheet, 3);   // file mẫu mới: D, E = Tên NPL, ĐVT tồn (chỉ đối chiếu)
+        IXLCell Cl(IXLRow rw, int k) => rw.Cell(k > 3 ? k + o : k);
+        var legacy = bomSheet.Cell(1, 5 + o).GetString().Trim().StartsWith("Định mức", StringComparison.OrdinalIgnoreCase);   // định dạng cũ: …| Phạm vi | Định mức | Hao hụt | Vị trí | SL | KT | ĐV
         foreach (var row in bomSheet.RowsUsed().Skip(1))
         {
             var n = row.RowNumber();
-            var mat = row.Cell(3).GetString().Trim();
-            if (mat.Length == 0 && row.Cell(1).GetString().Trim().Length == 0) continue;
-            var type = ParseType(row.Cell(1).GetString());
-            if (type is null) { errs.Add($"BOM dòng {n}: loại BOM \"{row.Cell(1).GetString()}\" không hợp lệ (Tổ cắt / Sản xuất / Đóng gói)."); continue; }
-            var target = row.Cell(2).GetString().Trim();
+            var mat = Cl(row, 3).GetString().Trim();
+            if (mat.Length == 0 && Cl(row, 1).GetString().Trim().Length == 0) continue;
+            var type = ParseType(Cl(row, 1).GetString());
+            if (type is null) { errs.Add($"BOM dòng {n}: loại BOM \"{Cl(row, 1).GetString()}\" không hợp lệ (Tổ cắt / Sản xuất / Đóng gói)."); continue; }
+            var target = Cl(row, 2).GetString().Trim();
             if (string.Equals(target, "bo", StringComparison.OrdinalIgnoreCase) || string.Equals(target, SetTarget, StringComparison.OrdinalIgnoreCase)) target = SetTarget;
             if (target.Length == 0) { errs.Add($"BOM dòng {n}: thiếu cột Áp dụng (mã chủng loại hoặc BỘ)."); continue; }
             if (mat.Length == 0) { errs.Add($"BOM dòng {n}: thiếu mã NPL."); continue; }
-            var scope = row.Cell(4).GetString().Trim(); if (scope.Length == 0) scope = BomScope.Base;
+            var scope = Cl(row, 4).GetString().Trim(); if (scope.Length == 0) scope = BomScope.Base;
             if (!legacy)
             {   // Loại | Áp dụng | Mã NPL | Size code | Số lượng | Kích thước | Đơn vị kích thước | Vị trí sử dụng | Hao hụt %
-                if (row.Cell(5).IsEmpty() || !Dec(row.Cell(5), out var q5) || q5 <= 0) { errs.Add($"BOM dòng {n}: số lượng không hợp lệ (phải > 0)."); continue; }
+                if (Cl(row, 5).IsEmpty() || !Dec(Cl(row, 5), out var q5) || q5 <= 0) { errs.Add($"BOM dòng {n}: số lượng không hợp lệ (phải > 0)."); continue; }
                 decimal? d6 = null;
-                if (!row.Cell(6).IsEmpty()) { if (Dec(row.Cell(6), out var dd)) d6 = dd; else { errs.Add($"BOM dòng {n}: kích thước không hợp lệ."); continue; } }
-                var u7 = row.Cell(7).GetString().Trim();
+                if (!Cl(row, 6).IsEmpty()) { if (Dec(Cl(row, 6), out var dd)) d6 = dd; else { errs.Add($"BOM dòng {n}: kích thước không hợp lệ."); continue; } }
+                var u7 = Cl(row, 7).GetString().Trim();
                 if (d6 is not null && u7.Length == 0) { errs.Add($"BOM dòng {n}: có kích thước thì phải có đơn vị kích thước."); continue; }
-                if (!Dec(row.Cell(9), out var w9)) { errs.Add($"BOM dòng {n}: hao hụt không hợp lệ."); continue; }
+                if (!Dec(Cl(row, 9), out var w9)) { errs.Add($"BOM dòng {n}: hao hụt không hợp lệ."); continue; }
                 foreach (var sc in scope.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-                    bom.Add(new(n, type.Value, target, mat, sc, d6 is null ? q5 : 0, w9, row.Cell(8).GetString().Trim(), q5, d6, u7.Length > 0 ? u7 : null));
+                    bom.Add(new(n, type.Value, target, mat, sc, d6 is null ? q5 : 0, w9, Cl(row, 8).GetString().Trim(), q5, d6, u7.Length > 0 ? u7 : null));
                 continue;
             }
-            decimal? qty = null, dim = null; var dimUnit = row.Cell(10).GetString().Trim();
-            if (!row.Cell(8).IsEmpty()) { if (Dec(row.Cell(8), out var qv)) qty = qv; else { errs.Add($"BOM dòng {n}: số lượng không hợp lệ."); continue; } }
-            if (!row.Cell(9).IsEmpty()) { if (Dec(row.Cell(9), out var dv)) dim = dv; else { errs.Add($"BOM dòng {n}: kích thước không hợp lệ."); continue; } }
+            decimal? qty = null, dim = null; var dimUnit = Cl(row, 10).GetString().Trim();
+            if (!Cl(row, 8).IsEmpty()) { if (Dec(Cl(row, 8), out var qv)) qty = qv; else { errs.Add($"BOM dòng {n}: số lượng không hợp lệ."); continue; } }
+            if (!Cl(row, 9).IsEmpty()) { if (Dec(Cl(row, 9), out var dv)) dim = dv; else { errs.Add($"BOM dòng {n}: kích thước không hợp lệ."); continue; } }
             var u = 0m;
-            if (qty is null && dim is null && (!Dec(row.Cell(5), out u) || row.Cell(5).IsEmpty())) { errs.Add($"BOM dòng {n}: định mức không hợp lệ (hoặc nhập Số lượng / Kích thước)."); continue; }
-            if (!Dec(row.Cell(6), out var w)) { errs.Add($"BOM dòng {n}: hao hụt không hợp lệ."); continue; }
+            if (qty is null && dim is null && (!Dec(Cl(row, 5), out u) || Cl(row, 5).IsEmpty())) { errs.Add($"BOM dòng {n}: định mức không hợp lệ (hoặc nhập Số lượng / Kích thước)."); continue; }
+            if (!Dec(Cl(row, 6), out var w)) { errs.Add($"BOM dòng {n}: hao hụt không hợp lệ."); continue; }
             foreach (var sc in scope.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))   // "110/56;110/60" = nhiều size cùng định mức
-                bom.Add(new(n, type.Value, target, mat, sc, u, w, row.Cell(7).GetString().Trim(), qty, dim, dimUnit.Length > 0 ? dimUnit : null));
+                bom.Add(new(n, type.Value, target, mat, sc, u, w, Cl(row, 7).GetString().Trim(), qty, dim, dimUnit.Length > 0 ? dimUnit : null));
         }
         return (vars, bom, errs);
     }

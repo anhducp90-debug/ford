@@ -143,7 +143,7 @@ public class ProductExcelTests
                 new object[] { "Tổ cắt", "AO", "VAI", "V:110", 1.1, 3 }, new object[] { "Tổ cắt", "AO", "VAI", "V:120", 1.2, 3 },
                 new object[] { "Tổ cắt", "QUAN", "VAI", "*", 1.0, 0 }, new object[] { "Sản xuất", "AO", "CHI", "*", 0.05, 0 },
                 new object[] { "Đóng gói", "BỘ", "KHOA", "*", 1, 0 } };
-            for (var i = 0; i < rows.Length; i++) for (var j = 0; j < 6; j++) b.Cell(i + 2, j < 5 ? j + 1 : 9).Value = XLCellValueOf(rows[i][j]);   // hao hụt ở cột 9
+            for (var i = 0; i < rows.Length; i++) for (var j = 0; j < 6; j++) b.Cell(i + 2, j switch { < 3 => j + 1, 3 => 6, 4 => 7, _ => 11 }).Value = XLCellValueOf(rows[i][j]);   // sau Mã NPL: Tên, ĐVT; hao hụt ở cột 11
         }, f);
         var res = ProductExcel.Import(f.C, f.Cust, "MH-NEW", "Mẫu mới", f.Grid, ms, new DateTime(2026, 1, 1));
         Assert.True(res.ProductCreated); Assert.Equal(2, res.VariantsAdded); Assert.Equal(4, res.BomVersions);
@@ -164,8 +164,8 @@ public class ProductExcelTests
         {
             var v = wb.Worksheet("Chủng loại"); v.Cell(2, 1).Value = "AO"; v.Cell(2, 4).Value = 1;
             var b = wb.Worksheet("BOM");
-            b.Cell(2, 1).Value = "Đóng gói"; b.Cell(2, 2).Value = "AO"; b.Cell(2, 3).Value = "KHOA"; b.Cell(2, 4).Value = "*"; b.Cell(2, 5).Value = 1;
-            b.Cell(3, 1).Value = "Tổ cắt"; b.Cell(3, 2).Value = "XX"; b.Cell(3, 3).Value = "KHONGCO"; b.Cell(3, 4).Value = "V:999"; b.Cell(3, 5).Value = 1;
+            b.Cell(2, 1).Value = "Đóng gói"; b.Cell(2, 2).Value = "AO"; b.Cell(2, 3).Value = "KHOA"; b.Cell(2, 6).Value = "*"; b.Cell(2, 7).Value = 1;
+            b.Cell(3, 1).Value = "Tổ cắt"; b.Cell(3, 2).Value = "XX"; b.Cell(3, 3).Value = "KHONGCO"; b.Cell(3, 6).Value = "V:999"; b.Cell(3, 7).Value = 1;
         }, f);
         var ex = Assert.Throws<BusinessException>(() => ProductExcel.Import(f.C, f.Cust, "MH-BAD", "x", f.Grid, ms, DateTime.Now));
         foreach (var s in new[] { "dòng 2: BOM Đóng gói phải áp dụng cho BỘ", "chủng loại XX không có", "KHONGCO", "V:999" }) Assert.Contains(s, ex.Message);

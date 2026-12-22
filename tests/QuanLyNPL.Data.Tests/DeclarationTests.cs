@@ -73,7 +73,7 @@ public class DeclarationTests
         Assert.Equal("Khách hàng: KH1", guide.Cell(1, 1).GetString());
         Assert.Equal("Chủng loại: QUAN", guide.Cell(3, 1).GetString());
         Assert.Equal("120/60", wb.Worksheet("DANH SÁCH SIZE").Cell(4, 1).GetString());
-        Assert.Equal(7, wb.Worksheet("BOM").LastColumnUsed()!.ColumnNumber());   // + part, qty, dim, dim_unit
+        Assert.Equal(9, wb.Worksheet("BOM").LastColumnUsed()!.ColumnNumber());   // Mã, Tên, ĐVT + size, qty, dim, dim_unit, part, hao hụt
     }
 
     [Fact]

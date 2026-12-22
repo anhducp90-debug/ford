@@ -63,4 +63,43 @@ public class StorekeeperTests
         Assert.Contains("1 phiếu NPL nháp còn treo", day.Filters[0]);
         Assert.DoesNotContain(rep.Daily(DateTime.Today.AddDays(-1)).Rows, r => (string)r[3]! == "NK1");
     }
+
+    [Fact]
+    public void ExcelTemplates_ShowCodeNameUnit_AndOldFilesStillRead()
+    {
+        using var f = new Fixture();
+        var mats = new Queries(f.C).Materials(f.Cust);
+        // phiếu nhập: Mã | Tên | ĐVT | Số lượng…, dòng trống có công thức tra tên / ĐVT
+        var ms = new MemoryStream(); ReceiptExcel.WriteTemplate(mats, ms); ms.Position = 0;
+        using (var wb = new XLWorkbook(ms))
+        {
+            var ws = wb.Worksheet(1);
+            var vai = ws.RowsUsed().Skip(1).First(r => r.Cell(1).GetString() == "VAI");
+            Assert.Equal((mats.First(m => m.Code == "VAI").Name, mats.First(m => m.Code == "VAI").Unit), (vai.Cell(2).GetString(), vai.Cell(3).GetString()));
+            var blank = mats.Count + 2;
+            Assert.Contains("VLOOKUP(A" + blank, ws.Cell(blank, 2).FormulaA1);
+        }
+        // BOM: Mã | Tên | ĐVT | Size…; dán / nhập file cũ (không có Tên, ĐVT) vẫn được
+        var bom = f.Bom.CreateBom(f.VAo, BomType.SanXuat);
+        var t = new MemoryStream(); BomExcel.WriteTemplate(f.C, bom, t); t.Position = 0;
+        using (var wb = new XLWorkbook(t))
+        {
+            var ws = wb.Worksheet("BOM");
+            Assert.Equal(new[] { "Mã NPL", "Tên NPL", "ĐVT tồn", "Size code" }, Enumerable.Range(1, 4).Select(c => ws.Cell(1, c).GetString()));
+            ws.Cell(2, 1).Value = "CHI"; ws.Cell(2, 4).Value = "*"; ws.Cell(2, 5).Value = 0.5;   // dòng có công thức ở cột Tên / ĐVT
+            var o = new MemoryStream(); wb.SaveAs(o); o.Position = 0;
+            var v = BomExcel.Import(f.Bom, bom, o, new DateTime(2026, 1, 1));
+            Assert.Equal(0.5m, Assert.Single(new Queries(f.C).BomLines(v)).Usage);
+        }
+        using (var old = new XLWorkbook())
+        {
+            var ws = old.AddWorksheet("BOM");
+            var h = new[] { "Mã NPL", "Size code", "Số lượng", "Kích thước", "Đơn vị kích thước", "Vị trí sử dụng", "Hao hụt %" };
+            for (var i = 0; i < h.Length; i++) ws.Cell(1, i + 1).Value = h[i];
+            ws.Cell(2, 1).Value = "CHI"; ws.Cell(2, 2).Value = "*"; ws.Cell(2, 3).Value = 0.7;
+            var o = new MemoryStream(); old.SaveAs(o); o.Position = 0;
+            var v = BomExcel.Import(f.Bom, bom, o, new DateTime(2026, 1, 2));
+            Assert.Equal(0.7m, Assert.Single(new Queries(f.C).BomLines(v)).Usage);
+        }
+    }
 }

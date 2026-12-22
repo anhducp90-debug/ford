@@ -900,3 +900,19 @@ Chủ dự án: "sidebar quá nhiều tab. Trùng lặp. Tinh gọn lại một 
    - Nút liên kết, cảnh báo, tra cứu mở bằng tên (`Go` / `Open`). Nếu màn là một thẻ thì mở màn gom đúng thẻ đó, menu không mọc thêm mục.
 5. Bản Lite có 5 phân hệ: Tổng quan · Đơn hàng · Kho thành phẩm · Thiết lập (2 mục gom) · Hệ thống.
 6. Chữ hướng dẫn trong phần mềm đổi đường dẫn "Danh mục & định mức ›" → "Thiết lập ›", "Quản trị ›" → "Hệ thống ›".
+
+## 67. Bố cục các màn còn lại + Excel mẫu có Mã / Tên / ĐVT (12/2026)
+
+Chủ dự án: "Làm tiếp bố cục các màn còn lại. File excel mẫu phải bao gồm cả mã NPL và tên NPL Đơn vị tính".
+
+1. **Khung phiếu cho các màn còn lại** (`Ui.Sheet`): đầu khung có nhãn trạng thái; hàng nút cuối khung chuyển xuống thanh thao tác ở đáy khung.
+   - Áp dụng: Trả NPL, Cấp bổ sung, Điều chuyển NPL dư, Xuất khác, Kiểm kê, Chuyển NPL giữa khách hàng, Lập đơn hàng, Điều chỉnh đơn (Số bộ mới).
+   - Nút lưu của Kiểm kê và Chuyển NPL tách khỏi hàng "Lý do" để nằm ở thanh thao tác.
+2. **Mọi file Excel mẫu có NPL đều có Mã NPL, Tên NPL, ĐVT tồn đứng cạnh nhau** (`NplColumns`):
+   - Phiếu nhập: Mã NPL | Tên NPL | ĐVT tồn | Số lượng | Đơn vị nhập | Hệ số.
+   - BOM: Mã NPL | Tên NPL | ĐVT tồn | Size code | Số lượng | Kích thước | Đơn vị kích thước | Vị trí sử dụng | Hao hụt %.
+   - Mã hàng (sheet BOM): Loại BOM | Áp dụng | Mã NPL | Tên NPL | ĐVT tồn | Size code | …
+   - Mẫu danh mục NPL và mẫu tổng vật tư đã có sẵn ba cột này.
+   - Dòng đã có NPL ghi sẵn tên và ĐVT. Dòng trống có công thức tra từ sheet danh sách NPL: gõ mã là hiện tên và ĐVT; gõ sai mã thì hiện "(không có mã này)".
+   - Khi đọc lại, phần mềm lấy theo Mã NPL; Tên và ĐVT chỉ để đối chiếu.
+   - File theo mẫu cũ (không có hai cột này) vẫn nhập được. Dán BOM từ Excel nhận cả dạng mới (9 cột) lẫn dạng cũ.

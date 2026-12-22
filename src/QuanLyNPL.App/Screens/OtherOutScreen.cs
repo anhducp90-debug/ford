@@ -48,7 +48,7 @@ public sealed class OtherOutScreen : Screen
             .Select(m => new Opt<string>($"{m.Code} – {m.Name} ({m.Unit}) · tồn {Ui.N(X.Stock.OnHand(m.Code))}", m.Code)).ToList();
         var editor = new LinesEditor(_lines, mats, "Số lượng xuất");
         return Ui.Col(
-            Ui.Card(editing ? $"Phiếu nháp {_sel!.DocNo}" : "Phiếu xuất khác mới",
+            Ui.Sheet(editing ? $"Phiếu nháp {_sel!.DocNo}" : "Phiếu xuất khác mới", editing ? "Nháp – chưa ghi sổ" : "Đang lập", editing ? "warn" : "muted",
                 Ui.Row(Ui.Label("Loại xuất", true), kind, Ui.Label("Khách hàng", true), custCb, Ui.Label("Số phiếu", true), no, Ui.Label("Ngày chứng từ", true), date),
                 Ui.Row(Ui.Label(NeedsReason(_kind) ? "Lý do" : "Ghi chú", NeedsReason(_kind)), note,
                     Ui.Label("Nơi nhận"), Ui.Combo(DocText.PlaceOpts(false), _toPlace, 240, v => _toPlace = v)),

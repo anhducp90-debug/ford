@@ -71,10 +71,10 @@ public class BomFlatTests
         var ms = new MemoryStream(); ProductExcel.WriteTemplate(ms, f.Cat.ProductSizeItems(f.Prod), new Queries(f.C).Materials()); ms.Position = 0;
         using var wb = new XLWorkbook(ms);
         var b = wb.Worksheet("BOM");
-        Assert.Equal(new[] { "Mã NPL", "Size code", "Số lượng", "Kích thước", "Đơn vị kích thước", "Vị trí sử dụng" }, Enumerable.Range(3, 6).Select(c => b.Cell(1, c).GetString()));
+        Assert.Equal(new[] { "Mã NPL", "Tên NPL", "ĐVT tồn", "Size code", "Số lượng", "Kích thước", "Đơn vị kích thước", "Vị trí sử dụng" }, Enumerable.Range(3, 8).Select(c => b.Cell(1, c).GetString()));
         wb.Worksheet("Chủng loại").Row(2).Clear();
         object[][] rows = { new object[] { "Sản xuất", "AO", "KC5", "*", 2, 29, "cm", "Túi sườn", 3 }, new object[] { "Sản xuất", "AO", "MATMEO", "*", 2, "", "", "Gấu" } };
-        for (var i = 0; i < rows.Length; i++) for (var j = 0; j < rows[i].Length; j++) b.Cell(i + 2, j + 1).Value = rows[i][j] is string s ? s : Convert.ToDouble(rows[i][j]);
+        for (var i = 0; i < rows.Length; i++) for (var j = 0; j < rows[i].Length; j++) b.Cell(i + 2, j < 3 ? j + 1 : j + 3).Value = rows[i][j] is string s ? s : Convert.ToDouble(rows[i][j]);   // bỏ qua Tên NPL, ĐVT
         var o = new MemoryStream(); wb.SaveAs(o); o.Position = 0;
         ProductExcel.Import(f.C, f.Cust, "MH1", "x", 0, o, new DateTime(2026, 1, 1));
         var vid = new Queries(f.C).BomVersions(f.Bom.Find(f.VAo, BomType.SanXuat)!.Value).First().Id;

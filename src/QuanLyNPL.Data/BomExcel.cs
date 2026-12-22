@@ -36,20 +36,28 @@ public static class BomExcel
     {
         using var wb = new XLWorkbook();
         var ws = wb.AddWorksheet("BOM");
-        for (var i = 0; i < BomFlat.Headers.Length; i++) ws.Cell(1, i + 1).SetValue(BomFlat.Headers[i]).Style.Font.Bold = true;
+        // Mã NPL | Tên NPL | ĐVT tồn | Size code | Số lượng | Kích thước | Đơn vị kích thước | Vị trí sử dụng | Hao hụt %
+        ws.Cell(1, 1).SetValue(BomFlat.Headers[0]).Style.Font.Bold = true;
+        NplColumns.Head(ws, 1);
+        for (var i = 1; i < BomFlat.Headers.Length; i++) ws.Cell(1, i + 3).SetValue(BomFlat.Headers[i]).Style.Font.Bold = true;
+        var info = (materials ?? Enumerable.Empty<(string code, string name, string unit)>()).GroupBy(m => m.code).ToDictionary(g => g.Key, g => g.First());
         var r = 2;
         foreach (var x in rows ?? Enumerable.Empty<BomFlatRow>())
         {
-            ws.Cell(r, 1).SetValue(x.Material); ws.Cell(r, 2).SetValue(x.Sizes); ws.Cell(r, 3).SetValue(x.Qty);
-            if (x.Dim is decimal d) { ws.Cell(r, 4).SetValue(d); ws.Cell(r, 5).SetValue(x.DimUnit); }
-            ws.Cell(r, 6).SetValue(x.Part); if (x.Waste != 0) ws.Cell(r, 7).SetValue(x.Waste);
+            ws.Cell(r, 1).SetValue(x.Material);
+            NplColumns.Values(ws, r, 1, info.TryGetValue(x.Material, out var mi) ? mi.name : "", info.TryGetValue(x.Material, out var mu) ? mu.unit : "");
+            ws.Cell(r, 4).SetValue(x.Sizes); ws.Cell(r, 5).SetValue(x.Qty);
+            if (x.Dim is decimal d) { ws.Cell(r, 6).SetValue(d); ws.Cell(r, 7).SetValue(x.DimUnit); }
+            ws.Cell(r, 8).SetValue(x.Part); if (x.Waste != 0) ws.Cell(r, 9).SetValue(x.Waste);
             r++;
         }
-        ws.Columns().AdjustToContents(); ws.Column(2).Width = Math.Min(ws.Column(2).Width, 60);
+        ws.Columns().AdjustToContents(); ws.Column(2).Width = Math.Min(Math.Max(ws.Column(2).Width, 18), 40); ws.Column(4).Width = Math.Min(Math.Max(ws.Column(4).Width, 14), 60);
+        if (materials is not null) NplColumns.Formulas(ws, 1, r, "DANH SÁCH NPL");   // sau khi giãn cột (giãn cột trên ô công thức rất chậm)
         var g = wb.AddWorksheet("HƯỚNG DẪN");
         var guide = new[] {
             $"Khách hàng: {customer}", $"Mã hàng: {product}", $"Chủng loại: {variant}", $"BOM: {bomName}", "",
-            "MỖI DÒNG MỘT ĐỊNH MỨC: Mã NPL | Size code | Số lượng | Kích thước | Đơn vị kích thước | Vị trí sử dụng | Hao hụt % (tùy chọn).",
+            "MỖI DÒNG MỘT ĐỊNH MỨC: Mã NPL | Tên NPL | ĐVT tồn | Size code | Số lượng | Kích thước | Đơn vị kích thước | Vị trí sử dụng | Hao hụt % (tùy chọn).",
+            "Tên NPL và ĐVT tồn chỉ để đối chiếu: gõ Mã NPL là tự hiện (lấy từ sheet DANH SÁCH NPL); khi nhập lại phần mềm lấy theo Mã NPL.",
             "Size code: một size (vd. 52/182), nhiều size cùng số liệu cách nhau bằng ; (vd. 50/182;52/182), * = mọi size, V:52 = mọi chiều cao của vóc 52, C:182 = mọi vóc của chiều cao 182.",
             "Có Kích thước: định mức = Số lượng × Kích thước quy về ĐVT tồn (vd. 2 × 29 cm = 0,58 m). NPL tồn theo cái: định mức = Số lượng, kích thước để mô tả (vd. khóa 1 cái × 61 cm).",
             "Không có Kích thước: Số lượng chính là định mức theo ĐVT tồn (vd. ke viền 12,97 m; mắt mèo 2 cái). Để trống Đơn vị kích thước.",
@@ -86,22 +94,24 @@ public static class BomExcel
     static (List<BomLineInput> lines, List<int> rows, List<string> errors) ReadFlat(IXLWorksheet ws)
     {
         var errors = new List<string>(); var flat = new List<(int, BomFlatRow)>();
+        var o = NplColumns.Offset(ws, 1);   // file mẫu mới: B, C = Tên NPL, ĐVT tồn (chỉ đối chiếu)
+        int Col(int c) => c == 1 ? 1 : c + o;
         for (var i = 0; i < 6; i++)
         {
-            var h = ws.Cell(1, i + 1).GetString().Trim();
+            var h = ws.Cell(1, Col(i + 1)).GetString().Trim();
             if (!h.StartsWith(BomFlat.Headers[i], StringComparison.OrdinalIgnoreCase)) errors.Add($"Cột {i + 1} phải là '{BomFlat.Headers[i]}' (đang là '{h}'). Hãy dùng file mẫu mới.");
         }
         if (errors.Count > 0) return (new(), new(), errors);
         var last = ws.LastRowUsed()?.RowNumber() ?? 1;
         for (var r = 2; r <= last; r++)
         {
-            if (Enumerable.Range(1, 7).All(c => ws.Cell(r, c).IsEmpty())) continue;
-            string S(int col) => ws.Cell(r, col).GetString().Trim();
-            if (!TryNum(ws.Cell(r, 3), out var qty)) { errors.Add($"Dòng {r}: số lượng không phải số."); continue; }
+            if (Enumerable.Range(1, 7).All(c => ws.Cell(r, Col(c)).IsEmpty())) continue;   // cột Tên / ĐVT có công thức: không tính
+            string S(int col) => ws.Cell(r, Col(col)).GetString().Trim();
+            if (!TryNum(ws.Cell(r, Col(3)), out var qty)) { errors.Add($"Dòng {r}: số lượng không phải số."); continue; }
             decimal? dim = null;
-            if (!ws.Cell(r, 4).IsEmpty()) { if (TryNum(ws.Cell(r, 4), out var d)) dim = d; else { errors.Add($"Dòng {r}: kích thước không phải số."); continue; } }
+            if (!ws.Cell(r, Col(4)).IsEmpty()) { if (TryNum(ws.Cell(r, Col(4)), out var d)) dim = d; else { errors.Add($"Dòng {r}: kích thước không phải số."); continue; } }
             var waste = 0m;
-            if (!ws.Cell(r, 7).IsEmpty() && !TryNum(ws.Cell(r, 7), out waste)) { errors.Add($"Dòng {r}: hao hụt không phải số."); continue; }
+            if (!ws.Cell(r, Col(7)).IsEmpty() && !TryNum(ws.Cell(r, Col(7)), out waste)) { errors.Add($"Dòng {r}: hao hụt không phải số."); continue; }
             flat.Add((r, new BomFlatRow(S(1), S(2), qty, dim, S(5).Length > 0 ? S(5) : null, S(6), waste)));
         }
         var (lines, rows, errs) = BomFlat.ToLines(flat);
