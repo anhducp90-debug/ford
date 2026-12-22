@@ -51,7 +51,7 @@ public sealed class ReportScreen : Screen
     protected override Control Build()
     {
         var filters = Ui.Row();
-        Control F(string label, Control c) => new StackPanel { Spacing = 3, Margin = new Avalonia.Thickness(0, 0, 12, 8), Children = { Ui.Text(label, Ui.Muted), c } };
+        Control F(string label, Control c) => Ui.Field(label, c);
         DatePickerFilter();
         void DatePickerFilter()
         {

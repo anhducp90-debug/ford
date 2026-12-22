@@ -100,6 +100,16 @@ static class Theme
             (ContentPresenter.BackgroundProperty, B("#0D1729")), (ContentPresenter.ForegroundProperty, white)));
         styles.Add(S<Button>(x => x.OfType<Button>().Class("primary").Class(":disabled").Template().OfType<ContentPresenter>(),
             (ContentPresenter.BackgroundProperty, B("#C9CED8")), (ContentPresenter.ForegroundProperty, B("#5B6475"))));
+        // nút phụ bị tắt: nền phấn, chữ xám (không dùng màu mặc định của Fluent)
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("sec").Class(":disabled").Template().OfType<ContentPresenter>(),
+            (ContentPresenter.BackgroundProperty, B("#F5F4F0")), (ContentPresenter.BorderBrushProperty, B("#E7E4DC")), (ContentPresenter.ForegroundProperty, B("#98A2B3"))));
+        // nút nguy hiểm: giữ chữ đỏ khi rê chuột / nhấn, nền đỏ nhạt khi rê chuột
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("danger").Class(":pointerover").Template().OfType<ContentPresenter>(),
+            (ContentPresenter.BackgroundProperty, B("#FBE9E7")), (ContentPresenter.BorderBrushProperty, B("#E8B4AE")), (ContentPresenter.ForegroundProperty, B("#BE3228"))));
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("danger").Class(":pressed").Template().OfType<ContentPresenter>(),
+            (ContentPresenter.BackgroundProperty, B("#F6D5D1")), (ContentPresenter.ForegroundProperty, B("#BE3228"))));
+        // đang xử lý (BtnAsync): mờ nhẹ
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("busy"), (Visual.OpacityProperty, 0.7)));
         // nút trong suốt (biểu tượng trên thanh trên)
         styles.Add(S<Button>(x => x.OfType<Button>().Class("ghost"), (Button.BackgroundProperty, Brushes.Transparent), (Button.BorderThicknessProperty, new Thickness(0)), (Button.ForegroundProperty, navy)));
         styles.Add(S<Button>(x => x.OfType<Button>().Class("ghost").Class(":pointerover").Template().OfType<ContentPresenter>(),

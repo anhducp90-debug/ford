@@ -58,3 +58,24 @@ Một phông Inter (đủ Việt, Nga). Tiêu đề trang 22 đậm; tiêu đề
 - **Bảng** (`FilterGrid`): nền trắng, tiêu đề cột nền phấn, kẻ ngang `Line`, kẻ dọc rất nhạt, cột số căn phải, số âm đỏ, cột trạng thái là nhãn màu; thanh công cụ: tìm, số dòng, Xuất Excel / PDF, Cột.
 - **Thông báo** (`Ui.Banner`): nền nhạt theo mức + biểu tượng tròn (i / ! / ✓).
 - **Cửa sổ nổi**: nền trắng bo 14, lớp phủ tối, đóng bằng ✕ / Esc / bấm ra ngoài.
+
+## 3. Đợt hoàn thiện theo giai đoạn (12/2026)
+
+### Giai đoạn 1 – Khảo sát: danh sách vấn đề
+| # | Mức | Phạm vi | Vấn đề | Xử lý |
+|---|---|---|---|---|
+| 1 | Cao | Mọi nút nguy hiểm | Rê chuột vào nút "Xóa…" thì chữ đỏ thành xanh mực, mất dấu hiệu nguy hiểm | GĐ2 – đã sửa |
+| 2 | Cao | Mọi bảng | Dòng cao ~33 px, đệm ô 6 × 3: ít dòng trên một màn | GĐ2 – dòng 30 px, đệm 8 × 2 |
+| 3 | TB | Nút phụ bị tắt | Dùng màu mặc định của Fluent, lệch tông Denim & Chalk | GĐ2 – nền phấn, chữ xám |
+| 4 | TB | Bộ lọc (báo cáo, Tổng quan, Hệ thống) | Nhãn lọc 13,5 – khác nhãn biểu mẫu 12,5 | GĐ2 – dùng chung `Ui.Field` |
+| 5 | TB | Nút chạy lâu (xuất file, lưu) | Không có dấu hiệu "đang xử lý" | GĐ2 – con trỏ chờ + mờ nhẹ, hành vi giữ nguyên |
+| 6 | TB | Hộp thoại xác nhận / thông báo | Phông, màu tiêu đề, lề chưa theo hệ thống | GĐ2 – phông Inter, tiêu đề mực denim, lề 24 |
+| 7 | TB | Báo cáo nhiều bộ lọc | Bộ lọc xuống dòng lẻ (vd. "Nhóm NPL" một mình dòng 2) | GĐ3 |
+| 8 | Thấp | Nhiều màn | Mô tả đầu trang dài 2 dòng | GĐ3 – rút gọn chữ hiển thị (đủ ở chú thích) |
+| 9 | Thấp | Bảng nhiều cột số | Tiêu đề cột xuống 3 dòng ("Khả dụng hiện tại") | GĐ3 – xem lại độ rộng cột số |
+| 10 | Thấp | Màn trống (Chi tiết đơn khi chưa chọn, Cân đối tổ ít dữ liệu) | Khoảng trống lớn, chỉ một thông báo | GĐ3 |
+
+**Ghi nhận thuộc nghiệp vụ (không tự sửa)**: nút chạy lâu vẫn bấm được lần nữa trong lúc đang xử lý (có thể tạo hai lần cùng thao tác nếu bấm liên tiếp nhanh). Đổi thành "khóa nút khi đang xử lý" là thay đổi hành vi – chờ chủ dự án quyết.
+
+### Giai đoạn 2 – Thành phần dùng chung đã cải tiến
+`Ui.Btn` (lớp `danger`), `Ui.BtnAsync` (lớp `busy`), `Ui.Field` (mới, thay 3 hàm nhãn lọc riêng), `FilterGrid` (chiều cao dòng, đệm ô, nhãn trạng thái), `Dialog` (hộp thoại), `App.Theme` (nút phụ bị tắt, nút nguy hiểm rê chuột / nhấn, trạng thái đang xử lý).

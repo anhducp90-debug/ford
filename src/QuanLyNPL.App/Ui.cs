@@ -89,6 +89,10 @@ public static class Ui
     public static TextBlock Text(string t, IBrush? fg = null, bool bold = false) =>
         new() { Text = t, Foreground = fg ?? Ink, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
 
+    /// <summary>Ô bộ lọc / ô nhập có nhãn phía trên (cùng cỡ chữ, màu với nhãn biểu mẫu) – dùng chung cho bộ lọc báo cáo, Tổng quan, Hệ thống.</summary>
+    public static Control Field(string label, Control c) => new StackPanel { Spacing = 3, Margin = new Thickness(0, 0, 12, 8), VerticalAlignment = VerticalAlignment.Bottom,
+        Children = { new TextBlock { Text = label, Foreground = Muted, FontSize = 12.5 }, c } };
+
     /// <summary>Nhãn của một ô nhập. Trong Ui.Row nhãn được ghép với điều khiển ngay sau nó thành một ô (nhãn ở trên) để không bị tách khi xuống dòng.</summary>
     public static Control Label(string t, bool required = false)
     {
@@ -110,7 +114,7 @@ public static class Ui
         var b = new Button { Content = text, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(14, 7) };
         b.Classes.Add(primary ? "primary" : "sec");   // màu: style trong App.Theme (chính = teal, phụ = trắng viền, có hover)
         if (primary) b.FontWeight = FontWeight.SemiBold;
-        if (danger) b.Foreground = Bad;
+        if (danger) { b.Foreground = Bad; b.Classes.Add("danger"); }   // giữ chữ đỏ cả khi rê chuột / nhấn (style trong App.Theme)
         b.Click += (_, _) => onClick();
         return b;
     }
@@ -118,7 +122,11 @@ public static class Ui
     public static Button BtnAsync(string text, Func<Task> onClick, bool primary = false, bool danger = false)
     {
         var b = Btn(text, () => { }, primary, danger);
-        b.Click += async (_, _) => await TryAsync(onClick);
+        b.Click += async (_, _) =>
+        {   // đang xử lý (xuất file, lưu…): con trỏ chờ + mờ nhẹ – chỉ để thấy, hành vi giữ nguyên
+            b.Classes.Add("busy"); var cur = b.Cursor; b.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Wait);
+            try { await TryAsync(onClick); } finally { b.Classes.Remove("busy"); b.Cursor = cur; }
+        };
         return b;
     }
 
@@ -605,14 +613,14 @@ public static class Dialog
     static Window Make(string title, string message) => new()
     {
         Title = title, Width = 520, SizeToContent = SizeToContent.Height, MaxHeight = 640, CanResize = false,
-        WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Ui.Surface,
+        WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Ui.Surface, FontFamily = Ui.AppFont, FontSize = 13.5,
         Content = new StackPanel
         {
-            Margin = new Thickness(20), Spacing = 14,
+            Margin = new Thickness(24, 20, 24, 18), Spacing = 14,
             Children =
             {
-                new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.Bold, Foreground = Ui.Ink },
-                new ScrollViewer { MaxHeight = 440, Content = new SelectableTextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Ink } }
+                new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.Bold, Foreground = Ui.Navy },
+                new ScrollViewer { MaxHeight = 440, Content = new SelectableTextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Ink, LineHeight = 20 } }
             }
         }
     };

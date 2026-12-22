@@ -88,7 +88,7 @@ public sealed class FilterGrid
             GridLinesVisibility = DataGridGridLinesVisibility.All, HeadersVisibility = DataGridHeadersVisibility.Column,
             MaxHeight = maxHeight, MinHeight = 60, SelectionMode = DataGridSelectionMode.Single, BorderBrush = Ui.Line, BorderThickness = new Thickness(1),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalGridLinesBrush = Ui.Line, VerticalGridLinesBrush = Brush.Parse("#F1EFE9"),
-            Background = Ui.Surface, RowBackground = Ui.Surface, CornerRadius = new CornerRadius(10)
+            Background = Ui.Surface, RowBackground = Ui.Surface, CornerRadius = new CornerRadius(10), RowHeight = 30   // dòng gọn: nhiều dữ liệu trên một màn, vẫn dễ đọc
         };
         ScrollViewer.SetAllowAutoHide(_dg, false);   // thanh cuộn ngang chiếm chỗ riêng, không vẽ đè lên dòng cuối
         for (var i = 0; i < headers.Count; i++)
@@ -103,7 +103,7 @@ public sealed class FilterGrid
                     {
                         [!TextBlock.TextProperty] = new Binding($"C[{idx}]"),
                         HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-                        VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 3), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis
+                        VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 2), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis
                     };
                     if (IsLongText(headers[idx])) tb[!ToolTip.TipProperty] = new Binding($"C[{idx}]");
                     if (right) tb[!TextBlock.ForegroundProperty] = new Binding($"C[{idx}]") { Converter = NegConv };   // số âm (thiếu, khả dụng âm) tô đỏ
@@ -364,7 +364,7 @@ public sealed class FilterGrid
         return new Border
         {
             [!Border.BackgroundProperty] = new Binding($"C[{idx}]") { Converter = conv },
-            CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 1), Margin = new Thickness(6, 3), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 1), Margin = new Thickness(6, 2), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
             [!ToolTip.TipProperty] = new Binding($"C[{idx}]"),
             Child = new TextBlock { [!TextBlock.TextProperty] = new Binding($"C[{idx}]"), [!TextBlock.ForegroundProperty] = new Binding($"C[{idx}]") { Converter = fg }, FontSize = 12.5, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis }
         };

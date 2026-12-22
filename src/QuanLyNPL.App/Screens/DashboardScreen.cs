@@ -92,7 +92,7 @@ public sealed class DashboardScreen : Screen
         return col;
     }
 
-    static Control F(string label, Control c) => new StackPanel { Spacing = 3, Children = { Ui.Text(label, Ui.Muted), c } };
+    static Control F(string label, Control c) => Ui.Field(label, c);
 
     static Control Tile(Alert x)
     {
