@@ -182,7 +182,10 @@ public sealed class FilterGrid
         btn.Click += (_, _) => OpenFilter(c, btn);
         _filterBtns.Add(btn);
         var panel = new DockPanel { LastChildFill = true, Background = Brushes.Transparent };
-        DockPanel.SetDock(btn, Dock.Right);
+        // cột số: tiêu đề căn phải thẳng mép số liệu (nút lọc sang trái); cột chữ: căn trái
+        var num = _numeric.Contains(c);
+        DockPanel.SetDock(btn, num ? Dock.Left : Dock.Right);
+        if (num) { btn.Margin = new Thickness(0, 0, 2, 0); text.HorizontalAlignment = HorizontalAlignment.Right; text.TextAlignment = TextAlignment.Right; text.Margin = new Thickness(0, 0, 6, 0); }
         panel.Children.Add(btn); panel.Children.Add(text);
         text.PointerPressed += (_, e) =>
         {
@@ -364,9 +367,9 @@ public sealed class FilterGrid
         return new Border
         {
             [!Border.BackgroundProperty] = new Binding($"C[{idx}]") { Converter = conv },
-            CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 1), Margin = new Thickness(6, 2), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2), Margin = new Thickness(6, 2), HorizontalAlignment = HorizontalAlignment.Left, MinHeight = 20, VerticalAlignment = VerticalAlignment.Center,
             [!ToolTip.TipProperty] = new Binding($"C[{idx}]"),
-            Child = new TextBlock { [!TextBlock.TextProperty] = new Binding($"C[{idx}]"), [!TextBlock.ForegroundProperty] = new Binding($"C[{idx}]") { Converter = fg }, FontSize = 12.5, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis }
+            Child = new TextBlock { [!TextBlock.TextProperty] = new Binding($"C[{idx}]"), [!TextBlock.ForegroundProperty] = new Binding($"C[{idx}]") { Converter = fg }, FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis }
         };
     });
 

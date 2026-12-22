@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
@@ -150,6 +151,11 @@ static class Theme
             (ComboBox.BorderBrushProperty, field), (ComboBox.BackgroundProperty, Brushes.White)));
         styles.Add(S<CalendarDatePicker>(x => x.OfType<CalendarDatePicker>(), (CalendarDatePicker.CornerRadiusProperty, new CornerRadius(8)),
             (CalendarDatePicker.BorderBrushProperty, field), (CalendarDatePicker.BackgroundProperty, Brushes.White)));
+        // Căn hàng: mọi điều khiển một dòng cao đúng 34 px – ô ngày (ô chữ bên trong không cộng thêm viền), ô đánh dấu / nút chọn trong hàng ô nhập
+        styles.Add(S<CalendarDatePicker>(x => x.OfType<CalendarDatePicker>(), (Layoutable.HeightProperty, 34.0), (CalendarDatePicker.PaddingProperty, new Thickness(10, 0, 4, 0))));
+        styles.Add(S<TextBox>(x => x.OfType<CalendarDatePicker>().Template().OfType<TextBox>(), (TextBox.MinHeightProperty, 32.0), (TextBox.PaddingProperty, new Thickness(0, 6))));
+        styles.Add(S<CheckBox>(x => x.OfType<WrapPanel>().Class("ui-row").Descendant().OfType<CheckBox>(), (Layoutable.MinHeightProperty, 34.0)));
+        styles.Add(S<RadioButton>(x => x.OfType<WrapPanel>().Class("ui-row").Descendant().OfType<RadioButton>(), (Layoutable.MinHeightProperty, 34.0)));
         styles.Add(S<Expander>(x => x.OfType<Expander>(), (Expander.CornerRadiusProperty, new CornerRadius(10)), (Expander.BorderBrushProperty, B("#E7E4DC")),
             (Expander.BackgroundProperty, B("#FBFAF7"))));
 
@@ -157,7 +163,8 @@ static class Theme
         styles.Add(S<Avalonia.Controls.DataGridColumnHeader>(x => x.OfType<Avalonia.Controls.DataGridColumnHeader>(),
             (Avalonia.Controls.DataGridColumnHeader.PaddingProperty, new Thickness(8, 4, 2, 4)), (Avalonia.Layout.Layoutable.MinWidthProperty, 0.0),
             (Avalonia.Controls.DataGridColumnHeader.BackgroundProperty, B("#F8F7F3")), (Avalonia.Controls.DataGridColumnHeader.ForegroundProperty, B("#667085")),
-            (Avalonia.Controls.DataGridColumnHeader.FontSizeProperty, 12.0), (Avalonia.Controls.DataGridColumnHeader.FontWeightProperty, FontWeight.SemiBold)));
+            (Avalonia.Controls.DataGridColumnHeader.FontSizeProperty, 12.0), (Avalonia.Controls.DataGridColumnHeader.FontWeightProperty, FontWeight.SemiBold),
+            (Avalonia.Controls.DataGridColumnHeader.HorizontalContentAlignmentProperty, Avalonia.Layout.HorizontalAlignment.Stretch)));
         styles.Add(S<Avalonia.Controls.DataGridColumnHeader>(x => x.OfType<Avalonia.Controls.DataGridColumnHeader>().Template().Name("SortIcon"),
             (Visual.IsVisibleProperty, false)));
     }

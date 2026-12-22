@@ -79,3 +79,13 @@ Một phông Inter (đủ Việt, Nga). Tiêu đề trang 22 đậm; tiêu đề
 
 ### Giai đoạn 2 – Thành phần dùng chung đã cải tiến
 `Ui.Btn` (lớp `danger`), `Ui.BtnAsync` (lớp `busy`), `Ui.Field` (mới, thay 3 hàm nhãn lọc riêng), `FilterGrid` (chiều cao dòng, đệm ô, nhãn trạng thái), `Dialog` (hộp thoại), `App.Theme` (nút phụ bị tắt, nút nguy hiểm rê chuột / nhấn, trạng thái đang xử lý).
+
+### Giai đoạn 3 – Visual Order – Data Precision (đợt 1)
+Nguyên tắc: thẳng hàng, cân đối, nhất quán, nhóm rõ, số liệu chính xác, tối giản, dự đoán được.
+
+- **Phép đo căn hàng tự động** (`AlignAudit` trong UiSmoke): mọi hàng ô nhập (`Ui.Row`, lớp `ui-row`) – ô nhập, ô chọn, ô ngày, ô đánh dấu, nút cùng dòng phải cao bằng nhau và thẳng đáy (lệch ≤ 1,5 px). Kết quả ghi `can_hang.txt`, in "CĂN HÀNG".
+  - Lần đo đầu: 22 chỗ lệch ở 21 màn – ô ngày cao 36 px (khác 34), ô đánh dấu 32 px.
+  - Đã sửa trong kiểu dáng chung: mọi điều khiển một dòng cao đúng **34 px** (ô ngày: ô chữ bên trong 32 + viền; ô đánh dấu / nút chọn trong hàng ô nhập 34) → **0 chỗ lệch**.
+- **Cột số**: số liệu căn phải và **tiêu đề cột số cũng căn phải** thẳng mép số (nút lọc ▾ chuyển sang trái tiêu đề); cột chữ căn trái. Bảng nhập thực cấp (phiếu nháp cấp phát): 4 cột số căn phải cả tiêu đề lẫn số.
+- **Nhãn trạng thái một kích thước** cho bảng, đầu khung, danh sách việc: cỡ 12 đậm vừa, đệm 8 × 2, bo 10, cao tối thiểu 20.
+- **Ô ngày 156 px** (đủ dd/mm/yyyy + biểu tượng): bộ lọc báo cáo (Từ ngày, Đến ngày, Khách hàng, Mã NPL, Nhóm NPL) nằm trên một dòng ở 1366 px, không còn ô lẻ xuống dòng.

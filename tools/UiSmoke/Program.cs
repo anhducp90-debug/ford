@@ -38,6 +38,7 @@ var docRoot = Path.Combine(outDir, "tai_lieu"); x.Company.ExportRoot = docRoot; 
 
 var errors = new List<string>();
 var layout = new List<string>();
+var align = new List<string>();
 for (var m = 0; m < MainWindow.Modules.Length; m++)
     for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++)
     {
@@ -48,6 +49,7 @@ for (var m = 0; m < MainWindow.Modules.Length; m++)
         var texts = w.GetVisualDescendantsTexts();
         if (texts.Any(t => t.StartsWith("Không hiển thị được màn hình"))) errors.Add(name + ": " + texts.First(t => t.StartsWith("Không hiển thị")));
         foreach (var o in LayoutAudit(w)) layout.Add($"{name}: {o}");
+        foreach (var o in AlignAudit(w)) align.Add($"{name}: {o}");
         Console.WriteLine("ok " + name);
     }
 // ---------- Thao tác thật trên giao diện ----------
@@ -1150,12 +1152,44 @@ Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains
     Edition.IsLite = false; Edition.IsAdmin = true; Edition.Apply();
 }
 
+File.WriteAllLines(Path.Combine(outDir, "can_hang.txt"), align);
+Console.WriteLine(align.Count == 0 ? "CĂN HÀNG: thẳng hàng" : $"CĂN HÀNG: {align.Count} chỗ lệch (xem can_hang.txt)");
 Console.WriteLine(layout.Count == 0 ? "BỐ CỤC: không có điều khiển tràn khung" : $"BỐ CỤC: {layout.Count} điều khiển tràn khung (xem bo_cuc.txt)");
 if (Environment.GetEnvironmentVariable("QLNPL_SMOKE_STRICT_LAYOUT") == "1") errors.AddRange(layout.Select(l => "TRÀN: " + l));
 Console.WriteLine(errors.Count == 0 ? "KHÔNG CÓ LỖI" : "LỖI:\n" + string.Join("\n", errors));
 return errors.Count == 0 ? 0 : 1;
 
 // Điều khiển nằm ngoài vùng nhìn của màn hình (bị cắt bên phải) – không tính phần trong bảng/khung có cuộn ngang riêng.
+/// <summary>
+/// Căn hàng (Visual Order – Data Precision): trong mỗi hàng ô nhập (Ui.Row), các ô nhập / ô chọn / ô ngày / nút cùng dòng
+/// phải cao bằng nhau và thẳng đáy (sai lệch ≤ 1,5 px).
+/// </summary>
+static List<string> AlignAudit(Window w)
+{
+    var res = new List<string>();
+    var screen = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<Screen>().FirstOrDefault();
+    if (screen is null) return res;
+    foreach (var row in Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(screen).OfType<WrapPanel>().Where(p => p.Classes.Contains("ui-row") && p.IsEffectivelyVisible))
+    {
+        var items = new List<Control>();
+        foreach (var ch in row.Children.Where(c => c.IsVisible))
+        {
+            var c = ch is StackPanel sp && sp.Children.Count == 2 ? sp.Children[1] : ch;   // ô có nhãn phía trên: lấy điều khiển
+            if (c is TextBox { AcceptsReturn: false } or ComboBox or CalendarDatePicker or Button) items.Add(c);
+        }
+        if (items.Count < 2) continue;
+        var pos = items.Select(c => (c, p: c.TranslatePoint(new Point(0, 0), row))).Where(x => x.p is not null).Select(x => (x.c, top: x.p!.Value.Y, h: x.c.Bounds.Height)).ToList();
+        foreach (var line in pos.GroupBy(x => Math.Round((x.top + x.h) / 24)))   // cùng dòng (theo đáy)
+        {
+            var l = line.ToList(); if (l.Count < 2) continue;
+            var hs = l.Select(x => x.h).ToList(); var bs = l.Select(x => x.top + x.h).ToList();
+            if (hs.Max() - hs.Min() > 1.5) res.Add("lệch chiều cao: " + string.Join(", ", l.Select(x => $"{x.c.GetType().Name} \"{Describe(x.c)}\" {Math.Round(x.h, 1)}")));
+            else if (bs.Max() - bs.Min() > 1.5) res.Add("lệch đáy: " + string.Join(", ", l.Select(x => $"{x.c.GetType().Name} \"{Describe(x.c)}\" {Math.Round(x.top + x.h, 1)}")));
+        }
+    }
+    return res.Distinct().Take(10).ToList();
+}
+
 static List<string> LayoutAudit(Window w)
 {
     var res = new List<string>();

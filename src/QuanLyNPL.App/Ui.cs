@@ -137,6 +137,7 @@ public static class Ui
     public static WrapPanel Row(params Control?[] items)
     {
         var w = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        w.Classes.Add("ui-row");   // hàng ô nhập (kiểm thử căn hàng)
         var list = items.Where(i => i is not null).Cast<Control>().ToList();
         for (var k = 0; k < list.Count; k++)
         {
@@ -280,8 +281,9 @@ public static class Ui
     public static Border Chip(string text, string kind)
     {
         var (bg, fg) = kind switch { "ok" => (OkSoft, Ok), "bad" => (BadSoft, Bad), "warn" => (WarnSoft, Warn), _ => (Surface2, Muted) };
-        return new Border { Background = bg, CornerRadius = new CornerRadius(20), Padding = new Thickness(10, 2), VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = text, Foreground = fg, FontSize = 12, FontWeight = FontWeight.SemiBold } };
+        // nhãn trạng thái: một kích thước cho cả bảng, đầu khung, danh sách việc (cỡ 12, đậm vừa, đệm 8 × 2, bo 10)
+        return new Border { Background = bg, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2), VerticalAlignment = VerticalAlignment.Center, MinHeight = 20,
+            Child = new TextBlock { Text = text, Foreground = fg, FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center } };
     }
 
     // ---------- Chọn ----------
@@ -304,7 +306,7 @@ public static class Ui
 
     public static CalendarDatePicker DateBox(DateTime? value = null)
     {
-        var d = new CalendarDatePicker { SelectedDate = value, Width = 176, MinWidth = 176, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center,
+        var d = new CalendarDatePicker { SelectedDate = value, Width = 156, MinWidth = 156, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center,
             Watermark = "dd/mm/yyyy" };
         // nút lịch: biểu tượng lịch rõ ràng (mẫu mặc định vẽ thiếu nét trên một số máy)
         d.TemplateApplied += (_, e) =>
