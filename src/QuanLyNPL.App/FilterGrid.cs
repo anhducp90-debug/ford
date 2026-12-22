@@ -87,7 +87,8 @@ public sealed class FilterGrid
             IsReadOnly = true, AutoGenerateColumns = false, FrozenColumnCount = 1, CanUserSortColumns = false, CanUserReorderColumns = false, CanUserResizeColumns = true,
             GridLinesVisibility = DataGridGridLinesVisibility.All, HeadersVisibility = DataGridHeadersVisibility.Column,
             MaxHeight = maxHeight, MinHeight = 60, SelectionMode = DataGridSelectionMode.Single, BorderBrush = Ui.Line, BorderThickness = new Thickness(1),
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalGridLinesBrush = Ui.Line, VerticalGridLinesBrush = Ui.Line
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalGridLinesBrush = Ui.Line, VerticalGridLinesBrush = Brush.Parse("#F1EFE9"),
+            Background = Ui.Surface, RowBackground = Ui.Surface, CornerRadius = new CornerRadius(10)
         };
         ScrollViewer.SetAllowAutoHide(_dg, false);   // thanh cuộn ngang chiếm chỗ riêng, không vẽ đè lên dòng cuối
         for (var i = 0; i < headers.Count; i++)
@@ -168,7 +169,7 @@ public sealed class FilterGrid
         // Tiêu đề dài (từ 2 chữ trở lên, > 9 ký tự) xuống dòng để bảng nhiều cột bớt phải cuộn ngang
         var wrap = _headers[c].Length > 6 && _headers[c].Contains(' ');
         var maxW = _numeric.Contains(c) ? NumWidth(c) - 36 : 64;
-        var text = new TextBlock { Text = _headers[c], FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center,
+        var text = new TextBlock { Text = _headers[c], FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Muted, FontSize = 12,
             TextWrapping = wrap ? TextWrapping.WrapWithOverflow : TextWrapping.NoWrap, MaxWidth = wrap ? maxW : double.PositiveInfinity };
         _headerTexts.Add(text);
         var btn = new Button

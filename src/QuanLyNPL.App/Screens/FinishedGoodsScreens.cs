@@ -28,7 +28,7 @@ static class Fg
         var track = new Grid { Height = 10, MinWidth = 160 };
         track.ColumnDefinitions.Add(new ColumnDefinition((double)Math.Max(pct, 0.0001m), GridUnitType.Star));
         track.ColumnDefinitions.Add(new ColumnDefinition((double)Math.Max(1 - pct, 0.0001m), GridUnitType.Star));
-        track.Children.Add(new Border { Background = Ui.Surface2, CornerRadius = new CornerRadius(5), [Grid.ColumnSpanProperty] = 2 });
+        track.Children.Add(new Border { Background = Brush.Parse("#EFEDE6"), CornerRadius = new CornerRadius(5), [Grid.ColumnSpanProperty] = 2 });
         if (pct > 0) track.Children.Add(new Border { Background = color, CornerRadius = new CornerRadius(5) });
         var g = new Grid { Margin = new Thickness(0, 3) };
         g.ColumnDefinitions.Add(new ColumnDefinition(150, GridUnitType.Pixel));
@@ -45,9 +45,10 @@ static class Fg
 
     public static Control Stat(string label, string value, IBrush? fg = null) => new Border
     {
-        Background = Ui.Surface2, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6), Margin = new Thickness(0, 0, 8, 8),
-        Child = new StackPanel { Children = { new TextBlock { Text = label, FontSize = 11.5, Foreground = Ui.Muted },
-            new TextBlock { Text = value, FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = fg ?? Ui.Ink } } }
+        Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 9), Margin = new Thickness(0, 0, 10, 10),
+        MinWidth = 150, BoxShadow = Ui.CardShadow,
+        Child = new StackPanel { Spacing = 1, Children = { Ui.Overline(label),
+            new TextBlock { Text = value, FontSize = 17, FontWeight = FontWeight.Bold, Foreground = fg ?? Ui.Navy } } }
     };
 
     public static WrapPanel Stats(params Control[] s) { var p = new WrapPanel { Orientation = Orientation.Horizontal }; foreach (var x in s) p.Children.Add(x); return p; }
@@ -186,7 +187,7 @@ public sealed class FgDashboardScreen : Screen
         var chip = r.Severity switch { "bad" => Ui.Chip("Cần xử lý", "bad"), "warn" => Ui.Chip("Lưu ý", "warn"), _ => Ui.Chip(r.Shipped >= r.Ordered ? "Đã xuất đủ" : "Đúng tiến độ", "ok") };
         var head = Ui.Row(Ui.Text($"{r.OrderNo} · {r.Product} · {r.Customer}", Ui.Navy, true), Ui.Text($"{Ui.N(r.Ordered)} bộ" + (r.Due is DateTime d ? $" · giao {Ui.D(d)}" : ""), Ui.Muted), chip);
         var bars = Ui.Col(
-            Edition.IsLite ? null : Fg.Bar("Đã cấp NPL", r.Issued, r.Ordered, Ui.Cyan),
+            Edition.IsLite ? null : Fg.Bar("Đã cấp NPL", r.Issued, r.Ordered, Brush.Parse("#8AA4C8")),
             Fg.Bar("Đã nhập (đồng bộ)", r.Received, r.Ordered, Ui.Accent),
             Fg.Bar("Đã đóng thùng", r.Packed, r.Ordered, Ui.TealDark, $"{Ui.N(r.PacksPacked)}/{Ui.N(r.PacksDeclared)} số"),
             Fg.Bar("Đã xuất", r.Shipped, r.Ordered, Ui.Ok, r.PacksShipped > 0 ? $"{Ui.N(r.PacksShipped)} thùng/kiện" : null));

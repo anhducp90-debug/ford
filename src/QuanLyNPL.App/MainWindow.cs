@@ -82,6 +82,12 @@ public sealed class MainWindow : Window
         ["ruler"] = "M3.5,16.5 L16.5,3.5 L20.5,7.5 L7.5,20.5 Z M8,12 L10,14 M11,9 L13,11 M14,6 L16,8",
         ["box"] = "M4,8 L12,4 L20,8 V17 L12,21 L4,17 Z M4,8 L12,12 L20,8 M12,12 V21 M8,6 L16,10",
         ["report"] = "M6,3 H14 L18,7 V21 H6 Z M14,3 V7 H18 M9,12 H15 M9,16 H15",
+        ["menu"] = "M4,7 H20 M4,12 H20 M4,17 H14",
+        ["lock"] = "M7,11 V8 A5,5 0 0 1 17,8 V11 M5.5,11 H18.5 V20 H5.5 Z M12,14.5 V16.5",
+        ["keys"] = "M3.5,7 H20.5 V17 H3.5 Z M7,10.5 H8 M10.5,10.5 H11.5 M14,10.5 H15 M17,10.5 H17.5 M7.5,13.5 H16.5",
+        ["bell"] = "M6,16 V11 A6,6 0 0 1 18,11 V16 L19.5,18 H4.5 Z M10,20.5 H14",
+        ["search"] = "M10.5,4 A6.5,6.5 0 1 1 10.49,4 Z M15.5,15.5 L20,20",
+        ["user"] = "M12,4 A4,4 0 1 1 11.99,4 Z M4.5,20.5 A7.5,6 0 0 1 19.5,20.5",
         ["calendar"] = "M5,6 H19 V20 H5 Z M5,10 H19 M9,4 V7.5 M15,4 V7.5 M8.5,13.5 H9.5 M11.5,13.5 H12.5 M14.5,13.5 H15.5 M8.5,16.5 H9.5 M11.5,16.5 H12.5",
         ["admin"] = "M4,7 H13 M17,7 H20 M15,5 V9 M4,12 H7 M11,12 H20 M9,10 V14 M4,17 H15 M19,17 H20 M17,15 V19",
     };
@@ -93,7 +99,9 @@ public sealed class MainWindow : Window
     };
 
     readonly StackPanel _nav = new() { Spacing = 2, Margin = new Thickness(10, 6, 10, 12) };
-    readonly TextBlock _brandSub = new() { Foreground = Brush.Parse("#9FB3C8"), FontSize = 11.5 };
+    readonly TextBlock _brandSub = new() { Foreground = Ui.Muted, FontSize = 11.5 };
+    readonly TextBlock _operator = new() { Foreground = Ui.Navy, FontSize = 12.5, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock _company = new() { Foreground = Ui.Muted, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly Border _chip = new() { CornerRadius = new CornerRadius(20), Padding = new Thickness(10, 3), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(18, 4, 0, 10),
         Child = new TextBlock { FontSize = 10.5, FontWeight = FontWeight.Bold } };
 
@@ -101,21 +109,25 @@ public sealed class MainWindow : Window
     void RefreshBrand()
     {
         _brandSub.Text = Edition.Sub;
-        _chip.Background = Edition.IsAdmin ? Brush.Parse("#33F5A524") : Brush.Parse("#2600B9A7");
+        _chip.Background = Edition.IsAdmin ? Brush.Parse("#FCF1E1") : Ui.TealSoft;
         var t = (TextBlock)_chip.Child!;
-        t.Text = Edition.ShortLabel; t.Foreground = Edition.IsAdmin ? Brush.Parse("#FFC978") : Brush.Parse("#5FE3D3");
+        t.Text = Edition.ShortLabel; t.Foreground = Edition.IsAdmin ? Brush.Parse("#A65A06") : Ui.TealDark;
+        _operator.Text = string.IsNullOrWhiteSpace(App.X.Company.Operator) ? "Chưa đặt người vận hành" : App.X.Company.Operator;
+        _company.Text = string.IsNullOrWhiteSpace(App.X.Company.Name) ? "Chưa đặt tên đơn vị" : App.X.Company.Name;
     }
 
     readonly TextBlock _crumbMod = new() { Foreground = Ui.Muted, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
     readonly TextBlock _crumbItem = new() { Foreground = Ui.Navy, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly ContentControl _content = new();
-    readonly TextBlock _status = new() { Margin = new Thickness(20, 6), FontSize = 12.5, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock _crumbSep = new() { Text = "/", Foreground = Ui.LineStrong, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock _status = new() { Margin = new Thickness(8, 6, 20, 6), FontSize = 12.5, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    readonly Border _statusDot = new() { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Margin = new Thickness(20, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly Panel _lockLayer = new()
     {
         Background = new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-            GradientStops = { new GradientStop(Color.Parse("#092B50"), 0), new GradientStop(Color.Parse("#0B4A73"), 0.65), new GradientStop(Color.Parse("#0E7C86"), 1) }
+            GradientStops = { new GradientStop(Color.Parse("#14213D"), 0), new GradientStop(Color.Parse("#1F3A68"), 0.6), new GradientStop(Color.Parse("#0B6F67"), 1) }
         }
     };
     int _mod = 0, _item = 0;
@@ -134,17 +146,18 @@ public sealed class MainWindow : Window
         FontFamily = Ui.AppFont;
 
         // Thanh trên: vị trí hiện tại + tra cứu + khóa
-        var lockBtn = Ui.Btn("🔒  Khóa ngay", Lock);
-        var keysBtn = Ui.Btn("Phím tắt (F1)", ShowShortcuts); keysBtn.Margin = new Thickness(0, 0, 10, 0);
-        ToolTip.SetTip(keysBtn, "Bảng phím tắt thao tác nhanh");
-        var toggle = new Button { Content = NavIcon("catalog", Ui.Navy, 18), Padding = new Thickness(8, 6), Margin = new Thickness(0, 0, 12, 0), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
+        var lockBtn = TopIcon("lock", "Khóa ngay", Lock);
+        ToolTip.SetTip(lockBtn, "Khóa ngay (Ctrl+L) – cần PIN để mở");
+        var keysBtn = TopIcon("keys", "Phím tắt", ShowShortcuts);
+        ToolTip.SetTip(keysBtn, "Bảng phím tắt thao tác nhanh (F1)");
+        var toggle = new Button { Content = NavIcon("menu", Ui.Navy, 18), Padding = new Thickness(8, 6), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Classes = { "ghost" } };
         ToolTip.SetTip(toggle, "Thu gọn / mở rộng menu");
         toggle.Click += (_, _) => { _collapsed = !_collapsed; ApplyScale(); Navigate(_mod, _item, _content.Content as Screen); };
         _bell.Click += (_, _) => Go("Việc cần làm");
         ToolTip.SetTip(_bell, "Phiếu nháp chờ xác nhận – mở Việc cần làm");
         var topbar = new Border
         {
-            Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(24, 10),
+            Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(20, 9),
             Child = new DockPanel
             {
                 Children =
@@ -154,7 +167,7 @@ public sealed class MainWindow : Window
                     Dock(_bell, Avalonia.Controls.Dock.Right),
                     Dock(_search, Avalonia.Controls.Dock.Right),
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = {
-                        toggle, _crumbMod, new TextBlock { Text = "›", Foreground = Ui.Muted, VerticalAlignment = VerticalAlignment.Center }, _crumbItem } }
+                        toggle, _crumbMod, _crumbSep, _crumbItem } }
                 }
             }
         };
@@ -163,25 +176,34 @@ public sealed class MainWindow : Window
         var logo = new Border
         {
             Background = Brushes.White, CornerRadius = new CornerRadius(10), Width = 38, Height = 38, Padding = new Thickness(4), VerticalAlignment = VerticalAlignment.Center,
+            BorderBrush = Ui.Line, BorderThickness = new Thickness(1),
             Child = LogoImage()
         };
         var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(18, 18, 12, 6), Children = {
             logo,
             new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = {
                 new TextBlock { Inlines = new Avalonia.Controls.Documents.InlineCollection {
-                    new Avalonia.Controls.Documents.Run("Garment") { Foreground = Brushes.White },
-                    new Avalonia.Controls.Documents.Run("Stock") { Foreground = Ui.Teal } }, FontSize = 18, FontWeight = FontWeight.Bold },
+                    new Avalonia.Controls.Documents.Run("Garment") { Foreground = Ui.Navy },
+                    new Avalonia.Controls.Documents.Run("Stock") { Foreground = Ui.TealDark } }, FontSize = 18, FontWeight = FontWeight.Bold, LetterSpacing = -0.3 },
                 _brandSub } } } };
         var chip = _chip;
         // Đường dẫn tệp dữ liệu chỉ hiện ở màn Sao lưu – không để lộ ở thanh bên
         _brandText = (Control)brand.Children[1]; _brand = brand;
-        var side = new DockPanel { Children = { Dock(brand, Avalonia.Controls.Dock.Top), Dock(chip, Avalonia.Controls.Dock.Top),
+        // chân menu: người vận hành + đơn vị (biết ngay ai đang lập phiếu)
+        var avatar = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = Ui.Navy, VerticalAlignment = VerticalAlignment.Center,
+            Child = NavIcon("user", Brushes.White, 15) };
+        _foot = new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(16, 10),
+            Child = new DockPanel { Children = { Dock(avatar, Avalonia.Controls.Dock.Left),
+                new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { _operator, _company } } } } };
+        ToolTip.SetTip(_foot, "Người vận hành – in dưới chữ ký Người lập (đổi ở Danh mục › Nơi xuất / Nơi nhận)");
+        var side = new DockPanel { Children = { Dock(brand, Avalonia.Controls.Dock.Top), Dock(chip, Avalonia.Controls.Dock.Top), Dock(_foot, Avalonia.Controls.Dock.Bottom),
             new ScrollViewer { Content = _nav } } };
-        var left = new Border { Width = 248, Background = Ui.Navy, Child = side };
+        var left = new Border { Width = 248, Background = Brush.Parse("#FBFAF7"), BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = side };
         _left = left;
         PropertyChanged += (_, e) => { if (e.Property == ClientSizeProperty) ApplyScale(); };
         DockPanel.SetDock(_statusFile, Avalonia.Controls.Dock.Right);
-        var statusBar = new Border { Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = new DockPanel { Children = { _statusFile, _status } } };
+        DockPanel.SetDock(_statusDot, Avalonia.Controls.Dock.Left);
+        var statusBar = new Border { Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), MinHeight = 32, Child = new DockPanel { Children = { _statusFile, _statusDot, _status } } };
         var work = new DockPanel { Background = Ui.Bg };
         DockPanel.SetDock(topbar, Avalonia.Controls.Dock.Top); DockPanel.SetDock(_lockBar, Avalonia.Controls.Dock.Top); DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom);
         work.Children.Add(topbar); work.Children.Add(_lockBar); work.Children.Add(statusBar); work.Children.Add(_content);
@@ -236,8 +258,9 @@ public sealed class MainWindow : Window
             Foreground = Ui.Bad, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) } } };
     }
 
-    readonly TextBox _search = new() { Width = 340, Watermark = "🔍  Tra cứu (Ctrl+K): đơn, NPL, phiếu, hóa đơn…", Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
-        Background = Ui.Surface2, CornerRadius = new CornerRadius(20), Padding = new Thickness(14, 7) };
+    readonly TextBox _search = new() { Width = 360, Watermark = "Tra cứu đơn, NPL, phiếu, hóa đơn…   Ctrl+K", Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+        Background = Ui.Surface2, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 7), BorderBrush = Ui.Line,
+        InnerLeftContent = new Border { Padding = new Thickness(10, 0, 0, 0), Child = NavIcon("search", Ui.Muted, 15) } };
 
     static Control LogoImage()
     {
@@ -264,10 +287,20 @@ public sealed class MainWindow : Window
         if (_brandText is not null) _brandText.IsVisible = !_collapsed;
         if (_brand is not null) _brand.Margin = _collapsed ? new Thickness(13, 18, 8, 6) : new Thickness(18, 18, 12, 6);
         _chip.IsVisible = !_collapsed;
+        if (_foot is not null) _foot.IsVisible = !_collapsed;
     }
 
-    bool _collapsed; Control? _brandText; StackPanel? _brand;
-    readonly Button _bell = new() { Padding = new Thickness(10, 6), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(16) };
+    bool _collapsed; Control? _brandText; StackPanel? _brand; Border? _foot;
+
+    /// <summary>Nút biểu tượng trên thanh trên (nét mảnh) kèm chữ ngắn.</summary>
+    static Button TopIcon(string icon, string text, Action click)
+    {
+        var b = new Button { Classes = { "ghost" }, Padding = new Thickness(10, 6), Margin = new Thickness(2, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { NavIcon(icon, Ui.Navy, 16), new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 } } } };
+        b.Click += (_, _) => click();
+        return b;
+    }
+    readonly Button _bell = new() { Padding = new Thickness(10, 6), Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center, Classes = { "ghost" } };
     public bool MenuCollapsed => _collapsed;
 
     /// <summary>Số phiếu nháp chờ xác nhận (chuông thông báo trên thanh trên).</summary>
@@ -275,7 +308,7 @@ public sealed class MainWindow : Window
     {
         var n = Convert.ToInt32(QuanLyNPL.Data.Db.Scalar(App.X.C, "SELECT COUNT(*) FROM stock_doc WHERE status='DRAFT'"));
         _bell.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = {
-            new TextBlock { Text = "🔔", VerticalAlignment = VerticalAlignment.Center },
+            NavIcon("bell", Ui.Navy, 16),
             new Border { Background = n > 0 ? Ui.Warn : Ui.Line, CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 1), Child = new TextBlock { Text = n.ToString(), Foreground = n > 0 ? Brushes.White : Ui.Muted, FontSize = 12, FontWeight = FontWeight.SemiBold } } } };
     }
 
@@ -319,6 +352,8 @@ public sealed class MainWindow : Window
         _statusFile.IsVisible = false;
         _status.Text = text;
         _status.Foreground = kind switch { "ok" => Ui.Ok, "bad" => Ui.Bad, "warn" => Ui.Warn, _ => Ui.Muted };
+        _status.FontWeight = kind is "ok" or "bad" or "warn" ? FontWeight.SemiBold : FontWeight.Normal;
+        _statusDot.Background = kind switch { "ok" => Ui.Ok, "bad" => Ui.Bad, "warn" => Ui.Warn, _ => Ui.LineStrong };
     }
 
     // ---------- Cửa sổ nổi (modal) trong màn hình: chi tiết cảnh báo, không rời màn đang xem ----------
@@ -365,15 +400,16 @@ public sealed class MainWindow : Window
         RefreshBrand();
         _nav.Children.Clear();
         RefreshBell();
-        if (!_collapsed) _nav.Children.Add(new TextBlock { Text = "MENU", Foreground = Brush.Parse("#6F86A0"), FontSize = 10.5, FontWeight = FontWeight.Bold, Margin = new Thickness(10, 4, 0, 6) });
+        var loads = Flow.Loads();
+        if (!_collapsed) { var mh = Ui.Overline("Không gian làm việc"); mh.Margin = new Thickness(10, 6, 0, 6); mh.FontSize = 10.5; _nav.Children.Add(mh); }
         for (var i = 0; i < Modules.Length; i++)
         {
             var mi = i; var open = i == module;
-            var icon = NavIcon(Modules[i].Icon, Brush.Parse(open ? "#5FE3D3" : "#B9C7D8"));
+            var icon = NavIcon(Modules[i].Icon, open ? Ui.TealDark : Brush.Parse("#667085"));
             var mb = new Button
             {
                 Content = _collapsed ? icon : new DockPanel { Children = {
-                    Dock(new TextBlock { Text = open ? "▾" : "▸", Foreground = Brush.Parse(open ? "#5FE3D3" : "#7F95AE"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center }, Avalonia.Controls.Dock.Right),
+                    Dock(new TextBlock { Text = open ? "▾" : "▸", Foreground = Brush.Parse(open ? "#0B8C7F" : "#98A2B3"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center }, Avalonia.Controls.Dock.Right),
                     Dock(new Border { Width = 26, Child = icon }, Avalonia.Controls.Dock.Left),
                     new TextBlock { Text = Modules[i].Title, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) } } },
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = _collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Stretch,
@@ -405,14 +441,27 @@ public sealed class MainWindow : Window
                 }
                 b.Click += (_, _) => Navigate(module, idx);
                 var bar = new Border { Width = 3, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 6, 6, 6), Background = active ? Ui.Teal : Brushes.Transparent };
-                items.Children.Add(new DockPanel { Children = { Dock(bar, Avalonia.Controls.Dock.Left), b } });
+                var row = new DockPanel { Children = { Dock(bar, Avalonia.Controls.Dock.Left) } };
+                // bước quy trình đang ùn việc: số việc chờ ngay trên menu
+                if (Flow.Steps.FirstOrDefault(st => st.NavTitle == Modules[i].Items[j].Title) is { } fs && loads.GetValueOrDefault(fs.No) is { Pending: > 0 } ld)
+                {
+                    var badge = new Border { Background = Ui.WarnSoft, CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 1), Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center,
+                        Child = new TextBlock { Text = ld.Pending.ToString(), Foreground = Ui.Warn, FontSize = 11, FontWeight = FontWeight.Bold }, IsHitTestVisible = false };
+                    badge.Classes.Add("nav-badge");
+                    ToolTip.SetTip(b, $"{ld.Pending} {ld.PendingText}");
+                    row.Children.Add(Dock(badge, Avalonia.Controls.Dock.Right));
+                }
+                row.Children.Add(b);
+                items.Children.Add(row);
             }
             _nav.Children.Add(items);
         }
         _crumbMod.Text = Modules[module].Title;
         _crumbItem.Text = Modules[module].Items[item].Title;
+        _crumbMod.IsVisible = _crumbSep.IsVisible = _crumbMod.Text != _crumbItem.Text;   // không lặp "Cấp phát cho tổ / Cấp phát cho tổ"
         var s = screen ?? Modules[module].Items[item].Make();
         s.Feature = Modules[module].FeatureOf(Modules[module].Items[item]);
+        s.NavTitle = Modules[module].Items[item].Title;
         s.Reload();
         _content.Content = s;
     }

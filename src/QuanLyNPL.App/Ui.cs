@@ -25,12 +25,14 @@ public sealed class GridRow(string[] c, object? tag = null)
 
 public static class Ui
 {
-    // Bảng màu SaaS (đồng bộ website garmentstock.net): navy #092B50, teal #00B9A7, cyan #39BDE5, nền #F5F8FC.
-    public static readonly IBrush Accent = Brush.Parse("#0A3D6E"), AccentSoft = Brush.Parse("#E4F1FB"), Ink = Brush.Parse("#16263D"),
-        Muted = Brush.Parse("#5B6B82"), Line = Brush.Parse("#E1E8F1"), Surface = Brushes.White, Surface2 = Brush.Parse("#F5F8FC"),
-        Bg = Brush.Parse("#F1F5FA"), Ok = Brush.Parse("#0F7A55"), OkSoft = Brush.Parse("#E0F6EE"), Warn = Brush.Parse("#A15C00"),
-        WarnSoft = Brush.Parse("#FDF0DC"), Bad = Brush.Parse("#B42318"), BadSoft = Brush.Parse("#FDE7E5"),
-        Navy = Brush.Parse("#092B50"), Teal = Brush.Parse("#00B9A7"), TealDark = Brush.Parse("#00897C"), Cyan = Brush.Parse("#39BDE5");
+    // Ngôn ngữ thiết kế "Denim & Chalk" (vải denim – phấn may – sợi chỉ):
+    //   mực denim #14213D cho chữ / nút chính, nền phấn ấm #F5F4F0, sợi chỉ teal #0FB5A3 (màu thương hiệu) chỉ dùng làm điểm nhấn
+    //   (mục đang chọn, bước quy trình, tiến độ); màu trạng thái dịu, luôn kèm chữ.
+    public static readonly IBrush Accent = Brush.Parse("#1F3F73"), AccentSoft = Brush.Parse("#EAF0FA"), Ink = Brush.Parse("#1A2233"),
+        Muted = Brush.Parse("#667085"), Line = Brush.Parse("#E7E4DC"), LineStrong = Brush.Parse("#D6D1C4"), Surface = Brushes.White, Surface2 = Brush.Parse("#F8F7F3"),
+        Bg = Brush.Parse("#F5F4F0"), Ok = Brush.Parse("#127A57"), OkSoft = Brush.Parse("#E3F4EC"), Warn = Brush.Parse("#A65A06"),
+        WarnSoft = Brush.Parse("#FCF1E1"), Bad = Brush.Parse("#BE3228"), BadSoft = Brush.Parse("#FBE9E7"),
+        Navy = Brush.Parse("#14213D"), Teal = Brush.Parse("#0FB5A3"), TealDark = Brush.Parse("#0B8C7F"), TealSoft = Brush.Parse("#E4F6F3"), Cyan = Brush.Parse("#39BDE5");
 
     static readonly NumberFormatInfo Vn = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
 
@@ -59,8 +61,30 @@ public static class Ui
         string.IsNullOrWhiteSpace(tb.Text) ? throw new BusinessException($"Chưa nhập {field}.") : tb.Text.Trim();
 
     // ---------- Khối giao diện ----------
-    public static TextBlock H1(string t) => new() { Text = t, FontSize = 23, FontWeight = FontWeight.Bold, Foreground = Navy, TextWrapping = TextWrapping.Wrap };
-    public static TextBlock H3(string t) => new() { Text = t, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Navy, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
+    public static TextBlock H1(string t) => new() { Text = t, FontSize = 22, FontWeight = FontWeight.Bold, Foreground = Navy, TextWrapping = TextWrapping.Wrap, LetterSpacing = -0.3 };
+    public static TextBlock H3(string t) => new() { Text = t, FontSize = 14.5, FontWeight = FontWeight.SemiBold, Foreground = Navy, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
+    /// <summary>Nhãn nhóm: chữ nhỏ in hoa, giãn chữ (tiêu đề nhóm thẻ, nhóm menu).</summary>
+    public static TextBlock Overline(string t, IBrush? fg = null) => new() { Text = t.ToUpperInvariant(), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = fg ?? Muted, LetterSpacing = 0.6 };
+    /// <summary>Đường "chỉ may" nét đứt – dấu ấn của bộ giao diện (nối các bước quy trình, ngăn nhóm).</summary>
+    public static Control Stitch(IBrush? color = null, double thickness = 1.4) => new Avalonia.Controls.Shapes.Line
+    {
+        StartPoint = new Point(0, 0), EndPoint = new Point(1, 0), Stretch = Stretch.Fill, Stroke = color ?? LineStrong, StrokeThickness = thickness,
+        StrokeDashArray = new Avalonia.Collections.AvaloniaList<double> { 3, 2.5 }, StrokeLineCap = PenLineCap.Round, VerticalAlignment = VerticalAlignment.Center, Height = thickness
+    };
+    /// <summary>Ô số liệu nhanh: nhãn nhỏ, số lớn, ghi chú; màu theo trạng thái.</summary>
+    public static Border Stat(string label, string value, string kind = "", string? note = null, double width = 190)
+    {
+        var fg = kind switch { "bad" => Bad, "warn" => Warn, "ok" => Ok, "teal" => TealDark, _ => Navy };
+        return new Border
+        {
+            Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12), Width = width,
+            Margin = new Thickness(0, 0, 12, 12), BoxShadow = CardShadow,
+            Child = new StackPanel { Spacing = 2, Children = {
+                Overline(label),
+                new TextBlock { Text = value, FontSize = 24, FontWeight = FontWeight.Bold, Foreground = fg, LetterSpacing = -0.4 },
+                note is null ? new Control() : new TextBlock { Text = note, FontSize = 12, Foreground = Muted, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis } } }
+        };
+    }
     public static TextBlock Hint(string t) => new() { Text = t, Foreground = Muted, FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     public static TextBlock Text(string t, IBrush? fg = null, bool bold = false) =>
         new() { Text = t, Foreground = fg ?? Ink, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
@@ -135,7 +159,7 @@ public static class Ui
     {
         var s = Col(items);
         if (title is not null) { var h = H3(title); h.Classes.Add("card-title"); s.Children.Insert(0, h); }
-        var card = new Border { Classes = { "card" }, Child = s, Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(20, 16), Margin = new Thickness(0, 0, 0, 16),
+        var card = new Border { Classes = { "card" }, Child = s, Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(22, 18), Margin = new Thickness(0, 0, 0, 16),
             BoxShadow = CardShadow };
         // Enter trong ô nhập = bấm nút chính của khung (Lưu / Tạo phiếu…)
         card.AddHandler(Avalonia.Input.InputElement.KeyDownEvent, (_, e) =>
@@ -149,7 +173,7 @@ public static class Ui
         return card;
     }
 
-    public static readonly BoxShadows CardShadow = BoxShadows.Parse("0 1 2 0 #0D092B50, 0 6 18 0 #0A092B50");
+    public static readonly BoxShadows CardShadow = BoxShadows.Parse("0 1 2 0 #0A14213D, 0 4 14 0 #0614213D");
 
     /// <summary>Cuộn tới khung khi màn hình vừa vẽ xong (vd. phiếu nháp vừa tạo).</summary>
     public static void FocusLater(Control c) => Avalonia.Threading.Dispatcher.UIThread.Post(() => c.BringIntoView(), Avalonia.Threading.DispatcherPriority.Background);
@@ -157,12 +181,18 @@ public static class Ui
     public static Border Banner(string text, string kind)
     {
         var (bg, fg) = kind switch { "ok" => (OkSoft, Ok), "bad" => (BadSoft, Bad), "warn" => (WarnSoft, Warn), _ => (AccentSoft, Accent) };
+        var mark = kind switch { "ok" => "✓", "bad" => "!", "warn" => "!", _ => "i" };
         return new Border
         {
-            Background = bg, BorderBrush = fg, BorderThickness = new Thickness(4, 0, 0, 0), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10), Margin = new Thickness(0, 0, 0, 12),
-            Child = new TextBlock { Text = text, Foreground = fg, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap }
+            Background = bg, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 14, 10), Margin = new Thickness(0, 0, 0, 12),
+            Child = new DockPanel { Children = {
+                Docked(new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = fg, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 10, 0),
+                    Child = new TextBlock { Text = mark, Foreground = Brushes.White, FontSize = 12, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } }, Dock.Left),
+                new TextBlock { Text = text, Foreground = fg, FontWeight = FontWeight.Medium, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center } } }
         };
     }
+
+    static Control Docked(Control c, Dock d) { DockPanel.SetDock(c, d); return c; }
 
     public static Border Chip(string text, string kind)
     {

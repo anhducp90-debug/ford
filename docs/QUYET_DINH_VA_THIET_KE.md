@@ -821,3 +821,35 @@ Chủ dự án chọn "Rà soát và làm đẹp giao diện". Chỉ chỉnh hi�
    - Ô thực cấp không lặp "chưa nhập" (đã có ghi chú bên cạnh).
    - Gợi ý số hóa đơn rút gọn, không bị cắt.
    - Màn Đóng thùng bỏ dòng "Tồn đồng bộ (bộ):" trống và đổi "in tem" thành "in checklist", theo quyết định không in tem.
+
+## 64. Giao diện mới "Denim & Chalk" – hướng quy trình (12/2026)
+
+Chủ dự án: "nâng cấp toàn bộ giao diện hướng người dùng… chuyên nghiệp, hiện đại, đột phá… theo workflow… tối giản nhưng đầy đủ thông tin, quản lý nhìn là thấy ngay vấn đề". Chỉ đổi giao diện; nghiệp vụ, số liệu, mẫu in giữ nguyên.
+
+1. **Ngôn ngữ thiết kế riêng, lấy cảm hứng từ nghề may**:
+   - Mực denim `#14213D` cho chữ và nút chính (chữ trắng).
+   - Nền màu phấn may `#F5F4F0`, thẻ trắng viền mảnh `#E7E4DC`.
+   - Sợi chỉ teal `#0FB5A3` (màu thương hiệu) chỉ dùng làm điểm nhấn: mục đang chọn, bước quy trình, viền ô đang nhập.
+   - Dấu ấn: **đường chỉ may nét đứt** (`Ui.Stitch`) nối các bước quy trình.
+   - Chữ: tiêu đề 22 đậm, nhãn nhóm in hoa giãn chữ (`Ui.Overline`).
+2. **Khung ứng dụng**:
+   - Menu trái nền sáng; mục đang mở có vạch chỉ teal.
+   - Chân menu hiện người vận hành và tên đơn vị.
+   - Thanh trên: ô tra cứu có biểu tượng, chuông, Phím tắt, Khóa ngay dạng biểu tượng nét mảnh.
+   - Đường dẫn không lặp tên khi phân hệ trùng tên mục.
+   - Thanh trạng thái có chấm màu theo kết quả.
+3. **Dải quy trình** (`Flow`): Nhận NPL → Cấp phát → Nhập thành phẩm → Đóng thùng → Xuất hàng.
+   - Hiện dưới tiêu đề 5 màn nghiệp vụ.
+   - Bước đang đứng tô mực denim; các bước đã qua nối bằng chỉ teal.
+   - Mỗi bước kèm số việc đang chờ: phiếu nháp, thùng chờ đóng, thùng chờ xuất. Không có việc chờ thì hiện số phiếu hôm nay.
+   - Bấm một bước để mở màn của bước đó.
+   - Bản Lite chỉ có 3 bước thành phẩm; gói tính năng chưa có thì ẩn bước của gói đó.
+4. **Menu có số việc chờ** cạnh mục của bước đang ùn việc.
+5. **Màn Việc cần làm (bàn làm việc)**:
+   - Ngày hôm nay, dải quy trình bản lớn và 4 ô số liệu.
+   - Mỗi việc có vạch màu mức độ, nhóm (chữ nhỏ), nội dung, chi tiết và nút xử lý; các việc ngăn bằng đường kẻ mảnh.
+6. **Thành phần chung**:
+   - Thông báo (`Ui.Banner`) có biểu tượng tròn theo mức độ, nền dịu.
+   - Ô số liệu (`Ui.Stat`, `Fg.Stat`) nền trắng, nhãn in hoa, số đậm.
+   - Bảng: nền trắng, tiêu đề cột chữ nhỏ màu xám, đường dọc rất nhạt, số âm đỏ.
+   - Khung thu gọn nền phấn; màn khóa PIN chuyển màu denim → teal.

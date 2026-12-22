@@ -757,6 +757,15 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
         All<Button>().First(b => b.Classes.Contains("status-action") && b.Content as string == "In phiếu (tiếng Việt)").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
         Expect(w.LastFile is string xf && File.Exists(xf) && xf.Contains("Phiếu xuất thành phẩm"), "xuất thành phẩm: bấm In phiếu vừa xuất → PDF lưu vào thư mục đơn (" + w.LastFile + ")");
     }
+    // dải quy trình: màn Đóng thùng đứng ở bước Đóng thùng; bấm bước Xuất hàng mở màn Xuất thành phẩm; menu có số việc chờ
+    Go("Đóng thùng / kiện");
+    var steps = All<Button>().Where(b => b.Classes.Contains("flow-step")).ToList();
+    Expect(steps.Count == 5 && steps.Count(b => b.Classes.Contains("current")) == 1 && HasTextAny("Đóng thùng") , "dải quy trình: 5 bước, đứng ở bước Đóng thùng");
+    steps.Last().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+    Expect(w.Content is not null && All<Button>().Any(b => b.Classes.Contains("flow-step") && b.Classes.Contains("current") && ToolTip.GetTip(b) is string tt && tt.Contains("Xuất hàng")),
+        "dải quy trình: bấm bước Xuất hàng → mở Xuất thành phẩm");
+    Expect(All<Border>().Any(b => b.Classes.Contains("nav-badge")), "menu: bước đang ùn việc có số việc chờ");
+
     // Ctrl+S ưu tiên khung đang nhập: ô người vận hành → nút Lưu của khung Thông tin đơn vị
     Go("Nơi xuất / Nơi nhận");
     var op2 = All<TextBox>().First(t => t.Classes.Contains("company-operator")); op2.Focus(); TypeBox(op2, "Lê Thủ Kho");

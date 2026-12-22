@@ -15,6 +15,10 @@ public abstract class Screen : UserControl
     protected abstract Control Build();
     /// <summary>Tính năng của mục menu đang mở (gói tính năng). Chưa cấp phép / hết hạn → màn hình chỉ xem.</summary>
     public string? Feature { get; set; }
+    /// <summary>Mục menu đã mở màn này (đặt khi điều hướng) – để dải quy trình biết bước đang đứng.</summary>
+    public string? NavTitle { get; set; }
+    /// <summary>Hiện dải quy trình ở đầu màn (mặc định: các màn của 5 bước quy trình).</summary>
+    protected virtual bool ShowFlow => Flow.IsFlowScreen(NavTitle);
     public bool FeatureLocked => !QuanLyNPL.Data.Features.Has(Feature);
 
     /// <summary>Chỉ hiện ở bản Quản trị (khai báo / sửa dữ liệu khai báo).</summary>
@@ -65,13 +69,21 @@ public abstract class Screen : UserControl
             bar.Margin = new Thickness(0, 0, 0, 12);
             body = Ui.Col(bar, body);
         }
-        var head = Ui.Col(Ui.H1(Title), Subtitle.Length > 0 ? Ui.Hint(Subtitle) : null);
-        head.Margin = new Thickness(0, 0, 0, 16);
+        // Đầu trang: tiêu đề + một dòng mô tả gọn (đủ nội dung ở chú thích khi rê chuột); màn quy trình có dải quy trình
+        TextBlock? sub = null;
+        if (Subtitle.Length > 0)
+        {
+            sub = Ui.Hint(Subtitle); sub.MaxLines = 2; sub.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis; sub.MaxWidth = 1100;
+            sub.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left; ToolTip.SetTip(sub, Subtitle);
+        }
+        var head = Ui.Col(Ui.H1(Title), sub);
+        head.Spacing = 3; head.Margin = new Thickness(0, 0, 0, 16);
+        if (ShowFlow) { var rb = Flow.Ribbon(NavTitle); rb.Margin = new Thickness(0, 10, 0, 0); head.Children.Add(rb); }
         Content = new ScrollViewer
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,   // nội dung co theo cửa sổ; bảng tự cuộn ngang
             // Giới hạn bề rộng vùng làm việc để form không bị kéo giãn trên màn hình rất rộng
-            Content = Wide(new StackPanel { Margin = new Thickness(28, 22), Children = { head, body } })
+            Content = Wide(new StackPanel { Margin = new Thickness(28, 20, 28, 28), Children = { head, body } })
         };
     }
 }

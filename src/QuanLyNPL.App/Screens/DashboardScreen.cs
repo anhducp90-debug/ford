@@ -78,7 +78,7 @@ public sealed class DashboardScreen : Screen
             col.Children.Add(Ui.Banner(p.OpenOrders == 0 ? "Không có cảnh báo. Chưa có đơn hàng đang mở." : "Không có cảnh báo: mọi đơn đủ NPL, tổ đã cân đối, không hao hụt vượt hay cấp vượt đơn.", "ok"));
         foreach (var g in a.OrderBy(x => x.Severity switch { "bad" => 0, "warn" => 1, "info" => 2, _ => 3 }).GroupBy(x => x.Group).OrderBy(g => g.Key switch { "An toàn dữ liệu" => -1, "Đơn hàng" => 0, "Tổ / chuyền" => 1, _ => 2 }))
         {
-            col.Children.Add(Ui.Text(g.Key.ToUpperInvariant(), Ui.Muted, true));
+            var gh = Ui.Overline(g.Key); gh.Margin = new Thickness(2, 8, 0, 6); col.Children.Add(gh);
             var wrap = new WrapPanel();
             foreach (var x in g) wrap.Children.Add(Tile(x));
             col.Children.Add(wrap);
@@ -102,7 +102,7 @@ public sealed class DashboardScreen : Screen
             Classes = { "kpi" }, Padding = new Thickness(0), Margin = new Thickness(0, 0, 12, 12), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
             Content = new Border
             {
-                Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12), Width = 300, Height = 132,
+                Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(18, 14), Width = 300, Height = 132,
                 BoxShadow = Ui.CardShadow,
                 Child = new DockPanel { Children = {
                     Bottom(new TextBlock { Text = "Xem chi tiết ›", Foreground = Ui.Navy, FontSize = 12, FontWeight = FontWeight.SemiBold }),

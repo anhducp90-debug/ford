@@ -9,7 +9,10 @@ namespace QuanLyNPL.App.Screens;
 public sealed class HomeScreen : Screen
 {
     public override string Title => "Việc cần làm";
-    public override string Subtitle => "Mở máy là biết việc cần làm ngay, việc đang dở dang và việc cần lưu ý – cả kho NPL và kho thành phẩm. Bấm nút bên phải mỗi việc để mở đúng phiếu / màn hình, dữ liệu điền sẵn.";
+    public override string Subtitle => Edition.IsLite ? "Mở máy là biết việc cần làm ngay, việc đang dở dang và việc cần lưu ý của kho thành phẩm. Bấm nút bên phải mỗi việc để mở đúng màn hình, dữ liệu điền sẵn."
+        : "Mở máy là biết việc cần làm ngay, việc đang dở dang và việc cần lưu ý – cả kho NPL và kho thành phẩm. Bấm nút bên phải mỗi việc để mở đúng phiếu / màn hình, dữ liệu điền sẵn.";
+
+    protected override bool ShowFlow => false;   // dải quy trình bản lớn nằm trong thân màn
 
     public const string Urgent = "Cần làm ngay", Pending = "Đang dở dang", Notice = "Cần lưu ý";
     /// <summary>Mỗi nhóm hiện trước bấy nhiêu việc (quan trọng nhất); bấm "Xem tất cả" để hiện hết – xưởng nhiều đơn không bị ngợp, màn mở nhanh.</summary>
@@ -57,18 +60,18 @@ public sealed class HomeScreen : Screen
         var items = Items();
         var last = X.LastBackup;
         var parts = new List<Control?>();
+        // Quy trình hôm nay: 5 bước, việc đang chờ ở từng bước – bấm để làm
+        var flowHead = Ui.Overline("Quy trình kho hôm nay · " + DateTime.Today.ToString("dddd, dd/MM/yyyy", new System.Globalization.CultureInfo("vi-VN")));
+        flowHead.Margin = new Thickness(2, 0, 0, 8);
+        parts.Add(flowHead);
+        parts.Add(Flow.Ribbon(null, large: true));
         var summary = new WrapPanel();
-        void Tile(string n, string label, string kind) => summary.Children.Add(new Border
-        {
-            Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10), Margin = new Thickness(0, 0, 10, 10), MinWidth = 170,
-            Child = new StackPanel { Children = { new TextBlock { Text = n, FontSize = 22, FontWeight = Avalonia.Media.FontWeight.Bold, Foreground = kind switch { "bad" => Ui.Bad, "warn" => Ui.Warn, "ok" => Ui.Ok, _ => Ui.Ink } },
-                new TextBlock { Text = label, Foreground = Ui.Muted, FontSize = 12.5 } } }
-        });
         int C(string b) => items.Count(x => x.Bucket == b);
-        Tile(C(Urgent).ToString(), "việc cần làm ngay", C(Urgent) > 0 ? "bad" : "ok");
-        Tile(C(Pending).ToString(), "việc đang dở dang", C(Pending) > 0 ? "warn" : "ok");
-        Tile(C(Notice).ToString(), "việc cần lưu ý", C(Notice) > 0 ? "warn" : "ok");
-        Tile(last is DateTime b ? Ui.DT(b) : "chưa có", "sao lưu gần nhất", last is DateTime b2 && (DateTime.Now - b2).TotalDays < 2 ? "ok" : "warn");
+        summary.Children.Add(Ui.Stat("Cần làm ngay", C(Urgent).ToString(), C(Urgent) > 0 ? "bad" : "ok", C(Urgent) > 0 ? "thiếu hàng, quá hạn, lỗi số liệu" : "không có việc gấp", 210));
+        summary.Children.Add(Ui.Stat("Đang dở dang", C(Pending).ToString(), C(Pending) > 0 ? "warn" : "ok", "phiếu nháp, thùng chưa đóng / chờ xuất", 210));
+        summary.Children.Add(Ui.Stat("Cần lưu ý", C(Notice).ToString(), C(Notice) > 0 ? "warn" : "ok", "nên xem trong ngày", 210));
+        summary.Children.Add(Ui.Stat("Sao lưu gần nhất", last is DateTime b ? b.ToString("dd/MM HH:mm") : "chưa có", last is DateTime b2 && (DateTime.Now - b2).TotalDays < 2 ? "ok" : "warn",
+            last is DateTime b3 && (DateTime.Now - b3).TotalDays < 2 ? "dữ liệu an toàn" : "nên sao lưu ra USB / ổ mạng", 210));
         parts.Add(summary);
 
         if (setup.Any(s => !s.Done))
@@ -93,16 +96,21 @@ public sealed class HomeScreen : Screen
             card.Classes.Add("home-" + (bucket == Urgent ? "urgent" : bucket == Pending ? "pending" : "notice"));
             var col = (StackPanel)card.Child!;
             col.Children.Add(Ui.Hint(hint));
+            var first = true;
             foreach (var t in showAll ? g : g.Take(Top))
             {
-                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 2, 0, 6) };
-                var chip = Ui.Chip(t.Group, t.Severity == "info" ? "muted" : t.Severity);
-                chip.Margin = new Thickness(0, 2, 10, 0); chip.VerticalAlignment = VerticalAlignment.Top;
-                var text = new StackPanel { Children = { Ui.Text(t.Title, null, true), Ui.Hint(t.Detail) } };
+                // một việc = vạch màu mức độ + nhóm (chữ nhỏ) + việc + chi tiết + nút xử lý; các việc cách nhau bằng đường kẻ mảnh
+                if (!first) col.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 2) });
+                first = false;
+                var sev = t.Severity switch { "bad" => Ui.Bad, "warn" => Ui.Warn, "ok" => Ui.Ok, _ => Ui.LineStrong };
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 4, 0, 4) };
+                var bar = new Border { Width = 3, CornerRadius = new CornerRadius(2), Background = sev, Margin = new Thickness(0, 2, 12, 2) };
+                var group = Ui.Overline(t.Group, t.Severity switch { "bad" => Ui.Bad, "warn" => Ui.Warn, _ => Ui.Muted }); group.FontSize = 10.5;
+                var text = new StackPanel { Spacing = 1, Children = { group, Ui.Text(t.Title, null, true), Ui.Hint(t.Detail) } };
                 var btn = Ui.Btn(t.Action, () => Open(t), primary: bucket == Urgent);
-                btn.VerticalAlignment = VerticalAlignment.Top;
+                btn.VerticalAlignment = VerticalAlignment.Center; btn.Margin = new Thickness(12, 0, 0, 0);
                 Grid.SetColumn(text, 1); Grid.SetColumn(btn, 2);
-                row.Children.Add(chip); row.Children.Add(text); row.Children.Add(btn);
+                row.Children.Add(bar); row.Children.Add(text); row.Children.Add(btn);
                 col.Children.Add(row);
             }
             if (g.Count > Top + 2)
