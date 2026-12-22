@@ -65,7 +65,7 @@ public sealed class MainWindow : Window
     /// <summary>Bản Lite – Kho thành phẩm: chỉ đơn hàng, kho thành phẩm, thiết lập mã hàng, hệ thống. Tên mục trùng bản full để dùng chung màn hình.</summary>
     static Module[] BuildLite() => new[]
     {
-        new Module("Hôm nay", new NavItem[] { new("Việc cần làm", () => new HomeScreen()), new("Tiến độ đóng gói", () => new FgDashboardScreen()), new(DailyScreen.ScreenTitle, () => new DailyScreen()) }, "home"),
+        new Module("Tổng quan", new NavItem[] { new("Việc cần làm", () => new HomeScreen()), new("Tiến độ đóng gói", () => new FgDashboardScreen()), new(DailyScreen.ScreenTitle, () => new DailyScreen()) }, "home"),
         new Module("Đơn hàng", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new(OrderDetailScreen.ScreenTitle, () => new OrderDetailScreen(), true), new("Điều chỉnh đơn", () => new AdjustScreen()) }, "orders"),
         new Module("Kho thành phẩm", new NavItem[] { new("Nhập thành phẩm", () => new FgReceiptScreen()), new("Đóng thùng / kiện", () => new FgPackScreen()),
             new("Xuất thành phẩm", () => new FgShipScreen()), new("Tồn thành phẩm", () => new FgStockScreen()), new("Báo cáo thành phẩm", () => new FgReportScreen()) }, "box"),
@@ -77,13 +77,13 @@ public sealed class MainWindow : Window
     };
 
     /// <summary>
-    /// Menu theo trình tự công việc: Hôm nay → Đơn hàng → Kho NPL → Kho thành phẩm → Báo cáo → Thiết lập → Hệ thống.
+    /// Menu theo trình tự công việc: Tổng quan → Đơn hàng → Kho NPL → Kho thành phẩm → Báo cáo → Thiết lập → Hệ thống.
     /// Mỗi phân hệ chỉ giữ việc làm hằng ngày; báo cáo ít dùng ở Thư viện báo cáo; danh mục cùng chủ đề gom thành thẻ con.
     /// Mục ẩn vẫn mở được bằng tên (nút liên kết, cảnh báo, tra cứu, kiểm thử).
     /// </summary>
     static Module[] Build() => new[]
     {
-        new Module("Hôm nay", new NavItem[] { new("Việc cần làm", () => new HomeScreen()), new("Tổng quan đơn hàng & NPL", () => new DashboardScreen(), Feature: Npl),
+        new Module("Tổng quan", new NavItem[] { new("Việc cần làm", () => new HomeScreen()), new("Tổng quan đơn hàng & NPL", () => new DashboardScreen(), Feature: Npl),
             new(DailyScreen.ScreenTitle, () => new DailyScreen()), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home", Core),
         // Vòng đời đơn: lập đơn → kiểm tra đủ NPL → điều chỉnh → quyết toán & đóng.
         new Module("Đơn hàng", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new(OrderDetailScreen.ScreenTitle, () => new OrderDetailScreen(), true), new("Kiểm tra đáp ứng", () => new CheckScreen(), Feature: Npl),

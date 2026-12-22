@@ -490,7 +490,7 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      Tem thùng in theo mẫu của khách hàng (phần mềm không in tem).
    - Phiếu kiểm kê (Kho NPL > Kiểm kê): chọn khách hàng > "In phiếu kiểm kê (PDF)" / "Xuất phiếu kiểm kê Excel":
      danh sách NPL, cột "Số đếm thực tế", "Chênh lệch", "Ghi chú" để trống ghi tay; tích "In kèm tồn sổ" nếu cần.
-   - Báo cáo ngày (Hôm nay > Báo cáo ngày): chọn ngày, xem mọi phiếu NPL / thành phẩm trong ngày và phiếu nháp còn
+   - Báo cáo ngày (Tổng quan > Báo cáo ngày): chọn ngày, xem mọi phiếu NPL / thành phẩm trong ngày và phiếu nháp còn
      treo; in / xuất bằng Xuất PDF / Xuất Excel khi cần.
 37. Thao tác nhanh hơn (bản 2.21):
    - Đơn đang làm: chọn đơn ở một màn (nhập / đóng thùng / xuất thành phẩm, cấp phát, trả – bù...) thì các màn khác
@@ -502,7 +502,7 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Ctrl+S / Ctrl+Enter bấm nút Lưu / Xác nhận của khung đang nhập.
    - Việc cần làm: mỗi nhóm hiện 8 việc quan trọng nhất, bấm "Xem tất cả" để xem hết.
 38. Menu mới gọn hơn (bản 2.21) – 7 nhóm theo trình tự công việc:
-   Hôm nay · Đơn hàng · Kho NPL · Kho thành phẩm · Báo cáo · Thiết lập · Hệ thống.
+   Tổng quan · Đơn hàng · Kho NPL · Kho thành phẩm · Báo cáo · Thiết lập · Hệ thống.
    - Kho NPL gồm cả cấp phát: Phiếu nhập, Cấp phát cho tổ, Trả NPL & cấp bổ sung, Cân đối tổ, Kiểm kê,
      Xuất khác & điều chuyển (thẻ: Xuất khác | Chuyển NPL giữa khách hàng | Điều chuyển NPL dư).
    - Báo cáo: Tồn hiện tại, Nhập – xuất – tồn, Thẻ kho và Thư viện báo cáo (mọi báo cáo khác, xếp theo nhóm).

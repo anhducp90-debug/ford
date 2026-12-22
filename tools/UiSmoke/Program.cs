@@ -457,7 +457,7 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
 {
     var titles = MainWindow.Modules.SelectMany(m => m.Items.Select(i => i.Title)).ToList();
     Expect(titles.Count == titles.Distinct().Count(), $"menu: {titles.Count} mục, không trùng tên");
-    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Hôm nay", "Đơn hàng", "Kho NPL", "Kho thành phẩm", "Báo cáo", "Thiết lập", "Hệ thống" }),
+    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Đơn hàng", "Kho NPL", "Kho thành phẩm", "Báo cáo", "Thiết lập", "Hệ thống" }),
         "menu: 7 phân hệ theo trình tự công việc");
     Expect(MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden)) <= 31,   // tinh gọn: báo cáo ít dùng vào Thư viện báo cáo, danh mục gom thẻ con
            $"menu: {MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden))} mục hiện");
@@ -1084,7 +1084,7 @@ Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains
     { win.Show(); Pump(); win.CaptureRenderedFrame()?.Save(Path.Combine(outDir, file + ".png")); win.Close(); Pump(); }
     x.Backup.Backup(Path.Combine(x.BackupDir, "kiem_thu.db"));
     Expect(!Db.IsPlain(Path.Combine(x.BackupDir, "kiem_thu.db")) && Db.CanOpen(Path.Combine(x.BackupDir, "kiem_thu.db"), x.Vault.Key), "mã hóa: bản sao lưu cũng mã hóa");
-    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Hôm nay", "Đơn hàng", "Kho thành phẩm", "Thiết lập", "Hệ thống" }), "bản Lite: menu 5 nhóm (Hôm nay, Đơn hàng, Kho thành phẩm, Thiết lập, Hệ thống)");
+    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Đơn hàng", "Kho thành phẩm", "Thiết lập", "Hệ thống" }), "bản Lite: menu 5 nhóm (Tổng quan, Đơn hàng, Kho thành phẩm, Thiết lập, Hệ thống)");
     var liteTitles = MainWindow.Modules.SelectMany(m => m.Items.Select(i => i.Title)).ToList();
     Expect(!liteTitles.Any(t => t is "Nguyên phụ liệu" or "BOM & định mức" or "Cấp phát cho tổ" or "Phiếu nhập" or "Gói cấu hình mã hàng"), "bản Lite: không có NPL, BOM, cấp phát, phiếu nhập NPL, gói cấu hình");
     bool HasBtnL(string t) => All<Button>().Any(b => b.Content as string == t);

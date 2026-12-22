@@ -37,7 +37,7 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
    - Xuất thành phẩm: gõ dãy số thùng / kiện theo size. Xuất lẻ bộ chưa đóng thùng cần lý do + PIN.
      In phiếu PDF tiếng Việt / tiếng Nga.
    - Tồn thành phẩm: theo chủng loại, đồng bộ, đóng gói.
-   - Hôm nay > Tiến độ đóng gói: mỗi đơn đã nhập / đã đóng / đã xuất và việc cần xử lý.
+   - Tổng quan > Tiến độ đóng gói: mỗi đơn đã nhập / đã đóng / đã xuất và việc cần xử lý.
 
 6. Đóng đơn: Đơn hàng > Đơn hàng > chọn đơn > Đóng đơn. Kho còn hàng chưa xuất thì
    vẫn đóng được nhưng cần lý do + PIN quản lý.
@@ -146,12 +146,12 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
    - Checklist đóng gói (Kho thành phẩm > Đóng thùng / kiện): khai báo thùng trước rồi in checklist cho tổ đóng gói –
      mỗi thùng / kiện một dòng: size x số bộ, số chiếc từng chủng loại, cột tích "Đã đóng", "Đã dán tem KH", ghi chú.
      Tem thùng in theo mẫu của khách hàng (phần mềm không in tem).
-   - Báo cáo ngày (Hôm nay > Báo cáo ngày): chọn ngày, xem mọi phiếu NPL / thành phẩm trong ngày và phiếu nháp còn
+   - Báo cáo ngày (Tổng quan > Báo cáo ngày): chọn ngày, xem mọi phiếu NPL / thành phẩm trong ngày và phiếu nháp còn
      treo; in / xuất bằng Xuất PDF / Xuất Excel khi cần.
 16. Thao tác nhanh hơn (bản 2.21):
    - Chọn đơn ở Nhập thành phẩm thì Đóng thùng / Xuất thành phẩm mở sẵn đúng đơn đó.
    - Xuất thành phẩm: chỉ cần gõ số thùng / kiện, để size "(mọi size)"; chọn size khi muốn đối chiếu.
    - Xác nhận phiếu xong: bấm ngay "In phiếu ..." / "Packing list" ở thanh dưới cùng.
    - Ctrl+S / Ctrl+Enter bấm nút của khung đang nhập.
-17. Menu mới gọn hơn (bản 2.21): Hôm nay · Đơn hàng · Kho thành phẩm · Thiết lập · Hệ thống.
+17. Menu mới gọn hơn (bản 2.21): Tổng quan · Đơn hàng · Kho thành phẩm · Thiết lập · Hệ thống.
    Thiết lập gồm Khách hàng & nơi nhận và Mã hàng & size (thẻ: Mã hàng | Chủng loại | Lưới size).

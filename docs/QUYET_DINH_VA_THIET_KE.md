@@ -877,7 +877,7 @@ Chủ dự án: "sidebar quá nhiều tab. Trùng lặp. Tinh gọn lại một 
 
 | Phân hệ | Mục hiện |
 |---|---|
-| Hôm nay | Việc cần làm · Tổng quan đơn hàng & NPL · Báo cáo ngày |
+| Tổng quan | Việc cần làm · Tổng quan đơn hàng & NPL · Báo cáo ngày |
 | Đơn hàng | Đơn hàng · Kiểm tra đáp ứng · Điều chỉnh đơn · Quyết toán & đóng đơn |
 | Kho NPL | Phiếu nhập · Cấp phát cho tổ · Trả NPL & cấp bổ sung · Cân đối tổ · Kiểm kê & điều chỉnh tồn · Xuất khác & điều chuyển |
 | Kho thành phẩm | Tiến độ đóng gói · Nhập thành phẩm · Đóng thùng / kiện · Xuất thành phẩm · Tồn thành phẩm |
@@ -898,5 +898,5 @@ Chủ dự án: "sidebar quá nhiều tab. Trùng lặp. Tinh gọn lại một 
 4. **Không mất đường vào màn nào**:
    - Màn cũ là mục ẩn, giữ nguyên tên.
    - Nút liên kết, cảnh báo, tra cứu mở bằng tên (`Go` / `Open`). Nếu màn là một thẻ thì mở màn gom đúng thẻ đó, menu không mọc thêm mục.
-5. Bản Lite có 5 phân hệ: Hôm nay · Đơn hàng · Kho thành phẩm · Thiết lập (2 mục gom) · Hệ thống.
+5. Bản Lite có 5 phân hệ: Tổng quan · Đơn hàng · Kho thành phẩm · Thiết lập (2 mục gom) · Hệ thống.
 6. Chữ hướng dẫn trong phần mềm đổi đường dẫn "Danh mục & định mức ›" → "Thiết lập ›", "Quản trị ›" → "Hệ thống ›".
