@@ -56,6 +56,39 @@ public static class PdfForm
     }
 
     /// <summary>Dòng "In lần N" ở góc phải đầu phiếu (lần 2 trở đi ghi "bản in lại").</summary>
+    /// <summary>
+    /// Khung "số lượng theo size" của phiếu: tiêu đề khung, rồi bảng – hàng tiêu đề là size, hàng dưới là số lượng, cột cuối Tổng.
+    /// Nhiều size thì xuống hàng (mỗi hàng tối đa <paramref name="perRow"/> size, cột rộng đều) – không ép chữ nhỏ, đọc và đối chiếu thẳng cột.
+    /// </summary>
+    public static void SizeTable(ColumnDescriptor col, string title, IReadOnlyList<(string Size, decimal Qty)> items, string totalLabel, string? note = null, int perRow = 12)
+    {
+        if (items.Count == 0) return;
+        static string N(decimal d) => d.ToString("#,##0.####", new System.Globalization.CultureInfo("vi-VN"));
+        var total = N(items.Sum(x => x.Qty));
+        var oneRow = items.Count <= perRow;
+        col.Item().PaddingTop(8).Border(0.6f).BorderColor(Colors.Grey.Darken1).Padding(6).Column(box =>
+        {
+            box.Item().Row(r =>
+            {
+                r.RelativeItem().Text(title).SemiBold();
+                if (!oneRow) r.AutoItem().Text($"{totalLabel}: {total}").Bold();   // nhiều hàng: tổng ở góc phải khung
+                if (note is not null) r.AutoItem().PaddingLeft(8).Text(note).FontSize(9).Italic();
+            });
+            // cột rộng cố định, bảng nằm gọn bên trái – size thẳng cột giữa các hàng; một hàng: ô Tổng đứng ngay sau size cuối
+            foreach (var chunk in items.Chunk(perRow))
+                box.Item().PaddingTop(4).AlignLeft().Table(t =>
+                {
+                    t.ColumnsDefinition(cd => { foreach (var _ in chunk) cd.ConstantColumn(54); if (oneRow) cd.ConstantColumn(60); });
+                    IContainer C(bool head, bool tot = false) => t.Cell().Border(0.5f).BorderColor(Colors.Grey.Darken1)
+                        .Background(head ? Colors.Grey.Lighten3 : tot ? Colors.Grey.Lighten4 : Colors.White).PaddingVertical(2).PaddingHorizontal(3);
+                    foreach (var (z, _) in chunk) C(true).AlignCenter().Text(z).SemiBold().FontSize(9);
+                    if (oneRow) C(true).AlignCenter().Text(totalLabel).SemiBold().FontSize(9);
+                    foreach (var (_, q) in chunk) C(false).AlignRight().Text(N(q));
+                    if (oneRow) C(false, true).AlignRight().Text(total).Bold();
+                });
+        });
+    }
+
     public static void PrintMark(ColumnDescriptor col, int n, bool ru = false)
     {
         var t = ru ? $"Печать № {n}" + (n > 1 ? " (повторная)" : "") : $"In lần {n}" + (n > 1 ? " – bản in lại" : "");

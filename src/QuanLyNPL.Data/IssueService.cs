@@ -147,7 +147,21 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     public List<IssueQtyRow> DocQuantities(long docId) =>
         Db.Query(c, "SELECT bom_type,object,size_code,qty FROM issue_qty WHERE doc_id=$d ORDER BY id", r => new IssueQtyRow(r.GetString(0), r.GetString(1), r.GetString(2), Db.D(r.GetString(3))), null, ("$d", docId));
 
-    /// <summary>Mô tả phiếu cấp: chủng loại đã chọn và số bộ theo size (dùng trên màn hình và chứng từ in).</summary>
+    /// <summary>Phiếu cấp: phạm vi (cả bộ / lẻ / gộp chủng loại) và số bộ theo size (thứ tự lưới) – khung size riêng trên màn hình và phiếu in.</summary>
+    public static (string Scope, List<(string Size, decimal Qty)> Sets) ScopeAndSets(SqliteConnection c, long docId)
+    {
+        var d = Db.Query(c, "SELECT d.issue_variants,o.product_id FROM stock_doc d LEFT JOIN \"order\" o ON o.id=d.order_id WHERE d.id=$i",
+            r => (vars: r.IsDBNull(0) ? null : r.GetString(0), prod: r.IsDBNull(1) ? 0L : r.GetInt64(1)), null, ("$i", docId)).SingleOrDefault();
+        var sets = Db.Query(c, "SELECT size_code,qty FROM issue_set WHERE doc_id=$d ORDER BY id", r => (r.GetString(0), Db.D(r.GetString(1))), null, ("$d", docId));
+        if (d.vars is null) return (Describe(c, docId), new());   // phiếu bản 1.4.0: số lượng theo đối tượng (giữ dòng mô tả)
+        var all = Db.Query(c, "SELECT code,name FROM variant WHERE product_id=$p ORDER BY id", r => (r.GetString(0), r.GetString(1)), null, ("$p", d.prod));
+        var chosen = IssueScopes.Split(d.vars);
+        var who = all.Count > 0 && all.All(v => chosen.Contains(v.Item1)) ? "Cả bộ (tất cả chủng loại)"
+            : (chosen.Length == 1 ? "Lẻ chủng loại: " : "Gộp chủng loại: ") + string.Join(", ", chosen.Select(v => $"{v} – {all.FirstOrDefault(a => a.Item1 == v).Item2}"));
+        return (sets.Count == 0 ? who + " · chỉ cấp bù phần thiếu" : who, sets);
+    }
+
+    /// <summary>Mô tả phiếu cấp: chủng loại đã chọn và số bộ theo size (một dòng – nhật ký, tra cứu).</summary>
     public static string Describe(SqliteConnection c, long docId)
     {
         var d = Db.Query(c, "SELECT d.issue_variants,o.product_id FROM stock_doc d LEFT JOIN \"order\" o ON o.id=d.order_id WHERE d.id=$i",

@@ -779,6 +779,15 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
         "dải quy trình: bấm bước Xuất hàng → mở Xuất thành phẩm");
     Expect(All<Border>().Any(b => b.Classes.Contains("nav-badge")), "menu: bước đang ùn việc có số việc chờ");
 
+    // phiếu cấp: số bộ theo size ở khung riêng (mỗi size một ô + ô Tổng), không dồn một dòng chữ
+    Go("Cấp phát cho tổ");
+    {
+        var sg = All<WrapPanel>().FirstOrDefault(p => p.Classes.Contains("size-grid"));
+        var cells = sg?.Children.OfType<Border>().Count(b => b.Classes.Contains("size-cell")) ?? 0;
+        Expect(sg is not null && cells > 0 && sg.Children.OfType<Border>().Count(b => b.Classes.Contains("size-total")) == 1 && HasTextAny("SỐ BỘ CẤP THEO SIZE"),
+            $"phiếu cấp: khung Số bộ cấp theo size riêng ({cells} size + Tổng)");
+    }
+
     // khóa nút khi đang xử lý: bấm hai lần liên tiếp chỉ chạy một lần; xong thì mở lại
     {
         var tcs = new TaskCompletionSource(); var runs = 0;

@@ -34,6 +34,7 @@ public static class VoucherPdf
         var refNo = d.RefDocId is long rid ? q.Docs().FirstOrDefault(x => x.Id == rid)?.DocNo : null;
         var isIssue = d.Type == "OUT" && d.Scope is not null && d.RefDocId is null;
         var qtyText = isIssue ? IssueService.Describe(c, docId) : "";
+        var (issueScope, issueSets) = isIssue ? IssueService.ScopeAndSets(c, docId) : ("", new List<(string, decimal)>());
         List<CutRow> cuts = new();
         if (isIssue)
         {
@@ -103,9 +104,9 @@ public static class VoucherPdf
                     if (d.SubKind == "BU_HAO_HUT") Pair("Lý do cấp thêm:", d.Note?.Replace(ExtraIssue.Label + " – ", "")); else Pair(d.Type == "IN" ? "Lý do nhập:" : "Ghi chú:", d.Note); Pair("", "");
                 });
                 if (qtyText.Length > 0)
-                {
-                    col.Item().PaddingTop(8).Text("Số lượng sản phẩm cấp NPL:").SemiBold();
-                    col.Item().Text(qtyText);
+                {   // khung riêng: phạm vi cấp + bảng số bộ theo size (không dồn một dòng)
+                    col.Item().PaddingTop(8).Text(t => { t.Span("Phạm vi cấp: ").SemiBold(); t.Span(issueScope); });
+                    PdfForm.SizeTable(col, "Số bộ cấp theo size", issueSets, "Tổng");
                 }
                 col.Item().PaddingTop(10).Table(t =>
                 {
@@ -159,7 +160,8 @@ public static class VoucherPdf
             });
             PdfForm.Footer(p);
         });
-        if (cuts.Count > 0) doc.Page(p => CutPage(p, d, company, qtyText, cuts, lines));
+        var cutHead = issueSets.Count > 0 ? $"{issueScope} · {AuditLog.N(issueSets.Sum(x => x.Item2))} bộ" : qtyText;   // đầu trang 2: gọn, size ở khung trang 1
+        if (cuts.Count > 0) doc.Page(p => CutPage(p, d, company, cutHead, cuts, lines));
         }).GeneratePdf(output);
     }
 

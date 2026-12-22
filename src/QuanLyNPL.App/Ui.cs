@@ -298,6 +298,33 @@ public static class Ui
         return e;
     }
 
+    /// <summary>
+    /// Khung số lượng theo size (màn hình): mỗi size một ô (size phía trên, số phía dưới), rộng đều, xuống hàng khi nhiều size; ô Tổng cuối nổi nhẹ.
+    /// Dùng thay cho dòng chữ "110/56=40, 110/60=30…" để đọc và đối chiếu thẳng cột.
+    /// </summary>
+    public static Control SizeGrid(IReadOnlyList<(string Size, decimal Qty)> items, string totalLabel = "Tổng")
+    {
+        var w = new WrapPanel();
+        w.Classes.Add("size-grid");
+        Border Tile(string head, string val, bool total)
+        {
+            var b = new Border
+            {
+                Width = 76, Margin = new Thickness(0, 0, 6, 6), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
+                BorderBrush = total ? Teal : Line, Background = total ? TealSoft : Surface, ClipToBounds = true,
+                Child = new StackPanel { Children = {
+                    new Border { Background = total ? TealSoft : Surface2, Padding = new Thickness(6, 3), BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1),
+                        Child = new TextBlock { Text = head, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = total ? TealDark : Muted, HorizontalAlignment = HorizontalAlignment.Center } },
+                    new TextBlock { Text = val, FontWeight = total ? FontWeight.Bold : FontWeight.SemiBold, Foreground = Navy, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(8, 4) } } }
+            };
+            b.Classes.Add(total ? "size-total" : "size-cell");
+            return b;
+        }
+        foreach (var (z, q) in items) w.Children.Add(Tile(z, N(q), false));
+        if (items.Count > 0) w.Children.Add(Tile(totalLabel, N(items.Sum(x => x.Qty)), true));
+        return w;
+    }
+
     static Control Docked(Control c, Dock d) { DockPanel.SetDock(c, d); return c; }
 
     public static Border Chip(string text, string kind)

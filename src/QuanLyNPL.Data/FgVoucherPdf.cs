@@ -239,19 +239,9 @@ public static class FgVoucherPdf
                                 Cell(t).AlignRight().Text(N(g.Sum(p => p.Sets))).Bold();
                             }
                         });
-                    if (looseL.Count > 0)
-                    {
-                        col.Item().PaddingTop(8).Text(L("loose")).SemiBold();
-                        col.Item().Text(string.Join(" · ", looseL.Select(l => $"{l.Size}: {N(l.Qty)}")));
-                    }
-                    col.Item().PaddingTop(10).Text(L("bysize")).SemiBold();
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cd => { foreach (var _ in bySize) cd.RelativeColumn(); cd.RelativeColumn(); });
-                        t.Header(h => { foreach (var (z, _) in bySize) Head(h, z); Head(h, L("total")); });
-                        foreach (var (_, q) in bySize) Cell(t).AlignRight().Text(N(q));
-                        Cell(t).AlignRight().Text(N(bySize.Sum(x => x.Item2))).Bold();
-                    });
+                    // khung riêng cho số bộ theo size (xuất lẻ, tổng theo size): bảng size / số bộ / tổng, nhiều size thì xuống hàng
+                    if (looseL.Count > 0) PdfForm.SizeTable(col, L("loose"), looseL.Select(l => (l.Size, l.Qty)).ToList(), L("total"));
+                    PdfForm.SizeTable(col, L("bysize"), bySize, L("total"));
                     col.Item().PaddingTop(4).Text(string.Format(L("summary"), N(shipped.Count), N(bySize.Sum(x => x.Item2)))).Italic().FontSize(9);
                 }
                 else

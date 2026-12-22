@@ -50,7 +50,7 @@ public sealed class IssueScreen : Screen
                 : NewCard(o, places),
             Ui.Card("Phiếu cấp phát của đơn", Ui.SearchList("issue-docs", docs, DocText.OrderCols, d => { if (d is not null && d.Id != _sel?.Id) { _sel = d; _actual.Clear(); Reload(); } }, 240, d => d.Id == _sel?.Id)),
             _sel is null || _sel.Status == "DRAFT" ? null
-                : Ui.Card($"Phiếu {_sel.DocNo} – {_sel.IssuePlace} · {DocText.Scope(_sel.Scope)} – đã xác nhận", QtyLine(_sel.Id), DocText.PlacesAndPrint(_sel, Reload), DocText.Lines(_sel.Id), CutBox(_sel.Id)));
+                : Ui.Card($"Phiếu {_sel.DocNo} – {_sel.IssuePlace} · {DocText.Scope(_sel.Scope)} – đã xác nhận", QtyLine(_sel.Id), DocText.PlacesAndPrint(_sel, Reload), SizeBox(_sel.Id), DocText.Lines(_sel.Id), CutBox(_sel.Id)));
     }
 
     /// <summary>Chi tiết cắt / cấp theo vị trí của phiếu (cũng in ở trang 2 của phiếu PDF).</summary>
@@ -70,10 +70,18 @@ public sealed class IssueScreen : Screen
         };
     }
 
+    /// <summary>Phạm vi cấp của phiếu (cả bộ / lẻ / gộp chủng loại).</summary>
     static Control? QtyLine(long docId)
     {
-        var t = IssueService.Describe(App.X.C, docId);
-        return t.Length == 0 ? null : Ui.Text("Số lượng: " + t, Ui.Muted);
+        var (scope, _) = IssueService.ScopeAndSets(App.X.C, docId);
+        return scope.Length == 0 ? null : Ui.Row(Ui.Text("Phạm vi cấp:", Ui.Muted), Ui.Text(scope, Ui.Ink, true));
+    }
+
+    /// <summary>Khung riêng "Số bộ cấp theo size" của phiếu (không dồn một dòng chữ).</summary>
+    static Control? SizeBox(long docId)
+    {
+        var (_, sets) = IssueService.ScopeAndSets(App.X.C, docId);
+        return sets.Count == 0 ? null : Ui.Section("Số bộ cấp theo size", Ui.SizeGrid(sets));
     }
 
     bool _over, _cleared; string? _lastKey; long? _profileFor;
@@ -298,7 +306,7 @@ public sealed class IssueScreen : Screen
                     if (!await Dialog.Confirm("Hủy phiếu nháp", $"Hủy phiếu nháp {d.DocNo}? Số lượng trên phiếu được trả lại phần còn cấp.", "Hủy phiếu", danger: true)) return;
                     X.Stock.DeleteDraft(d.Id, "Hủy phiếu xuất nháp"); _sel = null; _actual.Clear(); Reload();
                 }, danger: true)),
-            Ui.Section("Thông tin phiếu", QtyLine(d.Id), DocText.PlacesAndPrint(d, Reload)),
+            Ui.Section("Thông tin phiếu", QtyLine(d.Id), DocText.PlacesAndPrint(d, Reload)), SizeBox(d.Id),
             Ui.Section("NPL cấp – nhập thực cấp", grid), SubstBox(d, lines), CutBox(d.Id));
         card.BorderBrush = Ui.Teal; card.BorderThickness = new Avalonia.Thickness(1.5);   // phiếu đang làm dở: viền chỉ teal
         return card;

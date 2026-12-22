@@ -98,3 +98,10 @@ Nguyên tắc: thẳng hàng, cân đối, nhất quán, nhóm rõ, số liệu 
 ### Giai đoạn 3 – đợt 3
 - **Mô tả đầu trang ngắn** (chủ dự án duyệt): chỉ hiện câu đầu, một dòng (`Screen.ShortSubtitle`, không cắt ở "vd." hay số); câu dài hơn một dòng có "…". Giải thích đầy đủ giữ nguyên, hiện khi rê chuột (con trỏ dấu hỏi). Mỗi màn lấy lại ~20 px chiều cao cho nội dung.
 - Đóng gói bản **2.21.0** (Khách hàng, Quản trị, Lite).
+
+### Khung số lượng theo size trên phiếu (12/2026)
+Chủ dự án: "danh sách size và số lượng trong các phiếu phải được tách riêng … có khung riêng, bố trí rõ ràng, cân đối và khoa học".
+- **Phiếu cấp phát NPL (PDF)**: bỏ dòng chữ "Số bộ: 110/56=40, 110/60=30…"; thay bằng dòng "Phạm vi cấp" + **khung "Số bộ cấp theo size"** (`PdfForm.SizeTable`): hàng size / hàng số bộ / ô Tổng ngay sau size cuối, cột rộng đều, bảng nằm gọn bên trái. Quá 12 size thì xuống hàng (size thẳng cột giữa các hàng), tổng ghi ở góc phải tiêu đề khung. Trang 2 (chi tiết cắt) chỉ ghi phạm vi + tổng bộ.
+- **Phiếu xuất thành phẩm (PDF)**: "Bộ xuất lẻ" và "Tổng theo size" dùng cùng khung.
+- **Màn hình** (phiếu nháp và phiếu đã xác nhận ở Cấp phát cho tổ): khu riêng "Số bộ cấp theo size" (`Ui.SizeGrid`) – mỗi size một ô (size trên, số dưới, cùng bề rộng), ô Tổng nền teal nhạt; dòng "Phạm vi cấp" tách riêng.
+- Số liệu, thứ tự size, cách tính giữ nguyên (`IssueService.ScopeAndSets` tách phần đã có của `Describe`).
