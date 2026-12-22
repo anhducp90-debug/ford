@@ -518,7 +518,10 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
 
     // ---------------- Xuất thành phẩm ----------------
 
-    /// <summary>Giải các dòng xuất (loại, size, dãy số) thành thùng / kiện: số phải đã khai báo, có size của dòng, không lặp giữa các dòng.</summary>
+    /// <summary>
+    /// Giải các dòng xuất (loại, size, dãy số) thành thùng / kiện: số phải đã khai báo, không lặp giữa các dòng.
+    /// Size để trống = xuất theo số thùng (số thùng trong một đơn đã là duy nhất); có size thì kiểm thêm thùng có size đó (đối chiếu chéo).
+    /// </summary>
     public List<FgPack> ResolveShipRows(long orderId, IEnumerable<FgShipRow> rows)
     {
         var packs = Packs(orderId).ToDictionary(p => (p.Kind, p.No));
@@ -527,12 +530,11 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         {
             i++;
             if (string.IsNullOrWhiteSpace(r.Numbers)) continue;
-            if (string.IsNullOrWhiteSpace(r.Size)) throw new BusinessException($"Dòng {i}: chưa chọn size.");
             List<int> nums;
             try { nums = ParseNumbers(r.Numbers); } catch (BusinessException ex) { throw new BusinessException($"Dòng {i}: {ex.Message}"); }
             var missing = nums.Where(n => !packs.ContainsKey((r.Kind, n))).ToList();
             if (missing.Count > 0) throw new BusinessException($"Dòng {i}: {KindLabel(r.Kind).ToLowerInvariant()} số {Ranges(missing)} chưa khai báo.");
-            var noSize = nums.Where(n => packs[(r.Kind, n)].Lines.All(l => l.Size != r.Size)).ToList();
+            var noSize = string.IsNullOrWhiteSpace(r.Size) ? new List<int>() : nums.Where(n => packs[(r.Kind, n)].Lines.All(l => l.Size != r.Size)).ToList();
             if (noSize.Count > 0)
                 throw new BusinessException($"Dòng {i}: {KindLabel(r.Kind).ToLowerInvariant()} số {Ranges(noSize)} không có size {r.Size} (" +
                     string.Join("; ", noSize.Take(5).Select(n => $"số {n}: {packs[(r.Kind, n)].SizesText}")) + ").");

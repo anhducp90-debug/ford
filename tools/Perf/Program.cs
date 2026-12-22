@@ -52,7 +52,59 @@ for (var o = 0; o < orders; o++)
     x.Issue.IssueNow(oid, places[o % places.Count], new[] { IssueScopes.ToCat }, vars, cap, $"PX{o:0000}"); issued++;
 }
 Console.WriteLine($"{orders} đơn + {issued} phiếu cấp: {sw.ElapsedMilliseconds} ms");
+sw.Restart();
+// Kho thành phẩm: mỗi đơn nhập đủ, đóng thùng 5 bộ / thùng, đóng 80 %, xuất một nửa số thùng đã đóng; 1/3 số đơn có lịch giao 2 đợt
+x.Fg.Standalone = true;
+var fgPlace = places[0]; var fgDocs = 0;
+foreach (var o in x.Q.Orders(status: "OPEN"))
+{
+    var lines = x.Orders.LoadLines(o.Id);
+    var vs = x.Fg.Variants(o.Id);
+    x.Fg.Receive(o.Id, fgPlace, lines.SelectMany(l => vs.Select(v => new FgLineInput(v.Code, l.DefaultSize, l.Sets * v.QtyPerSet))).ToList(), $"NTP{o.Id:0000}"); fgDocs++;
+    var no = 1; var rows = new List<FgPackRow>();
+    foreach (var l in lines) { var n = (int)(l.Sets / 5); if (n == 0) continue; rows.Add(new FgPackRow(FinishedGoodsService.Thung, $"{no}-{no + n - 1}", l.DefaultSize, 5)); no += n; }
+    if (rows.Count == 0) continue;
+    x.Fg.DeclareRows(o.Id, rows);
+    var packN = (int)((no - 1) * 0.8); if (packN == 0) continue;
+    x.Fg.ConfirmPacked(o.Id, FinishedGoodsService.Thung, $"1-{packN}");
+    if (o.Id % 3 == 0) x.Dlv.Add(o.Id, o.OrderDate.AddDays(20), new[] { new FgSizeSets(lines[0].DefaultSize, Math.Floor(lines[0].Sets / 2)) }, "Giao sớm");
+    var shipN = packN / 2; if (shipN == 0) continue;
+    x.Fg.ShipRows(o.Id, $"XTP{o.Id:0000}", new[] { new FgShipRow(FinishedGoodsService.Thung, "", $"1-{shipN}") }, null, null, null); fgDocs++;
+}
+Console.WriteLine($"kho thành phẩm: {fgDocs} phiếu nhập / xuất TP: {sw.ElapsedMilliseconds} ms");
 
+if (Environment.GetEnvironmentVariable("PERF_CHECK") == "1")
+{   // Kiểm tra tính đúng số liệu trên dữ liệu lớn: toàn vẹn + đối chiếu chéo
+    var bad = 0;
+    void Chk(bool ok, string what) { if (!ok) bad++; Console.WriteLine((ok ? "  ĐÚNG " : "  SAI  ") + what); }
+    var iss = IntegrityService.Refresh(x.C);
+    foreach (var i in iss.Where(i => i.Level == "Lỗi").Take(10)) Console.WriteLine("   lỗi toàn vẹn: " + i.Area + " – " + i.Message);
+    Chk(iss.All(i => i.Level != "Lỗi"), $"kiểm tra toàn vẹn: {iss.Count(i => i.Level == "Lỗi")} lỗi, {iss.Count} mục");
+    var cur = x.Reports.CurrentStock(); var nxt = x.Reports.InOutStock(new ReportFilter());
+    decimal V(ReportTable t, object?[] r, string h) => t.Val(r, h) as decimal? ?? 0;
+    var curMap = cur.Rows.ToDictionary(r => (string)r[0]!, r => V(cur, r, "Tồn thực tế"));
+    var nxtEnd = nxt.Headers.Last(h => h.StartsWith("Tồn"));
+    var diff = nxt.Rows.Where(r => r[0] is string code && curMap.ContainsKey(code) && Math.Abs(V(nxt, r, nxtEnd) - curMap[code]) > 0.001m).Take(5).ToList();
+    Chk(diff.Count == 0, $"tồn cuối Nhập – xuất – tồn = Tồn hiện tại ({nxt.Rows.Count} dòng, cột {nxtEnd})" + string.Join("; ", diff.Select(r => $" {r[0]}: {V(nxt, r, nxtEnd)} ≠ {curMap[(string)r[0]!]}")));
+    var onHand = mcodes.ToDictionary(m => m, m => x.Stock.OnHand(m));
+    Chk(mcodes.All(m => Math.Abs(onHand[m] - curMap.GetValueOrDefault(m)) < 0.001m), "Tồn hiện tại = sổ kho (OnHand) từng NPL");
+    var prog = x.Fg.Progress(); var dl = x.FgRep.Deliveries();
+    var dlMap = dl.Rows.ToDictionary(r => (string)dl.Val(r, "Đơn hàng")!, r => V(dl, r, "Đã giao (bộ)"));
+    Chk(prog.All(p => !dlMap.ContainsKey(p.OrderNo) || dlMap[p.OrderNo] == p.Shipped), $"thành phẩm: đã giao (báo cáo giao hàng) = đã xuất (tiến độ) – {prog.Count} đơn");
+    var mv = x.FgRep.Movements(); var sumOut = mv.Rows.Sum(r => V(mv, r, "Xuất (bộ)"));
+    Chk(sumOut == prog.Sum(p => p.Shipped), $"thành phẩm: tổng xuất theo kỳ ({sumOut}) = tổng đã xuất các đơn ({prog.Sum(p => p.Shipped)})");
+    Chk(prog.All(p => p.Packed <= p.Received && p.Shipped <= p.Packed + 0.001m), "thành phẩm: đã xuất ≤ đã đóng ≤ đã nhập (đồng bộ) mọi đơn");
+    Chk(prog.All(p => x.Fg.Packs(p.OrderId).Count(k => k.PackedAt is not null) == p.PacksPacked), "thành phẩm: số thùng đã đóng khớp danh sách thùng");
+    foreach (var o in x.Q.Orders(status: "OPEN").Where(o => x.Dlv.HasSchedule(o.Id)).Take(20))
+    {
+        var st = x.Dlv.Status(o.Id);
+        Chk(st.Sum(s => s.Plan.Total) == o.TotalSets && st.Sum(s => s.ShippedTotal) == prog.First(p => p.OrderId == o.Id).Shipped, $"lịch giao {o.No}: tổng đợt = số bộ đơn, tổng đã giao theo đợt = đã xuất");
+    }
+    var settle = x.Q.Orders(status: "OPEN").Take(30).SelectMany(o => x.Issue.Settlement(o.Id)).ToList();
+    Chk(settle.All(s => s.Due == 0 || s.PlaceId is not null), "quyết toán: chênh lệch chỉ nằm ở nơi nhận cụ thể");
+    Console.WriteLine($"KET QUA KIEM TRA SO LIEU: {bad} sai");
+    return;
+}
 if (Environment.GetEnvironmentVariable("PERF_PARTS") == "1")
 {
     var open = x.Q.Orders(status: "OPEN");
@@ -69,6 +121,24 @@ if (Environment.GetEnvironmentVariable("PERF_PARTS") == "1")
     var t1 = Stopwatch.StartNew(); x.Pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today); Console.WriteLine($"{t1.ElapsedMilliseconds,6} ms  Pulse.Load");
     var t2 = Stopwatch.StartNew(); x.Dash.Load(new DashFilter(DateTime.Today.AddDays(-30), DateTime.Today), x.Orders); Console.WriteLine($"{t2.ElapsedMilliseconds,6} ms  Dash.Load");
     var t0 = Stopwatch.StartNew(); x.Flow.Todos(); Console.WriteLine($"{t0.ElapsedMilliseconds,6} ms  Todos");
+    { var tt = Stopwatch.StartNew(); x.Flow.Todos(); Console.WriteLine($"{tt.ElapsedMilliseconds,6} ms  Todos (lần 2)"); }
+    { var tt = Stopwatch.StartNew(); x.Fg.Progress(); Console.WriteLine($"{tt.ElapsedMilliseconds,6} ms  Fg.Progress (lần 1 trong đo này)"); }
+    { var tt = Stopwatch.StartNew(); x.Fg.Progress(); Console.WriteLine($"{tt.ElapsedMilliseconds,6} ms  Fg.Progress (lần 2)"); }
+    var t3 = Stopwatch.StartNew(); x.Fg.Progress(); Console.WriteLine($"{t3.ElapsedMilliseconds,6} ms  Fg.Progress");
+    { var tt = Stopwatch.StartNew(); x.Flow.Safety(); Console.WriteLine($"{tt.ElapsedMilliseconds,6} ms  Flow.Safety"); }
+    { var tt = Stopwatch.StartNew(); x.Flow.Setup(); Console.WriteLine($"{tt.ElapsedMilliseconds,6} ms  Flow.Setup"); }
+    { var tt = Stopwatch.StartNew(); _ = x.LastBackup; Console.WriteLine($"{tt.ElapsedMilliseconds,6} ms  LastBackup"); }
+    T("Fg.Variants", id => x.Fg.Variants(id));
+    T("Fg.SizeStock", id => x.Fg.SizeStock(id));
+    T("Fg.Packs", id => x.Fg.Packs(id));
+    T("Fg.Sources", id => x.Fg.Sources(id));
+    T("Fg.OrderedPieces", id => x.Fg.OrderedPieces(id));
+    T("Dlv.HasSchedule+Status", id => { if (x.Dlv.HasSchedule(id)) x.Dlv.Status(id); });
+    T("Issue.ProductionIssued", id => x.Issue.ProductionIssued(id));
+    var t4 = Stopwatch.StartNew(); x.FgRep.Deliveries(); Console.WriteLine($"{t4.ElapsedMilliseconds,6} ms  FgRep.Deliveries");
+    var t5 = Stopwatch.StartNew(); x.FgRep.Movements(); Console.WriteLine($"{t5.ElapsedMilliseconds,6} ms  FgRep.Movements");
+    var t6 = Stopwatch.StartNew(); x.Reports.Daily(DateTime.Today); Console.WriteLine($"{t6.ElapsedMilliseconds,6} ms  Reports.Daily");
+    var t7 = Stopwatch.StartNew(); x.Reports.CurrentStock(); Console.WriteLine($"{t7.ElapsedMilliseconds,6} ms  CurrentStock");
     return;
 }
 var w = new MainWindow { Width = 1440, Height = 900 }; App.Main = w; w.Show(); Pump();

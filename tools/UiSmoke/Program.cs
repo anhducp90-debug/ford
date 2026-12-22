@@ -734,6 +734,35 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     Go("Tồn hiện tại");
     w.Shortcut(Avalonia.Input.Key.E, Avalonia.Input.KeyModifiers.Control); Pump();
     Expect(w.LastFile is string lf && File.Exists(lf) && lf.StartsWith(Path.Combine(docRoot, "Báo cáo")), "phím tắt: Ctrl+E xuất Excel, lưu vào thư mục tài liệu › Báo cáo (" + w.LastFile + ")");
+    // đơn đang làm: chọn đơn ở một màn → màn khác mở với đúng đơn đó
+    var other = x.Q.Orders(status: "OPEN").First(o => o.No != "DH-0412");
+    Go("Nhập thành phẩm"); Pick(ComboWith(other.No), other.No);
+    Go("Đóng thùng / kiện");
+    Expect((ComboWith(other.No).SelectedItem?.ToString() ?? "").StartsWith(other.No), $"đơn đang làm: chọn {other.No} ở Nhập TP → Đóng thùng mở sẵn {other.No}");
+    Go("Cấp phát cho tổ");
+    Expect((ComboWith(other.No).SelectedItem?.ToString() ?? "").StartsWith(other.No), $"đơn đang làm: Cấp phát cho tổ cũng mở sẵn {other.No}");
+    // xuất thành phẩm không cần chọn size (số thùng là duy nhất trong đơn) + nút in phiếu vừa xuất
+    var waitPack = x.Fg.Packs(oid).FirstOrDefault(p => p.Status == "Đã đóng");
+    if (waitPack is not null)
+    {
+        Go("Xuất thành phẩm"); Pick(ComboWith("DH-0412"), "DH-0412");
+        Expect(All<ComboBox>().First(cb => cb.Classes.Contains("fg-size")).SelectedItem?.ToString() == "(mọi size)", "xuất thành phẩm: dòng xuất mặc định (mọi size)");
+        TypeBox(All<TextBox>().First(t => t.Classes.Contains("fg-nums")), waitPack.No.ToString());
+        if (waitPack.Kind != FinishedGoodsService.Thung) Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString() == "Kiện")), "Kiện");
+        var before = x.Fg.Docs(oid, "OUT").Count;
+        Click("Xuất kho");
+        Expect(x.Fg.Docs(oid, "OUT").Count == before + 1 && All<Button>().Any(b => b.Classes.Contains("status-action") && b.Content as string == "In phiếu (tiếng Việt)"),
+            "xuất thành phẩm: xuất theo số thùng không chọn size; thanh trạng thái có nút In phiếu / Packing list");
+        RShot(Num() + "_xuat_tp_in_ngay");
+        All<Button>().First(b => b.Classes.Contains("status-action") && b.Content as string == "In phiếu (tiếng Việt)").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+        Expect(w.LastFile is string xf && File.Exists(xf) && xf.Contains("Phiếu xuất thành phẩm"), "xuất thành phẩm: bấm In phiếu vừa xuất → PDF lưu vào thư mục đơn (" + w.LastFile + ")");
+    }
+    // Ctrl+S ưu tiên khung đang nhập: ô người vận hành → nút Lưu của khung Thông tin đơn vị
+    Go("Nơi xuất / Nơi nhận");
+    var op2 = All<TextBox>().First(t => t.Classes.Contains("company-operator")); op2.Focus(); TypeBox(op2, "Lê Thủ Kho");
+    w.Shortcut(Avalonia.Input.Key.S, Avalonia.Input.KeyModifiers.Control); Pump();
+    Expect(x.Company.Operator == "Lê Thủ Kho", "phím tắt: Ctrl+S bấm nút Lưu của khung đang nhập (Thông tin đơn vị)");
+
     // người vận hành + số hóa đơn KH ở phiếu nhập
     Go("Nơi xuất / Nơi nhận");
     var opBox = All<TextBox>().First(t => t.Classes.Contains("company-operator"));
@@ -811,6 +840,9 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
         && All<Button>().Any(b => b.Classes.Contains("primary") && !b.IsEnabled)
         && All<Button>().Any(b => b.Classes.Contains("feature-locked")), "gói tính năng: chưa cài → menu vẫn hiện (mờ), màn hình chỉ xem, nút thao tác bị khóa");
     RShot(Num() + "_tinh_nang_chua_cai");
+    Go("Tồn thành phẩm");
+    Expect(All<Button>().Where(b => b.Classes.Contains("view-toggle")).All(b => b.IsEnabled) && All<Button>().Any(b => b.Classes.Contains("view-toggle")),
+        "khóa tính năng: vẫn đổi được kiểu xem (Theo chủng loại / Đồng bộ / Đóng gói) để xem số liệu");
     try { x.Stock.CreateDraft("IN", "TN-01", new[] { (x.Q.Materials().First().Code, 1m) }); Expect(false, "gói tính năng: tầng dữ liệu chặn"); }
     catch (BusinessException ex) { Expect(ex.Message.Contains("chưa được cấp phép"), "gói tính năng: tầng dữ liệu chặn lập phiếu NPL khi chưa có gói"); }
     string InstallLicense(IEnumerable<FeatureGrant> g, string file)

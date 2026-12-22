@@ -148,3 +148,8 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
      Tem thùng in theo mẫu của khách hàng (phần mềm không in tem).
    - Báo cáo ngày (Tổng quan > Báo cáo ngày): chọn ngày, xem mọi phiếu NPL / thành phẩm trong ngày và phiếu nháp còn
      treo; in / xuất bằng Xuất PDF / Xuất Excel khi cần.
+16. Thao tác nhanh hơn (bản 2.21):
+   - Chọn đơn ở Nhập thành phẩm thì Đóng thùng / Xuất thành phẩm mở sẵn đúng đơn đó.
+   - Xuất thành phẩm: chỉ cần gõ số thùng / kiện, để size "(mọi size)"; chọn size khi muốn đối chiếu.
+   - Xác nhận phiếu xong: bấm ngay "In phiếu ..." / "Packing list" ở thanh dưới cùng.
+   - Ctrl+S / Ctrl+Enter bấm nút của khung đang nhập.

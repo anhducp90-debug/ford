@@ -89,8 +89,8 @@ public sealed class ReportScreen : Screen
         {
             var orders = Opts.Orders(openOnly: false);
             if (_kind is "hist" or "loss") orders.Insert(0, new Opt<long?>("Tất cả đơn", null));
-            else _order ??= orders.FirstOrDefault()?.Value;
-            filters.Children.Add(F("Đơn hàng", Ui.Combo(orders, _order, 320, v => { _order = v; Reload(); })));
+            else _order ??= Opts.DefaultOrder(orders);
+            filters.Children.Add(F("Đơn hàng", Ui.Combo(orders, _order, 320, v => { _order = v; Opts.WorkingOrder = v; Reload(); })));
         }
         if (_kind == "norm")
         {

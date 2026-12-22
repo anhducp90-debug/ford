@@ -15,8 +15,8 @@ static class Fg
     public static (ComboBox box, long? id) OrderBox(long? current, Action<long?> changed)
     {
         var opts = Opts.Orders();
-        var id = current is long c && opts.Any(o => o.Value == c) ? current : opts.FirstOrDefault()?.Value;
-        return (Ui.Combo(opts, id, 380, v => changed(v)), id);
+        var id = current is long c && opts.Any(o => o.Value == c) ? current : Opts.DefaultOrder(opts);
+        return (Ui.Combo(opts, id, 380, v => { Opts.WorkingOrder = v; changed(v); }), id);
     }
 
     public static string SetsText(IEnumerable<FgSizeSets> l) => string.Join(" · ", l.Where(x => x.Sets != 0).Select(x => $"{x.Size}: {Ui.N(x.Sets)}"));
@@ -60,15 +60,17 @@ static class Fg
     /// <summary>
     /// Bảng nhiều dòng: Loại · Số thùng / kiện (1-20 hoặc 1,4,9) · Size (chọn trong size đang hoạt động) · [Số bộ mỗi thùng] · nút xóa dòng; nút Thêm dòng.
     /// </summary>
-    public static Control Rows(List<Row> rows, List<string> sizes, string? setsHeader, Action changed, Action reload, string numsWatermark = "vd. 1-20 hoặc 1,4,9")
+    /// <param name="anySize">Phiếu xuất: size không bắt buộc ("(mọi size)" = xuất theo số thùng), chọn size để đối chiếu.</param>
+    public static Control Rows(List<Row> rows, List<string> sizes, string? setsHeader, Action changed, Action reload, string numsWatermark = "vd. 1-20 hoặc 1,4,9", bool anySize = false)
     {
-        if (rows.Count == 0) rows.Add(new Row { Size = sizes.FirstOrDefault() });
+        if (rows.Count == 0) rows.Add(new Row { Size = anySize ? null : sizes.FirstOrDefault() });
         var g = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
         foreach (var w in new double[] { 30, 130, 220, 150, setsHeader is null ? 0 : 130, 70 }) g.ColumnDefinitions.Add(new ColumnDefinition(w, GridUnitType.Pixel));
         void Put(Control c, int r, int col) { c.Margin = new Thickness(0, 3, 10, 3); while (g.RowDefinitions.Count <= r) g.RowDefinitions.Add(new RowDefinition(GridLength.Auto)); Grid.SetRow(c, r); Grid.SetColumn(c, col); g.Children.Add(c); }
         TextBlock H(string t) => new() { Text = t, Foreground = Ui.Muted, FontWeight = FontWeight.SemiBold, FontSize = 12.5 };
         Put(H("#"), 0, 0); Put(H("Loại"), 0, 1); Put(H("Số thùng / kiện"), 0, 2); Put(H("Size"), 0, 3); if (setsHeader is not null) Put(H(setsHeader), 0, 4);
         var sizeOpts = sizes.Select(z => new Opt<string>(z, z)).ToList();
+        if (anySize) sizeOpts.Insert(0, new Opt<string>("(mọi size)", null!));
         for (var i = 0; i < rows.Count; i++)
         {
             var r = rows[i]; var ri = i + 1;
@@ -80,7 +82,7 @@ static class Fg
             if (setsHeader is not null) { var q = Ui.Input(110, "số bộ", r.Sets); q.Classes.Add("fg-sets"); q.HorizontalContentAlignment = HorizontalAlignment.Right; q.TextChanged += (_, _) => { r.Sets = q.Text ?? ""; changed(); }; Put(q, ri, 4); }
             var del = Ui.Btn("Xóa", () => { rows.Remove(r); reload(); }); ToolTip.SetTip(del, "Xóa dòng"); Put(del, ri, 5);
         }
-        return Ui.Col(g, Ui.Row(Ui.Btn("+ Thêm dòng", () => { var last = rows.LastOrDefault(); rows.Add(new Row { Kind = last?.Kind ?? FinishedGoodsService.Thung, Size = last?.Size ?? sizes.FirstOrDefault() }); reload(); })));
+        return Ui.Col(g, Ui.Row(Ui.Btn("+ Thêm dòng", () => { var last = rows.LastOrDefault(); rows.Add(new Row { Kind = last?.Kind ?? FinishedGoodsService.Thung, Size = anySize ? null : last?.Size ?? sizes.FirstOrDefault() }); reload(); })));
     }
 
     public static decimal? SetsOf(Row r, int i) => string.IsNullOrWhiteSpace(r.Sets) ? null : Ui.Dec(r.Sets, $"số bộ dòng {i}");
@@ -299,14 +301,16 @@ public sealed class FgReceiptScreen : Screen
                 Ui.BtnAsync("Nhập kho", async () =>
                 {
                     var lines = _q.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).Select(kv => new FgLineInput(kv.Key.Item1, kv.Key.Item2, Ui.Dec(kv.Value, $"số lượng {kv.Key.Item1} size {kv.Key.Item2}"))).ToList();
-                    try { Fg.S.Receive(o, placeArg, lines, _no, _note); }
+                    long rid;
+                    try { rid = Fg.S.Receive(o, placeArg, lines, _no, _note); }
                     catch (FgOverOrderException ex)
                     {   // bản Lite: nhập vượt số lượng đơn – quản lý duyệt
                         if (await Dialog.ReasonAndPin("Nhập vượt số lượng đơn", ex.Message + "\n\nVẫn nhập: nhập lý do và PIN quản lý.") is not string r) return;
-                        Fg.S.Receive(o, placeArg, lines, _no, _note, r);
+                        rid = Fg.S.Receive(o, placeArg, lines, _no, _note, r);
                     }
-                    App.Main.Status($"Đã nhập thành phẩm phiếu {_no}.", "ok");
+                    var rno = _no;
                     _q.Clear(); _no = ""; _note = ""; Reload();
+                    App.Main.StatusAction($"Đã nhập thành phẩm phiếu {rno}.", ("In phiếu vừa nhập", () => Fg.Pdf(Fg.S.Docs(o, "IN").First(d => d.Id == rid), FgVoucherPdf.Vi)));
                 }, primary: true)));
         return Ui.Col(form, Ui.Card("Phiếu nhập thành phẩm của đơn", Fg.DocList(o, "IN", Reload)));
     }
@@ -589,7 +593,7 @@ public sealed class FgPackScreen : Screen
 public sealed class FgShipScreen : Screen
 {
     public override string Title => "Xuất thành phẩm";
-    public override string Subtitle => "Nơi nhận là khách hàng của đơn. Mỗi dòng một size, số thùng / kiện dạng 1-120 hoặc 1,4,9,11,99. Xuất lẻ bộ chưa đóng thùng cần lý do và PIN. In phiếu PDF tiếng Việt / tiếng Nga.";
+    public override string Subtitle => "Nơi nhận là khách hàng của đơn. Gõ số thùng / kiện dạng 1-120 hoặc 1,4,9,11,99 (không cần chọn size; chọn size để đối chiếu nếu muốn). Xuất lẻ bộ chưa đóng thùng cần lý do và PIN. In phiếu PDF tiếng Việt / tiếng Nga.";
     long? _order; string _no = "", _note = ""; bool _loose;
     long? _dlv;   // đợt giao: null = tự động (đợt sớm nhất còn thiếu), 0 = đợt phần còn lại, khác = id đợt
     readonly List<Fg.Row> _rows = new();
@@ -650,7 +654,7 @@ public sealed class FgShipScreen : Screen
             }
             catch (BusinessException ex) { preview.Text = ex.Message; preview.Foreground = Ui.Bad; }
         }
-        var rowsUi = Fg.Rows(_rows, readySizes, null, Preview, Reload, "vd. 1-120 hoặc 1,4,9,11,99");
+        var rowsUi = Fg.Rows(_rows, readySizes, null, Preview, Reload, "vd. 1-120 hoặc 1,4,9,11,99", anySize: true);
         Preview();
         var readyText = ready.Count == 0 ? "Chưa có thùng / kiện đã đóng chờ xuất."
             : "Đã đóng, chờ xuất: " + string.Join(" · ", ready.GroupBy(p => (p.Kind, Size: p.Lines.Count == 1 ? p.Lines[0].Size : "nhiều size"))
@@ -687,9 +691,12 @@ public sealed class FgShipScreen : Screen
                     string? reason = null;
                     if (loose.Count > 0 && (reason = await Dialog.ReasonAndPin("Xuất lẻ bộ chưa đóng thùng", $"Xuất lẻ {Fg.SetsText(loose)} bộ. Nhập lý do (vd. hàng mẫu) và PIN quản lý.")) is null) return;
                     var docNo = _no;
-                    Fg.S.ShipRows(o, docNo, rows, loose, reason, _note, deliveryId: _dlv);
-                    App.Main.Status($"Đã xuất thành phẩm phiếu {docNo} cho {Fg.S.CustomerName(o)}. Chọn phiếu ở danh sách dưới để in PDF.", "ok");
+                    var sid = Fg.S.ShipRows(o, docNo, rows, loose, reason, _note, deliveryId: _dlv);
                     _rows.Clear(); _no = _note = ""; _looseQ.Clear(); _loose = false; _dlv = null; Reload();
+                    FgDocRow Doc() => Fg.S.Docs(o, "OUT").First(d => d.Id == sid);
+                    App.Main.StatusAction($"Đã xuất thành phẩm phiếu {docNo} cho {Fg.S.CustomerName(o)}.",
+                        ("In phiếu (tiếng Việt)", () => Fg.Pdf(Doc(), FgVoucherPdf.Vi)), ("In phiếu (tiếng Nga)", () => Fg.Pdf(Doc(), FgVoucherPdf.Ru)),
+                        ("Packing list", () => Fg.Packing(o, FgVoucherPdf.Vi, Doc())));
                 }, primary: true),
                 Ui.Btn(_loose ? "Bỏ xuất lẻ" : "Xuất lẻ bộ chưa đóng thùng…", () => { _loose = !_loose; _looseQ.Clear(); Reload(); })));
         return Ui.Col(form, Ui.Card("Phiếu xuất thành phẩm của đơn", Fg.DocList(o, "OUT", Reload)));
@@ -710,7 +717,7 @@ public sealed class FgStockScreen : Screen
         var seg = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         foreach (var (k, t) in new[] { ("variant", "Theo chủng loại"), ("sync", "Đồng bộ"), ("pack", "Đóng gói") })
         {
-            var b = Ui.Btn(t, () => { _view = k; Reload(); }, primary: _view == k);
+            var b = Ui.Btn(t, () => { _view = k; Reload(); }, primary: _view == k); b.Classes.Add("view-toggle");
             seg.Children.Add(b);
         }
         var head = Ui.Row(Ui.Label("Đơn hàng"), Ui.Combo(opts, _order, 380, v => { _order = v; Reload(); }), seg);
@@ -738,7 +745,7 @@ public sealed class FgReportScreen : Screen
         var orders = X.Q.Orders(_cust).Select(o => new Opt<long?>($"{o.No} – {o.ProductCode} ({o.CustomerCode}){(o.Status == "OPEN" ? "" : " · đã đóng")}", o.Id)).Prepend(new Opt<long?>("Tất cả đơn", null)).ToList();
         if (_order is long oid && orders.All(o => o.Value != oid)) _order = null;
         var seg = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        foreach (var (k, label) in Views) seg.Children.Add(Ui.Btn(label, () => { _view = k; Reload(); }, primary: _view == k));
+        foreach (var (k, label) in Views) { var vb = Ui.Btn(label, () => { _view = k; Reload(); }, primary: _view == k); vb.Classes.Add("view-toggle"); seg.Children.Add(vb); }
         var filters = Ui.Row(Ui.Label("Từ ngày"), f, Ui.Label("Đến ngày"), t,
             Ui.Label("Khách hàng"), Ui.Combo(Opts.Customers(false, "Tất cả"), _cust, 240, v => { _cust = v; Reload(); }),
             Ui.Label("Đơn hàng"), Ui.Combo(orders, _order, 300, v => { _order = v; Reload(); }),

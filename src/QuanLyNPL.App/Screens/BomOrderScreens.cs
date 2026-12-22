@@ -523,7 +523,7 @@ public sealed class OrderDetailScreen : Screen
     readonly long? _id; ReportTable? _cmp; long? _cmpOrder;
     DateTime? _dDue; string _dNote = ""; readonly Dictionary<string, string> _dSets = new(); long? _dSel;
 
-    public OrderDetailScreen(long? orderId = null) { _id = orderId; }
+    public OrderDetailScreen(long? orderId = null) { _id = orderId; if (orderId is not null) Opts.WorkingOrder = orderId; }
 
     protected override Control Build()
     {
@@ -744,8 +744,8 @@ public sealed class AdjustScreen : Screen
     protected override Control Build()
     {
         var orders = Opts.Orders();
-        if (_order is null || orders.All(o => o.Value != _order)) { _order = orders.FirstOrDefault()?.Value; _sets.Clear(); _loadedFor = null; _preview = null; }
-        var orderCb = Ui.Combo(orders, _order, 360, v => { _order = v; _sets.Clear(); _loadedFor = null; _preview = null; Reload(); });
+        if (_order is null || orders.All(o => o.Value != _order)) { _order = Opts.DefaultOrder(orders); _sets.Clear(); _loadedFor = null; _preview = null; }
+        var orderCb = Ui.Combo(orders, _order, 360, v => { _order = v; Opts.WorkingOrder = v; _sets.Clear(); _loadedFor = null; _preview = null; Reload(); });
         if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng", true), orderCb), Ui.Banner("Không có đơn đang mở.", "warn"));
         var o = X.Q.Orders().First(x => x.Id == _order);
         var curLines = X.Orders.LoadLines(o.Id);

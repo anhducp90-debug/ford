@@ -44,6 +44,29 @@ public class DeliveryTests
     }
 
     [Fact]
+    public void ShipRows_SizeOptional_ByBoxNumber_SizeCrossChecksWhenGiven()
+    {
+        var (f, o, fg, dl) = Setup();
+        Pack(fg, o, "1-2", A, 10); Pack(fg, o, "3", B, 10);
+        Assert.Contains("chưa chọn size", Assert.Throws<BusinessException>(() => fg.DeclareRows(o, new[] { new FgPackRow(T, "9", "", 10) })).Message);   // khai báo vẫn bắt buộc size
+        Assert.Equal(3, fg.ResolveShipRows(o, new[] { new FgShipRow(T, "", "1-3") }).Count);                  // không chọn size: theo số thùng, khác size vẫn được
+        Assert.Contains("không có size", Assert.Throws<BusinessException>(() => fg.ResolveShipRows(o, new[] { new FgShipRow(T, A, "3") })).Message);   // chọn size: đối chiếu
+        Assert.Contains("chưa khai báo", Assert.Throws<BusinessException>(() => fg.ResolveShipRows(o, new[] { new FgShipRow(T, "", "7") })).Message);
+        fg.ShipRows(o, "X1", new[] { new FgShipRow(T, "", "1,3") });
+        Assert.Equal(20m, fg.Progress().Single(p => p.OrderId == o).Shipped);
+    }
+
+    [Fact]
+    public void Snapshot_IsCached_ButAdjustmentShowsNewVersion()
+    {
+        var (f, o, _, _) = Setup();
+        var s1 = f.Orders.LoadSnapshot(o);
+        Assert.Same(s1, f.Orders.LoadSnapshot(o));                                                          // đọc lại: dùng bộ nhớ đệm
+        Db.Exec(f.C, "INSERT INTO order_snapshot(order_id,created_at,config_json) SELECT order_id,'2099-01-01',config_json FROM order_snapshot WHERE order_id=$o", null, ("$o", o));
+        Assert.NotSame(s1, f.Orders.LoadSnapshot(o));                                                       // có bản chụp mới (điều chỉnh đơn): đọc bản mới
+    }
+
+    [Fact]
     public void Shipments_AutoEarliest_OrChosen_OverflowToNext()
     {
         var (f, o, fg, dl) = Setup();

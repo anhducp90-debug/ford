@@ -301,6 +301,15 @@ public sealed class MainWindow : Window
         _statusFile.IsVisible = true;
         LastFile = path;
     }
+    /// <summary>Thông báo kèm nút việc tiếp theo (vd. "In phiếu vừa lập") – không phải tìm lại phiếu trong danh sách.</summary>
+    public void StatusAction(string text, params (string Label, Func<Task> Act)[] actions)
+    {
+        Status(text, "ok");
+        _statusFile.Children.Clear();
+        foreach (var (label, act) in actions) { var b = Ui.BtnAsync(label, act); b.Classes.Add("status-action"); _statusFile.Children.Add(b); }
+        _statusFile.IsVisible = actions.Length > 0;
+    }
+
     /// <summary>Tệp vừa lưu gần nhất (kiểm thử).</summary>
     public string? LastFile { get; private set; }
 
@@ -443,8 +452,11 @@ public sealed class MainWindow : Window
     {
         var root = (Control?)(ModalOpen ? _modalLayer.Child : _content.Content);
         if (root is null) return false;
-        var b = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root).OfType<Button>()
+        Button? Find(Visual scope) => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(scope).OfType<Button>()
             .FirstOrDefault(x => x.IsEffectivelyVisible && x.IsEffectivelyEnabled && pick(x, x.Content as string ?? (x.Content as TextBlock)?.Text ?? ""));
+        // ưu tiên khung (card) đang nhập liệu – màn có nhiều khung thì bấm đúng nút của khung đó
+        var card = FocusManager?.GetFocusedElement() is Visual f ? Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(f).OfType<Border>().FirstOrDefault(x => x.Classes.Contains("card")) : null;
+        var b = (card is null ? null : Find(card)) ?? Find(root);
         b?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         return b is not null;
     }

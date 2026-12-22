@@ -134,7 +134,7 @@ public static class Ui
     {
         var s = Col(items);
         if (title is not null) { var h = H3(title); h.Classes.Add("card-title"); s.Children.Insert(0, h); }
-        var card = new Border { Child = s, Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(20, 16), Margin = new Thickness(0, 0, 0, 16),
+        var card = new Border { Classes = { "card" }, Child = s, Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(20, 16), Margin = new Thickness(0, 0, 0, 16),
             BoxShadow = CardShadow };
         // Enter trong ô nhập = bấm nút chính của khung (Lưu / Tạo phiếu…)
         card.AddHandler(Avalonia.Input.InputElement.KeyDownEvent, (_, e) =>

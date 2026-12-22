@@ -170,8 +170,26 @@ public sealed class OrderService(SqliteConnection c)
         if (st != "OPEN") throw new BusinessException("Đơn hàng đã đóng.");
     }
 
-    public OrderSnapshot LoadSnapshot(long orderId) =>
-        JsonSerializer.Deserialize<OrderSnapshot>((string)Db.Scalar(c, "SELECT config_json FROM order_snapshot WHERE order_id=$o ORDER BY id DESC LIMIT 1", null, ("$o", orderId))!, Json)!;
+    /// <summary>
+    /// Bản chụp cấu hình mới nhất của đơn. Bản chụp không bao giờ bị sửa (điều chỉnh đơn ghi thêm bản mới) nên được nhớ đệm theo
+    /// (mã bản chụp, thời điểm, độ dài) cho từng kết nối – tránh giải nén JSON lớn mỗi lần (màn Việc cần làm, tiến độ, báo cáo gọi rất nhiều lần).
+    /// </summary>
+    public OrderSnapshot LoadSnapshot(long orderId)
+    {
+        var key = Db.Query(c, "SELECT id,created_at,length(config_json) FROM order_snapshot WHERE order_id=$o ORDER BY id DESC LIMIT 1",
+            r => (r.GetInt64(0), r.GetString(1), r.GetInt64(2)), null, ("$o", orderId)).FirstOrDefault();
+        var cache = SnapCache.GetValue(c, _ => new());
+        lock (cache)
+            if (cache.TryGetValue(key, out var hit)) return hit;
+        var snap = JsonSerializer.Deserialize<OrderSnapshot>((string)Db.Scalar(c, "SELECT config_json FROM order_snapshot WHERE id=$i", null, ("$i", key.Item1))!, Json)!;
+        lock (cache) cache[key] = snap;
+        return snap;
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SqliteConnection, Dictionary<(long, string, long), OrderSnapshot>> SnapCache = new();
+
+    /// <summary>Bỏ bộ nhớ đệm bản chụp của kết nối (sau khi phục hồi dữ liệu: nội dung thay toàn bộ).</summary>
+    public static void ClearCache(SqliteConnection c) => SnapCache.Remove(c);
 
     /// <summary>Dòng đơn theo thứ tự lưới size; size có chủng loại đặt riêng số chiếc thì kèm số chiếc mọi chủng loại của size đó.</summary>
     public List<OrderLine> LoadLines(long orderId)

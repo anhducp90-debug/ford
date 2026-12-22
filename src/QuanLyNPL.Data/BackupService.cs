@@ -88,6 +88,7 @@ public sealed class BackupService(SqliteConnection c)
         finally { SqliteConnection.ClearAllPools(); if (tmp is not null && File.Exists(tmp)) File.Delete(tmp); }
         Db.Exec(c, "PRAGMA foreign_keys=ON;");
         Db.Migrate(c);
+        OrderService.ClearCache(c);
         // Ghi vào dữ liệu vừa phục hồi để biết dữ liệu đã được thay từ đâu và bản an toàn nằm ở đâu.
         using (MachineLock.Unlock())
             AuditLog.Write(c, "backup", "Phục hồi", Path.GetFileName(sourcePath), "Dữ liệu trước khi phục hồi: " + Path.GetFileName(safety), Path.GetFileName(sourcePath));

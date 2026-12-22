@@ -32,8 +32,8 @@ public sealed class IssueScreen : Screen
     protected override Control Build()
     {
         var orders = Opts.Orders();
-        if (_order is null || orders.All(o => o.Value != _order)) _order = orders.FirstOrDefault()?.Value;
-        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; _sel = null; _vars = null; _actual.Clear(); _qty.Clear(); Reload(); });
+        if (_order is null || orders.All(o => o.Value != _order)) _order = Opts.DefaultOrder(orders);
+        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; Opts.WorkingOrder = v; _sel = null; _vars = null; _actual.Clear(); _qty.Clear(); Reload(); });
         if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Không có đơn đang mở.", "warn"));
         var o = _order.Value;
         var places = Keys.Receivers();
@@ -198,7 +198,8 @@ public sealed class IssueScreen : Screen
                     {
                         var id = X.Issue.IssueNow(o, place, types, chosen, Read(), no, over,
                             d => X.Places.SetDocPlaces(d, X.Places.DefaultOutFrom == place ? null : X.Places.DefaultOutFrom, place));
-                        _sel = X.Q.Docs("OUT", o).First(d => d.Id == id); App.Main.Status($"Đã cấp và xác nhận phiếu {no}.", "ok");
+                        _sel = X.Q.Docs("OUT", o).First(d => d.Id == id);
+                        App.Main.StatusAction($"Đã cấp và xác nhận phiếu {no}.", ("In phiếu vừa cấp", () => DocText.Print(id)));
                     }
                     finally
                     {   // không xác nhận được thì mở luôn phiếu nháp vừa lập để sửa thực cấp
@@ -280,7 +281,8 @@ public sealed class IssueScreen : Screen
                     var w = SaveActual();
                     var msg = $"Xác nhận phiếu {d.DocNo} cho {d.IssuePlace}? Hệ thống trừ tồn, ghi số lượng đã cấp theo size và ghi sổ cân đối của nơi nhận này. Không sửa được sau khi xác nhận." + (w.Count > 0 ? "\n\nCảnh báo:\n" + string.Join("\n", w) : "");
                     if (!await Dialog.Confirm("Xác nhận xuất", msg, "Xác nhận")) { Reload(); return; }
-                    X.Stock.Confirm(d.Id); _actual.Clear(); App.Main.Status("Đã xác nhận xuất kho.", "ok"); Reload();
+                    X.Stock.Confirm(d.Id); _actual.Clear(); Reload();
+                    var did = d.Id; App.Main.StatusAction($"Đã xác nhận xuất kho phiếu {d.DocNo}.", ("In phiếu vừa xuất", () => DocText.Print(did)));
                 }, primary: true),
                 Ui.BtnAsync("Hủy phiếu nháp", async () =>
                 {
@@ -336,8 +338,8 @@ public sealed class ReturnScreen : Screen
     protected override Control Build()
     {
         var orders = Opts.Orders();
-        if (_order is null || orders.All(o => o.Value != _order)) _order = orders.FirstOrDefault()?.Value;
-        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; _sel = null; _supPlace = null; _key = null; _ret.Clear(); _sup.Clear(); Reload(); });
+        if (_order is null || orders.All(o => o.Value != _order)) _order = Opts.DefaultOrder(orders);
+        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; Opts.WorkingOrder = v; _sel = null; _supPlace = null; _key = null; _ret.Clear(); _sup.Clear(); Reload(); });
         if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Không có đơn đang mở.", "warn"));
         var o = X.Q.Orders().First(x => x.Id == _order);
         var mats = Opts.Materials(o.CustomerId);
@@ -422,8 +424,8 @@ public sealed class SurplusScreen : Screen
     protected override Control Build()
     {
         var orders = Opts.Orders();
-        if (_order is null || orders.All(o => o.Value != _order)) _order = orders.FirstOrDefault()?.Value;
-        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; _row = -1; _toOrder = null; _toPlace = null; Reload(); });
+        if (_order is null || orders.All(o => o.Value != _order)) _order = Opts.DefaultOrder(orders);
+        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; Opts.WorkingOrder = v; _row = -1; _toOrder = null; _toPlace = null; Reload(); });
         if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Không có đơn đang mở.", "warn"));
         var o = X.Q.Orders().First(x => x.Id == _order);
         var surplus = X.Issue.Surpluses(o.Id);
@@ -474,7 +476,7 @@ public sealed class CarryScreen : Screen
     {
         var orders = Opts.Orders(openOnly: false); orders.Insert(0, new Opt<long?>("Tất cả đơn", null));
         var places = X.Q.Places(forFrom: false).Select(p => new Opt<long?>($"{p.Code} – {p.Name}", p.Id)).ToList(); places.Insert(0, new Opt<long?>("Tất cả nơi nhận", null));
-        return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), Ui.Combo(orders, _order, 360, v => { _order = v; Reload(); }), Ui.Label("Nơi nhận"), Ui.Combo(places, _place, 260, v => { _place = v; Reload(); })),
+        return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), Ui.Combo(orders, _order, 360, v => { _order = v; Opts.WorkingOrder = v; Reload(); }), Ui.Label("Nơi nhận"), Ui.Combo(places, _place, 260, v => { _place = v; Reload(); })),
             Ui.List(X.Q.Carry(_order, _place), new (string, Func<CarryRow, string>, bool)[]
             {
                 ("Đơn", r => r.OrderNo, false), ("Nơi nhận", r => r.Place.Length > 0 ? r.Place : "(cũ)", false), ("Mã NPL", r => r.Material, false),
@@ -496,8 +498,8 @@ public sealed class SettleScreen : Screen
     protected override Control Build()
     {
         var orders = Opts.Orders(openOnly: false);
-        if (_order is null || orders.All(o => o.Value != _order)) _order = orders.FirstOrDefault()?.Value;
-        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; Reload(); });
+        if (_order is null || orders.All(o => o.Value != _order)) _order = Opts.DefaultOrder(orders);
+        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; Opts.WorkingOrder = v; Reload(); });
         if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Chưa có đơn hàng.", "warn"));
         var o = X.Q.Orders().First(x => x.Id == _order);
         var t = Ui.Form(X.Reports.SettlementReport(o.Id), o.Id);

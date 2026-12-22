@@ -45,7 +45,7 @@ public abstract class Screen : UserControl
         foreach (var c in Avalonia.LogicalTree.LogicalExtensions.GetSelfAndLogicalDescendants(root).OfType<Control>())
             switch (c)
             {
-                case Button b when !ViewOnlyButton(b.Content as string ?? (b.Content as TextBlock)?.Text):
+                case Button b when !b.Classes.Contains("view-toggle") && !ViewOnlyButton(b.Content as string ?? (b.Content as TextBlock)?.Text):
                     b.IsEnabled = false; break;
                 case TextBox t when !(t.Watermark as string ?? "").StartsWith("Tìm"):
                     t.IsReadOnly = true; break;

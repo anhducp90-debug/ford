@@ -787,3 +787,23 @@ Chủ dự án duyệt: "1. Tem thùng in theo mẫu của KH nên ko in từ �
 8. **Mục 10 (chênh lệch kiểm kê)**: hiểu là "chỉ làm khi cần" – chưa làm đợt này.
 9. **Số lần in** (`doc_print`, `PrintLog`): mỗi lần tạo PDF phiếu NPL / TP / packing list tăng đếm; lần 2 trở đi in "In lần N – bản in lại" (đỏ), ghi nhật ký "In lại phiếu"; danh sách phiếu có cột "Đã in (lần)". In được cả khi dữ liệu chỉ xem.
 10. **Thư mục lưu tài liệu** (`CompanyInfo.ExportRoot`): lần đầu mở (sau PIN) hỏi chọn thư mục (hoặc mặc định Tài liệu\GarmentStock). Mọi tệp xuất (`Ui.SaveDoc` / `Ui.DocPath`) tự lưu vào gốc / Khách hàng / Mã hàng / Đơn hàng / loại tài liệu, không hỏi nơi lưu, trùng tên thêm (2); thanh trạng thái có "Mở tệp" / "Mở thư mục". Hiểu "thư mục lưu dữ liệu" là thư mục tài liệu xuất ra; dữ liệu gốc vẫn ẩn và mã hóa theo máy (mục mã hóa dữ liệu). Sao lưu và mã khôi phục vẫn hỏi nơi lưu.
+
+## 62. Đợt tối ưu cốt lõi: tốc độ, ít thao tác, số liệu đúng (bản 2.21, 12/2026)
+
+Chủ dự án: "tập trung vào các chức năng cốt lõi hiện có và hoàn thiện nó… Ko mở rộng quá nhiều chức năng". Không thêm màn hình, báo cáo hay trường dữ liệu mới.
+
+1. **Tốc độ trên dữ liệu 1 năm** (150 đơn, 300 phiếu thành phẩm, công cụ `tools/Perf`):
+   - Bộ nhớ đệm bản chụp đơn (`OrderService.LoadSnapshot`), theo khóa (mã bản chụp, thời điểm, độ dài) cho từng kết nối. Bản chụp không bao giờ bị sửa, vì điều chỉnh đơn ghi thêm bản mới. Phục hồi dữ liệu thì xóa bộ nhớ đệm (`OrderService.ClearCache`).
+   - Kết quả: LoadSnapshot ×150 giảm từ 365 xuống 23 ms. Fg.Progress giảm từ 1,5 xuống 0,4 giây. Màn Việc cần làm giảm từ 2,8 xuống khoảng 1,35 giây; Tiến độ đóng gói từ 1,9 xuống 0,8 giây; Tổng quan đơn hàng & NPL từ 1,9 xuống 1,1 giây.
+   - Màn Việc cần làm hiện 8 việc quan trọng nhất mỗi nhóm (đỏ trước, vàng sau), có nút "Xem tất cả N việc".
+2. **Đơn đang làm** (`Opts.WorkingOrder`): chọn đơn ở một màn thì các màn chọn đơn khác mở sẵn đúng đơn đó. Áp dụng cho Nhập / Đóng thùng / Xuất thành phẩm, Cấp phát, Trả – bù, Kiểm tra đáp ứng, Điều chỉnh, Quyết toán, báo cáo theo đơn và Chi tiết đơn hàng.
+3. **Xuất thành phẩm theo số thùng**: size ở dòng xuất không bắt buộc, mặc định là "(mọi size)", vì số thùng / kiện là duy nhất trong một đơn. Nếu chọn size thì phần mềm đối chiếu, báo thùng không có size đó. Khai báo thùng vẫn bắt buộc size.
+4. **In ngay phiếu vừa lập**: sau khi xác nhận phiếu nhập NPL, phiếu xuất / cấp NPL, phiếu nhập hoặc xuất thành phẩm, thanh trạng thái có nút "In phiếu vừa …". Phiếu xuất thành phẩm có thêm "In phiếu (tiếng Nga)" và "Packing list". Không phải tìm lại phiếu trong danh sách.
+5. **Phím tắt theo khung đang nhập**: Ctrl+S / Ctrl+Enter bấm nút của khung (card) đang có con trỏ trước; không có thì mới tìm trên cả màn.
+6. **Tính năng bị khóa vẫn xem được**: nút đổi kiểu xem (Theo chủng loại / Đồng bộ / Đóng gói…) không bị khóa.
+7. **Kiểm tra số liệu trên dữ liệu lớn** (`PERF_CHECK=1 tools/Perf`). Kết quả 0 sai:
+   - Toàn vẹn dữ liệu.
+   - Tồn cuối Nhập – xuất – tồn = Tồn hiện tại = sổ kho từng NPL.
+   - Đã giao (báo cáo giao hàng) = đã xuất (tiến độ). Tổng xuất theo kỳ = tổng đã xuất.
+   - Đã xuất ≤ đã đóng ≤ đã nhập.
+   - Lịch giao: tổng đợt = số bộ đơn, đã giao theo đợt = đã xuất.

@@ -12,6 +12,9 @@ public sealed class HomeScreen : Screen
     public override string Subtitle => "Mở máy là biết việc cần làm ngay, việc đang dở dang và việc cần lưu ý – cả kho NPL và kho thành phẩm. Bấm nút bên phải mỗi việc để mở đúng phiếu / màn hình, dữ liệu điền sẵn.";
 
     public const string Urgent = "Cần làm ngay", Pending = "Đang dở dang", Notice = "Cần lưu ý";
+    /// <summary>Mỗi nhóm hiện trước bấy nhiêu việc (quan trọng nhất); bấm "Xem tất cả" để hiện hết – xưởng nhiều đơn không bị ngợp, màn mở nhanh.</summary>
+    public const int Top = 8;
+    readonly HashSet<string> _all = new();
 
     /// <summary>
     /// Việc khi mở máy, chia 3 nhóm: Cần làm ngay (lỗi / thiếu / quá hạn / sắp đến hạn giao ≤ 3 ngày), Đang dở dang (phiếu nháp, thùng khai báo chưa đóng,
@@ -82,13 +85,15 @@ public sealed class HomeScreen : Screen
                                                 (Pending, "Việc đã bắt đầu nhưng chưa xong: phiếu nháp chưa xác nhận, thùng khai báo chưa đóng, hàng đã đóng chờ xuất."),
                                                 (Notice, "Nên xem trong ngày: nơi nhận dư NPL, đơn sẵn sàng đóng, sao lưu, gói tính năng…") })
         {
-            var g = items.Where(x => x.Bucket == bucket).Select(x => x.Item).ToList();
+            var g = items.Where(x => x.Bucket == bucket).Select(x => x.Item)
+                .OrderBy(t => t.Severity switch { "bad" => 0, "warn" => 1, "info" => 2, _ => 3 }).ToList();
             if (g.Count == 0) continue;
+            var showAll = _all.Contains(bucket) || g.Count <= Top + 2;
             var card = Ui.Card($"{bucket} ({g.Count})");
             card.Classes.Add("home-" + (bucket == Urgent ? "urgent" : bucket == Pending ? "pending" : "notice"));
             var col = (StackPanel)card.Child!;
             col.Children.Add(Ui.Hint(hint));
-            foreach (var t in g)
+            foreach (var t in showAll ? g : g.Take(Top))
             {
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 2, 0, 6) };
                 var chip = Ui.Chip(t.Group, t.Severity == "info" ? "muted" : t.Severity);
@@ -99,6 +104,11 @@ public sealed class HomeScreen : Screen
                 Grid.SetColumn(text, 1); Grid.SetColumn(btn, 2);
                 row.Children.Add(chip); row.Children.Add(text); row.Children.Add(btn);
                 col.Children.Add(row);
+            }
+            if (g.Count > Top + 2)
+            {
+                var bk = bucket;
+                col.Children.Add(Ui.Btn(showAll ? "Thu gọn" : $"Xem tất cả {g.Count} việc (đang hiện {Top} việc quan trọng nhất)", () => { if (!_all.Remove(bk)) _all.Add(bk); Reload(); }));
             }
             parts.Add(card);
         }

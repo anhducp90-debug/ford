@@ -56,7 +56,10 @@ internal static class DocText
             App.Main.Status($"Đã xóa hẳn phiếu {d.DocNo}.", "ok"); reload();
         }, danger: true);
 
-    public static Button PrintButton(long docId) => Ui.BtnAsync("In phiếu (PDF)", async () =>
+    public static Button PrintButton(long docId) => Ui.BtnAsync("In phiếu (PDF)", () => Print(docId));
+
+    /// <summary>In phiếu kho NPL ra PDF (tự lưu vào thư mục tài liệu, mở để in).</summary>
+    public static async Task Print(long docId)
     {
         var d = App.X.Q.Docs().First(x => x.Id == docId);
         var kind = d.Type switch { "IN" => Ui.KPhieuNhapNpl, "OUT" => Ui.KPhieuXuatNpl, _ => Ui.KPhieuTraNpl };
@@ -64,7 +67,7 @@ internal static class DocText
         using (var fs = File.Create(path)) VoucherPdf.Generate(App.X.C, docId, fs);
         App.Main.StatusFile("Đã lưu phiếu: " + path, path);
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); } catch { /* không có trình xem PDF thì bỏ qua */ }
-    });
+    }
 
     public static Control Lines(long docId)
     {
@@ -214,7 +217,8 @@ public sealed class ReceiptScreen : Screen
                     if (!await Dialog.Confirm("Xác nhận nhập kho", $"Xác nhận phiếu {X.Q.Docs("IN").First(d => d.Id == id).DocNo}?\n" +
                         string.Join("\n", lines.Select(l => $"  {l.Material}: +{Ui.N(l.Qty)} {l.Unit}" + (l.EntryUnit is null ? "" : $" ({l.EntryText})"))) + "\n\nSau khi xác nhận, phiếu không sửa được.", "Xác nhận")) { Reload(); return; }
                     X.Stock.Confirm(id);
-                    New(); App.Main.Status("Đã xác nhận nhập kho.", "ok"); Reload();
+                    var no = X.Q.Docs("IN").First(d => d.Id == id).DocNo;
+                    New(); Reload(); App.Main.StatusAction($"Đã xác nhận nhập kho phiếu {no}.", ("In phiếu vừa nhập", () => DocText.Print(id)));
                 }, primary: true),
                 Ui.Btn("Lưu nháp", () => Ui.Try(() => { Save(); Reload(); }, "Đã lưu phiếu nháp.")),
                 editingDraft ? DocText.PrintButton(_sel!.Id) : null,
@@ -489,8 +493,8 @@ public sealed class CheckScreen : Screen
     protected override Control Build()
     {
         var orders = Opts.Orders();
-        if (_order is null || orders.All(o => o.Value != _order)) _order = orders.FirstOrDefault()?.Value;
-        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; _mat = null; Reload(); });
+        if (_order is null || orders.All(o => o.Value != _order)) _order = Opts.DefaultOrder(orders);
+        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; Opts.WorkingOrder = v; _mat = null; Reload(); });
         if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Không có đơn đang mở.", "warn"));
         var o = _order.Value;
         var r = X.Stock.CheckOrder(o, X.Orders);

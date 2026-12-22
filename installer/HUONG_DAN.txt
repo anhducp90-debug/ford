@@ -492,3 +492,12 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      danh sách NPL, cột "Số đếm thực tế", "Chênh lệch", "Ghi chú" để trống ghi tay; tích "In kèm tồn sổ" nếu cần.
    - Báo cáo ngày (Tổng quan > Báo cáo ngày): chọn ngày, xem mọi phiếu NPL / thành phẩm trong ngày và phiếu nháp còn
      treo; in / xuất bằng Xuất PDF / Xuất Excel khi cần.
+37. Thao tác nhanh hơn (bản 2.21):
+   - Đơn đang làm: chọn đơn ở một màn (nhập / đóng thùng / xuất thành phẩm, cấp phát, trả – bù...) thì các màn khác
+     mở sẵn đúng đơn đó, không phải chọn lại.
+   - Xuất thành phẩm: chỉ cần gõ số thùng / kiện (vd. 1-20,25), để size "(mọi size)". Chọn size khi muốn phần mềm
+     đối chiếu thùng có đúng size đó.
+   - Xác nhận phiếu xong: bấm ngay nút "In phiếu vừa ..." ở thanh dưới cùng (phiếu xuất thành phẩm có thêm bản tiếng Nga
+     và Packing list).
+   - Ctrl+S / Ctrl+Enter bấm nút Lưu / Xác nhận của khung đang nhập.
+   - Việc cần làm: mỗi nhóm hiện 8 việc quan trọng nhất, bấm "Xem tất cả" để xem hết.
