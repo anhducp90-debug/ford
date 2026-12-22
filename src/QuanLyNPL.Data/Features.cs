@@ -169,7 +169,7 @@ public static class Features
         if (!Enforced || _open > 0) return;
         var m = InsertInto.Match(sql);
         if (!m.Success || TableFeature(m.Groups[1].Value.ToLowerInvariant()) is not string f || Has(f)) return;
-        throw new BusinessException(LockText(f) + "\nLiên hệ nhà cung cấp để mua / gia hạn gói tính năng (Danh mục & định mức › Gói cấu hình mã hàng).");
+        throw new BusinessException(LockText(f) + "\nLiên hệ nhà cung cấp để mua / gia hạn gói tính năng (Thiết lập › Gói cấu hình mã hàng).");
     }
 
     /// <summary>Mở tạm (cài gói cấu hình, phục hồi dữ liệu, nâng cấp cấu trúc).</summary>

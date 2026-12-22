@@ -184,7 +184,7 @@ public sealed class ReceiptScreen : Screen
         var custCb = Ui.Combo(custs, _cust, 300, v => { _cust = v; FillCustomer(); Reload(); });
         custCb.IsEnabled = !editingDraft;
 
-        // Bên nhận: kho mặc định (Quản trị > Nơi xuất / Nơi nhận). Một kho → chỉ hiển thị, không phải chọn.
+        // Bên nhận: kho mặc định (Hệ thống › Nơi xuất / Nơi nhận). Một kho → chỉ hiển thị, không phải chọn.
         var kho = X.Q.Places(forFrom: false).FirstOrDefault(p => p.Id == _toPlace);
         Control receiver = kho is not null ? Ui.Text($"{kho.Code} – {kho.Name}", Ui.Ink, true)
             : Ui.Row(Ui.Text("Kho (chưa đặt kho mặc định)", Ui.Muted), Ui.Btn("Đặt kho mặc định…", () => App.Main.Go("Nơi xuất / Nơi nhận")));

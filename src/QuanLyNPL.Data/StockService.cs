@@ -424,7 +424,7 @@ public sealed class StockService(SqliteConnection c)
         foreach (var (m, q, u, f) in entries)
         {
             var alt = Db.Scalar(c, "SELECT alt_unit FROM material WHERE code=$c", tx, ("$c", m)) as string;
-            if (!string.Equals(alt, u, StringComparison.OrdinalIgnoreCase)) throw new BusinessException($"{m}: chưa khai báo đơn vị nhập {u} (Danh mục > Nguyên phụ liệu > Quy đổi).");
+            if (!string.Equals(alt, u, StringComparison.OrdinalIgnoreCase)) throw new BusinessException($"{m}: chưa khai báo đơn vị nhập {u} (Thiết lập › Nguyên phụ liệu > Quy đổi).");
             if (q < 0 || f <= 0) throw new BusinessException($"{m}: số nhập không được âm, hệ số phải lớn hơn 0.");
             if (Db.Exec(c, @"UPDATE stock_doc_line SET qty=$q, entry_qty=$e, entry_unit=$u, entry_factor=$f
                              WHERE doc_id=$d AND material_id=(SELECT id FROM material WHERE code=$c)", tx,

@@ -457,10 +457,21 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
 {
     var titles = MainWindow.Modules.SelectMany(m => m.Items.Select(i => i.Title)).ToList();
     Expect(titles.Count == titles.Distinct().Count(), $"menu: {titles.Count} mục, không trùng tên");
-    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Đơn hàng sản xuất", "Cấp phát cho tổ", "Kho NPL", "Báo cáo kho NPL", "Kho thành phẩm", "Danh mục & định mức", "Quản trị" }),
-        "menu: 8 phân hệ theo nghiệp vụ");
-    Expect(MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden)) <= 45,   // +Việc cần làm (màn mở máy), +Báo cáo ngày
+    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Hôm nay", "Đơn hàng", "Kho NPL", "Kho thành phẩm", "Báo cáo", "Thiết lập", "Hệ thống" }),
+        "menu: 7 phân hệ theo trình tự công việc");
+    Expect(MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden)) <= 31,   // tinh gọn: báo cáo ít dùng vào Thư viện báo cáo, danh mục gom thẻ con
            $"menu: {MainWindow.Modules.Sum(m => m.Items.Count(i => !i.Hidden))} mục hiện");
+    // màn gom thẻ con: mở thẻ bằng tên → mở màn gom đúng thẻ, menu không mọc thêm mục
+    w.Go("Chủng loại");
+    Expect(w.CurrentScreen is QuanLyNPL.App.Screens.TabsScreen ts1 && ts1.Title == "Mã hàng & size" && ts1.Current == "Chủng loại" && ts1.CurrentChild is QuanLyNPL.App.Screens.VariantScreen,
+        "thẻ con: Go(\"Chủng loại\") mở Mã hàng & size, thẻ Chủng loại");
+    RShot(Num() + "_the_con_ma_hang_size");
+    All<Button>().First(b => b.Classes.Contains("tab") && b.Content as string == "Lưới size").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+    Expect(w.CurrentScreen is QuanLyNPL.App.Screens.TabsScreen ts2 && ts2.CurrentChild is QuanLyNPL.App.Screens.GridScreen, "thẻ con: bấm thẻ Lưới size");
+    w.Go(QuanLyNPL.App.Screens.ReportLibraryScreen.ScreenTitle); RShot(Num() + "_thu_vien_bao_cao");
+    Expect(All<Button>().Count(b => b.Classes.Contains("report-tile")) >= 15, $"thư viện báo cáo: {All<Button>().Count(b => b.Classes.Contains("report-tile"))} báo cáo");
+    All<Button>().First(b => b.Classes.Contains("report-tile") && ToolTip.GetTip(b) is string tip && tip.StartsWith("Hàng sắp hết")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+    Expect(w.CurrentScreen?.Title == "Hàng sắp hết", "thư viện báo cáo: bấm thẻ mở đúng báo cáo");
     Expect(!titles.Contains("Cảnh báo thiếu") && !titles.Contains("Quyết toán NPL theo đơn"), "menu: bỏ mục trùng (Cảnh báo thiếu, Quyết toán NPL theo đơn)");
     Go("Tổng quan đơn hàng & NPL"); RShot(Num() + "_tong_quan_don_hang_npl");
     var pu = x.Pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today);
@@ -831,8 +842,8 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Go("Khách hàng"); Expect(!HasBtn("Lưu khách hàng") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: màn Khách hàng chỉ xem"); Expect(HasBtn("Lưu liên hệ"), "bản Khách hàng: vẫn sửa được liên hệ khách hàng");
     Go("Nguyên phụ liệu"); Expect(!HasBtn("Lưu NPL mới") && !HasBtn("Nhập từ Excel") && HasText("bản Khách hàng chỉ xem"), "bản Khách hàng: danh mục NPL chỉ xem");
     Expect(!HasBtn("Lưu quy đổi"), "bản Khách hàng: quy đổi đơn vị NPL nhận từ gói, không sửa");
-    Expect(MainWindow.Modules.Any(m => m.Title == "Danh mục & định mức" && m.Items.Any(i => i.Title == "Gói cấu hình mã hàng") && m.Items.Any(i => i.Title == "Mã hàng")) && MainWindow.Modules.Select(m => m.Title).SequenceEqual(MainWindow.Modules.Select(m => m.Title).Distinct()),
-        "bản Khách hàng: cùng cây menu theo phân hệ, có Gói cấu hình mã hàng và Mã hàng trong Danh mục & định mức");
+    Expect(MainWindow.Modules.Any(m => m.Title == "Thiết lập" && m.Items.Any(i => i.Title == "Gói cấu hình mã hàng") && m.Items.Any(i => i.Title == "Mã hàng")) && MainWindow.Modules.Select(m => m.Title).SequenceEqual(MainWindow.Modules.Select(m => m.Title).Distinct()),
+        "bản Khách hàng: cùng cây menu theo phân hệ, có Gói cấu hình mã hàng và Mã hàng trong Thiết lập");
     Go("Lưới size"); Expect(!HasBtn("Lưu lưới mới"), "bản Khách hàng: lưới size chỉ xem");
     Go("Mã hàng"); Expect(!HasBtn("Lưu mã hàng") && HasBtn("Cài gói cấu hình mã hàng (.qlnpl)…"), "bản Khách hàng: mã hàng chỉ xem, có nút cài gói");
     Go("Chủng loại"); Expect(!HasBtn("Lưu chủng loại"), "bản Khách hàng: chủng loại chỉ xem");
@@ -1073,7 +1084,7 @@ Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains
     { win.Show(); Pump(); win.CaptureRenderedFrame()?.Save(Path.Combine(outDir, file + ".png")); win.Close(); Pump(); }
     x.Backup.Backup(Path.Combine(x.BackupDir, "kiem_thu.db"));
     Expect(!Db.IsPlain(Path.Combine(x.BackupDir, "kiem_thu.db")) && Db.CanOpen(Path.Combine(x.BackupDir, "kiem_thu.db"), x.Vault.Key), "mã hóa: bản sao lưu cũng mã hóa");
-    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Đơn hàng sản xuất", "Kho thành phẩm", "Danh mục", "Quản trị" }), "bản Lite: menu 5 nhóm (Tổng quan, Đơn hàng sản xuất, Kho thành phẩm, Danh mục, Quản trị)");
+    Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Hôm nay", "Đơn hàng", "Kho thành phẩm", "Thiết lập", "Hệ thống" }), "bản Lite: menu 5 nhóm (Hôm nay, Đơn hàng, Kho thành phẩm, Thiết lập, Hệ thống)");
     var liteTitles = MainWindow.Modules.SelectMany(m => m.Items.Select(i => i.Title)).ToList();
     Expect(!liteTitles.Any(t => t is "Nguyên phụ liệu" or "BOM & định mức" or "Cấp phát cho tổ" or "Phiếu nhập" or "Gói cấu hình mã hàng"), "bản Lite: không có NPL, BOM, cấp phát, phiếu nhập NPL, gói cấu hình");
     bool HasBtnL(string t) => All<Button>().Any(b => b.Content as string == t);

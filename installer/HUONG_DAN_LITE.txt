@@ -6,25 +6,25 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
 0. Mã hóa dữ liệu
    - Dữ liệu và bản sao lưu được mã hóa theo máy: chép sang máy khác không đọc được.
    - Lần đầu mở, phần mềm cấp MÃ KHÔI PHỤC (24 ký tự): chủ doanh nghiệp ghi lại, cất riêng.
-     Mã chỉ hiện một lần, không xem lại được. Nghi lộ mã: Quản trị > Bảo mật & khóa PIN > Đổi mã khôi phục.
-   - Máy hỏng / máy mới: cài phần mềm > Quản trị > Sao lưu / Phục hồi > Phục hồi từ tệp > nhập mã khôi phục.
+     Mã chỉ hiện một lần, không xem lại được. Nghi lộ mã: Hệ thống > Bảo mật & khóa PIN > Đổi mã khôi phục.
+   - Máy hỏng / máy mới: cài phần mềm > Hệ thống > Sao lưu / Phục hồi > Phục hồi từ tệp > nhập mã khôi phục.
      Mất mã khôi phục + hỏng máy = mất dữ liệu.
 
 1. Bảo mật
    - Lần đầu mở: tạo mã PIN (ít nhất 4 chữ số). Phần mềm tự khóa sau một thời gian không thao tác
-     (đổi ở Quản trị > Bảo mật & khóa PIN). PIN quản lý dùng để duyệt các ngoại lệ.
-   - Nên sao lưu ra USB / ổ khác định kỳ: Quản trị > Sao lưu / Phục hồi.
+     (đổi ở Hệ thống > Bảo mật & khóa PIN). PIN quản lý dùng để duyệt các ngoại lệ.
+   - Nên sao lưu ra USB / ổ khác định kỳ: Hệ thống > Sao lưu / Phục hồi.
 
 2. Khai báo một lần (Danh mục)
    Khách hàng -> Lưới size -> Mã hàng (chọn khách hàng + lưới size) -> Chủng loại (mã, tên,
    SL trong 1 bộ) -> Nơi xuất / Nơi nhận (nơi giao thành phẩm: chuyền may, xưởng gia công...).
 
-3. Đơn hàng (Đơn hàng sản xuất > Đơn hàng)
+3. Đơn hàng (Đơn hàng > Đơn hàng)
    - Chọn mã hàng, nhập số bộ theo size, Lưu đơn.
    - Chủng loại đặt số lượng khác nhau (vd. 100 bộ nhưng 120 áo, 100 quần): tích
      "Số lượng khác nhau theo chủng loại", sửa số chiếc ở ô của chủng loại đó. Ô để trống
      = số bộ x SL trong 1 bộ.
-   - Số lượng đơn là giới hạn nhập thành phẩm. Sửa đơn: Đơn hàng sản xuất > Điều chỉnh đơn (cần lý do).
+   - Số lượng đơn là giới hạn nhập thành phẩm. Sửa đơn: Đơn hàng > Điều chỉnh đơn (cần lý do).
 
 4. Nhập thành phẩm (Kho thành phẩm > Nhập thành phẩm)
    - Chọn đơn, nơi giao, gõ số chiếc từng chủng loại x size > Nhập kho.
@@ -37,9 +37,9 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
    - Xuất thành phẩm: gõ dãy số thùng / kiện theo size. Xuất lẻ bộ chưa đóng thùng cần lý do + PIN.
      In phiếu PDF tiếng Việt / tiếng Nga.
    - Tồn thành phẩm: theo chủng loại, đồng bộ, đóng gói.
-   - Tổng quan > Tiến độ đóng gói: mỗi đơn đã nhập / đã đóng / đã xuất và việc cần xử lý.
+   - Hôm nay > Tiến độ đóng gói: mỗi đơn đã nhập / đã đóng / đã xuất và việc cần xử lý.
 
-6. Đóng đơn: Đơn hàng sản xuất > Đơn hàng > chọn đơn > Đóng đơn. Kho còn hàng chưa xuất thì
+6. Đóng đơn: Đơn hàng > Đơn hàng > chọn đơn > Đóng đơn. Kho còn hàng chưa xuất thì
    vẫn đóng được nhưng cần lý do + PIN quản lý.
 
 7. Báo cáo kho thành phẩm (Kho thành phẩm > Báo cáo thành phẩm):
@@ -55,11 +55,11 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
      * Mỗi dòng gom các thùng cùng loại + cùng quy cách (dãy số viết gọn), cột số bộ theo từng size,
        bộ / thùng, số thùng, tổng bộ; dòng tổng theo size; chữ ký. Nhiều size thì in khổ ngang.
 
-8. Thêm size vào lưới đang dùng (Danh mục > Lưới size):
+8. Thêm size vào lưới đang dùng (Thiết lập > Lưới size):
    - Chọn lưới trong danh sách > thẻ "Thêm size vào lưới ...". Lưới Vóc/Chiều cao: nhập vóc và chiều cao
      (vd. vóc 140, chiều cao 60;64 -> thêm 140/60, 140/64); lưới size chữ: nhập vd. XS; 3XL. Xem trước rồi bấm "Thêm size".
    - Lưới đang dùng chỉ THÊM được size; size đã có không xóa, không đổi.
-   - Đơn đã lập muốn đặt size mới: Đơn hàng sản xuất > Điều chỉnh đơn.
+   - Đơn đã lập muốn đặt size mới: Đơn hàng > Điều chỉnh đơn.
 
 9. Đóng thùng theo size (Kho thành phẩm > Đóng thùng / kiện > "1. Đóng thùng theo size"):
    - Chọn đơn. Mỗi size một dòng: số bộ đơn, đã khai báo (chờ = khai báo chưa đóng), tồn chưa đóng, bộ / thùng,
@@ -76,7 +76,7 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
    - Nút "Điền tất cả theo tồn" / "Bỏ trống". Dòng xem trước báo số thùng, dãy số, tổng bộ; sai thì báo đỏ, không ghi.
    - Thùng nhiều size quy cách riêng / dãy số tự do: "Khai báo nâng cao".
 
-10. Nhập đơn hàng loạt từ Excel (Đơn hàng sản xuất > Đơn hàng > "Nhập đơn hàng loạt từ Excel"):
+10. Nhập đơn hàng loạt từ Excel (Đơn hàng > Đơn hàng > "Nhập đơn hàng loạt từ Excel"):
    - "Tải file mẫu (mã hàng)" hoặc "(mọi mã hàng của khách)": mỗi mã hàng một sheet, cột size đúng lưới size.
    - Mỗi dòng: Số đơn | Ngày đặt | Ngày giao | Chủng loại | số lượng từng size.
      Chủng loại trống = số bộ; ghi mã chủng loại (vd. AO) = số chiếc riêng của chủng loại đó (thêm dòng cùng Số đơn).
@@ -109,7 +109,7 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
 13. Mẫu báo cáo kho thành phẩm khi xuất file (Excel / PDF):
    - Áp dụng cho: Báo cáo thành phẩm (nhập - xuất theo kỳ, tổng hợp theo đơn, giao hàng theo khách),
      Tồn thành phẩm (theo chủng loại, đồng bộ, đóng gói), packing list dạng bảng.
-   - Đầu báo cáo: tên đơn vị, địa chỉ, điện thoại (khai báo ở Quản trị > Thông tin đơn vị), bộ phận "Kho thành phẩm",
+   - Đầu báo cáo: tên đơn vị, địa chỉ, điện thoại (khai báo ở Hệ thống > Thông tin đơn vị), bộ phận "Kho thành phẩm",
      ngày giờ lập, số dòng; tên báo cáo in hoa ở giữa; kỳ báo cáo / khách hàng / đơn hàng đã chọn, ghi chú cách tính.
    - Thông tin đơn hàng: mọi báo cáo có các cột Khách hàng, Mã hàng, Đơn hàng, Ngày đặt, Hạn giao. Khi chọn một đơn,
      đầu báo cáo có thêm khung: Khách hàng (mã - tên), Mã hàng (mã - tên), Đơn hàng, Ngày đặt, Hạn giao, Số bộ đơn;
@@ -140,16 +140,18 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
    - Lần đầu mở: chọn "Thư mục lưu tài liệu". Mọi phiếu / báo cáo xuất ra tự lưu vào thư mục này, chia theo
      Khách hàng > Mã hàng > Đơn hàng > loại tài liệu (Phiếu nhập NPL, Phiếu xuất NPL, Phiếu nhập / xuất thành phẩm,
      Packing list, Checklist đóng gói, Kiểm kê, Báo cáo, Mẫu Excel). Không hỏi nơi lưu; thanh dưới cùng có nút
-     "Mở tệp" / "Mở thư mục". Đổi thư mục: Danh mục > Nơi xuất / Nơi nhận > Thông tin đơn vị.
+     "Mở tệp" / "Mở thư mục". Đổi thư mục: Thiết lập > Nơi xuất / Nơi nhận > Thông tin đơn vị.
    - Thông tin đơn vị có thêm "Người vận hành": tên in dưới chữ ký "Người lập" trên mọi phiếu và báo cáo.
    - Phiếu in lần 2 trở đi ghi "In lần N – bản in lại" (đỏ) ở góc phải; danh sách phiếu có cột "Đã in (lần)".
    - Checklist đóng gói (Kho thành phẩm > Đóng thùng / kiện): khai báo thùng trước rồi in checklist cho tổ đóng gói –
      mỗi thùng / kiện một dòng: size x số bộ, số chiếc từng chủng loại, cột tích "Đã đóng", "Đã dán tem KH", ghi chú.
      Tem thùng in theo mẫu của khách hàng (phần mềm không in tem).
-   - Báo cáo ngày (Tổng quan > Báo cáo ngày): chọn ngày, xem mọi phiếu NPL / thành phẩm trong ngày và phiếu nháp còn
+   - Báo cáo ngày (Hôm nay > Báo cáo ngày): chọn ngày, xem mọi phiếu NPL / thành phẩm trong ngày và phiếu nháp còn
      treo; in / xuất bằng Xuất PDF / Xuất Excel khi cần.
 16. Thao tác nhanh hơn (bản 2.21):
    - Chọn đơn ở Nhập thành phẩm thì Đóng thùng / Xuất thành phẩm mở sẵn đúng đơn đó.
    - Xuất thành phẩm: chỉ cần gõ số thùng / kiện, để size "(mọi size)"; chọn size khi muốn đối chiếu.
    - Xác nhận phiếu xong: bấm ngay "In phiếu ..." / "Packing list" ở thanh dưới cùng.
    - Ctrl+S / Ctrl+Enter bấm nút của khung đang nhập.
+17. Menu mới gọn hơn (bản 2.21): Hôm nay · Đơn hàng · Kho thành phẩm · Thiết lập · Hệ thống.
+   Thiết lập gồm Khách hàng & nơi nhận và Mã hàng & size (thẻ: Mã hàng | Chủng loại | Lưới size).

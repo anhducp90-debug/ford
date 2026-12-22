@@ -17,6 +17,8 @@ public abstract class Screen : UserControl
     public string? Feature { get; set; }
     /// <summary>Mục menu đã mở màn này (đặt khi điều hướng) – để dải quy trình biết bước đang đứng.</summary>
     public string? NavTitle { get; set; }
+    /// <summary>Nhúng trong màn có thẻ con (TabsScreen): không tiêu đề, không thanh cuộn riêng.</summary>
+    public bool Embedded { get; set; }
     /// <summary>Hiện dải quy trình ở đầu màn (mặc định: các màn của 5 bước quy trình).</summary>
     protected virtual bool ShowFlow => Flow.IsFlowScreen(NavTitle);
     public bool FeatureLocked => !QuanLyNPL.Data.Features.Has(Feature);
@@ -27,7 +29,7 @@ public abstract class Screen : UserControl
     protected static Control? NplOnly(Control? c) => Edition.CanDeclareNpl ? c : null;
     /// <summary>Bản Khách hàng chưa có gói tính năng: dữ liệu khai báo nhận từ gói cấu hình – chỉ xem.</summary>
     protected static Control? ReadOnlyNote(string what, bool npl = false) => (npl ? Edition.CanDeclareNpl : Edition.CanDeclare) ? null :
-        Ui.Banner($"{what}: nhận từ gói cấu hình của nhà cung cấp – bản Khách hàng chỉ xem, không thêm / sửa / xóa. Mua gói tính năng {(npl ? "Kho NPL" : "Core")} để tự khai báo (Danh mục & định mức › Gói cấu hình mã hàng).", "info");
+        Ui.Banner($"{what}: nhận từ gói cấu hình của nhà cung cấp – bản Khách hàng chỉ xem, không thêm / sửa / xóa. Mua gói tính năng {(npl ? "Kho NPL" : "Core")} để tự khai báo (Thiết lập › Gói cấu hình mã hàng).", "info");
 
     /// <summary>Vùng làm việc giãn theo bề rộng cửa sổ (mọi khung cùng bề rộng), tối đa 1500, căn trái.</summary>
     static Grid Wide(Control c)
@@ -65,9 +67,16 @@ public abstract class Screen : UserControl
         {
             LockControls(body);
             var bar = Ui.Banner("KHÓA TÍNH NĂNG – " + QuanLyNPL.Data.Features.LockText(f) + " Màn hình chỉ để xem: không lập / sửa chứng từ được (vẫn lọc, xem, xuất Excel / PDF). " +
-                "Liên hệ nhà cung cấp để mua / gia hạn gói tính năng (Danh mục & định mức › Gói cấu hình mã hàng).", "warn");
+                "Liên hệ nhà cung cấp để mua / gia hạn gói tính năng (Thiết lập › Gói cấu hình mã hàng).", "warn");
             bar.Margin = new Thickness(0, 0, 0, 12);
             body = Ui.Col(bar, body);
+        }
+        if (Embedded)
+        {   // thẻ con: chỉ một dòng mô tả của màn gốc + nội dung
+            var note = Subtitle.Length > 0 ? Ui.Hint(Subtitle) : null;
+            if (note is not null) { note.MaxLines = 2; note.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis; ToolTip.SetTip(note, Subtitle); note.Margin = new Thickness(2, 0, 0, 12); }
+            Content = Ui.Col(note, body);
+            return;
         }
         // Đầu trang: tiêu đề + một dòng mô tả gọn (đủ nội dung ở chú thích khi rê chuột); màn quy trình có dải quy trình
         TextBlock? sub = null;

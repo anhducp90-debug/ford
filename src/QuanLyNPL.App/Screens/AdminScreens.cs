@@ -19,7 +19,7 @@ public sealed class BackupScreen : Screen
         return Ui.Col(
             Ui.Card("Thông tin dữ liệu",
                 Ui.Text($"Phiên bản cấu trúc: {ver} · Dung lượng: {size / 1024.0:#,##0} KB · Bản sao lưu tự động trong máy: {autos.Count}"),
-                X.Vault is not null ? Ui.Text("Mã hóa: AES-256 theo máy này (mở trên máy khác cần mã khôi phục – xem ở Quản trị › Bảo mật & khóa PIN).", Ui.Ok) : null),
+                X.Vault is not null ? Ui.Text("Mã hóa: AES-256 theo máy này (mở trên máy khác cần mã khôi phục – xem ở Hệ thống › Bảo mật & khóa PIN).", Ui.Ok) : null),
             Ui.Card("Sao lưu",
                 Ui.Hint("Chọn nơi lưu bản sao (ví dụ ổ USB). Có thể sao lưu khi đang làm việc."),
                 Ui.Row(Ui.BtnAsync("Sao lưu ngay…", async () =>

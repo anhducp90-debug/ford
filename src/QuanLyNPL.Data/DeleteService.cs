@@ -14,7 +14,7 @@ public sealed class DeleteService(SqliteConnection c)
 
     static BusinessException InUse(string what, IEnumerable<string> uses) =>
         new($"Không xóa được {what} vì đã được dùng:\n" + string.Join("\n", uses.Select(u => "  • " + u)) +
-            "\nCách xử lý: xóa trước dữ liệu đang dùng (Đơn hàng > \"Xóa đơn hàng\", phiếu > \"Xóa hẳn phiếu\") hoặc dùng Quản trị > Dọn dữ liệu để xóa một lần " +
+            "\nCách xử lý: xóa trước dữ liệu đang dùng (Đơn hàng > \"Xóa đơn hàng\", phiếu > \"Xóa hẳn phiếu\") hoặc dùng Hệ thống › Dọn dữ liệu để xóa một lần " +
             "toàn bộ dữ liệu của mã hàng / khách hàng. Nếu chỉ muốn ẩn khỏi danh sách chọn: \"Ngừng sử dụng\".");
 
     void Run(Action<SqliteTransaction> work)

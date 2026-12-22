@@ -113,7 +113,7 @@ public sealed class Ctx
     public string ExternalBackup()
     {
         var dir = Company.ExternalBackupDir;
-        if (dir.Length == 0) throw new BusinessException("Chưa chọn thư mục sao lưu ra ngoài (Quản trị > Sao lưu / Phục hồi).");
+        if (dir.Length == 0) throw new BusinessException("Chưa chọn thư mục sao lưu ra ngoài (Hệ thống › Sao lưu / Phục hồi).");
         if (!Directory.Exists(dir)) throw new BusinessException($"Không thấy thư mục sao lưu ngoài {dir} (USB chưa cắm / ổ mạng chưa kết nối?).");
         var path = Path.Combine(dir, $"QuanLyNPL_{DateTime.Now:yyyy-MM-dd_HHmm}.db");
         Backup.Backup(path);

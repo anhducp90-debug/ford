@@ -22,19 +22,19 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
 
     public List<SetupStep> Setup() => MasterData.Locked ? new()
     {   // bản Khách hàng: dữ liệu khai báo đến từ gói cấu hình
-        new("Khai báo nơi nhận (nhà cắt, tổ may, tổ hoàn thiện…) và kho", Count("SELECT COUNT(*) FROM place WHERE kind<>'XUAT'") > 0, "Nơi xuất / Nơi nhận", "Danh mục > Nơi xuất / Nơi nhận"),
-        new("Gửi Mã máy cho nhà cung cấp, cài gói cấu hình mã hàng (khách hàng, NPL, lưới size, mã hàng, BOM) cấp cho máy này", Count("SELECT COUNT(*) FROM config_install") > 0 || Count("SELECT COUNT(*) FROM bom_version") > 0, "Gói cấu hình mã hàng", "Quản trị > Gói cấu hình mã hàng"),
+        new("Khai báo nơi nhận (nhà cắt, tổ may, tổ hoàn thiện…) và kho", Count("SELECT COUNT(*) FROM place WHERE kind<>'XUAT'") > 0, "Nơi xuất / Nơi nhận", "Thiết lập › Nơi xuất / Nơi nhận"),
+        new("Gửi Mã máy cho nhà cung cấp, cài gói cấu hình mã hàng (khách hàng, NPL, lưới size, mã hàng, BOM) cấp cho máy này", Count("SELECT COUNT(*) FROM config_install") > 0 || Count("SELECT COUNT(*) FROM bom_version") > 0, "Gói cấu hình mã hàng", "Hệ thống › Gói cấu hình mã hàng"),
         new("Nhập tồn đầu kỳ / nhập kho NPL", Count("SELECT COUNT(*) FROM stock_doc WHERE type='IN' AND status='CONFIRMED'") > 0, "Phiếu nhập", "Kho > Phiếu nhập"),
         new("Lập đơn hàng", Count("SELECT COUNT(*) FROM \"order\"") > 0, "Đơn hàng", "Đơn hàng > Đơn hàng"),
     } : new()
     {
-        new("Khai báo nơi nhận (nhà cắt, tổ may, tổ hoàn thiện…) và kho", Count("SELECT COUNT(*) FROM place WHERE kind<>'XUAT'") > 0, "Nơi xuất / Nơi nhận", "Danh mục > Nơi xuất / Nơi nhận"),
-        new("Khai báo khách hàng", Count("SELECT COUNT(*) FROM customer") > 0, "Khách hàng", "Danh mục > Khách hàng"),
-        new("Khai báo nguyên phụ liệu của khách hàng", Count("SELECT COUNT(*) FROM material") > 0, "Nguyên phụ liệu", "Danh mục > Nguyên phụ liệu"),
-        new("Khai báo lưới size", Count("SELECT COUNT(*) FROM size_grid") > 0, "Lưới size", "Danh mục > Lưới size"),
-        new("Khai báo mã hàng", Count("SELECT COUNT(*) FROM product") > 0, "Mã hàng", "Danh mục > Mã hàng"),
-        new("Khai báo chủng loại của mã hàng", Count("SELECT COUNT(*) FROM variant") > 0, "Chủng loại", "Danh mục > Chủng loại"),
-        new("Khai báo BOM (Tổ cắt, Sản xuất, Đóng gói)", Count("SELECT COUNT(*) FROM bom_version") > 0, "BOM & định mức", "Danh mục > BOM & định mức"),
+        new("Khai báo nơi nhận (nhà cắt, tổ may, tổ hoàn thiện…) và kho", Count("SELECT COUNT(*) FROM place WHERE kind<>'XUAT'") > 0, "Nơi xuất / Nơi nhận", "Thiết lập › Nơi xuất / Nơi nhận"),
+        new("Khai báo khách hàng", Count("SELECT COUNT(*) FROM customer") > 0, "Khách hàng", "Thiết lập › Khách hàng"),
+        new("Khai báo nguyên phụ liệu của khách hàng", Count("SELECT COUNT(*) FROM material") > 0, "Nguyên phụ liệu", "Thiết lập › Nguyên phụ liệu"),
+        new("Khai báo lưới size", Count("SELECT COUNT(*) FROM size_grid") > 0, "Lưới size", "Thiết lập › Lưới size"),
+        new("Khai báo mã hàng", Count("SELECT COUNT(*) FROM product") > 0, "Mã hàng", "Thiết lập › Mã hàng"),
+        new("Khai báo chủng loại của mã hàng", Count("SELECT COUNT(*) FROM variant") > 0, "Chủng loại", "Thiết lập › Chủng loại"),
+        new("Khai báo BOM (Tổ cắt, Sản xuất, Đóng gói)", Count("SELECT COUNT(*) FROM bom_version") > 0, "BOM & định mức", "Thiết lập › BOM & định mức"),
         new("Nhập kho NPL", Count("SELECT COUNT(*) FROM stock_doc WHERE type='IN' AND status='CONFIRMED'") > 0, "Phiếu nhập", "Kho > Phiếu nhập"),
         new("Lập đơn hàng", Count("SELECT COUNT(*) FROM \"order\"") > 0, "Đơn hàng", "Đơn hàng > Đơn hàng"),
     };

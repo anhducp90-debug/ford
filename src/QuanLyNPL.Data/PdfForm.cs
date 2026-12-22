@@ -10,7 +10,7 @@ namespace QuanLyNPL.Data;
 /// </summary>
 public static class PdfForm
 {
-    public const string NoName = "(Chưa khai báo tên đơn vị – Danh mục › Nơi xuất / Nơi nhận › Thông tin đơn vị)";
+    public const string NoName = "(Chưa khai báo tên đơn vị – Thiết lập › Nơi xuất / Nơi nhận › Thông tin đơn vị)";
 
     /// <summary>Khối đơn vị ở góc trái đầu trang.</summary>
     public static void Company(ColumnDescriptor col, string? name, string? address, string? phone, bool ru = false, float size = 10.5f)

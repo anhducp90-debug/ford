@@ -407,7 +407,7 @@ public static class Ui
         KPhieuNhapTp = "Phiếu nhập thành phẩm", KPhieuXuatTp = "Phiếu xuất thành phẩm", KPacking = "Packing list", KChecklist = "Checklist đóng gói",
         KBaoCao = "Báo cáo", KKiemKe = "Kiểm kê", KMauExcel = "Mẫu Excel", KGoi = "Gói cấu hình";
 
-    /// <summary>Thư mục gốc lưu tài liệu: chọn lần đầu mở phần mềm (Quản trị › Thông tin đơn vị); chưa chọn thì Tài liệu\GarmentStock.</summary>
+    /// <summary>Thư mục gốc lưu tài liệu: chọn lần đầu mở phần mềm (Hệ thống › Thông tin đơn vị); chưa chọn thì Tài liệu\GarmentStock.</summary>
     public static string ExportRoot => App.X.Company.ExportRoot is { Length: > 0 } r ? r
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GarmentStock");
 

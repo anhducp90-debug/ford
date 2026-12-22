@@ -870,3 +870,33 @@ Chủ dự án: "Làm tiếp bố cục từng màn nghiệp vụ". Mọi phiế
    - Bên trái là tóm tắt sống: số dòng có số lượng, tổng nhập, "Sẽ đóng N thùng", số thùng / bộ sẽ xuất, hoặc lỗi.
    - Bên phải: nút hủy → nút phụ → nút chính ngoài cùng bên phải.
    - Enter trong ô nhập và Ctrl+S / Ctrl+Enter vẫn bấm đúng nút của khung.
+
+## 66. Tinh gọn menu trái theo trình tự công việc (12/2026)
+
+Chủ dự án: "sidebar quá nhiều tab. Trùng lặp. Tinh gọn lại một cách khoa học hơn". Menu từ 8 phân hệ, 45 mục còn **7 phân hệ, 31 mục**, xếp theo trình tự công việc:
+
+| Phân hệ | Mục hiện |
+|---|---|
+| Hôm nay | Việc cần làm · Tổng quan đơn hàng & NPL · Báo cáo ngày |
+| Đơn hàng | Đơn hàng · Kiểm tra đáp ứng · Điều chỉnh đơn · Quyết toán & đóng đơn |
+| Kho NPL | Phiếu nhập · Cấp phát cho tổ · Trả NPL & cấp bổ sung · Cân đối tổ · Kiểm kê & điều chỉnh tồn · Xuất khác & điều chuyển |
+| Kho thành phẩm | Tiến độ đóng gói · Nhập thành phẩm · Đóng thùng / kiện · Xuất thành phẩm · Tồn thành phẩm |
+| Báo cáo | Tồn hiện tại · Nhập – xuất – tồn · Thẻ kho · Thư viện báo cáo |
+| Thiết lập | Khách hàng & nơi nhận · Mã hàng & size · NPL & định mức · Gói cấu hình mã hàng |
+| Hệ thống | Sao lưu / Phục hồi · Bảo mật & khóa PIN · Khóa sổ & kiểm tra dữ liệu · Nhật ký thay đổi · Dọn dữ liệu |
+
+1. Gộp "Cấp phát cho tổ" và "Kho NPL" làm một: đều là chứng từ của kho NPL, theo dòng NPL nhận → cấp → trả / bù → cân đối → kiểm kê.
+2. **Thư viện báo cáo** (`ReportLibraryScreen`):
+   - 23 báo cáo xếp theo nhóm Kho NPL / Tổ – chuyền / Đơn hàng / Thành phẩm / Hệ thống; mỗi báo cáo là một thẻ có mô tả ngắn.
+   - Menu chỉ giữ 3 báo cáo dùng hằng ngày.
+3. **Màn có thẻ con** (`TabsScreen`) gom các màn cùng chủ đề:
+   - Xuất khác & điều chuyển = Xuất khác | Chuyển NPL giữa khách hàng | Điều chuyển NPL dư.
+   - Khách hàng & nơi nhận = Khách hàng | Nơi xuất / Nơi nhận | Nhà cung cấp.
+   - Mã hàng & size = Mã hàng | Chủng loại | Lưới size.
+   - NPL & định mức = Nguyên phụ liệu | BOM & định mức | Định mức một bộ.
+   - Mỗi thẻ là màn gốc, giữ nguyên chức năng, quyền và khóa tính năng.
+4. **Không mất đường vào màn nào**:
+   - Màn cũ là mục ẩn, giữ nguyên tên.
+   - Nút liên kết, cảnh báo, tra cứu mở bằng tên (`Go` / `Open`). Nếu màn là một thẻ thì mở màn gom đúng thẻ đó, menu không mọc thêm mục.
+5. Bản Lite có 5 phân hệ: Hôm nay · Đơn hàng · Kho thành phẩm · Thiết lập (2 mục gom) · Hệ thống.
+6. Chữ hướng dẫn trong phần mềm đổi đường dẫn "Danh mục & định mức ›" → "Thiết lập ›", "Quản trị ›" → "Hệ thống ›".

@@ -19,7 +19,7 @@ public sealed record ReportTable(string Title, IReadOnlyList<string> Filters, IR
     public object? Val(object?[] row, string header) { var i = Headers.ToList().IndexOf(header); return i < 0 ? throw new ArgumentException("Không có cột " + header) : row[i]; }
 }
 
-/// <summary>Thông tin đơn vị in đầu báo cáo (Danh mục › Thông tin công ty).</summary>
+/// <summary>Thông tin đơn vị in đầu báo cáo (Thiết lập › Thông tin công ty).</summary>
 public sealed record ReportOrg(string Name, string Address, string Phone, string? Operator = null);
 
 public sealed record ReportFilter(DateTime? From = null, DateTime? To = null, long? CustomerId = null, long? ProductId = null,

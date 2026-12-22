@@ -20,7 +20,7 @@ public static class MasterData
         if (_open > 0) return;
         if (Locked)
             throw new BusinessException($"Bản Khách hàng không {what}: dữ liệu khai báo (khách hàng, NPL, lưới size, mã hàng, chủng loại, BOM) " +
-                                        "chỉ cập nhật bằng gói cấu hình của nhà cung cấp, hoặc tự khai báo khi có gói tính năng (Danh mục & định mức › Gói cấu hình mã hàng).");
+                                        "chỉ cập nhật bằng gói cấu hình của nhà cung cấp, hoặc tự khai báo khi có gói tính năng (Thiết lập › Gói cấu hình mã hàng).");
         if (NplLocked && (what.Contains("NPL") || what.Contains("BOM")))
             throw new BusinessException($"Chưa có gói tính năng Kho NPL nên không {what}: NPL và BOM nhận từ gói cấu hình của nhà cung cấp, hoặc tự khai báo khi mua gói Kho NPL.");
     }

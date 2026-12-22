@@ -74,6 +74,6 @@ public static class MachineLock
         var s = sql.TrimStart();
         if (s.StartsWith("PRAGMA", StringComparison.OrdinalIgnoreCase) || s.StartsWith("VACUUM", StringComparison.OrdinalIgnoreCase) ||
             s.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) || s.Contains("app_setting", StringComparison.OrdinalIgnoreCase)) return;
-        throw new BusinessException("Đang ở chế độ CHỈ XEM: " + Reason + "\nGửi Mã máy (Quản trị › Gói cấu hình mã hàng) cho nhà cung cấp để nhận gói cấp cho máy này.");
+        throw new BusinessException("Đang ở chế độ CHỈ XEM: " + Reason + "\nGửi Mã máy (Hệ thống › Gói cấu hình mã hàng) cho nhà cung cấp để nhận gói cấp cho máy này.");
     }
 }

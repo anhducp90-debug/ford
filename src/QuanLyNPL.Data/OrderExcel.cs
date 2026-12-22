@@ -129,7 +129,7 @@ public static class OrderExcel
                 var n = Norm(h);
                 if (n == Norm(HNo)) cNo = col; else if (n == Norm(HDate)) cDate = col; else if (n == Norm(HDue)) cDue = col; else if (n == Norm(HVar)) cVar = col;
                 else if (grid.FirstOrDefault(z => string.Equals(z, h, StringComparison.OrdinalIgnoreCase)) is string z) sizeCols.Add((col, z));
-                else errs.Add(P($"cột {ws.Cell(headRow, col).Address.ColumnLetter} \"{h}\": size không có trong lưới size của mã hàng {prod.Code} (thêm size ở Danh mục › Lưới size)."));
+                else errs.Add(P($"cột {ws.Cell(headRow, col).Address.ColumnLetter} \"{h}\": size không có trong lưới size của mã hàng {prod.Code} (thêm size ở Thiết lập › Lưới size)."));
             }
             if (sizeCols.Count == 0) { errs.Add(P("không có cột size nào.")); continue; }
             if (sizeCols.GroupBy(x => x.size).FirstOrDefault(gr => gr.Count() > 1) is { } dupCol) errs.Add(P($"size {dupCol.Key} có ở hai cột."));

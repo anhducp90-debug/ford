@@ -168,7 +168,7 @@ public sealed class FgDashboardScreen : Screen
         var filters = Ui.Row(Ui.Label("Khách hàng"), Ui.Combo(Opts.Customers(false, "Tất cả"), _cust, 220, v => { _cust = v; Reload(); }));
         if (rows.Count == 0)
             return Edition.IsLite
-                ? Ui.Col(filters, Ui.Banner("Chưa có đơn đang mở. Bắt đầu: Danh mục › Khách hàng, Lưới size, Mã hàng, Chủng loại, Nơi xuất / Nơi nhận → Đơn hàng → Nhập thành phẩm.", "info"),
+                ? Ui.Col(filters, Ui.Banner("Chưa có đơn đang mở. Bắt đầu: Thiết lập › Khách hàng, Lưới size, Mã hàng, Chủng loại, Nơi xuất / Nơi nhận → Đơn hàng → Nhập thành phẩm.", "info"),
                     Ui.Row(Ui.Btn("Lập đơn hàng", () => App.Main.Go("Đơn hàng"), primary: true), Ui.Btn("Khai báo mã hàng", () => App.Main.Go("Mã hàng"))))
                 : Ui.Col(filters, Ui.Banner("Chưa có đơn đang mở nào nhập thành phẩm. Khi kho NPL cấp NPL khâu Sản xuất (hoặc Cắt) cho nơi nhận, đơn sẽ hiện ở đây.", "info"),
                 Ui.Row(Ui.Btn("Nhập thành phẩm", () => App.Main.Open("Nhập thành phẩm", new FgReceiptScreen()), primary: true)));
@@ -639,7 +639,7 @@ public sealed class FgShipScreen : Screen
         var ct = Contacts.OfCustomer(X.C, Fg.S.CustomerOf(o));
         var customer = new StackPanel { MinWidth = 220, VerticalAlignment = VerticalAlignment.Center, Children = {
             new TextBlock { Text = Fg.S.CustomerName(o), FontWeight = FontWeight.SemiBold, Foreground = Ui.Navy },
-            new TextBlock { Text = ct.address is null && ct.phone is null ? "chưa có địa chỉ, điện thoại – khai báo ở Danh mục › Khách hàng" : Contacts.Text(ct.address, ct.phone),
+            new TextBlock { Text = ct.address is null && ct.phone is null ? "chưa có địa chỉ, điện thoại – khai báo ở Thiết lập › Khách hàng" : Contacts.Text(ct.address, ct.phone),
                 FontSize = 12, Foreground = ct.address is null || ct.phone is null ? Ui.Warn : Ui.Muted, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 } } };
         var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, MaxWidth = 620 };
         List<FgShipRow> Rows() => _rows.Where(r => !string.IsNullOrWhiteSpace(r.Nums)).Select(r => new FgShipRow(r.Kind, r.Size ?? "", r.Nums)).ToList();
