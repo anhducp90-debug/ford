@@ -106,3 +106,9 @@ Chủ dự án: "danh sách size và số lượng trong các phiếu phải đ�
 - **Màn hình** (phiếu nháp và phiếu đã xác nhận ở Cấp phát cho tổ): khu riêng "Số bộ cấp theo size" (`Ui.SizeGrid`) – mỗi size một ô (size trên, số dưới, cùng bề rộng), ô Tổng nền teal nhạt; dòng "Phạm vi cấp" tách riêng.
 - Số liệu, thứ tự size, cách tính giữ nguyên (`IssueService.ScopeAndSets` tách phần đã có của `Describe`).
 - **Trang chi tiết cắt (trang 2 phiếu cấp)**: phiếu có **≤ 8 size** (`VoucherPdf.CutSizeColumnsMax`) thì mỗi size một cột (theo thứ tự size của phiếu), ô ghi số SP, ô trống = không dùng ở size đó; **> 8 size** giữ cột chữ "Dùng cho size (số SP)" (chủ dự án chọn sau khi xem ví dụ 3, 8 và 10 size).
+
+## Website garmentstock.net (thư mục `website/`)
+- Dùng cùng hệ **Denim & Chalk** với ứng dụng: nền phấn `#F5F4F0`/`#FBFAF7`, thẻ trắng viền `#E7E4DC`, tiêu đề navy `#14213D`, chữ `#1A2233`, phụ `#667085`, điểm nhấn teal `#0FB5A3`/`#0B8C7F`; font Inter; bo góc 12; nút chính navy chữ trắng (trên nền navy và chế độ tối: nút teal).
+- Mô-típ: đường chỉ may nét đứt teal, nhãn chữ hoa nhỏ (overline) đầu mỗi khu như trong ứng dụng; khung ảnh chụp có thanh tiêu đề navy.
+- Ảnh giao diện lấy từ UiSmoke (thư mục `web/`, bản Khách hàng, khổ 1440×900) và phiếu in thật từ IssueDemo; khi thay ảnh tăng `?v=` trong `index.html`.
+- Nội dung, bố cục các khu, form đăng ký giữ nguyên; video giới thiệu chưa quay lại theo giao diện mới.
