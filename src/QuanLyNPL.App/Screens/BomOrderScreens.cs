@@ -529,7 +529,7 @@ public sealed class OrderDetailScreen : Screen
     protected override Control Build()
     {
         var o = _id is long id ? X.Q.Orders().FirstOrDefault(x => x.Id == id) : null;
-        if (o is null) return Ui.Col(Ui.Banner("Chưa chọn đơn hàng – chọn một đơn trong danh sách đơn hàng.", "info"), Ui.Row(Ui.Btn("Danh sách đơn hàng", () => App.Main.Go("Đơn hàng"), primary: true)));
+        if (o is null) return Ui.Empty("Chưa chọn đơn hàng – chọn một đơn trong danh sách đơn hàng.", "orders", Ui.Btn("Danh sách đơn hàng", () => App.Main.Go("Đơn hàng"), primary: true));
         return DetailCard(o);
     }
 

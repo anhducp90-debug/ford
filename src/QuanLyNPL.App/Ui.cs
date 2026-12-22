@@ -123,9 +123,10 @@ public static class Ui
     {
         var b = Btn(text, () => { }, primary, danger);
         b.Click += async (_, _) =>
-        {   // đang xử lý (xuất file, lưu…): con trỏ chờ + mờ nhẹ – chỉ để thấy, hành vi giữ nguyên
-            b.Classes.Add("busy"); var cur = b.Cursor; b.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Wait);
-            try { await TryAsync(onClick); } finally { b.Classes.Remove("busy"); b.Cursor = cur; }
+        {   // đang xử lý (xuất file, lưu, xác nhận…): khóa nút đến khi xong – không bấm hai lần tạo hai phiếu; con trỏ chờ + mờ nhẹ
+            if (b.Classes.Contains("busy")) return;
+            b.Classes.Add("busy"); b.IsEnabled = false; var cur = b.Cursor; b.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Wait);
+            try { await TryAsync(onClick); } finally { b.Classes.Remove("busy"); b.IsEnabled = true; b.Cursor = cur; }
         };
         return b;
     }
@@ -274,6 +275,27 @@ public static class Ui
                     Child = new TextBlock { Text = mark, Foreground = Brushes.White, FontSize = 12, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } }, Dock.Left),
                 new TextBlock { Text = text, Foreground = fg, FontWeight = FontWeight.Medium, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center } } }
         };
+    }
+
+    /// <summary>
+    /// Trạng thái trống (chưa có dữ liệu để làm việc): khung nhạt, biểu tượng, câu hướng dẫn, nút đi tiếp – căn giữa, không để màn trơ một dòng thông báo.
+    /// Chỉ trình bày lại thông báo và nút sẵn có.
+    /// </summary>
+    public static Border Empty(string text, string icon, params Control?[] actions)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
+        foreach (var a in actions) if (a is not null) row.Children.Add(a);
+        var e = new Border
+        {
+            Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(32, 28), Margin = new Thickness(0, 0, 0, 14),
+            Child = new StackPanel { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 640, Children = {
+                new Border { Width = 48, Height = 48, CornerRadius = new CornerRadius(24), Background = Surface2, HorizontalAlignment = HorizontalAlignment.Center,
+                    Child = MainWindow.NavIcon(icon, Muted, 22) },
+                new TextBlock { Text = text, Foreground = Ink, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center },
+                row } }
+        };
+        e.Classes.Add("empty-state");
+        return e;
     }
 
     static Control Docked(Control c, Dock d) { DockPanel.SetDock(c, d); return c; }

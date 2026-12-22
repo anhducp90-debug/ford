@@ -140,8 +140,11 @@ public sealed class FilterGrid
     double NumWidth(int c)
     {
         var cell = _all.Select(r => c < r.C.Length ? (r.C[c] ?? "").Length : 0).DefaultIfEmpty(0).Max();
-        var word = _headers[c].Split(' ').Max(w => w.Length);
-        return Math.Max(76, Math.Max(26 + 8.4 * cell, 40 + 9.5 * word));   // tiêu đề: chữ đậm ~9,5 px + nút lọc / lề ~40 px
+        // tiêu đề cột số tối đa 2 dòng: chia các chữ thành 2 dòng cân nhất, dòng dài nhất quyết định bề rộng (chữ 12 đậm vừa ~7,2 px + nút lọc / lề ~38 px)
+        var words = _headers[c].Split(' ');
+        var line = _headers[c].Length;   // một dòng; thử mọi cách ngắt 2 dòng, lấy cách có dòng dài nhất ngắn nhất
+        for (var k = 1; k < words.Length; k++) line = Math.Min(line, Math.Max(string.Join(' ', words[..k]).Length, string.Join(' ', words[k..]).Length));
+        return Math.Max(76, Math.Max(26 + 8.0 * cell, 38 + 7.2 * line));
     }
 
     static bool IsLongText(string h) => h is "Tên" or "Tên NPL" or "Ghi chú" or "Diễn giải" or "Lý do" or "Lý do / ghi chú" or "Mã NPL thiếu" or "Trước" or "Sau";
@@ -168,7 +171,7 @@ public sealed class FilterGrid
     {
         // Tiêu đề dài (từ 2 chữ trở lên, > 9 ký tự) xuống dòng để bảng nhiều cột bớt phải cuộn ngang
         var wrap = _headers[c].Length > 6 && _headers[c].Contains(' ');
-        var maxW = _numeric.Contains(c) ? NumWidth(c) - 36 : 64;
+        var maxW = _numeric.Contains(c) ? NumWidth(c) - 32 : 64;
         var text = new TextBlock { Text = _headers[c], FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Muted, FontSize = 12,
             TextWrapping = wrap ? TextWrapping.WrapWithOverflow : TextWrapping.NoWrap, MaxWidth = wrap ? maxW : double.PositiveInfinity };
         _headerTexts.Add(text);

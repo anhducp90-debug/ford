@@ -89,3 +89,8 @@ Nguyên tắc: thẳng hàng, cân đối, nhất quán, nhóm rõ, số liệu 
 - **Cột số**: số liệu căn phải và **tiêu đề cột số cũng căn phải** thẳng mép số (nút lọc ▾ chuyển sang trái tiêu đề); cột chữ căn trái. Bảng nhập thực cấp (phiếu nháp cấp phát): 4 cột số căn phải cả tiêu đề lẫn số.
 - **Nhãn trạng thái một kích thước** cho bảng, đầu khung, danh sách việc: cỡ 12 đậm vừa, đệm 8 × 2, bo 10, cao tối thiểu 20.
 - **Ô ngày 156 px** (đủ dd/mm/yyyy + biểu tượng): bộ lọc báo cáo (Từ ngày, Đến ngày, Khách hàng, Mã NPL, Nhóm NPL) nằm trên một dòng ở 1366 px, không còn ô lẻ xuống dòng.
+
+### Giai đoạn 3 – đợt 2
+- **Khóa nút khi đang xử lý** (chủ dự án duyệt): nút chạy lâu (`Ui.BtnAsync`: xuất file, lưu, xác nhận, nhập Excel…) tắt từ lúc bấm đến khi xong, con trỏ chờ, mờ nhẹ; xong thì mở lại. Bấm hai lần liên tiếp chỉ chạy một lần (UiSmoke kiểm).
+- **Tiêu đề cột số tối đa 2 dòng**: độ rộng cột số tính theo cách ngắt tiêu đề thành 2 dòng cân nhất (vd. "Khả dụng / hiện tại", "Cân đối (+ thừa / / − thiếu)"), không còn tiêu đề 3 dòng. Sửa lỗi tính độ rộng cũ luôn ra mức tối thiểu 76 px.
+- **Trạng thái trống** (`Ui.Empty`): khung nhạt, biểu tượng, câu hướng dẫn, nút đi tiếp căn giữa – thay cho một dòng thông báo trơ (Chi tiết đơn hàng khi chưa chọn đơn, Tiến độ đóng gói khi chưa có đơn, Nhập thành phẩm khi đơn chưa cấp NPL, Tồn thành phẩm khi chưa nhập kho). Chữ và nút giữ nguyên.

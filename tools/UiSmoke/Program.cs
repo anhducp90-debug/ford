@@ -779,6 +779,16 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
         "dải quy trình: bấm bước Xuất hàng → mở Xuất thành phẩm");
     Expect(All<Border>().Any(b => b.Classes.Contains("nav-badge")), "menu: bước đang ùn việc có số việc chờ");
 
+    // khóa nút khi đang xử lý: bấm hai lần liên tiếp chỉ chạy một lần; xong thì mở lại
+    {
+        var tcs = new TaskCompletionSource(); var runs = 0;
+        var bb = Ui.BtnAsync("Thử khóa", async () => { runs++; await tcs.Task; });
+        bb.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); bb.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+        var locked = !bb.IsEnabled && runs == 1;
+        tcs.SetResult(); Pump();
+        Expect(locked && bb.IsEnabled && runs == 1, "nút đang xử lý: khóa đến khi xong (bấm 2 lần chỉ chạy 1 lần), xong mở lại");
+    }
+
     // Ctrl+S ưu tiên khung đang nhập: ô người vận hành → nút Lưu của khung Thông tin đơn vị
     Go("Nơi xuất / Nơi nhận");
     var op2 = All<TextBox>().First(t => t.Classes.Contains("company-operator")); op2.Focus(); TypeBox(op2, "Lê Thủ Kho");

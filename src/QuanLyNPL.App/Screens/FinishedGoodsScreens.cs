@@ -168,10 +168,10 @@ public sealed class FgDashboardScreen : Screen
         var filters = Ui.Row(Ui.Label("Khách hàng"), Ui.Combo(Opts.Customers(false, "Tất cả"), _cust, 220, v => { _cust = v; Reload(); }));
         if (rows.Count == 0)
             return Edition.IsLite
-                ? Ui.Col(filters, Ui.Banner("Chưa có đơn đang mở. Bắt đầu: Thiết lập › Khách hàng, Lưới size, Mã hàng, Chủng loại, Nơi xuất / Nơi nhận → Đơn hàng → Nhập thành phẩm.", "info"),
-                    Ui.Row(Ui.Btn("Lập đơn hàng", () => App.Main.Go("Đơn hàng"), primary: true), Ui.Btn("Khai báo mã hàng", () => App.Main.Go("Mã hàng"))))
-                : Ui.Col(filters, Ui.Banner("Chưa có đơn đang mở nào nhập thành phẩm. Khi kho NPL cấp NPL khâu Sản xuất (hoặc Cắt) cho nơi nhận, đơn sẽ hiện ở đây.", "info"),
-                Ui.Row(Ui.Btn("Nhập thành phẩm", () => App.Main.Open("Nhập thành phẩm", new FgReceiptScreen()), primary: true)));
+                ? Ui.Col(filters, Ui.Empty("Chưa có đơn đang mở. Bắt đầu: Thiết lập › Khách hàng, Lưới size, Mã hàng, Chủng loại, Nơi xuất / Nơi nhận → Đơn hàng → Nhập thành phẩm.", "box",
+                    Ui.Btn("Khai báo mã hàng", () => App.Main.Go("Mã hàng")), Ui.Btn("Lập đơn hàng", () => App.Main.Go("Đơn hàng"), primary: true)))
+                : Ui.Col(filters, Ui.Empty("Chưa có đơn đang mở nào nhập thành phẩm. Khi kho NPL cấp NPL khâu Sản xuất (hoặc Cắt) cho nơi nhận, đơn sẽ hiện ở đây.", "box",
+                Ui.Btn("Nhập thành phẩm", () => App.Main.Open("Nhập thành phẩm", new FgReceiptScreen()), primary: true)));
         var total = rows.Sum(r => r.Ordered);
         var summary = Fg.Stats(
             Fg.Stat("Đơn đang đóng gói", Ui.N(rows.Count)),
@@ -236,7 +236,7 @@ public sealed class FgReceiptScreen : Screen
         var sources = lite ? X.Q.Places(forFrom: true, activeOnly: true).Select(x => new FgSource(x.Id, x.Name, 0, 0)).Prepend(new FgSource(0, "(không ghi nơi giao)", 0, 0)).ToList() : Fg.S.Sources(o);
         if (sources.Count == 0)
             return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderBox),
-                Ui.Banner("Đơn chưa cấp NPL khâu Sản xuất (hoặc Cắt) cho nơi nhận nào – chưa có thành phẩm để nhập.", "info"));
+                Ui.Empty("Đơn chưa cấp NPL khâu Sản xuất (hoặc Cắt) cho nơi nhận nào – chưa có thành phẩm để nhập.", "box"));
         if (_place is null || sources.All(s => s.PlaceId != _place)) _place = lite ? sources.Skip(1).FirstOrDefault()?.PlaceId ?? 0 : (sources.FirstOrDefault(s => s.Remaining > 0) ?? sources[0]).PlaceId;
         var p = _place!.Value;
         long? placeArg = lite && p == 0 ? null : p;
@@ -725,7 +725,7 @@ public sealed class FgStockScreen : Screen
             seg.Children.Add(b);
         }
         var head = Ui.Row(Ui.Label("Đơn hàng"), Ui.Combo(opts, _order, 380, v => { _order = v; Reload(); }), seg);
-        if (orders.Count == 0) return Ui.Col(head, Ui.Banner("Chưa có thành phẩm nhập kho.", "info"));
+        if (orders.Count == 0) return Ui.Col(head, Ui.Empty("Chưa có thành phẩm nhập kho.", "box"));
         var table = _view switch { "variant" => Fg.S.StockByVariant(_order), "pack" => Fg.S.StockPacked(_order), _ => Fg.S.StockSynced(_order) };
         return Ui.Col(head, Ui.Card(table.Title, Fg.InfoLine(table), table.Rows.Count == 0 ? Ui.Hint("Không có dòng tồn.") : Ui.Table(table),
             _view == "pack" && _order is long oid ? Ui.Col(Ui.H3("Từng thùng / kiện"), Ui.Table(Fg.S.PackList(oid))) : null));
