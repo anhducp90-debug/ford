@@ -853,3 +853,20 @@ Chủ dự án: "nâng cấp toàn bộ giao diện hướng người dùng… c
    - Ô số liệu (`Ui.Stat`, `Fg.Stat`) nền trắng, nhãn in hoa, số đậm.
    - Bảng: nền trắng, tiêu đề cột chữ nhỏ màu xám, đường dọc rất nhạt, số âm đỏ.
    - Khung thu gọn nền phấn; màn khóa PIN chuyển màu denim → teal.
+
+## 65. Bố cục từng màn nghiệp vụ: khung phiếu – khu – thanh thao tác (12/2026)
+
+Chủ dự án: "Làm tiếp bố cục từng màn nghiệp vụ". Mọi phiếu nghiệp vụ dùng chung một khung (`Ui.Form`, `Ui.Section`, `Ui.ActionBar`):
+
+1. **Đầu khung**: tên phiếu kèm số phiếu (vd. "Phiếu nhập mới · NK-0004") và nhãn trạng thái: Đang lập / Nháp – chưa ghi sổ / Đóng ngay / Khai báo trước.
+2. **Các khu** có nhãn nhóm in hoa, ngăn bằng đường kẻ mảnh:
+   - Phiếu nhập NPL: Thông tin phiếu → Danh sách NPL nhập kho.
+   - Lập phiếu cấp: Nơi nhận & phạm vi cấp → Số bộ cấp theo size.
+   - Phiếu nháp cấp: Thông tin phiếu → NPL cấp – nhập thực cấp. Viền chỉ teal = phiếu đang làm dở.
+   - Nhập thành phẩm: Thông tin phiếu → Số lượng nhập theo chủng loại × size.
+   - Đóng thùng: Đơn hàng & cách đóng → Bảng đóng theo size. Khung "Xác nhận đã đóng" cũng có thanh thao tác.
+   - Xuất thành phẩm: Thông tin phiếu (gồm đợt giao) → Thùng / kiện xuất.
+3. **Thanh thao tác ở đáy khung**, nền phấn, tràn hết bề ngang khung:
+   - Bên trái là tóm tắt sống: số dòng có số lượng, tổng nhập, "Sẽ đóng N thùng", số thùng / bộ sẽ xuất, hoặc lỗi.
+   - Bên phải: nút hủy → nút phụ → nút chính ngoài cùng bên phải.
+   - Enter trong ô nhập và Ctrl+S / Ctrl+Enter vẫn bấm đúng nút của khung.

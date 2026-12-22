@@ -173,21 +173,9 @@ public sealed class IssueScreen : Screen
         overCb.IsCheckedChanged += (_, _) => _over = overCb.IsChecked == true;
         async Task<string?> OverReason() => !_over ? null : await Dialog.ReasonAndPin("Cấp vượt số lượng đơn", "Phiếu này được phép cấp vượt số lượng còn lại của đơn. Nhập lý do và PIN quản lý.") is string r ? r : throw new OperationCanceledException();
         string Summary() => $"{X.Q.Places().First(x => x.Id == _place).Name} · {mode} · {Ui.N(Read().Sum(x => x.Sets))} bộ";
-        return Ui.Card("Lập phiếu cấp",
-            Ui.Row(Ui.Label("Nơi nhận", true), Ui.Combo(places, _place, 300, v => { _place = v; ApplyProfile(o); Reload(); }),
-                _place is long pp && X.Issue.Profile(pp).types.Count > 0 ? Ui.Hint("Đã tự chọn loại BOM / chủng loại theo lần cấp trước của nơi này.") : null),
-            Ui.Row(Ui.Label("Loại BOM", true), typeRow),
-            Ui.Row(Ui.Label("Chủng loại", true), varRow),
-            setOnly ? Ui.Hint("Có loại BOM khai báo theo bộ (ví dụ Đóng gói) nên phiếu này cấp cả bộ.") : null,
-            types.Where(IssueScopes.Optional).Where(t => X.Issue.Objects(o, t).Count == 0).ToList() is { Count: > 0 } skip
-                ? Ui.Hint($"Đơn không có BOM {string.Join(", ", skip.Select(IssueScopes.Label))} – bỏ qua (BOM Tổ cắt / Đóng gói không bắt buộc).") : null,
-            Ui.Banner(mode, errs.Count > 0 || types.Count == 0 || chosen.Count == 0 || noBom ? "warn" : "ok"),
-            errs.Count > 0 ? Ui.Banner("Không lập được phiếu:\n" + string.Join("\n", errs), "bad") : null,
-            cap.Count == 0 ? null : Ui.Text(all ? "Số bộ cấp theo size:" : "Số lượng cấp theo size (tính theo bộ – mỗi chủng loại đã tích = số này × SL chủng loại/bộ):", Ui.Muted),
-            cap.Count == 0 ? null : warnView,
-            cap.Count == 0 ? null : grid,
-            cap.Count == 0 ? null : overCb,
-            cap.Count == 0 ? null : Ui.Row(
+        string SummaryText() { try { return Summary(); } catch (BusinessException) { return mode; } }
+        var summaryText = new TextBlock { Text = SummaryText(), Foreground = Ui.Navy, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 520 };
+        var actions = cap.Count == 0 ? null : Ui.ActionBar(summaryText,
                 Ui.BtnAsync("Cấp ngay", async () =>
                 {
                     var place = _place ?? throw new BusinessException("Chọn nơi nhận.");
@@ -219,8 +207,24 @@ public sealed class IssueScreen : Screen
                     _sel = X.Q.Docs("OUT", o).First(d => d.Id == id); _actual.Clear(); _qty.Clear(); _lastKey = null; Reload();
                     App.Main.Status("Đã lập phiếu nháp, thực cấp đã điền = đề xuất – sửa dòng cấp khác rồi Xác nhận xuất.", "ok");
                 }),
-                Ui.Btn("Xóa số lượng", () => { _qty.Clear(); _cleared = true; Reload(); })),
-            Ui.Hint("Số bộ đã điền sẵn = phần còn lại; sửa ô nào cấp ít hơn. \"Cấp ngay\" lập + xác nhận trong một bước; \"Lập phiếu nháp\" khi cần sửa thực cấp. Chủng loại ⚠ chưa có BOM Sản xuất. BOM Tổ cắt / Đóng gói không bắt buộc: đơn không có thì bỏ qua. Size \"chưa có BOM\" không tự điền. Tích cả ba loại BOM = trọn gói A–Z."));
+                Ui.Btn("Xóa số lượng", () => { _qty.Clear(); _cleared = true; Reload(); }));
+        return Ui.Form("Lập phiếu cấp", "Mới", "muted", actions,
+            Ui.Section("Nơi nhận & phạm vi cấp",
+            Ui.Row(Ui.Label("Nơi nhận", true), Ui.Combo(places, _place, 300, v => { _place = v; ApplyProfile(o); Reload(); }),
+                _place is long pp && X.Issue.Profile(pp).types.Count > 0 ? Ui.Hint("Đã tự chọn loại BOM / chủng loại theo lần cấp trước của nơi này.") : null),
+            Ui.Row(Ui.Label("Loại BOM", true), typeRow),
+            Ui.Row(Ui.Label("Chủng loại", true), varRow),
+            setOnly ? Ui.Hint("Có loại BOM khai báo theo bộ (ví dụ Đóng gói) nên phiếu này cấp cả bộ.") : null,
+            types.Where(IssueScopes.Optional).Where(t => X.Issue.Objects(o, t).Count == 0).ToList() is { Count: > 0 } skip
+                ? Ui.Hint($"Đơn không có BOM {string.Join(", ", skip.Select(IssueScopes.Label))} – bỏ qua (BOM Tổ cắt / Đóng gói không bắt buộc).") : null,
+            Ui.Banner(mode, errs.Count > 0 || types.Count == 0 || chosen.Count == 0 || noBom ? "warn" : "ok"),
+            errs.Count > 0 ? Ui.Banner("Không lập được phiếu:\n" + string.Join("\n", errs), "bad") : null),
+            cap.Count == 0 ? null : Ui.Section("Số bộ cấp theo size",
+            cap.Count == 0 ? null : Ui.Text(all ? "Số bộ cấp theo size:" : "Số lượng cấp theo size (tính theo bộ – mỗi chủng loại đã tích = số này × SL chủng loại/bộ):", Ui.Muted),
+            cap.Count == 0 ? null : warnView,
+            cap.Count == 0 ? null : grid,
+            cap.Count == 0 ? null : overCb,
+            Ui.Hint("Số bộ đã điền sẵn = phần còn lại; sửa ô nào cấp ít hơn. \"Cấp ngay\" lập + xác nhận trong một bước; \"Lập phiếu nháp\" khi cần sửa thực cấp. Chủng loại ⚠ chưa có BOM Sản xuất. BOM Tổ cắt / Đóng gói không bắt buộc: đơn không có thì bỏ qua. Size \"chưa có BOM\" không tự điền. Tích cả ba loại BOM = trọn gói A–Z.")));
     }
 
     Control DraftCard(DocRow d)
@@ -264,8 +268,8 @@ public sealed class IssueScreen : Screen
                 warns.AddRange(X.Issue.SetActual(d.Id, m, Ui.Dec(v, "thực cấp " + m)));
             return warns;
         }
-        var card = Ui.Card($"Phiếu nháp {d.DocNo} – nơi nhận {d.IssuePlace} · {DocText.Scope(d.Scope)} – nhập thực cấp rồi Xác nhận xuất", QtyLine(d.Id), DocText.PlacesAndPrint(d, Reload), grid, SubstBox(d, lines), CutBox(d.Id),
-            Ui.Row(
+        var draftSummary = new TextBlock { Text = $"{lines.Count} mã NPL · nơi nhận {d.IssuePlace} – nhập thực cấp rồi Xác nhận xuất", Foreground = Ui.Navy, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 460 };
+        var card = Ui.Form($"Phiếu nháp {d.DocNo} · {d.IssuePlace} · {DocText.Scope(d.Scope)}", "Nháp – chưa ghi sổ", "warn", Ui.ActionBar(draftSummary,
                 Ui.Btn("Thực cấp = đề xuất", () =>
                 {
                     foreach (var l in lines) _actual[l.Material] = Ui.N(l.Suggested ?? 0);
@@ -288,8 +292,10 @@ public sealed class IssueScreen : Screen
                 {
                     if (!await Dialog.Confirm("Hủy phiếu nháp", $"Hủy phiếu nháp {d.DocNo}? Số lượng trên phiếu được trả lại phần còn cấp.", "Hủy phiếu", danger: true)) return;
                     X.Stock.DeleteDraft(d.Id, "Hủy phiếu xuất nháp"); _sel = null; _actual.Clear(); Reload();
-                }, danger: true)));
-        card.BorderBrush = Ui.Accent; card.BorderThickness = new Avalonia.Thickness(2);
+                }, danger: true)),
+            Ui.Section("Thông tin phiếu", QtyLine(d.Id), DocText.PlacesAndPrint(d, Reload)),
+            Ui.Section("NPL cấp – nhập thực cấp", grid), SubstBox(d, lines), CutBox(d.Id));
+        card.BorderBrush = Ui.Teal; card.BorderThickness = new Avalonia.Thickness(1.5);   // phiếu đang làm dở: viền chỉ teal
         return card;
     }
 }

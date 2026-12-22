@@ -173,6 +173,58 @@ public static class Ui
         return card;
     }
 
+    /// <summary>
+    /// Khung phiếu nghiệp vụ: đầu khung (tên phiếu + nhãn trạng thái), các khu nội dung, thanh thao tác ở đáy khung
+    /// (tóm tắt bên trái – nút bên phải, nút chính ngoài cùng bên phải). Vẫn là một "card" (Enter = nút chính, phím tắt theo khung).
+    /// </summary>
+    public static Border Form(string title, string? chip, string chipKind, Control? actions, params Control?[] sections)
+    {
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var h = H3(title); h.Margin = new Thickness(0); h.Classes.Add("card-title"); h.VerticalAlignment = VerticalAlignment.Center;
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Children = { h } };
+        if (chip is not null) { var c = Chip(chip, chipKind); c.Margin = new Thickness(10, 0, 0, 0); titleRow.Children.Add(c); }
+        head.Children.Add(titleRow);
+        var items = new List<Control?> { head };
+        items.AddRange(sections);
+        if (actions is not null) items.Add(actions);
+        var card = Card(null, items.ToArray());
+        card.Classes.Add("form");
+        return card;
+    }
+
+    /// <summary>Một khu trong khung phiếu: nhãn nhóm in hoa + nội dung; cách khu trước bằng đường kẻ mảnh.</summary>
+    public static Control Section(string label, params Control?[] items)
+    {
+        var col = Col(items);
+        var o = Overline(label); o.Margin = new Thickness(0, 0, 0, 4);
+        col.Children.Insert(0, o);
+        return new Border { BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 14, 0, 0), Margin = new Thickness(0, 8, 0, 0), Child = col };
+    }
+
+    /// <summary>
+    /// Thanh thao tác ở đáy khung phiếu: tóm tắt bên trái; bên phải: nút nguy hiểm (hủy / xóa) → nút phụ → nút chính (ngoài cùng bên phải).
+    /// Nền phấn, tràn hết bề ngang khung.
+    /// </summary>
+    public static Control ActionBar(Control? summary, params Control?[] buttons)
+    {
+        var bs = buttons.Where(b => b is not null).Cast<Control>().ToList();
+        bool Primary(Control c) => c.Classes.Contains("primary");
+        bool Danger(Control c) => c is Button b && ReferenceEquals(b.Foreground, Bad);
+        var ordered = bs.Where(Danger).Concat(bs.Where(c => !Danger(c) && !Primary(c))).Concat(bs.Where(Primary)).ToList();
+        var right = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var c in ordered) { c.Margin = new Thickness(8, 3, 0, 3); right.Children.Add(c); }
+        var dock = new DockPanel();
+        DockPanel.SetDock(right, Dock.Right); dock.Children.Add(right);
+        if (summary is not null) { summary.VerticalAlignment = VerticalAlignment.Center; summary.HorizontalAlignment = HorizontalAlignment.Left; summary.Margin = new Thickness(0, 0, 16, 0); dock.Children.Add(summary); }
+        var bar = new Border
+        {
+            Background = Surface2, BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0), CornerRadius = new CornerRadius(0, 0, 12, 12),
+            Margin = new Thickness(-22, 14, -22, -18), Padding = new Thickness(22, 10), Child = dock
+        };
+        bar.Classes.Add("action-bar");
+        return bar;
+    }
+
     public static readonly BoxShadows CardShadow = BoxShadows.Parse("0 1 2 0 #0A14213D, 0 4 14 0 #0614213D");
 
     /// <summary>Cuộn tới khung khi màn hình vừa vẽ xong (vd. phiếu nháp vừa tạo).</summary>

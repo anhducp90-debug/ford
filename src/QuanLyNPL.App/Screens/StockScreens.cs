@@ -202,14 +202,7 @@ public sealed class ReceiptScreen : Screen
         void Count() => counter.Text = $"{_lines.Count(HasQty)} / {_lines.Count} dòng có số lượng";
         Count();
 
-        var form = Ui.Card(editingDraft ? $"Phiếu nháp {_sel!.DocNo}" : "Phiếu nhập mới",
-            Ui.Row(Ui.Label("Bên giao (khách hàng)", true), custCb, Ui.Label("Bên nhận"), receiver),
-            Ui.Row(Ui.Label("Lý do nhập", true), reasonCb, _reason == OtherReason ? other : null, Ui.Label("Số phiếu"), no, Ui.Label("Ngày"), date),
-            Opening ? null : Ui.Row(Ui.Label("Số hóa đơn (của khách hàng)"), InvoiceBox(), Ui.Hint("Không có hóa đơn thì để trống. In trên phiếu nhập, tra cứu nhanh tìm được.")),
-            Opening ? Ui.Banner("Tồn đầu kỳ: dùng MỘT LẦN khi bắt đầu dùng phần mềm, cho NPL chưa có giao dịch. Báo cáo Nhập – xuất – tồn tính vào cột Tồn đầu kỳ, không tính là Nhập.", "info") : null,
-            Lines(mats, Count),
-            counter,
-            Ui.Row(
+        var actions = Ui.ActionBar(counter,
                 Ui.BtnAsync("Xác nhận nhập", async () =>
                 {
                     var id = Save();
@@ -227,7 +220,14 @@ public sealed class ReceiptScreen : Screen
                     if (!await Dialog.Confirm("Hủy phiếu nháp", $"Hủy phiếu nháp {_sel!.DocNo}?", "Hủy phiếu", danger: true)) return;
                     X.Stock.DeleteDraft(_sel.Id, "Hủy phiếu nhập nháp"); New(); Reload();
                 }, danger: true) : null,
-                editingDraft ? Ui.Btn("Phiếu mới", () => { New(); Reload(); }) : null));
+                editingDraft ? Ui.Btn("Phiếu mới", () => { New(); Reload(); }) : null);
+        var form = Ui.Form(editingDraft ? $"Phiếu nháp {_sel!.DocNo}" : $"Phiếu nhập mới · {_no}", editingDraft ? "Nháp – chưa ghi sổ" : "Đang lập", editingDraft ? "warn" : "muted", actions,
+            Ui.Section("Thông tin phiếu",
+                Ui.Row(Ui.Label("Bên giao (khách hàng)", true), custCb, Ui.Label("Bên nhận"), receiver),
+                Ui.Row(Ui.Label("Lý do nhập", true), reasonCb, _reason == OtherReason ? other : null, Ui.Label("Số phiếu"), no, Ui.Label("Ngày"), date),
+                Opening ? null : Ui.Row(Ui.Label("Số hóa đơn (của khách hàng)"), InvoiceBox(), Ui.Hint("Không có hóa đơn thì để trống. In trên phiếu nhập, tra cứu nhanh tìm được."))),
+            Opening ? Ui.Banner("Tồn đầu kỳ: dùng MỘT LẦN khi bắt đầu dùng phần mềm, cho NPL chưa có giao dịch. Báo cáo Nhập – xuất – tồn tính vào cột Tồn đầu kỳ, không tính là Nhập.", "info") : null,
+            Ui.Section("Danh sách NPL nhập kho", Lines(mats, Count)));
 
         return Ui.Col(form,
             Ui.Card("Danh sách phiếu nhập (chọn để xem / sửa phiếu nháp)",
@@ -333,7 +333,7 @@ public sealed class ReceiptScreen : Screen
             App.Main.Status("Đã lưu mẫu: " + path, "ok");
         });
         return Ui.Col(
-            Ui.Row(Ui.H3("Danh sách NPL nhập kho"), _lines.Count > 8 ? filter : null, excel, tpl),
+            Ui.Row(_lines.Count > 8 ? filter : null, excel, tpl),
             _lines.Count == 0 ? Ui.Hint("Khách hàng chưa có NPL. Khai báo / nhập config NPL trước.") : null,
             head, rows);
     }

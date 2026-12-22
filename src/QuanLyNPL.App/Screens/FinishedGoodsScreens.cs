@@ -292,12 +292,7 @@ public sealed class FgReceiptScreen : Screen
         }
         Sum();
         var left = cells.Sum(c => c.Remaining);
-        var form = Ui.Card("Phiếu nhập thành phẩm",
-            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label(lite ? "Nơi giao" : "Nơi xuất (nơi đã nhận NPL)", true), placeBox, Ui.Label("Số phiếu", true), no, Ui.Label("Ghi chú"), note),
-            left <= 0 ? Ui.Banner(lite ? "Đơn đã nhập đủ số lượng đặt (nhập thêm là vượt đơn: cần lý do + PIN quản lý)." : "Nơi này đã nhập đủ số thành phẩm tương ứng số NPL đã cấp.", "ok") : null,
-            new ScrollViewer { Content = grid, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
-            grand,
-            Ui.Row(
+        var actions = Ui.ActionBar(grand,
                 Ui.Btn("Điền đủ phần còn lại", () => { foreach (var c in cells.Where(c => c.Remaining > 0)) _q[(c.Variant, c.Size)] = Ui.N(c.Remaining); Reload(); }),
                 Ui.BtnAsync("Nhập kho", async () =>
                 {
@@ -312,7 +307,13 @@ public sealed class FgReceiptScreen : Screen
                     var rno = _no;
                     _q.Clear(); _no = ""; _note = ""; Reload();
                     App.Main.StatusAction($"Đã nhập thành phẩm phiếu {rno}.", ("In phiếu vừa nhập", () => Fg.Pdf(Fg.S.Docs(o, "IN").First(d => d.Id == rid), FgVoucherPdf.Vi)));
-                }, primary: true)));
+                }, primary: true));
+        var form = Ui.Form($"Phiếu nhập thành phẩm · {_no}", "Đang lập", "muted", actions,
+            Ui.Section("Thông tin phiếu",
+            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label(lite ? "Nơi giao" : "Nơi xuất (nơi đã nhận NPL)", true), placeBox, Ui.Label("Số phiếu", true), no, Ui.Label("Ghi chú"), note)),
+            Ui.Section("Số lượng nhập theo chủng loại × size",
+            left <= 0 ? Ui.Banner(lite ? "Đơn đã nhập đủ số lượng đặt (nhập thêm là vượt đơn: cần lý do + PIN quản lý)." : "Nơi này đã nhập đủ số thành phẩm tương ứng số NPL đã cấp.", "ok") : null,
+            new ScrollViewer { Content = grid, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled }));
         return Ui.Col(form, Ui.Card("Phiếu nhập thành phẩm của đơn", Fg.DocList(o, "IN", Reload)));
     }
 }
@@ -413,14 +414,7 @@ public sealed class FgPackScreen : Screen
         var mix = new CheckBox { Content = "Gom phần lẻ vào thùng ghép size", IsChecked = _mix };
         mix.IsCheckedChanged += (_, _) => { _mix = mix.IsChecked == true; Reload(); };
         var cap = Ui.Input(80, "bộ / thùng", _mixCap); cap.TextChanged += (_, _) => { _mixCap = cap.Text ?? ""; Recalc(); };
-        return Ui.Card("1. Đóng thùng theo size",
-            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label("Loại"), Ui.Combo(Fg.Kinds(), _planKind, 120, v => { _planKind = v ?? FinishedGoodsService.Thung; Reload(); })),
-            mode,
-            new ScrollViewer { Content = g, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
-            Ui.Row(mix, _mix ? Ui.Label("Sức chứa thùng ghép") : null, _mix ? cap : null, _mix ? Ui.Hint("bỏ trống = bộ / thùng lớn nhất") : null),
-            _mix ? mixText : null,
-            summary,
-            Ui.Row(
+        var actions = Ui.ActionBar(summary,
                 Ui.Btn("Điền tất cả theo tồn", () => { foreach (var z in info) { var r = _plan[z.Size]; var n = FgPlanSize.CanPack(z.Available(_packNow), D(r.PerPack)); r.Count = n > 0 ? n.ToString() : ""; r.CountTouched = true; } Reload(); }),
                 Ui.Btn("Bỏ trống", () => { foreach (var r in _plan.Values) { r.Count = "0"; r.CountTouched = true; } Reload(); }),
                 Ui.BtnAsync(_packNow ? "Đóng thùng" : "Khai báo trước", async () =>
@@ -434,8 +428,16 @@ public sealed class FgPackScreen : Screen
                     }
                     App.Main.Status($"Đã {(_packNow ? "đóng" : "khai báo")} {n} {FinishedGoodsService.KindLabel(_planKind).ToLowerInvariant()}: {FinishedGoodsService.Ranges(plan.Packs.Select(p => p.No))}.", "ok");
                     _plan.Clear(); Reload();
-                }, primary: true)),
-            Ui.Hint("Bộ / thùng được nhớ theo mã hàng × size cho đơn sau. \"Tự đánh số tiếp\" nối tiếp chuỗi của dòng size phía trên (dòng đầu: sau số lớn nhất đã có), bỏ qua số đã dùng. Chọn \"Dãy\" ở dòng nào để bắt đầu chuỗi mới từ số đó (số kết thúc tự tính) – các dòng tự đánh bên dưới đánh tiếp theo; \"Số cố định\" để nhập danh sách."));
+                }, primary: true));
+        return Ui.Form("1. Đóng thùng theo size", _packNow ? "Đóng ngay" : "Khai báo trước", _packNow ? "ok" : "muted", actions,
+            Ui.Section("Đơn hàng & cách đóng",
+            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label("Loại"), Ui.Combo(Fg.Kinds(), _planKind, 120, v => { _planKind = v ?? FinishedGoodsService.Thung; Reload(); })),
+            mode),
+            Ui.Section("Bảng đóng theo size",
+            new ScrollViewer { Content = g, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
+            Ui.Row(mix, _mix ? Ui.Label("Sức chứa thùng ghép") : null, _mix ? cap : null, _mix ? Ui.Hint("bỏ trống = bộ / thùng lớn nhất") : null),
+            _mix ? mixText : null,
+            Ui.Hint("Bộ / thùng được nhớ theo mã hàng × size cho đơn sau. \"Tự đánh số tiếp\" nối tiếp chuỗi của dòng size phía trên (dòng đầu: sau số lớn nhất đã có), bỏ qua số đã dùng. Chọn \"Dãy\" ở dòng nào để bắt đầu chuỗi mới từ số đó (số kết thúc tự tính) – các dòng tự đánh bên dưới đánh tiếp theo; \"Số cố định\" để nhập danh sách.")));
     }
 
     protected override Control Build()
@@ -531,15 +533,7 @@ public sealed class FgPackScreen : Screen
                 App.Main.Status($"Đã xác nhận đóng {n} {FinishedGoodsService.KindLabel(_planKind).ToLowerInvariant()} số {range}.", "ok");
                 _qFrom = _qTo = ""; Reload();
             }, primary: true));
-        var confirm = Ui.Card("2. Xác nhận đã đóng (thùng / kiện đã khai báo trước)",
-            status,
-            quick,
-            stockLine is null ? null : Ui.Text(stockLine, Ui.Ink),
-            pkgShort.Count > 0 ? Ui.Hint("NPL đóng gói đã cấp (bộ): " + string.Join(" · ", pkgShort.Select(s => $"{s.Size}: {Ui.N(s.PackagingSets ?? 0)}/{Ui.N(s.OrderedSets)}"))) : null,
-            packs.Count == 0 ? null : Ui.Hint("Mỗi dòng: số thùng đã đóng + size thực tế trong thùng (số bộ để đối chiếu, bỏ trống thì chỉ kiểm size). Thùng nhiều size: mỗi size một dòng cùng số thùng."),
-            packs.Count == 0 ? null : confRows,
-            confPreview,
-            packs.Count == 0 ? null : Ui.Row(Ui.BtnAsync("Xác nhận đã đóng", async () =>
+        var confirmBtn = packs.Count == 0 ? null : Ui.BtnAsync("Xác nhận đã đóng", async () =>
             {
                 var rows = Fg.PackRows(_conf);
                 int n;
@@ -552,7 +546,14 @@ public sealed class FgPackScreen : Screen
                 var left = Fg.S.PackCounts(o);
                 App.Main.Status($"Đã xác nhận đóng {n} thùng / kiện. " + string.Join(" · ", left.Select(c => $"{FinishedGoodsService.KindLabel(c.Kind)}: đã đóng {c.Packed.Count}/{c.Declared.Count}, còn {c.Pending.Count}")), "ok");
                 _conf.Clear(); Reload();
-            }, primary: true)));
+            }, primary: true);
+        var confirm = Ui.Form("2. Xác nhận đã đóng (thùng / kiện đã khai báo trước)", null, "", packs.Count == 0 ? null : Ui.ActionBar(confPreview, confirmBtn),
+            status,
+            quick,
+            stockLine is null ? null : Ui.Text(stockLine, Ui.Ink),
+            pkgShort.Count > 0 ? Ui.Hint("NPL đóng gói đã cấp (bộ): " + string.Join(" · ", pkgShort.Select(s => $"{s.Size}: {Ui.N(s.PackagingSets ?? 0)}/{Ui.N(s.OrderedSets)}"))) : null,
+            packs.Count == 0 ? null : Ui.Hint("Mỗi dòng: số thùng đã đóng + size thực tế trong thùng (số bộ để đối chiếu, bỏ trống thì chỉ kiểm size). Thùng nhiều size: mỗi size một dòng cùng số thùng."),
+            packs.Count == 0 ? null : confRows);
 
         // Sửa nhầm
         var fk = Ui.Combo(Fg.Kinds(), _fixKind, 120, v => _fixKind = v ?? FinishedGoodsService.Thung);
@@ -640,7 +641,7 @@ public sealed class FgShipScreen : Screen
             new TextBlock { Text = Fg.S.CustomerName(o), FontWeight = FontWeight.SemiBold, Foreground = Ui.Navy },
             new TextBlock { Text = ct.address is null && ct.phone is null ? "chưa có địa chỉ, điện thoại – khai báo ở Danh mục › Khách hàng" : Contacts.Text(ct.address, ct.phone),
                 FontSize = 12, Foreground = ct.address is null || ct.phone is null ? Ui.Warn : Ui.Muted, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 } } };
-        var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
+        var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, MaxWidth = 620 };
         List<FgShipRow> Rows() => _rows.Where(r => !string.IsNullOrWhiteSpace(r.Nums)).Select(r => new FgShipRow(r.Kind, r.Size ?? "", r.Nums)).ToList();
         void Preview()
         {
@@ -677,14 +678,7 @@ public sealed class FgShipScreen : Screen
                 w.Children.Count == 0 ? Ui.Hint("Không có tồn đồng bộ để xuất lẻ.") : w);
         }
 
-        var form = Ui.Card("Phiếu xuất thành phẩm",
-            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label("Nơi nhận (khách hàng)"), customer, Ui.Label("Số phiếu", true), no, Ui.Label("Ghi chú"), note),
-            dlvBox,
-            Ui.Hint(readyText),
-            ready.Count == 0 ? null : rowsUi,
-            preview,
-            looseBox,
-            Ui.Row(
+        var actions = Ui.ActionBar(preview,
                 Ui.BtnAsync("Xuất kho", async () =>
                 {
                     var rows = Rows();
@@ -700,7 +694,15 @@ public sealed class FgShipScreen : Screen
                         ("In phiếu (tiếng Việt)", () => Fg.Pdf(Doc(), FgVoucherPdf.Vi)), ("In phiếu (tiếng Nga)", () => Fg.Pdf(Doc(), FgVoucherPdf.Ru)),
                         ("Packing list", () => Fg.Packing(o, FgVoucherPdf.Vi, Doc())));
                 }, primary: true),
-                Ui.Btn(_loose ? "Bỏ xuất lẻ" : "Xuất lẻ bộ chưa đóng thùng…", () => { _loose = !_loose; _looseQ.Clear(); Reload(); })));
+                Ui.Btn(_loose ? "Bỏ xuất lẻ" : "Xuất lẻ bộ chưa đóng thùng…", () => { _loose = !_loose; _looseQ.Clear(); Reload(); }));
+        var form = Ui.Form($"Phiếu xuất thành phẩm · {_no}", "Đang lập", "muted", actions,
+            Ui.Section("Thông tin phiếu",
+            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label("Nơi nhận (khách hàng)"), customer, Ui.Label("Số phiếu", true), no, Ui.Label("Ghi chú"), note),
+            dlvBox),
+            Ui.Section("Thùng / kiện xuất",
+            Ui.Hint(readyText),
+            ready.Count == 0 ? null : rowsUi,
+            looseBox));
         return Ui.Col(form, Ui.Card("Phiếu xuất thành phẩm của đơn", Fg.DocList(o, "OUT", Reload)));
     }
 }
