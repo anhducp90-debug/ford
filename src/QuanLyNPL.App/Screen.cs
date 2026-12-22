@@ -58,6 +58,14 @@ public abstract class Screen : UserControl
             }
     }
 
+    /// <summary>Câu đầu của mô tả (không cắt ở "vd." hay số thập phân); dài hơn một dòng thì ô chữ tự thêm "…".</summary>
+    public static string ShortSubtitle(string s)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(s, @"^.*?(?<!\bvd|\bv\.v|\d)\.(?=\s|$)");
+        var first = m.Success ? m.Value.Trim() : s.Trim();
+        return first.Length >= 12 ? first : s.Trim();
+    }
+
     public void Reload()
     {
         Control body;
@@ -81,9 +89,11 @@ public abstract class Screen : UserControl
         // Đầu trang: tiêu đề + một dòng mô tả gọn (đủ nội dung ở chú thích khi rê chuột); màn quy trình có dải quy trình
         TextBlock? sub = null;
         if (Subtitle.Length > 0)
-        {
-            sub = Ui.Hint(Subtitle); sub.MaxLines = 2; sub.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis; sub.MaxWidth = 1100;
-            sub.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left; ToolTip.SetTip(sub, Subtitle);
+        {   // mô tả ngắn: câu đầu, một dòng; giải thích đầy đủ khi rê chuột (con trỏ dấu hỏi)
+            var shortText = ShortSubtitle(Subtitle);
+            sub = Ui.Hint(shortText); sub.MaxLines = 1; sub.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis; sub.MaxWidth = 1100;
+            sub.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+            if (shortText != Subtitle) { ToolTip.SetTip(sub, Subtitle); sub.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Help); sub.Classes.Add("subtitle-more"); }
         }
         var head = Ui.Col(Ui.H1(Title), sub);
         head.Spacing = 3; head.Margin = new Thickness(0, 0, 0, 16);

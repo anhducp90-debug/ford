@@ -94,3 +94,7 @@ Nguyên tắc: thẳng hàng, cân đối, nhất quán, nhóm rõ, số liệu 
 - **Khóa nút khi đang xử lý** (chủ dự án duyệt): nút chạy lâu (`Ui.BtnAsync`: xuất file, lưu, xác nhận, nhập Excel…) tắt từ lúc bấm đến khi xong, con trỏ chờ, mờ nhẹ; xong thì mở lại. Bấm hai lần liên tiếp chỉ chạy một lần (UiSmoke kiểm).
 - **Tiêu đề cột số tối đa 2 dòng**: độ rộng cột số tính theo cách ngắt tiêu đề thành 2 dòng cân nhất (vd. "Khả dụng / hiện tại", "Cân đối (+ thừa / / − thiếu)"), không còn tiêu đề 3 dòng. Sửa lỗi tính độ rộng cũ luôn ra mức tối thiểu 76 px.
 - **Trạng thái trống** (`Ui.Empty`): khung nhạt, biểu tượng, câu hướng dẫn, nút đi tiếp căn giữa – thay cho một dòng thông báo trơ (Chi tiết đơn hàng khi chưa chọn đơn, Tiến độ đóng gói khi chưa có đơn, Nhập thành phẩm khi đơn chưa cấp NPL, Tồn thành phẩm khi chưa nhập kho). Chữ và nút giữ nguyên.
+
+### Giai đoạn 3 – đợt 3
+- **Mô tả đầu trang ngắn** (chủ dự án duyệt): chỉ hiện câu đầu, một dòng (`Screen.ShortSubtitle`, không cắt ở "vd." hay số); câu dài hơn một dòng có "…". Giải thích đầy đủ giữ nguyên, hiện khi rê chuột (con trỏ dấu hỏi). Mỗi màn lấy lại ~20 px chiều cao cho nội dung.
+- Đóng gói bản **2.21.0** (Khách hàng, Quản trị, Lite).
