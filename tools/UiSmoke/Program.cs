@@ -363,6 +363,14 @@ Expect(w.GetVisualDescendantsTexts().Any(t => t.StartsWith("QUAN_TT – Quần t
 Expect(w.GetVisualDescendantsTexts().Any(t => t.Contains("QUAN_TT chưa có BOM Sản xuất")) && CellBox("QUAN_TT", "110/56") is null, "chủng loại thiếu BOM: cảnh báo, ô không nhập được (không bỏ qua âm thầm)");
 Expect(All<Button>().Any(b => (b.Content as string) == "Lập phiếu nháp") && CellBox("AO_TT", "110/56") is not null, "áo (đủ BOM) vẫn lập phiếu được");
 Shot(w, "901_sau_xuat");
+// Chi tiết đơn: bảng số lượng chủng loại × size (chiếc) có tổng sản phẩm theo size / chủng loại, số bộ đồng bộ; tiến độ theo ô từng khâu
+w.Open("Chi tiết đơn hàng", new QuanLyNPL.App.Screens.OrderDetailScreen(dh0)); Pump();
+Expect(All<Control>().Any(c => c.Classes.Contains("order-matrix")) && w.GetVisualDescendantsTexts().Contains("Tổng sản phẩm") && w.GetVisualDescendantsTexts().Contains("Số bộ đồng bộ")
+    && w.GetVisualDescendantsTexts().Any(t => t.StartsWith("360 sản phẩm (3 chủng loại × 4 size)")), "chi tiết đơn: bảng chủng loại × size có tổng sản phẩm (360) và số bộ đồng bộ");
+All<Button>().First(b => b.Content as string == "Đã cấp Tổ cắt").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+Expect(All<Control>().Any(c => c.Classes.Contains("order-progress")) && w.GetVisualDescendantsTexts().Any(t => t.StartsWith("Đã cấp Tổ cắt: 210 / 360 sản phẩm") && t.EndsWith("đang ở phiếu nháp: 150")),
+    "chi tiết đơn: tiến độ đã cấp Tổ cắt theo ô (210/360 đã xác nhận, 150 đang ở phiếu nháp tổ cắt 2)");
+Shot(w, "901g2_chi_tiet_don_chung_loai_size");
 
 w.Open("Tra cứu nhanh", new QuanLyNPL.App.Screens.SearchScreen("DH-0412")); Pump();
 Expect(All<Button>().Any(b => b.GetVisualDescendantsTexts().Contains("DH-0412")), "tra cứu nhanh tìm thấy đơn DH-0412");

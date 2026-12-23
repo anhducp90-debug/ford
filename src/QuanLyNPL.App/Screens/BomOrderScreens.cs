@@ -533,6 +533,59 @@ public sealed class OrderDetailScreen : Screen
         return DetailCard(o);
     }
 
+    string _prog = "IN";
+
+    /// <summary>
+    /// Tiến độ theo ô chủng loại × size: đã cấp NPL từng khâu (Tổ cắt / Sản xuất / Đóng gói), đã nhập thành phẩm, đã xuất – mỗi ô "đã / đơn" + thanh;
+    /// kèm bảng theo nơi nhận (đã cấp, đã nộp thành phẩm, còn phải nộp).
+    /// </summary>
+    Control ProgressBox(OrderRow o, List<OrderLine> lines, List<VariantRow> vars)
+    {
+        var views = new List<(string Key, string Label)>();
+        if (!Edition.IsLite)
+            foreach (var t in IssueScopes.Types)
+                if (X.Issue.Objects(o.Id, t).Count > 0) views.Add((t, "Đã cấp " + IssueScopes.Label(t)));
+        views.Add(("IN", "Đã nhập TP")); views.Add(("OUT", "Đã xuất"));
+        if (views.All(v => v.Key != _prog)) _prog = views[0].Key;
+        var sizes = lines.Select(l => l.DefaultSize).ToList();
+        var byS = lines.ToDictionary(l => l.DefaultSize);
+        decimal Ordered(string v, string sz) => byS[sz].PiecesOf(v, vars.First(x => x.Code == v).QtyPerSet);
+        Func<string, string, decimal> done; Func<string, string, decimal> draft = (_, _) => 0m;
+        if (_prog == "IN") { var rec = X.Fg.ReceivedPieces(o.Id); done = (v, sz) => rec.GetValueOrDefault((v, sz)); }
+        else if (_prog == "OUT") { var sh = X.Fg.SizeStock(o.Id).ToDictionary(z => z.Size, z => z.Shipped); done = (v, sz) => sh.GetValueOrDefault(sz) * vars.First(x => x.Code == v).QtyPerSet; }
+        else
+        {
+            var objs = X.Issue.Objects(o.Id, _prog).ToDictionary(ob => ob.Code);
+            decimal Iss(string obj, string sz) => objs.TryGetValue(obj, out var ob) ? ob.Sizes.FirstOrDefault(p => p.Size == sz)?.Issued ?? 0 : 0;
+            done = (v, sz) => objs.ContainsKey(v) ? Iss(v, sz) : Iss(IssueScopes.SetObject, sz) * vars.First(x => x.Code == v).QtyPerSet;   // khâu khai theo bộ: quy ra chiếc
+            decimal Dr(string obj, string sz) => objs.TryGetValue(obj, out var ob) ? ob.Sizes.FirstOrDefault(p => p.Size == sz)?.Draft ?? 0 : 0;
+            draft = (v, sz) => objs.ContainsKey(v) ? Dr(v, sz) : Dr(IssueScopes.SetObject, sz) * vars.First(x => x.Code == v).QtyPerSet;
+        }
+        var toggles = new WrapPanel();
+        foreach (var (k, label) in views)
+        {
+            var b = Ui.Btn(label, () => { _prog = k; Reload(); }, primary: _prog == k); b.Classes.Add("view-toggle"); b.Margin = new Avalonia.Thickness(0, 0, 6, 6);
+            toggles.Children.Add(b);
+        }
+        var view = CellMatrix.View(vars.Select(v => new MatrixRow(v.Code, v.Name, v.QtyPerSet)).ToList(), sizes, (v, sz) => done(v, sz),
+            cell: (v, sz) => Ordered(v, sz) == 0 && done(v, sz) == 0 ? "–" : $"{Ui.N(done(v, sz))}/{Ui.N(Ordered(v, sz))}",
+            totalLabel: "Tổng sản phẩm", progressOf: (v, sz) => Ordered(v, sz) == 0 ? null : done(v, sz) / Ordered(v, sz));
+        view.Classes.Add("order-progress");
+        var total = vars.Sum(v => sizes.Sum(sz => Ordered(v.Code, sz))); var did = vars.Sum(v => sizes.Sum(sz => done(v.Code, sz)));
+        Control? places = null;
+        if (!Edition.IsLite)
+        {
+            var src = X.Fg.Sources(o.Id);
+            if (src.Count > 0)
+                places = Ui.Table(new ReportTable("Theo nơi nhận", Array.Empty<string>(), new[] { "Nơi nhận", "Đã cấp NPL (SP)", "Đã nộp thành phẩm (SP)", "Còn phải nộp (SP)" },
+                    src.Select(sx => new object?[] { sx.Place, sx.Issued, sx.Received, Math.Max(0, sx.Issued - sx.Received) }).ToList()), maxHeight: 220);
+        }
+        return Ui.Section("Tiến độ theo chủng loại × size", toggles,
+            Ui.Text($"{views.First(v => v.Key == _prog).Label}: {Ui.N(did)} / {Ui.N(total)} sản phẩm ({(total == 0 ? 0 : Math.Round(did * 100 / total))}%)" +
+                (vars.Sum(v => sizes.Sum(sz => draft(v.Code, sz))) is var dr && dr > 0 ? $" · đang ở phiếu nháp: {Ui.N(dr)}" : ""), Ui.Navy, true),
+            view, places is null ? null : Ui.Text("Theo nơi nhận (khâu ra thành phẩm):", Ui.Muted), places);
+    }
+
     /// <summary>Thông tin đơn: các trường chính (có hạn giao, còn / quá bao nhiêu ngày), số bộ theo size và số chiếc từng chủng loại, tình hình giao.</summary>
     Control InfoCard(OrderRow o, List<OrderLine> lines, bool custom)
     {
@@ -551,7 +604,8 @@ public sealed class OrderDetailScreen : Screen
             ("Số đơn", Ui.Text(o.No, Ui.Navy, true)), ("Trạng thái", Ui.Chip(o.Status == "OPEN" ? "Đang mở" : "Đã đóng", o.Status == "OPEN" ? "ok" : "muted")),
             ("Khách hàng", Ui.Text(cust is null ? o.CustomerCode : $"{cust.Code} – {cust.Name}")), ("Mã hàng", Ui.Text(prod is null ? o.ProductCode : $"{prod.Code} – {prod.Name}")),
             ("Ngày đặt", Ui.Text(Ui.D(o.OrderDate))), ("Hạn giao", Ui.Chip(DueText(), dueKind)),
-            ("Tổng số bộ", Ui.Text(Ui.N(o.TotalSets) + " bộ", Ui.Ink, true)), ("Số chiếc theo chủng loại", Ui.Text(custom ? "Có đặt riêng" : "Theo số bộ × SL/bộ")),
+            ("Tổng sản phẩm", Ui.Text($"{Ui.N(vars.Sum(v => lines.Sum(l => l.PiecesOf(v.Code, v.QtyPerSet))))} sản phẩm ({vars.Count} chủng loại × {lines.Count} size)", Ui.Ink, true)),
+            ("Số bộ đồng bộ", Ui.Text(Ui.N(o.TotalSets) + " bộ" + (custom ? " · số chiếc đặt riêng theo chủng loại" : ""), Ui.Ink)),
         };
         for (var i = 0; i < fields.Length; i++)
         {
@@ -561,15 +615,28 @@ public sealed class OrderDetailScreen : Screen
             var v = fields[i].v; v.Margin = new Avalonia.Thickness(0, 4, 0, 4); v.HorizontalAlignment = HorizontalAlignment.Left;
             Grid.SetRow(k, r); Grid.SetColumn(k, col); Grid.SetRow(v, r); Grid.SetColumn(v, col + 1); g.Children.Add(k); g.Children.Add(v);
         }
-        var heads = new[] { "Size", "Số bộ" }.Concat(vars.Select(v => $"{v.Code} (chiếc)")).ToList();
-        var qty = new ReportTable($"Số lượng đơn {o.No}", Array.Empty<string>(), heads,
-            lines.Select(l => new object?[] { l.DefaultSize, l.Sets }.Concat(vars.Select(v => (object?)l.PiecesOf(v.Code, v.QtyPerSet))).ToArray()).ToList());
+        // Bảng số lượng chuẩn: chủng loại × size (chiếc), tổng theo chủng loại, tổng sản phẩm theo size; số bộ đồng bộ dòng riêng
+        var sizes = lines.Select(l => l.DefaultSize).ToList();
+        var byS = lines.ToDictionary(l => l.DefaultSize);
+        var mrows = vars.Select(v => new MatrixRow(v.Code, v.Name, v.QtyPerSet)).ToList();
+        var products = vars.Sum(v => lines.Sum(l => l.PiecesOf(v.Code, v.QtyPerSet)));
+        var matrix = CellMatrix.View(mrows, sizes, (v, sz) => byS[sz].PiecesOf(v, vars.First(x => x.Code == v).QtyPerSet),
+            setRow: ("Số bộ đồng bộ", sz => byS[sz].Sets, "bộ"));
+        matrix.Classes.Add("order-matrix");
+        var heads = new[] { "Chủng loại" }.Concat(sizes).Append("Tổng").ToList();
+        var qty = new ReportTable($"Số lượng đơn {o.No} – chủng loại × size (chiếc)", Array.Empty<string>(), heads,
+            vars.Select(v => new object?[] { $"{v.Code} – {v.Name}" }.Concat(sizes.Select(sz => (object?)byS[sz].PiecesOf(v.Code, v.QtyPerSet)))
+                .Append(lines.Sum(l => l.PiecesOf(v.Code, v.QtyPerSet))).ToArray())
+            .Append(new object?[] { "Tổng sản phẩm" }.Concat(sizes.Select(sz => (object?)vars.Sum(v => byS[sz].PiecesOf(v.Code, v.QtyPerSet)))).Append(products).ToArray())
+            .Append(new object?[] { "Số bộ đồng bộ" }.Concat(sizes.Select(sz => (object?)byS[sz].Sets)).Append(o.TotalSets).ToArray()).ToList());
         var dt = X.FgRep.Deliveries(orderId: o.Id); var dl = dt.Rows.FirstOrDefault();
         return Ui.Card($"Đơn {o.No} – {o.ProductCode} ({o.CustomerCode})",
             g,
             Ui.Row(Ui.Btn("Điều chỉnh đơn (hạn giao, số lượng)", () => App.Main.Open("Điều chỉnh đơn", new AdjustScreen(o.Id)), primary: o.Status == "OPEN"),
                 Ui.Btn("Danh sách đơn hàng", () => App.Main.Go("Đơn hàng"))),
-            Ui.Text("Số lượng theo size:", Ui.Muted), Ui.Table(qty, maxHeight: 300),
+            Ui.Section("Số lượng đơn – chủng loại × size (chiếc)", matrix,
+                Ui.Row(Ui.BtnAsync("Xuất Excel", () => Ui.Export(qty, false)), Ui.BtnAsync("Xuất PDF", () => Ui.Export(qty, true)))),
+            ProgressBox(o, lines, vars),
             dl is null ? null : Ui.Text($"Giao hàng (kho thành phẩm): {dt.Val(dl, "Tình trạng")} · đã giao {Ui.Cell(dt.Val(dl, "Đã giao (bộ)"))} / {Ui.N(o.TotalSets)} bộ · còn {Ui.Cell(dt.Val(dl, "Còn lại (bộ)"))} bộ" + (dt.Val(dl, "Các đợt giao") is string sh && sh.Length > 0 ? " · các đợt: " + sh : ""), Ui.Ink));
     }
 

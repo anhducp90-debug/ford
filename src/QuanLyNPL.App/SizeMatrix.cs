@@ -72,7 +72,7 @@ public static class SizeMatrix
         {
             Put(Head(matrix ? "Vóc \\ Cao" : "Size"), 0, 0);
             for (var c = 0; c < cols.Count; c++) { var h = Head(cols[c]); h.HorizontalAlignment = HorizontalAlignment.Center; Put(h, 0, c + 1); }
-            if (totals) Put(Head("Cộng", true), 0, cols.Count + 1);
+            if (totals) Put(Head($"Cộng ({unit})", true), 0, cols.Count + 1);
             for (var r = 0; r < rows.Count; r++)
             {
                 Put(matrix ? Head(rows[r]) : Head(unit == "bộ" ? "Số bộ" : "Số lượng"), r + 1, 0);
@@ -86,7 +86,7 @@ public static class SizeMatrix
             }
             if (totals)
             {
-                Put(Head("Cộng"), rows.Count + 1, 0);
+                Put(Head($"Cộng ({unit})"), rows.Count + 1, 0);
                 for (var c = 0; c < cols.Count; c++) { var ct = Total(); colTotals[cols[c]] = ct; Put(ct, rows.Count + 1, c + 1); }
                 Put(grand, rows.Count + 1, cols.Count + 1);
             }

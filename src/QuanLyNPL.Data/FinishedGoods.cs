@@ -226,6 +226,9 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
 
     // ---------------- Tồn ----------------
 
+    /// <summary>Số chiếc từng chủng loại × size đã nhập (phiếu chưa hủy) – công khai cho bảng tiến độ của đơn.</summary>
+    public Dictionary<(string v, string s), decimal> ReceivedPieces(long orderId) => Received(orderId);
+
     /// <summary>Số chiếc từng chủng loại × size đã nhập (phiếu chưa hủy).</summary>
     Dictionary<(string v, string s), decimal> Received(long orderId) =>
         ReceivedByPlace(orderId).GroupBy(kv => (kv.Key.v, kv.Key.s)).ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value));

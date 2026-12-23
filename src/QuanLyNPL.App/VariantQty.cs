@@ -67,6 +67,12 @@ public static class VariantQty
             Put(Head("Chủng loại (SL/bộ)"), 0, 0);
             for (var j = 0; j < used.Count; j++) Put(Head(used[j]), 0, j + 1);
             Put(Head("Tổng chiếc"), 0, used.Count + 1);
+            // dòng tổng sản phẩm theo size (cộng mọi chủng loại) + tổng cả đơn – cập nhật khi gõ
+            var colTot = used.ToDictionary(s => s, _ => new TextBlock { FontWeight = FontWeight.Bold, Foreground = Ui.Navy, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center });
+            var grandTot = new TextBlock { FontWeight = FontWeight.Bold, Foreground = Ui.Navy, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            grandTot.Classes.Add("vq-grand");
+            decimal EffOf(VariantRow v, string s) => pieces.TryGetValue((v.Code, s), out var t) && !string.IsNullOrWhiteSpace(t) ? Safe(t) : Safe(sets.GetValueOrDefault(s)) * v.QtyPerSet;
+            void ColSums() { foreach (var s in used) colTot[s].Text = Ui.N(vars.Sum(v => EffOf(v, s))); grandTot.Text = Ui.N(used.Sum(s => vars.Sum(v => EffOf(v, s)))); }
             for (var i = 0; i < vars.Count; i++)
             {
                 var v = vars[i];
@@ -82,12 +88,16 @@ public static class VariantQty
                     tb.Classes.Add("vq-" + v.Code);
                     tb.Tag = s;
                     ToolTip.SetTip(tb, $"{v.Code} size {s}: để trống = {Ui.N(Safe(sets.GetValueOrDefault(s)) * v.QtyPerSet)} (số bộ × {Ui.N(v.QtyPerSet)})");
-                    tb.TextChanged += (_, _) => { pieces[(v.Code, s)] = tb.Text ?? ""; Sum(); };
+                    tb.TextChanged += (_, _) => { pieces[(v.Code, s)] = tb.Text ?? ""; Sum(); ColSums(); };
                     Put(tb, i + 1, j + 1);
                 }
                 Sum();
                 Put(total, i + 1, used.Count + 1);
             }
+            Put(new TextBlock { Text = "Tổng sản phẩm", Foreground = Ui.Navy, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center }, vars.Count + 1, 0);
+            for (var j = 0; j < used.Count; j++) Put(colTot[used[j]], vars.Count + 1, j + 1);
+            Put(grandTot, vars.Count + 1, used.Count + 1);
+            ColSums();
             host.Child = new StackPanel { Spacing = 4, Children = { Ui.Hint("Số chiếc từng chủng loại. Ô trống = số bộ × SL/bộ. Số bộ vẫn dùng cho NPL theo bộ (túi, thẻ bài bộ…) và đóng thùng / kiện."), g } };
         }
         cb.IsCheckedChanged += (_, _) => { setOn(cb.IsChecked == true); Render(); };
