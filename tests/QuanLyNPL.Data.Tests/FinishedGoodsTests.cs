@@ -42,16 +42,37 @@ public class FinishedGoodsTests
         Give(f, iss, o, "X2", "CHUYEN1", new[] { SX, DG }, null, (A, 6));    // chuyền 1: 6 bộ size 110/56
         var src = Assert.Single(fg.Sources(o));
         Assert.Equal(("Tổ CHUYEN1", 12m, 0m), (src.Place, src.Issued, src.Received));
-        Assert.Contains("chưa được cấp NPL", Assert.Throws<BusinessException>(() => fg.Receive(o, f.Place("TOCAT"), new[] { L("AO", A, 1) }, "NTP1")).Message);
+        Assert.Contains("chưa được cấp NPL", Assert.ThrowsAny<BusinessException>(() => fg.Receive(o, f.Place("TOCAT"), new[] { L("AO", A, 1) }, "NTP1")).Message);
 
         fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 6), L("QUAN", A, 4) }, "NTP1");
-        var ex = Assert.Throws<BusinessException>(() => fg.Receive(o, f.Place("CHUYEN1"), new[] { L("QUAN", A, 3) }, "NTP2"));
+        var ex = Assert.ThrowsAny<BusinessException>(() => fg.Receive(o, f.Place("CHUYEN1"), new[] { L("QUAN", A, 3) }, "NTP2"));   // không lý do: chặn (có lý do + PIN: được – test riêng)
         Assert.Contains("QUAN size 110/56: nhập 3, còn được nhập 2", ex.Message);
-        Assert.Throws<BusinessException>(() => fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", B, 1) }, "NTP2"));   // size chưa cấp
+        Assert.ThrowsAny<BusinessException>(() => fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", B, 1) }, "NTP2"));   // size chưa cấp
         Assert.Throws<BusinessException>(() => fg.Receive(o, f.Place("CHUYEN1"), new[] { L("QUAN", A, 1.5m) }, "NTP2")); // số chiếc nguyên
         var cell = fg.ReceiptCells(o, f.Place("CHUYEN1")).Single(x => x.Variant == "QUAN");
         Assert.Equal((6m, 4m, 2m), (cell.Issued, cell.Received, cell.Remaining));   // còn thiếu 2 quần: hiện ở tiến độ "Chờ nhập"
         Assert.Contains(fg.Progress().Single().Problems, p => p.StartsWith("Chờ nhập: Tổ CHUYEN1 còn 2 chiếc"));
+    }
+
+    /// <summary>
+    /// 12/2026 (chủ dự án duyệt): tổ nộp thành phẩm vượt số NPL đã cấp (dùng NPL dư / tiết kiệm), hoặc nơi chưa nhận NPL của đơn làm hộ:
+    /// không chặn cứng nữa – cần lý do + PIN quản lý (giao diện hỏi khi gặp FgOverOrderException), lý do ghi trên phiếu.
+    /// </summary>
+    [Fact]
+    public void Receive_OverIssued_OrFromOtherSource_NeedsReason()
+    {
+        var (f, o, fg, iss) = Setup();
+        Give(f, iss, o, "X2", "CHUYEN1", new[] { SX, DG }, null, (A, 6));
+        var ex = Assert.Throws<FgOverOrderException>(() => fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 8) }, "NTP1"));
+        Assert.Contains("còn được nhập 6", ex.Message);
+        var d1 = fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 8) }, "NTP1", null, "Tổ tiết kiệm vải, may thêm 2");
+        Assert.Contains("Tổ tiết kiệm vải", Db.Scalar(f.C, "SELECT reason FROM fg_doc WHERE id=$i", null, ("$i", d1)) as string);
+        Assert.Equal(8m, fg.ReceiptCells(o, f.Place("CHUYEN1")).Single(x => x.Variant == "AO").Received);
+        var other = f.Place("GIACONG");                                                                          // nơi chưa nhận NPL của đơn
+        Assert.Contains("chưa được cấp NPL", Assert.Throws<FgOverOrderException>(() => fg.Receive(o, other, new[] { L("QUAN", A, 3) }, "NTP2")).Message);
+        fg.Receive(o, other, new[] { L("QUAN", A, 3) }, "NTP2", null, "Xưởng gia công làm hộ");
+        Assert.Throws<BusinessException>(() => fg.Receive(o, other, new[] { L("QUAN", "999/99", 1) }, "NTP3", null, "x"));   // size không thuộc đơn: vẫn chặn
+        Assert.Throws<BusinessException>(() => fg.Receive(o, other, new[] { L("QUAN", A, 1.5m) }, "NTP3", null, "x"));      // số chiếc nguyên
     }
 
     [Fact]

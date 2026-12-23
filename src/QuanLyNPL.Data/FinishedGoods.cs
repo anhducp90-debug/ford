@@ -173,16 +173,25 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         if (list.GroupBy(l => (l.Variant, l.Size)).Any(g => g.Count() > 1)) throw new BusinessException("Một chủng loại / size chỉ nhập một dòng trên phiếu.");
         if (Standalone) return ReceiveStandalone(orderId, placeId, list, docNo, note, overReason);
         if (placeId is null) throw new BusinessException("Chọn nơi xuất (nơi đã nhận NPL của đơn).");
+        // chủng loại / size phải thuộc đơn (kể cả khi được duyệt vượt)
+        var vars = Variants(orderId).Select(v => v.Code).ToHashSet(); var sizes = Sizes(orderId).Select(z => z.Size).ToHashSet();
+        if (list.FirstOrDefault(l => !vars.Contains(l.Variant) || !sizes.Contains(l.Size)) is { } bad) throw new BusinessException($"{bad.Variant} size {bad.Size} không thuộc đơn.");
         var cells = ReceiptCells(orderId, placeId).ToDictionary(x => (x.Variant, x.Size));
-        if (cells.Count == 0) throw new BusinessException("Nơi này chưa được cấp NPL (khâu Sản xuất / Cắt) cho đơn – không có thành phẩm để nhập.");
+        var why = string.IsNullOrWhiteSpace(overReason) ? null : overReason.Trim();
+        // 12/2026: không chặn cứng nữa – nơi chưa nhận NPL của đơn (làm hộ, gia công) hoặc nộp vượt số NPL đã cấp: quản lý duyệt (lý do + PIN)
+        if (cells.Count == 0)
+        {
+            if (why is null) throw new FgOverOrderException("Nơi này chưa được cấp NPL (khâu Sản xuất / Cắt) cho đơn. Nhập thành phẩm từ nguồn khác (làm hộ, gia công…) cần quản lý duyệt.");
+            return Insert("IN", orderId, placeId, docNo, note, "Nhập từ nguồn chưa nhận NPL của đơn: " + why, list);
+        }
         var over = list.Where(l => l.Qty > (cells.TryGetValue((l.Variant, l.Size), out var x) ? x.Remaining : 0)).ToList();
-        if (over.Count > 0)
-            throw new BusinessException("Nhập vượt số đã cấp NPL cho nơi này (thành phẩm phải khớp số đã cấp):\n" + string.Join("\n", over.Select(l =>
+        if (over.Count > 0 && why is null)
+            throw new FgOverOrderException("Nhập vượt số đã cấp NPL cho nơi này:\n" + string.Join("\n", over.Select(l =>
             {
                 var x = cells.GetValueOrDefault((l.Variant, l.Size));
                 return $"  {l.Variant} size {l.Size}: nhập {AuditLog.N(l.Qty)}, còn được nhập {AuditLog.N(Math.Max(0, x?.Remaining ?? 0))} (đã cấp {AuditLog.N(x?.Issued ?? 0)}, đã nhập {AuditLog.N(x?.Received ?? 0)})";
             })));
-        return Insert("IN", orderId, placeId, docNo, note, null, list);
+        return Insert("IN", orderId, placeId, docNo, note, over.Count > 0 ? "Nhập vượt số NPL đã cấp: " + why : null, list);
     }
 
     long ReceiveStandalone(long orderId, long? placeId, List<FgLineInput> list, string docNo, string? note, string? overReason)

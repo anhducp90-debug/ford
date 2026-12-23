@@ -221,7 +221,7 @@ public sealed class FgReceiptScreen : Screen
 {
     public override string Title => "Nhập thành phẩm";
     public override string Subtitle => Edition.IsLite ? "Nhập theo nơi giao, chủng loại, size. Lũy kế cả đơn không vượt số lượng đơn của từng chủng loại × size; nhập vượt cần lý do + PIN quản lý. Phần còn thiếu hiện ở Tiến độ đóng gói."
-        : "Nhập theo nơi xuất (nơi đã nhận NPL của đơn), chủng loại, size. Số nhập phải khớp số kho NPL đã cấp cho nơi đó: không được vượt; phần còn thiếu hiện ở Tiến độ đóng gói.";
+        : "Nhập theo nơi xuất (nơi đã nhận NPL của đơn), chủng loại, size. Mỗi ô hiện số còn phải nộp theo NPL đã cấp; nộp vượt số đã cấp, hoặc nhập từ nơi chưa nhận NPL của đơn (nguồn khác: làm hộ, gia công), cần lý do + PIN quản lý.";
     long? _order, _place; string _no = "", _note = "";
     readonly Dictionary<(string, string), string> _q = new();
 
@@ -234,6 +234,13 @@ public sealed class FgReceiptScreen : Screen
         if (_order is not long o) return Ui.Col(Ui.Banner("Không có đơn đang mở.", "warn"));
         var lite = Edition.IsLite;
         var sources = lite ? X.Q.Places(forFrom: true, activeOnly: true).Select(x => new FgSource(x.Id, x.Name, 0, 0)).Prepend(new FgSource(0, "(không ghi nơi giao)", 0, 0)).ToList() : Fg.S.Sources(o);
+        var otherIds = new HashSet<long>();
+        if (!lite && sources.Count > 0)
+        {   // nơi chưa nhận NPL của đơn (làm hộ, gia công…): nhập được, cần quản lý duyệt
+            var others = X.Q.Places(forFrom: false, activeOnly: true).Where(x => sources.All(sx => sx.PlaceId != x.Id)).ToList();
+            foreach (var x in others) otherIds.Add(x.Id);
+            sources = sources.Concat(others.Select(x => new FgSource(x.Id, x.Name, 0, 0))).ToList();
+        }
         if (sources.Count == 0)
             return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderBox),
                 Ui.Empty("Đơn chưa cấp NPL khâu Sản xuất (hoặc Cắt) cho nơi nhận nào – chưa có thành phẩm để nhập.", "box"));
@@ -241,14 +248,17 @@ public sealed class FgReceiptScreen : Screen
         var p = _place!.Value;
         long? placeArg = lite && p == 0 ? null : p;
         if (_no.Length == 0) _no = X.Q.NextNo("NTP");
-        var placeBox = Ui.Combo(sources.Select(s => new Opt<long?>(lite ? s.Place : $"{s.Place} – còn {Ui.N(s.Remaining)} / {Ui.N(s.Issued)} chiếc", s.PlaceId)), _place, 320, v => { _place = v; if (!lite) _q.Clear(); Reload(); });
+        var placeBox = Ui.Combo(sources.Select(s => new Opt<long?>(lite ? s.Place : otherIds.Contains(s.PlaceId) ? $"{s.Place} (nguồn khác – cần duyệt)" : $"{s.Place} – còn {Ui.N(s.Remaining)} / {Ui.N(s.Issued)} chiếc", s.PlaceId)), _place, 320, v => { _place = v; if (!lite) _q.Clear(); Reload(); });
         var no = Ui.Input(140, "Số phiếu", _no); no.TextChanged += (_, _) => _no = no.Text ?? "";
         var note = Ui.Input(260, "Ghi chú (không bắt buộc)", _note); note.TextChanged += (_, _) => _note = note.Text ?? "";
 
-        var cells = Fg.S.ReceiptCells(o, placeArg);
+        var otherSrc = !lite && otherIds.Contains(p);
+        var cells = otherSrc
+            ? Fg.S.OrderedPieces(o).Where(kv => kv.Value > 0).Select(kv => new FgReceiptCell(kv.Key.v, kv.Key.s, 0, 0)).ToList()   // nguồn khác: mọi ô của đơn
+            : Fg.S.ReceiptCells(o, placeArg);
         // Chỉ chủng loại và size kho NPL đã cấp cho nơi này (đang hoạt động); trần = số đã cấp
-        var vars = Fg.S.Variants(o).Where(v => cells.Any(c => c.Variant == v.Code && c.Issued > 0)).ToList();
-        var sizes = Fg.S.Sizes(o).Select(s => s.Size).Where(z => cells.Any(c => c.Size == z && c.Issued > 0)).ToList();
+        var vars = Fg.S.Variants(o).Where(v => cells.Any(c => c.Variant == v.Code && (c.Issued > 0 || otherSrc))).ToList();
+        var sizes = Fg.S.Sizes(o).Select(s => s.Size).Where(z => cells.Any(c => c.Size == z && (c.Issued > 0 || otherSrc))).ToList();
         var vsz = Fg.S.VariantSizes(o);
         var grid = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
         grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
@@ -271,13 +281,13 @@ public sealed class FgReceiptScreen : Screen
             {
                 var c = cells.FirstOrDefault(x => x.Variant == v.Code && x.Size == sizes[j]);
                 var k = (v.Code, sizes[j]);
-                if (c is null || c.Issued == 0) { Put(new TextBlock { Text = "–", Foreground = Ui.Muted, HorizontalAlignment = HorizontalAlignment.Center }, i + 1, j + 1); continue; }
+                if (c is null || (c.Issued == 0 && !otherSrc)) { Put(new TextBlock { Text = "–", Foreground = Ui.Muted, HorizontalAlignment = HorizontalAlignment.Center }, i + 1, j + 1); continue; }
                 var tb = Ui.Input(84, "0", _q.GetValueOrDefault(k, "")); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
                 var hint = new TextBlock { FontSize = 11.5 };
                 void Hint()
                 {
                     var over = V(k) > c.Remaining;
-                    hint.Text = over ? (lite ? $"vượt đơn! còn {Ui.N(Math.Max(0, c.Remaining))}" : $"vượt! còn {Ui.N(c.Remaining)}") : c.Remaining > 0 ? $"còn {Ui.N(c.Remaining)}/{Ui.N(c.Issued)}" : "đã đủ";
+                    hint.Text = otherSrc ? "nguồn khác" : over ? (lite ? $"vượt đơn! còn {Ui.N(Math.Max(0, c.Remaining))}" : $"vượt! còn {Ui.N(c.Remaining)}") : c.Remaining > 0 ? $"còn {Ui.N(c.Remaining)}/{Ui.N(c.Issued)}" : "đã đủ";
                     hint.Foreground = over ? Ui.Bad : c.Remaining > 0 ? Ui.Muted : Ui.Ok;
                 }
                 Hint();
@@ -300,8 +310,8 @@ public sealed class FgReceiptScreen : Screen
                     long rid;
                     try { rid = Fg.S.Receive(o, placeArg, lines, _no, _note); }
                     catch (FgOverOrderException ex)
-                    {   // bản Lite: nhập vượt số lượng đơn – quản lý duyệt
-                        if (await Dialog.ReasonAndPin("Nhập vượt số lượng đơn", ex.Message + "\n\nVẫn nhập: nhập lý do và PIN quản lý.") is not string r) return;
+                    {   // nhập vượt số lượng đơn (Lite) / vượt số NPL đã cấp, nguồn khác (bản đầy đủ) – quản lý duyệt
+                        if (await Dialog.ReasonAndPin(lite ? "Nhập vượt số lượng đơn" : otherSrc ? "Nhập thành phẩm từ nguồn khác" : "Nhập vượt số NPL đã cấp", ex.Message + "\n\nVẫn nhập: nhập lý do và PIN quản lý.") is not string r) return;
                         rid = Fg.S.Receive(o, placeArg, lines, _no, _note, r);
                     }
                     var rno = _no;

@@ -916,3 +916,15 @@ Chủ dự án: "Làm tiếp bố cục các màn còn lại. File excel mẫu p
    - Dòng đã có NPL ghi sẵn tên và ĐVT. Dòng trống có công thức tra từ sheet danh sách NPL: gõ mã là hiện tên và ĐVT; gõ sai mã thì hiện "(không có mã này)".
    - Khi đọc lại, phần mềm lấy theo Mã NPL; Tên và ĐVT chỉ để đối chiếu.
    - File theo mẫu cũ (không có hai cột này) vẫn nhập được. Dán BOM từ Excel nhận cả dạng mới (9 cột) lẫn dạng cũ.
+
+## 68. Cấp phát và nhập thành phẩm linh hoạt theo ô chủng loại × size (bản 2.22.0, 12/2026)
+
+Chủ dự án dùng thử đơn đặt lệch 166 / 167 chiếc giữa chủng loại: không cấp được 500 SP size 128 (= 166 + 167 + 167), không cấp được "100 SP size 92 của 1275 và 166 SP size 128 của 1374" trên một phiếu; số liệu đơn chưa rõ. Chốt (xem `docs/KE_HOACH_CAP_PHAT_LINH_HOAT.md`):
+- **Cấp phát nhập theo lưới chủng loại × size (chiếc)** thay cho "tích chủng loại + số bộ theo size". Mỗi ô hiện "còn X" (tích nhiều loại BOM: số còn ít nhất); điền nhanh theo bộ (bộ × SL/bộ), điền phần còn lại tất cả / theo chủng loại / theo size; ô gõ vượt đỏ "vượt +n", khi cấp hỏi lý do + PIN quản lý. Chọn nơi nhận: tự tích loại BOM và tự điền phần còn lại cho các chủng loại nơi đó nhận lần trước.
+- **BOM khai theo bộ** (Đóng gói…): dòng "Bộ" theo size, để trống = số bộ đồng bộ của các ô (min chiếc ÷ SL/bộ). Chủng loại thiếu BOM loại bắt buộc: dòng ⚠, không nhập được (không bỏ qua âm thầm).
+- **Phiếu nháp sửa được số lượng** (lưới); NPL tính lại, thực cấp đặt lại = đề xuất mới, dòng NPL thay thế giữ nguyên.
+- Lưu trữ không đổi: `issue_qty` (loại BOM × chủng loại / "(Bộ)" × size); `issue_set` = số bộ đồng bộ của phiếu; nhu cầu NPL, sổ cân đối, quyết toán, nguồn nhập thành phẩm như cũ. Cách nhập cũ (`CreateIssueDraft` theo bộ) giữ cho tương thích, cho ra kết quả giống hệt.
+- **Phiếu in, màn hình**: khung "Số lượng cấp – chủng loại × size" có cột Tổng, dòng Tổng sản phẩm, dòng bộ; trang chi tiết cắt ghi tổng sản phẩm.
+- **Chi tiết đơn**: bảng chủng loại × size (chiếc) có tổng theo size / chủng loại / cả đơn, dòng số bộ đồng bộ, xuất Excel / PDF; **tiến độ theo ô** từng khâu (đã cấp Tổ cắt / Sản xuất / Đóng gói, đã nhập TP, đã xuất; ghi phần đang ở phiếu nháp); bảng theo nơi nhận (đã cấp, đã nộp TP, còn phải nộp). Lập / điều chỉnh đơn: bảng số chiếc theo chủng loại có dòng Tổng sản phẩm; lưới số bộ ghi "Cộng (bộ)".
+- **Nhập thành phẩm (bản đầy đủ)** – thay quyết định mục 43 "không được nhập vượt": nộp vượt số NPL đã cấp, hoặc nhập từ nơi chưa nhận NPL của đơn (nguồn khác: làm hộ, gia công), **được với lý do + PIN quản lý**; lý do ghi trên phiếu. Chủng loại / size phải thuộc đơn, số chiếc nguyên.
+- Chưa làm (đợt sau): chuyển / trả việc giữa tổ kèm số dư NPL; hàng lỗi / chờ sửa; khách trả hàng; chuyển thành phẩm giữa đơn; tỉ lệ được làm dư theo đơn. Tạm thời chuyển việc: tổ A trả NPL → cấp tổ B (ô vượt có lý do + PIN) → tổ B nộp thành phẩm (vượt có lý do + PIN).

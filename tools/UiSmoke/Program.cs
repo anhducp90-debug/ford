@@ -647,8 +647,11 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     Go("Nhập thành phẩm"); Pick(ComboWith("DH-0412"), "DH-0412"); Pick(ComboWith(src.Place), src.Place);
     RShot(Num() + "_tp_nhap_thanh_pham");
     var cell = All<TextBox>().First(t => t.Watermark == "0"); cell.Text = "9999"; Pump();
+    Dialog.AutoAnswer = false;   // quản lý từ chối duyệt
     Click("Nhập kho");
-    Expect(x.Fg.Docs(o, "IN").Count == 0 && (w.StatusText + Dialog.LastMessage).Contains("còn được nhập"), "thành phẩm: nhập vượt số NPL đã cấp bị chặn");
+    Dialog.AutoAnswer = true;
+    Expect(x.Fg.Docs(o, "IN").Count == 0 && (w.StatusText + Dialog.LastMessage).Contains("còn được nhập"), "thành phẩm: nhập vượt số NPL đã cấp → hỏi lý do + PIN; quản lý từ chối thì không nhập");
+    cell = All<TextBox>().First(t => t.Watermark == "0"); cell.Text = "";
     Click("Điền đủ phần còn lại"); Click("Nhập kho");
     var st = x.Fg.SizeStock(o);
     Expect(x.Fg.Docs(o, "IN").Count == 1 && x.Fg.Sources(o).First(s => s.PlaceId == src.PlaceId).Remaining == 0 && st.Sum(z => z.Synced) == 0,

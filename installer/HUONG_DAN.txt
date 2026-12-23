@@ -515,3 +515,15 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Nhật ký lỗi nằm trong thư mục dữ liệu, thư mục con logs (tệp loi_năm tháng.log). Gửi tệp này cho
      nhà cung cấp khi báo lỗi để được xử lý nhanh.
    - Dữ liệu chép sang máy khác (chế độ CHỈ XEM) vẫn sao lưu tự động và đổi tỉ lệ hiển thị được.
+
+40. Cấp phát và nhập thành phẩm theo chủng loại × size (bản 2.22.0):
+   - Cấp phát cho tổ: chọn nơi nhận, tích loại BOM, rồi gõ số SẢN PHẨM (chiếc) vào lưới chủng loại × size.
+     Mỗi ô hiện "còn X"; ô trống = không cấp. Ví dụ: 100 SP size 92 của 1275 và 166 SP size 128 của 1374 trên một phiếu.
+   - Điền nhanh: "Điền nhanh theo bộ" (gõ số bộ một size → điền mọi chủng loại), "Điền tất cả phần còn lại",
+     "Điền phần còn lại của chủng loại…", "Điền phần còn lại của size…". Đơn đặt lệch (166/167): điền phần còn lại ra đúng từng ô.
+   - Gõ vượt "còn": ô đỏ "vượt +n", khi cấp hỏi lý do + PIN quản lý. BOM Đóng gói khai theo bộ: dòng "Bộ" (trống = tự tính).
+   - Phiếu nháp: mở "Sửa số lượng phiếu nháp" để sửa lưới; NPL tính lại.
+   - Chi tiết đơn: bảng chủng loại × size có Tổng sản phẩm theo size / chủng loại / cả đơn; tiến độ theo ô từng khâu
+     (đã cấp Tổ cắt / Sản xuất / Đóng gói, đã nhập TP, đã xuất) và theo nơi nhận.
+   - Nhập thành phẩm: tổ nộp vượt số NPL đã cấp, hoặc nơi chưa nhận NPL của đơn (làm hộ, gia công – chọn
+     "(nguồn khác – cần duyệt)"): nhập được với lý do + PIN quản lý.

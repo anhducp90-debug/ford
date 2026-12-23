@@ -1,6 +1,6 @@
 # Giải pháp & kế hoạch: cấp phát NPL và nhập thành phẩm linh hoạt (chờ duyệt)
 
-Ngày lập: 23/12/2026 · Trạng thái: **ĐỀ XUẤT – chưa code**, chờ chủ dự án duyệt.
+Ngày lập: 23/12/2026 · Trạng thái: **Đợt 1 đã làm (bản 2.22.0); Đợt 2: đã làm nhập TP vượt / nguồn khác, chưa làm chuyển việc giữa tổ; Đợt 3 chưa làm.** Xem mục 68 `QUYET_DINH_VA_THIET_KE.md`.
 
 ## 1. Vấn đề chủ dự án nêu (dùng thử trên Windows, đơn DH-0001 – JKTE)
 
