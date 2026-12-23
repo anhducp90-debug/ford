@@ -89,6 +89,55 @@ public static class PdfForm
         });
     }
 
+    /// <summary>
+    /// Khung số lượng chủng loại × size (chiếc): mỗi dòng một chủng loại + cột Tổng, dòng "Tổng sản phẩm" theo size; dòng bộ (BOM theo bộ) nếu có.
+    /// Nhiều size: tách bảng mỗi <paramref name="perRow"/> size (tổng ở bảng cuối).
+    /// </summary>
+    public static void MatrixTable(ColumnDescriptor col, string title, IReadOnlyList<(string Code, string Label)> rows, IReadOnlyList<string> sizes,
+        Func<string, string, decimal?> value, (string Label, Func<string, decimal?> Value)? setRow = null, int perRow = 10)
+    {
+        if (sizes.Count == 0 || (rows.Count == 0 && setRow is null)) return;
+        static string N(decimal d) => d.ToString("#,##0.####", new System.Globalization.CultureInfo("vi-VN"));
+        decimal Sum(IEnumerable<decimal?> xs) => xs.Where(x => x is not null).Sum(x => x!.Value);
+        var grand = Sum(rows.SelectMany(r => sizes.Select(z => value(r.Code, z))));
+        col.Item().PaddingTop(8).Border(0.6f).BorderColor(Colors.Grey.Darken1).Padding(6).Column(box =>
+        {
+            box.Item().Row(r => { r.RelativeItem().Text(title).SemiBold(); r.AutoItem().Text($"Tổng: {N(grand)} sản phẩm").Bold(); });
+            var chunks = sizes.Chunk(perRow).ToList();
+            for (var ci = 0; ci < chunks.Count; ci++)
+            {
+                var chunk = chunks[ci]; var last = ci == chunks.Count - 1;
+                box.Item().PaddingTop(4).AlignLeft().Table(t =>
+                {
+                    t.ColumnsDefinition(cd => { cd.ConstantColumn(130); foreach (var _ in chunk) cd.ConstantColumn(40); if (last) cd.ConstantColumn(52); });
+                    IContainer C(bool head = false, bool tot = false) => t.Cell().Border(0.5f).BorderColor(Colors.Grey.Darken1)
+                        .Background(head ? Colors.Grey.Lighten3 : tot ? Colors.Grey.Lighten4 : Colors.White).PaddingVertical(2).PaddingHorizontal(3);
+                    C(true).Text("Chủng loại (chiếc)").SemiBold().FontSize(8.5f);
+                    foreach (var z in chunk) C(true).AlignCenter().Text(z).SemiBold().FontSize(8.5f);
+                    if (last) C(true).AlignCenter().Text("Tổng").SemiBold().FontSize(8.5f);
+                    foreach (var r in rows)
+                    {
+                        C().Text($"{r.Code} – {r.Label}").FontSize(8.5f);
+                        foreach (var z in chunk) C().AlignRight().Text(value(r.Code, z) is decimal q ? N(q) : "").FontSize(9);
+                        if (last) C(tot: true).AlignRight().Text(N(Sum(sizes.Select(z => value(r.Code, z))))).Bold().FontSize(9);
+                    }
+                    if (rows.Count > 0)
+                    {
+                        C(tot: true).Text("Tổng sản phẩm").SemiBold().FontSize(8.5f);
+                        foreach (var z in chunk) C(tot: true).AlignRight().Text(N(Sum(rows.Select(r => value(r.Code, z))))).Bold().FontSize(9);
+                        if (last) C(tot: true).AlignRight().Text(N(grand)).Bold().FontSize(9);
+                    }
+                    if (setRow is { } sr)
+                    {
+                        C().Text(sr.Label).FontSize(8.5f).Italic();
+                        foreach (var z in chunk) C().AlignRight().Text(sr.Value(z) is decimal q ? N(q) : "").FontSize(9);
+                        if (last) C(tot: true).AlignRight().Text(N(Sum(sizes.Select(sr.Value))) + " bộ").FontSize(9);
+                    }
+                });
+            }
+        });
+    }
+
     public static void PrintMark(ColumnDescriptor col, int n, bool ru = false)
     {
         var t = ru ? $"Печать № {n}" + (n > 1 ? " (повторная)" : "") : $"In lần {n}" + (n > 1 ? " – bản in lại" : "");

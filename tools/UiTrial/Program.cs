@@ -34,6 +34,12 @@ int NthFor(string owner, string button)
         col.Children.IndexOf(row) is var k && k > 0 && col.Children[k - 1].GetTexts().Any(t => t == owner));
     return idx < 0 ? throw new Exception($"Không thấy nút {button} của {owner}") : idx;
 }
+void FillVariant(string code)
+{   // lưới cấp phát: xóa số lượng rồi điền phần còn lại của một chủng loại (thay cho bỏ tích "Cả bộ" + tích chủng loại)
+    Click("Xóa số lượng");
+    var cb = All<ComboBox>().First(c => c.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("Điền phần còn lại của chủng loại")));
+    Pick(cb, "Điền phần còn lại của chủng loại " + code);
+}
 void Note(string s) { log.Add("- " + s); Console.WriteLine("   " + s); }
 int fails = 0;
 void Ok(bool c, string what) { if (!c) fails++; Note((c ? "ĐẠT: " : "KHÔNG ĐẠT: ") + what + (c ? "" : $" | trạng thái: {w.StatusText} | hộp thoại: {Dialog.LastMessage}")); }
@@ -167,7 +173,7 @@ Note(Shows("THIẾU NPL") ? "Sau nhập: còn THIẾU (nút) – đúng dữ li�
 Step("7. Cấp NPL cho nhà cắt – cả bộ, toàn đơn (cấp tròn cây vải → phiếu nháp)");
 Go("Cấp phát cho tổ");
 Pick(Place("CAT"), "CAT");
-Ok(All<TextBox>().Where(t => t.Watermark == "0").Any(t => t.Text == "50"), "chọn nơi nhận → số bộ tự điền = phần còn lại của đơn");
+Ok(All<TextBox>().Where(t => t.Classes.Contains("cell-input")).Any(t => t.Text == "50"), "chọn nơi nhận → lưới chủng loại × size tự điền = phần còn lại của đơn");
 Shot("lap_phieu_cap_nha_cat");
 Click("Lập phiếu nháp");
 var catDoc = x.Q.Docs("OUT", oid).First(d => d.IssuePlace == "Nhà cắt");
@@ -186,7 +192,7 @@ var pdf = Path.Combine(outDir, "phieu_cap_nha_cat.pdf"); using (var fs = File.Cr
 Step("8. Cấp tổ may 1 (áo) và tổ may 2 (quần) – BOM Sản xuất, lẻ chủng loại");
 Pick(Place("MAY1"), "MAY1");
 Check("BOM Tổ cắt", false); Check("BOM Sản xuất", true);
-Check("Cả bộ (tất cả)", false); Check("AO – Áo bảo hộ", true);
+FillVariant("AO");
 Click("Cấp ngay");   // nút không đủ tồn → hệ thống giữ phiếu nháp và báo lý do
 var may1 = x.Q.Docs("OUT", oid).First(d => d.IssuePlace == "Tổ may 1");
 Ok(may1.Status == "DRAFT" && (Dialog.LastMessage ?? w.StatusText).Contains("chưa xác nhận được"), "Cấp ngay khi thiếu tồn: không mất dữ liệu, giữ phiếu nháp + báo lý do");
@@ -198,7 +204,7 @@ Shot("tom_may1_thuc_cap");
 Click("Xác nhận xuất");
 Ok(x.Q.Docs("OUT", oid).First(d => d.Id == may1.Id).Status == "CONFIRMED", "tổ may 1 xác nhận (nút cấp thiếu)");
 Pick(Place("MAY2"), "MAY2");
-Check("AO – Áo bảo hộ", false); Check("QUAN – Quần bảo hộ", true);
+FillVariant("QUAN");
 Click("Cấp ngay");
 var may2 = x.Q.Docs("OUT", oid).First(d => d.IssuePlace == "Tổ may 2");
 Ok(may2.Status == "CONFIRMED", "tổ may 2: Cấp ngay – lập + xác nhận một bước");
@@ -207,8 +213,8 @@ Note($"Tồn nút sau cấp: {Ui.N(x.Stock.OnHand("AP-NUT"))}");
 Go("Kiểm tra đáp ứng"); actions--; Go("Cấp phát cho tổ"); actions--;
 Pick(Place("MAY2"), "MAY2"); actions--;
 Ok(All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "BOM Sản xuất").IsChecked == true
-   && All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "QUAN – Quần bảo hộ").IsChecked == true
-   && All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "BOM Tổ cắt").IsChecked != true, "hồ sơ nơi nhận: chọn tổ may 2 → tự tích BOM Sản xuất + quần như lần trước");
+   && All<TextBox>().Where(t => t.Classes.Contains("cell-input") && !string.IsNullOrWhiteSpace(t.Text)).All(t => (t.Tag as string ?? "").StartsWith("QUAN|"))
+   && All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "BOM Tổ cắt").IsChecked != true, "hồ sơ nơi nhận: chọn tổ may 2 → tự tích BOM Sản xuất, lưới chỉ điền quần như lần trước");
 
 // ---------------- 9. Nhập bổ sung + bù thiếu ----------------
 Step("9. Nhập bổ sung nút, xuất bù thiếu cho tổ may 1 (một nút)");

@@ -35,6 +35,14 @@ public static class VoucherPdf
         var isIssue = d.Type == "OUT" && d.Scope is not null && d.RefDocId is null;
         var qtyText = isIssue ? IssueService.Describe(c, docId) : "";
         var (issueScope, issueSets) = isIssue ? IssueService.ScopeAndSets(c, docId) : ("", new List<(string, decimal)>());
+        // số lượng phiếu theo ô chủng loại × size (chiếc) + dòng bộ; size theo thứ tự đơn, chủng loại theo khai báo mã hàng
+        var issueCells = isIssue ? IssueService.DocCells(c, docId) : new List<IssueCell>();
+        var orderSizes = isIssue ? Db.Query(c, "SELECT l.default_size_code FROM order_line l JOIN stock_doc d ON d.order_id=l.order_id WHERE d.id=$d ORDER BY l.id",
+            r => r.GetString(0), null, ("$d", docId)).Where(z => issueCells.Any(x => x.Size == z)).ToList() : new List<string>();
+        var cellRows = isIssue ? Db.Query(c, "SELECT v.code,v.name FROM variant v JOIN \"order\" o ON o.product_id=v.product_id JOIN stock_doc d ON d.order_id=o.id WHERE d.id=$d ORDER BY v.id",
+            r => (r.GetString(0), r.GetString(1)), null, ("$d", docId)).Where(v => issueCells.Any(x => x.Variant == v.Item1)).ToList() : new List<(string, string)>();
+        var cellBy = issueCells.GroupBy(x => (x.Variant, x.Size)).ToDictionary(g => g.Key, g => g.First().Qty);
+        var setBy = issueCells.Where(x => x.Variant == IssueScopes.SetObject).ToDictionary(x => x.Size, x => x.Qty);
         List<CutRow> cuts = new();
         if (isIssue)
         {
@@ -106,7 +114,10 @@ public static class VoucherPdf
                 if (qtyText.Length > 0)
                 {   // khung riêng: phạm vi cấp + bảng số bộ theo size (không dồn một dòng)
                     col.Item().PaddingTop(8).Text(t => { t.Span("Phạm vi cấp: ").SemiBold(); t.Span(issueScope); });
-                    PdfForm.SizeTable(col, "Số bộ cấp theo size", issueSets, "Tổng");
+                    if (orderSizes.Count > 0)
+                        PdfForm.MatrixTable(col, "Số lượng cấp – chủng loại × size", cellRows, orderSizes, (v, z) => cellBy.TryGetValue((v, z), out var q) ? q : null,
+                            setBy.Count == 0 ? null : ("Bộ (BOM theo bộ)", z => setBy.TryGetValue(z, out var q) ? q : null));
+                    else PdfForm.SizeTable(col, "Số bộ cấp theo size", issueSets, "Tổng");
                 }
                 col.Item().PaddingTop(10).Table(t =>
                 {
@@ -160,8 +171,9 @@ public static class VoucherPdf
             });
             PdfForm.Footer(p);
         });
-        var cutHead = issueSets.Count > 0 ? $"{issueScope} · {AuditLog.N(issueSets.Sum(x => x.Item2))} bộ" : qtyText;   // đầu trang 2: gọn, size ở khung trang 1
-        if (cuts.Count > 0) doc.Page(p => CutPage(p, d, company, cutHead, cuts, lines, issueSets.Select(x => x.Item1).ToList()));
+        var products = issueCells.Where(x => x.Variant != IssueScopes.SetObject).Sum(x => x.Qty);
+        var cutHead = products > 0 ? $"{issueScope} · {AuditLog.N(products)} sản phẩm" : issueSets.Count > 0 ? $"{issueScope} · {AuditLog.N(issueSets.Sum(x => x.Item2))} bộ" : qtyText;   // đầu trang 2: gọn
+        if (cuts.Count > 0) doc.Page(p => CutPage(p, d, company, cutHead, cuts, lines, orderSizes.Count > 0 ? orderSizes : issueSets.Select(x => x.Item1).ToList()));
         }).GeneratePdf(output);
     }
 

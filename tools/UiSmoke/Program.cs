@@ -313,7 +313,8 @@ foreach (var a in actual) a.Text = "0"; Pump();
 actual[0].Text = "4,8"; Pump();
 Click("Xác nhận xuất");
 Expect(x.Stock.OnHand("CHI") == 11.2m, "xác nhận phiếu xuất (CHI 16 − 4,8)");
-// Lập phiếu bằng checkbox trên giao diện: tổ cắt 2 cắt cả bộ phần size còn lại; chuyền may 2 may lẻ quần
+// Lập phiếu bằng lưới chủng loại × size: tổ cắt 2 tự điền phần còn lại cả bộ; chuyền may 2 may lẻ quần
+TextBox? CellBox(string variant, string size) => All<TextBox>().FirstOrDefault(t => t.Classes.Contains("cell-input") && t.Tag as string == variant + "|" + size);
 ComboBox ComboWith(string item, int nth = 0) => All<ComboBox>().Where(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith(item)) && !cb.Items.Cast<object>().Any(o => o.ToString() == "(chưa chọn)")).ElementAt(nth);   // bỏ qua ô nơi xuất/nhận của phiếu nháp
 void Check(string content, bool on) { var cb = All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == content); cb.IsChecked = on; Pump(); }
 var dh0 = x.Q.Orders().First(o => o.No == "DH-0412").Id;
@@ -325,11 +326,18 @@ Expect(pxCat2 is not null && x.Issue.DocQuantities(pxCat2.Id).Sum(q => q.Qty) ==
 Expect(x.Issue.Objects(dh0, IssueScopes.ToCat).All(ob => ob.Sizes.All(p => p.Remaining == 0)), "tổ cắt đã nhận đủ số lượng đơn");
 Pick(ComboWith("CHUYEN-2"), "CHUYEN-2");
 Check("BOM Tổ cắt", false); Check("BOM Sản xuất", true);
-Check("Cả bộ (tất cả)", false); Check("AO_DO – Áo đỏ", true);
-All<TextBox>().First(t => t.Watermark == "0").Text = "5"; Pump();
+Click("Xóa số lượng");
+var aoCell = CellBox("AO_DO", "110/56");
+Expect(aoCell is not null && w.GetVisualDescendantsTexts().Any(t => t == "còn 0"), "lưới cấp phát: ô áo đỏ 110/56 hiện còn 0 (chuyền 1 đã nhận đủ)");
+aoCell!.Text = "5"; Pump();
+Expect(aoCell.Classes.Contains("over") && w.GetVisualDescendantsTexts().Any(t => t == "vượt +5"), "lưới cấp phát: gõ vượt → ô đỏ \"vượt +5\"");
 Click("Lập phiếu nháp");
-Expect(w.StatusText.Contains("vượt số lượng còn lại"), "chặn cấp vượt số lượng đơn theo size (áo đỏ đã cấp đủ cho chuyền 1)");
-Check("AO_DO – Áo đỏ", false); Check("QUAN_DEN – Quần đen", true);
+var overDraft = x.Q.Docs("OUT", dh0).FirstOrDefault(d => d.IssuePlace == "Chuyền may 2" && d.Status == "DRAFT");
+Expect(overDraft is not null && (Db.Scalar(x.C, "SELECT over_reason FROM stock_doc WHERE id=$i", null, ("$i", overDraft.Id)) as string) == "Kiểm thử tự động",
+    "cấp vượt ô: hỏi lý do + PIN quản lý, ghi lý do lên phiếu");
+if (overDraft is not null) { x.Stock.DeleteDraft(overDraft.Id, "kiểm thử"); Go("Kiểm tra đáp ứng"); Go("Cấp phát cho tổ"); Pick(ComboWith("CHUYEN-2"), "CHUYEN-2"); }
+Click("Xóa số lượng");
+Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("Điền phần còn lại của chủng loại"))), "Điền phần còn lại của chủng loại QUAN_DEN");
 Shot(w, "901c_phieu_cap_san_xuat_le_chung_loai");
 Click("Lập phiếu nháp");
 Expect(x.Q.Docs("OUT", dh0).Any(d => d.IssuePlace == "Chuyền may 2" && d.Status == "DRAFT"), "lập phiếu chuyền may 2 lẻ chủng loại quần (120 quần)");
@@ -338,7 +346,7 @@ Pick(All<ComboBox>().First(), x.Q.Orders().First(o => o.No != "DH-0412").No);
 Pick(ComboWith("HT"), "HT");
 Check("BOM Tổ cắt", true); Check("BOM Sản xuất", true); Check("BOM Đóng gói", true);
 Shot(w, "901d_phieu_cap_tron_goi_A_Z");
-Expect(All<CheckBox>().Where(c => (c.Content as TextBlock)?.Text?.Contains(" – ") == true).All(c => !c.IsEnabled), "trọn gói có Đóng gói (theo bộ) → khóa ở cả bộ");
+Expect(w.GetVisualDescendantsTexts().Contains("Bộ (BOM theo bộ)"), "trọn gói có Đóng gói (theo bộ) → lưới có dòng bộ");
 // Chủng loại chưa có BOM: hiện ⚠, cảnh báo và chặn lập phiếu (không bỏ qua âm thầm)
 var mh5 = x.Cat.AddProduct(x.Q.Customers().First(c => c.Code == "KH01").Id, "MH-2205", "Bộ thể thao", x.Q.Products().First(pp => pp.Code == "MH-2204").GridId);
 var aoTt = x.Cat.AddVariant(mh5, "AO_TT", "Áo thể thao", "Áo", 1); var quanTt = x.Cat.AddVariant(mh5, "QUAN_TT", "Quần thể thao", "Quần", 1);
@@ -351,10 +359,9 @@ Pick(All<ComboBox>().First(), "DH-0414");
 Pick(ComboWith("CHUYEN-2"), "CHUYEN-2");
 Check("BOM Tổ cắt", false); Check("BOM Sản xuất", true);
 Shot(w, "901e_canh_bao_chung_loai_chua_co_BOM");
-Expect(All<CheckBox>().Any(c => (c.Content as TextBlock)?.Text?.Contains("QUAN_TT – Quần thể thao ⚠ chưa có BOM Sản xuất") == true), "hiện chủng loại thiếu BOM kèm ⚠");
-Expect(w.GetVisualDescendantsTexts().Any(t => t.Contains("QUAN_TT chưa có BOM Sản xuất")) && !All<Button>().Any(b => (b.Content as string) == "Lập phiếu nháp"), "cảnh báo và chặn lập phiếu khi tích chủng loại thiếu BOM");
-Check("QUAN_TT – Quần thể thao ⚠ chưa có BOM Sản xuất", false);
-Expect(All<Button>().Any(b => (b.Content as string) == "Lập phiếu nháp"), "bỏ tích chủng loại thiếu BOM → lập phiếu lẻ áo được");
+Expect(w.GetVisualDescendantsTexts().Any(t => t.StartsWith("QUAN_TT – Quần thể thao") && t.EndsWith("⚠")), "hiện chủng loại thiếu BOM kèm ⚠");
+Expect(w.GetVisualDescendantsTexts().Any(t => t.Contains("QUAN_TT chưa có BOM Sản xuất")) && CellBox("QUAN_TT", "110/56") is null, "chủng loại thiếu BOM: cảnh báo, ô không nhập được (không bỏ qua âm thầm)");
+Expect(All<Button>().Any(b => (b.Content as string) == "Lập phiếu nháp") && CellBox("AO_TT", "110/56") is not null, "áo (đủ BOM) vẫn lập phiếu được");
 Shot(w, "901_sau_xuat");
 
 w.Open("Tra cứu nhanh", new QuanLyNPL.App.Screens.SearchScreen("DH-0412")); Pump();
@@ -863,13 +870,12 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
         "dải quy trình: bấm bước Xuất hàng → mở Xuất thành phẩm");
     Expect(All<Border>().Any(b => b.Classes.Contains("nav-badge")), "menu: bước đang ùn việc có số việc chờ");
 
-    // phiếu cấp: số bộ theo size ở khung riêng (mỗi size một ô + ô Tổng), không dồn một dòng chữ
+    // phiếu cấp: số lượng ở khung riêng chủng loại × size (chiếc) + tổng, không dồn một dòng chữ
     Go("Cấp phát cho tổ");
     {
-        var sg = All<WrapPanel>().FirstOrDefault(p => p.Classes.Contains("size-grid"));
-        var cells = sg?.Children.OfType<Border>().Count(b => b.Classes.Contains("size-cell")) ?? 0;
-        Expect(sg is not null && cells > 0 && sg.Children.OfType<Border>().Count(b => b.Classes.Contains("size-total")) == 1 && HasTextAny("SỐ BỘ CẤP THEO SIZE"),
-            $"phiếu cấp: khung Số bộ cấp theo size riêng ({cells} size + Tổng)");
+        var m = All<Control>().FirstOrDefault(p => p.Classes.Contains("issue-matrix"));
+        Expect(m is not null && HasTextAny("SỐ LƯỢNG CẤP – CHỦNG LOẠI × SIZE") && w.GetVisualDescendantsTexts().Contains("Tổng sản phẩm"),
+            "phiếu cấp: khung số lượng chủng loại × size riêng, có Tổng sản phẩm");
     }
 
     // khóa nút khi đang xử lý: bấm hai lần liên tiếp chỉ chạy một lần; xong thì mở lại
