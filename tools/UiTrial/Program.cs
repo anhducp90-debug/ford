@@ -35,7 +35,8 @@ int NthFor(string owner, string button)
     return idx < 0 ? throw new Exception($"Không thấy nút {button} của {owner}") : idx;
 }
 void Note(string s) { log.Add("- " + s); Console.WriteLine("   " + s); }
-void Ok(bool c, string what) { Note((c ? "ĐẠT: " : "KHÔNG ĐẠT: ") + what + (c ? "" : $" | trạng thái: {w.StatusText} | hộp thoại: {Dialog.LastMessage}")); }
+int fails = 0;
+void Ok(bool c, string what) { if (!c) fails++; Note((c ? "ĐẠT: " : "KHÔNG ĐẠT: ") + what + (c ? "" : $" | trạng thái: {w.StatusText} | hộp thoại: {Dialog.LastMessage}")); }
 void Shot(string name) { var f = w.CaptureRenderedFrame(); var p = $"{++shot:00}_{name}.png"; f?.Save(Path.Combine(outDir, p)); log.Add($"- Ảnh: {p}"); }
 IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<T>();
 void Go(string title) { actions++; for (var m = 0; m < MainWindow.Modules.Length; m++) for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++) if (MainWindow.Modules[m].Items[i].Title == title) { w.Navigate(m, i); Pump(); return; } throw new Exception("Không có màn " + title); }
@@ -407,10 +408,11 @@ log.Add($"- **Đơn thường ngày (bước 15: lập đơn, nhập NPL, cấp 
 Console.WriteLine($"TONG DON: {orderSteps.Sum(t => t.n)} / DON THUONG: {tally.First(t => t.step.StartsWith("15.")).n}");
 
 var logs = Path.Combine(dataDir, "logs");
-if (Directory.Exists(logs)) foreach (var f in Directory.GetFiles(logs)) log.Add("\nLỖI ỨNG DỤNG:\n" + File.ReadAllText(f));
+var appErrors = Directory.Exists(logs) ? Directory.GetFiles(logs).Select(File.ReadAllText).Where(t => t.Trim().Length > 0).ToList() : new List<string>();
+foreach (var t in appErrors) { log.Add("\nLỖI ỨNG DỤNG:\n" + t); Console.WriteLine("LỖI ỨNG DỤNG (nhật ký): " + t.Split('\n')[0]); }
 File.WriteAllText(Path.Combine(outDir, "nhat_ky_dung_thu.md"), "# Nhật ký dùng thử\n" + string.Join("\n", log));
-Console.WriteLine("XONG");
-return 0;
+Console.WriteLine($"XONG – {fails} bước KHÔNG ĐẠT, {appErrors.Count} tệp nhật ký lỗi");
+return fails == 0 && appErrors.Count == 0 ? 0 : 1;
 
 static void Pump() { for (var k = 0; k < 5; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); } }
 

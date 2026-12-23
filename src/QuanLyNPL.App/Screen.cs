@@ -70,7 +70,13 @@ public abstract class Screen : UserControl
     {
         Control body;
         try { body = Build(); }
-        catch (Exception ex) { Log.Error("Build " + GetType().Name, ex); body = Ui.Banner("Không hiển thị được màn hình: " + ex.Message, "bad"); }
+        catch (Exception ex)
+        {   // tự phục hồi: dựng lại màn mới hoàn toàn (không dùng trạng thái cũ) – người dùng không bị kẹt
+            Log.Error("Build " + GetType().Name, ex);
+            var again = Ui.Btn("Mở lại màn hình", () => App.Main.Reopen(), primary: true);
+            again.Classes.Add("reopen");
+            body = Ui.Col(Ui.Banner("Không hiển thị được màn hình: " + ex.Message + " – đã ghi nhật ký lỗi. Bấm \"Mở lại màn hình\" để làm tiếp.", "bad"), again);
+        }
         if (FeatureLocked && Feature is string f)
         {
             LockControls(body);

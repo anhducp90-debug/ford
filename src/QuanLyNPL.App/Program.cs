@@ -19,8 +19,12 @@ internal static class Program
 /// <summary>Ghi lỗi vào thư mục logs trong thư mục dữ liệu để hỗ trợ khi có sự cố.</summary>
 public static class Log
 {
+    /// <summary>Báo mỗi lần ghi lỗi (kiểm thử tự động: có lỗi bất ngờ nào là không đạt).</summary>
+    public static event Action<string, Exception?>? Written;
+
     public static void Error(string where, Exception? ex)
     {
+        try { Written?.Invoke(where, ex); } catch { }
         try
         {
             var dir = Path.Combine(Ctx.DefaultDataDir(), "logs");

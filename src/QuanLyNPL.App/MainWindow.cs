@@ -169,6 +169,8 @@ public sealed class MainWindow : Window
         }
     };
     int _mod = 0, _item = 0;
+    /// <summary>Phân hệ / mục đang mở (kiểm thử).</summary>
+    public int CurrentModule => _mod; public int CurrentItem => _item;
     AutoLock _autoLock;
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
 
@@ -429,6 +431,9 @@ public sealed class MainWindow : Window
     }
 
     public void CloseModal() { _modalLayer.IsVisible = false; _modalLayer.Child = null; ModalTitle = null; ModalBody = null; }
+
+    /// <summary>Mở lại mục đang chọn bằng màn mới hoàn toàn (tự phục hồi khi màn dựng lỗi).</summary>
+    public void Reopen() => Navigate(_mod, _item);
 
     public void Navigate(int module, int item, Screen? screen = null)
     {

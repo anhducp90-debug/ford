@@ -20,6 +20,8 @@ AppBuilder.Configure<App>().UseSkia().WithInterFont()
     .SetupWithoutStarting();
 
 Console.WriteLine("setup ok");
+var logErrors = new List<string>();   // mọi lỗi bất ngờ phần mềm ghi nhật ký trong lượt chạy – có là không đạt
+QuanLyNPL.App.Log.Written += (where, ex) => logErrors.Add($"{where}: {ex?.GetType().Name} {ex?.Message} @ {ex?.StackTrace?.Split('\n').FirstOrDefault()?.Trim()}");
 var x = new Ctx(dataDir);
 App.X = x;
 Seed(x); Console.WriteLine("seed ok");
@@ -976,6 +978,7 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
         }
     }
     Console.WriteLine("ảnh website: " + webDir);
+    Crawl("Khách hàng");
     Go("Kiểm tra đáp ứng"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))), "DH-0412");
     Expect(HasText("ĐVT khác nhau") && !All<TextBlock>().Any(t => (t.Text ?? "").StartsWith("Tổng ") && (t.Text ?? "").Contains("Nhu cầu:")),
         "kiểm tra đáp ứng: bảng có cột ĐVT, không cộng lẫn m / cái / cuộn");
@@ -1100,6 +1103,31 @@ Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains
     RShot(Num() + "_dieu_chinh_don_theo_chung_loai");
 }
 
+Crawl("Quản trị");
+
+// ---- Lưới an toàn: lỗi bất ngờ không làm tắt phần mềm, màn lỗi tự phục hồi được ----
+{
+    var before = logErrors.Count;
+    var crashBtn = Ui.Btn("Nút lỗi thử", () => throw new NullReferenceException("lỗi thử nút"));
+    Exception? escaped = null;
+    try { crashBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); } catch (Exception ex) { escaped = ex; }
+    Expect(escaped is null && (Dialog.LastMessage ?? "").Contains("lỗi thử nút") && logErrors.Count == before + 1,
+        "lưới an toàn: nút gặp lỗi bất ngờ → báo hộp thoại, ghi nhật ký, phần mềm không tắt");
+    escaped = null;
+    try { Dispatcher.UIThread.Post(() => throw new InvalidCastException("lỗi thử luồng giao diện")); Pump(); } catch (Exception ex) { escaped = ex; }
+    Expect(escaped is null && logErrors.Count == before + 2 && logErrors[^1].Contains("lỗi thử luồng giao diện"),
+        "lưới an toàn: lỗi chưa bắt trong luồng giao diện (chọn danh sách, gõ ô…) → ghi nhật ký, phần mềm không tắt");
+    Go("Tồn hiện tại");
+    w.Navigate(w.CurrentModule, w.CurrentItem, new BrokenScreen()); Pump();
+    var reopen = All<Button>().FirstOrDefault(b => b.Classes.Contains("reopen"));
+    Expect(reopen is not null && w.GetVisualDescendantsTexts().Any(t => t.StartsWith("Không hiển thị được màn hình")) && logErrors.Count == before + 3,
+        "lưới an toàn: màn dựng lỗi → báo lỗi, ghi nhật ký, có nút Mở lại màn hình");
+    reopen?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+    Expect(w.CurrentScreen is not BrokenScreen && w.CurrentScreen?.Title == "Tồn hiện tại" && !w.GetVisualDescendantsTexts().Any(t => t.StartsWith("Không hiển thị được màn hình")),
+        "lưới an toàn: bấm Mở lại màn hình → màn mới hiển thị bình thường");
+    logErrors.RemoveRange(before, logErrors.Count - before);   // ba lỗi cố ý ở trên không tính
+}
+
 // ---- Bản Lite – Kho thành phẩm: dữ liệu riêng, tự khai báo, không kho NPL ----
 {
     Edition.IsAdmin = false; Edition.IsLite = true; Edition.Apply();
@@ -1199,11 +1227,14 @@ Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains
             if (texts.Any(t => t.StartsWith("Không hiển thị được màn hình"))) errors.Add("Lite " + name + ": " + texts.First(t => t.StartsWith("Không hiển thị")));
             foreach (var o2 in LayoutAudit(w)) layout.Add($"Lite {name}: {o2}");
         }
+    Crawl("Lite");
     var liteLog = Path.Combine(liteDir, "logs");
     if (Directory.Exists(liteLog)) foreach (var f in Directory.GetFiles(liteLog)) errors.Add(File.ReadAllText(f));
     Edition.IsLite = false; Edition.IsAdmin = true; Edition.Apply();
 }
 
+Console.WriteLine(logErrors.Count == 0 ? "NHẬT KÝ LỖI: trống" : $"NHẬT KÝ LỖI: {logErrors.Count} lỗi bất ngờ");
+errors.AddRange(logErrors.Distinct().Select(e => "NHẬT KÝ LỖI: " + e));
 File.WriteAllLines(Path.Combine(outDir, "can_hang.txt"), align);
 Console.WriteLine(align.Count == 0 ? "CĂN HÀNG: thẳng hàng" : $"CĂN HÀNG: {align.Count} chỗ lệch (xem can_hang.txt)");
 Console.WriteLine(layout.Count == 0 ? "BỐ CỤC: không có điều khiển tràn khung" : $"BỐ CỤC: {layout.Count} điều khiển tràn khung (xem bo_cuc.txt)");
@@ -1271,6 +1302,81 @@ static string Describe(Control c) => c switch
     _ => ""
 };
 
+// Đi dạo mọi màn (kể cả mục ẩn, mọi thẻ con): bấm nút chuyển kiểu xem, mở / đóng khung thu gọn, chọn từng mục danh sách chọn,
+// chọn nút chọn một, dựng lại màn – sau mỗi bước: không có màn lỗi, không có lỗi mới trong nhật ký, phần mềm không văng ngoại lệ.
+void Crawl(string edition)
+{
+    var bad = new List<string>(); var steps = 0;
+    var logAt = logErrors.Count;
+    void Check(string where)
+    {
+        steps++;
+        var t = w.GetVisualDescendantsTexts().FirstOrDefault(t => t.StartsWith("Không hiển thị được màn hình"));
+        if (t is not null) bad.Add($"{where}: {t}");
+        if (logErrors.Count > logAt) { bad.Add($"{where}: {logErrors[^1]}"); logAt = logErrors.Count; }
+    }
+    void Act(string where, Action a) { try { a(); Pump(); } catch (Exception ex) { bad.Add($"{where}: văng {ex.GetType().Name} {ex.Message}"); } Check(where); }
+    void Screen(string name)
+    {
+        var scr = w.CurrentScreen;
+        bool Same() => ReferenceEquals(w.CurrentScreen, scr);
+        // nút chuyển kiểu xem (không tính thẻ con)
+        for (var k = 0; k < 8 && Same(); k++)
+        {
+            var b = All<Button>().Where(b => b.Classes.Contains("view-toggle") && !b.Classes.Contains("tab") && b.IsEffectivelyEnabled).ElementAtOrDefault(k);
+            if (b is null) break;
+            Act($"{name} › kiểu xem \"{b.Content}\"", () => b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)));
+        }
+        // khung thu gọn: mở rồi đóng
+        for (var k = 0; k < 10 && Same(); k++)
+        {
+            var e = All<Expander>().Where(e => e.IsEffectivelyEnabled).ElementAtOrDefault(k);
+            if (e is null) break;
+            var head = e.Header as string ?? (e.Header as TextBlock)?.Text ?? k.ToString();
+            Act($"{name} › mở \"{head}\"", () => e.IsExpanded = !e.IsExpanded);
+            Act($"{name} › đóng \"{head}\"", () => e.IsExpanded = !e.IsExpanded);
+        }
+        // danh sách chọn: mục cuối, mục đầu, mục giữa
+        for (var k = 0; k < 14 && Same(); k++)
+        {
+            var cb = All<ComboBox>().Where(c => c.IsEffectivelyEnabled && c.IsEffectivelyVisible).ElementAtOrDefault(k);
+            if (cb is null) break;
+            var n = cb.ItemCount;
+            foreach (var j in new[] { n - 1, 0, n / 2 }.Where(j => j >= 0 && j < n).Distinct())
+            {
+                if (!Same()) break;
+                var c2 = All<ComboBox>().Where(c => c.IsEffectivelyEnabled && c.IsEffectivelyVisible).ElementAtOrDefault(k);
+                if (c2 is null || j >= c2.ItemCount) break;
+                Act($"{name} › danh sách {k + 1} chọn \"{c2.Items[j]}\"", () => c2.SelectedIndex = j);
+            }
+        }
+        // nút chọn một
+        for (var k = 0; k < 10 && Same(); k++)
+        {
+            var r = All<RadioButton>().Where(r => r.IsEffectivelyEnabled && r.IsEffectivelyVisible).ElementAtOrDefault(k);
+            if (r is null) break;
+            Act($"{name} › chọn \"{r.Content}\"", () => r.IsChecked = true);
+        }
+        if (Same()) Act($"{name} › dựng lại", () => w.CurrentScreen!.Reload());
+    }
+    for (var m = 0; m < MainWindow.Modules.Length; m++)
+        for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++)
+        {
+            var title = MainWindow.Modules[m].Items[i].Title;
+            Act(title, () => w.Navigate(m, i));
+            if (w.CurrentScreen is QuanLyNPL.App.Screens.TabsScreen ts)
+                foreach (var tab in ts.Tabs.ToList())
+                {
+                    var tb = All<Button>().FirstOrDefault(b => b.Classes.Contains("tab") && b.Content as string == tab);
+                    if (tb is null) { bad.Add($"{title} › {tab}: mất thanh thẻ"); Act(title, () => w.Navigate(m, i)); continue; }
+                    Act($"{title} › {tab}", () => tb.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)));
+                    Screen($"{title} › {tab}");
+                }
+            else Screen(title);
+        }
+    Expect(bad.Count == 0, $"đi dạo bản {edition}: {steps} thao tác trên mọi màn / thẻ" + (bad.Count > 0 ? $" – {bad.Count} lỗi:\n  " + string.Join("\n  ", bad.Distinct().Take(40)) : ""));
+}
+
 static void Pump() { for (var k = 0; k < 5; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); } }
 static string Slug(string s) => new string(s.Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray());
 void Shot(Window win, string name)
@@ -1328,6 +1434,13 @@ static void Seed(Ctx x)
     x.Stock.Confirm(bu);
     x.Transfer.Confirm(x.Transfer.Create("CH-0001", k1, k2, new[] { new TransferLine("VAI_DO", "KH2_VAI_DO", 20m) }, "Mượn vải"));
     x.Count.Create("KK-0001", new[] { ("KHOA", 498m), ("NHAN", 300m) }, "Kiểm kê tháng");
+}
+
+/// <summary>Màn cố ý dựng lỗi (kiểm thử lưới an toàn).</summary>
+sealed class BrokenScreen : QuanLyNPL.App.Screen
+{
+    public override string Title => "Màn lỗi thử";
+    protected override Control Build() => throw new InvalidOperationException("lỗi thử dựng màn");
 }
 
 static class Ext

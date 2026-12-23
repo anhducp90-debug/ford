@@ -18,6 +18,14 @@ public sealed class App : Application
 
     public override void Initialize()
     {
+        // Lưới an toàn: lỗi bất ngờ trong mọi thao tác giao diện (bấm nút, chọn danh sách, gõ ô…) không làm tắt phần mềm –
+        // ghi nhật ký, báo hộp thoại, người dùng làm tiếp được.
+        Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            e.Handled = true;
+            Log.Error("UI (chưa bắt)", e.Exception);
+            try { if (Main is not null) Ui.ShowError(e.Exception, log: false); } catch { }
+        };
         RequestedThemeVariant = ThemeVariant.Light;
         Styles.Add(new FluentTheme());
         Styles.Add(new StyleInclude(new Uri("avares://QuanLyNPL")) { Source = new Uri("avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml") });

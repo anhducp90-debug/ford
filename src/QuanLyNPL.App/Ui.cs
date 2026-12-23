@@ -115,7 +115,7 @@ public static class Ui
         b.Classes.Add(primary ? "primary" : "sec");   // màu: style trong App.Theme (chính = teal, phụ = trắng viền, có hover)
         if (primary) b.FontWeight = FontWeight.SemiBold;
         if (danger) { b.Foreground = Bad; b.Classes.Add("danger"); }   // giữ chữ đỏ cả khi rê chuột / nhấn (style trong App.Theme)
-        b.Click += (_, _) => onClick();
+        b.Click += (_, _) => Try(onClick);   // lỗi bất ngờ: báo hộp thoại + ghi nhật ký, không làm tắt phần mềm
         return b;
     }
 
@@ -453,7 +453,7 @@ public static class Ui
         catch (Exception ex) { ShowError(ex); }
     }
 
-    public static void ShowError(Exception ex)
+    public static void ShowError(Exception ex, bool log = true)
     {
         var msg = ex switch
         {
@@ -462,7 +462,7 @@ public static class Ui
             SqliteException { SqliteErrorCode: 5 or 6 } => "Dữ liệu đang bận, vui lòng thử lại.",
             _ => "Lỗi không mong muốn: " + ex.Message
         };
-        if (ex is not BusinessException) Log.Error("UI", ex);
+        if (log && ex is not BusinessException) Log.Error("UI", ex);
         App.Main.Status(msg.Split('\n')[0] + (msg.Contains('\n') ? " …" : ""), "bad");
         _ = Dialog.Info("Không thực hiện được", msg);   // lỗi chặn luôn hiện hộp thoại, không chỉ ở thanh trạng thái
     }
