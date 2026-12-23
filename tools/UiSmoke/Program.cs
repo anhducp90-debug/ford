@@ -470,6 +470,37 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
     RShot(Num() + "_the_con_ma_hang_size");
     All<Button>().First(b => b.Classes.Contains("tab") && b.Content as string == "Lưới size").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
     Expect(w.CurrentScreen is QuanLyNPL.App.Screens.TabsScreen ts2 && ts2.CurrentChild is QuanLyNPL.App.Screens.GridScreen, "thẻ con: bấm thẻ Lưới size");
+    {   // lỗi "already has a visual parent": quay lại thẻ đã mở / dựng lại thẻ đang mở – quét mọi màn gom và mọi mục menu
+        bool Broken() => All<TextBlock>().Any(t => (t.Text ?? "").Contains("Không hiển thị được màn hình"));
+        var bad = new List<string>();
+        bool Tab(string t)
+        {   // lỗi dựng màn gom thì cả thanh thẻ mất (chỉ còn dòng báo lỗi)
+            var b = All<Button>().FirstOrDefault(b => b.Classes.Contains("tab") && b.Content as string == t);
+            if (b is null) return false;
+            b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); return true;
+        }
+        foreach (var (host, _, _) in MainWindow.Hubs.Where(h => MainWindow.FindItem(h.Host) is not null))
+        {
+            Go(host);
+            var tabs = ((QuanLyNPL.App.Screens.TabsScreen)w.CurrentScreen!).Tabs.ToList();
+            foreach (var t in tabs.Concat(Enumerable.Reverse(tabs)).Concat(tabs))   // đi tới, đi lùi, đi tới lại
+            {
+                if (!Tab(t)) { bad.Add($"{host} › {t} (mất thanh thẻ)"); Go(host); continue; }
+                if (Broken()) bad.Add($"{host} › {t}");
+                w.CurrentScreen!.Reload(); Pump(); if (Broken()) bad.Add($"{host} › {t} (dựng lại)");
+            }
+            var active = All<Button>().Where(b => b.Classes.Contains("tab") && b.Classes.Contains("active")).ToList();
+            if (active.Count != 1 || !active[0].Classes.Contains("primary")) bad.Add($"{host}: thẻ đang mở không nổi bật");
+        }
+        for (var m = 0; m < MainWindow.Modules.Length; m++)
+            for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++)
+            {
+                w.Navigate(m, i); Pump(); w.Navigate(m, i); Pump(); w.CurrentScreen?.Reload(); Pump();
+                if (Broken()) bad.Add(MainWindow.Modules[m].Items[i].Title);
+            }
+        Expect(bad.Count == 0, "chuyển qua lại thẻ con, mở lại / dựng lại mọi màn: không lỗi hiển thị" + (bad.Count > 0 ? " – lỗi ở: " + string.Join("; ", bad.Distinct().Take(12)) : ""));
+        Go("Mã hàng & size"); RShot(Num() + "_the_con_noi_bat");
+    }
     w.Go(QuanLyNPL.App.Screens.ReportLibraryScreen.ScreenTitle); RShot(Num() + "_thu_vien_bao_cao");
     Expect(All<Button>().Count(b => b.Classes.Contains("report-tile")) >= 15, $"thư viện báo cáo: {All<Button>().Count(b => b.Classes.Contains("report-tile"))} báo cáo");
     All<Button>().First(b => b.Classes.Contains("report-tile") && ToolTip.GetTip(b) is string tip && tip.StartsWith("Hàng sắp hết")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();

@@ -114,3 +114,9 @@ Chủ dự án: "danh sách size và số lượng trong các phiếu phải đ�
 - Nội dung, bố cục các khu, form đăng ký giữ nguyên; video giới thiệu chưa quay lại theo giao diện mới.
 - Khu **Kho thành phẩm** (`#kho-tp`, menu "Kho TP"): 4 bước nhập – đóng thùng – xuất – packing list, ảnh Tiến độ đóng gói, 4 thẻ ảnh, khối giới thiệu bản Lite; thêm tab "Kho thành phẩm" ở Tính năng, 5 ảnh TP ở thư viện ảnh, 1 câu hỏi thường gặp. Ảnh TP lấy từ UiSmoke `web/tp-*` (bản Khách hàng, đơn DH-0412) và packing list PDF thật.
 - Video giới thiệu (`marketing/video`, 16 cảnh, ~2 phút): khung hình theo Denim & Chalk, thêm 4 cảnh kho thành phẩm; bản web nén 1280×720 ở `website/video/gioi-thieu.mp4`.
+
+## Thẻ con (màn gom) – sửa lỗi và làm nổi bật (23/12/2026)
+- **Lỗi:** quay lại thẻ đã mở (vd. Mã hàng → Chủng loại → Mã hàng) hoặc dựng lại thẻ đang mở báo "Không hiển thị được màn hình: The control … already has a visual parent StackPanel". Nguyên nhân: `TabsScreen` giữ lại màn con giữa các lần dựng nhưng gắn vào khung mới khi màn đó vẫn còn trong khung cũ. Gặp ở cả 4 màn gom.
+- **Sửa:** `Ui.Detach` gỡ điều khiển khỏi cha cũ; `TabsScreen` gỡ màn con trước khi gắn; `Ui.Col` / `Ui.Row` luôn gỡ trước khi thêm (chặn loại lỗi này ở mọi màn).
+- **Kiểm thử:** UiSmoke đi tới – đi lùi – đi tới qua mọi thẻ của mọi màn gom, dựng lại sau mỗi thẻ, mở hai lần và dựng lại mọi mục menu; mã cũ báo lỗi ở cả 4 màn gom, mã mới đạt.
+- **Thẻ nổi bật:** thẻ đang mở nền navy chữ trắng (lớp `primary`, đổ bóng nhẹ); thẻ khác nền trắng viền `#D6D1C4` chữ navy đậm; rê chuột nền teal nhạt `#E4F6F3`, viền teal.

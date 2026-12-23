@@ -148,12 +148,12 @@ public static class Ui
                 var input = list[++k];
                 i.Margin = new Thickness(0, 0, 0, 3); input.Margin = new Thickness(0);
                 input.VerticalAlignment = VerticalAlignment.Top; input.HorizontalAlignment = HorizontalAlignment.Left;
-                i = new StackPanel { Children = { i, input } };
+                i = new StackPanel { Children = { Detach(i), Detach(input) } };
             }
             // chữ đơn (số dòng, ghi chú ngắn) căn giữa theo chiều cao ô nhập 34 px bên cạnh
             i.Margin = i is TextBlock && !i.Classes.Contains("field-label") ? new Thickness(0, 0, 12, 16) : new Thickness(0, 0, 12, 8);
             i.VerticalAlignment = VerticalAlignment.Bottom;
-            w.Children.Add(i);
+            w.Children.Add(Detach(i));
         }
         return w;
     }
@@ -161,8 +161,24 @@ public static class Ui
     public static StackPanel Col(params Control?[] items)
     {
         var s = new StackPanel { Spacing = 6 };
-        foreach (var i in items) if (i is not null) s.Children.Add(i);
+        foreach (var i in items) if (i is not null) s.Children.Add(Detach(i));
         return s;
+    }
+
+    /// <summary>
+    /// Gỡ điều khiển khỏi cha hiện tại (nếu có) để gắn sang chỗ khác. Avalonia không cho một điều khiển có hai cha:
+    /// điều khiển / màn hình được giữ lại rồi gắn vào bố cục mới (dựng lại màn, quay lại thẻ) phải gỡ trước.
+    /// </summary>
+    public static T Detach<T>(T c) where T : Control
+    {
+        switch (c.Parent)
+        {
+            case Panel p: p.Children.Remove(c); break;
+            case ContentControl cc when ReferenceEquals(cc.Content, c): cc.Content = null; break;
+            case Decorator d when ReferenceEquals(d.Child, c): d.Child = null; break;
+            case Avalonia.Controls.Presenters.ContentPresenter cp when ReferenceEquals(cp.Content, c): cp.Content = null; break;
+        }
+        return c;
     }
 
     public static Border Card(string? title, params Control?[] items)

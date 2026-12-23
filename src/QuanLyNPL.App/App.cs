@@ -109,6 +109,9 @@ static class Theme
             (ContentPresenter.BackgroundProperty, B("#FBE9E7")), (ContentPresenter.BorderBrushProperty, B("#E8B4AE")), (ContentPresenter.ForegroundProperty, B("#BE3228"))));
         styles.Add(S<Button>(x => x.OfType<Button>().Class("danger").Class(":pressed").Template().OfType<ContentPresenter>(),
             (ContentPresenter.BackgroundProperty, B("#F6D5D1")), (ContentPresenter.ForegroundProperty, B("#BE3228"))));
+        // thẻ con (màn gom): thẻ chưa chọn rê chuột nền teal nhạt, chữ teal đậm
+        styles.Add(S<Button>(x => x.OfType<Button>().Class("tab").Class("sec").Class(":pointerover").Template().OfType<ContentPresenter>(),
+            (ContentPresenter.BackgroundProperty, B("#E4F6F3")), (ContentPresenter.BorderBrushProperty, B("#0FB5A3")), (ContentPresenter.ForegroundProperty, B("#0B8C7F"))));
         // đang xử lý (BtnAsync): mờ nhẹ
         styles.Add(S<Button>(x => x.OfType<Button>().Class("busy"), (Visual.OpacityProperty, 0.7)));
         // nút trong suốt (biểu tượng trên thanh trên)

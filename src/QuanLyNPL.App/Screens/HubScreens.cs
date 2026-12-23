@@ -42,13 +42,14 @@ public sealed class TabsScreen : Screen
         foreach (var t in _tabs)
         {
             var on = t == _cur;
+            // thẻ đang mở: nền navy chữ trắng (như nút chính); thẻ khác: nền trắng viền mảnh, chữ navy – rê chuột nền teal nhạt
             var b = new Button
             {
-                Content = t, Padding = new Thickness(16, 7), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(0),
-                Background = on ? Ui.Surface : Brushes.Transparent, Foreground = on ? Ui.Navy : Ui.Muted, FontWeight = on ? FontWeight.SemiBold : FontWeight.Normal,
+                Content = t, Padding = new Thickness(18, 7), CornerRadius = new CornerRadius(8), FontWeight = FontWeight.SemiBold,
             };
             b.Classes.Add("view-toggle"); b.Classes.Add("tab");
-            if (on) { b.Classes.Add("active"); b.Effect = new DropShadowEffect { BlurRadius = 4, OffsetX = 0, OffsetY = 1, Opacity = 0.12, Color = Color.Parse("#14213D") }; }
+            if (on) { b.Classes.Add("primary"); b.Classes.Add("active"); b.Effect = new DropShadowEffect { BlurRadius = 6, OffsetX = 0, OffsetY = 2, Opacity = 0.22, Color = Color.Parse("#14213D") }; }
+            else b.Classes.Add("sec");
             var tab = t;
             b.Click += (_, _) => { if (_cur != tab) { _cur = tab; Reload(); } };
             bar.Children.Add(b);
@@ -64,7 +65,9 @@ public sealed class TabsScreen : Screen
         child.NavTitle = _cur;
         if (mi is not null && it is not null) child.Feature = mi.FeatureOf(it);
         child.Reload();
-        return Ui.Col(track, child);
+        // màn con được giữ lại giữa các lần dựng: gỡ khỏi khung cũ trước khi gắn vào khung mới
+        // (không gỡ thì Avalonia báo "already has a visual parent" khi quay lại thẻ đã mở hoặc khi dựng lại thẻ đang mở)
+        return Ui.Col(track, Ui.Detach(child));
     }
 }
 
