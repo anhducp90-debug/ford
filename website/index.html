@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>GarmentStock</title>
-<meta name="description" content="GarmentStock: phần mềm quản lý kho nguyên phụ liệu cho xưởng may. Giám sát đơn hàng theo giới hạn trần, tiến độ theo mã hàng, chủng loại, size; cấp NPL đúng định mức, cân đối tổ, quyết toán. Cải tiến theo yêu cầu.">
+<meta name="description" content="GarmentStock: phần mềm quản lý kho nguyên phụ liệu cho xưởng may. Giám sát đơn hàng theo giới hạn trần, tiến độ theo mã hàng, chủng loại, size; cấp NPL đúng định mức, cân đối tổ, quyết toán; kho thành phẩm: nhập theo size, đóng thùng, xuất hàng, packing list. Cải tiến theo yêu cầu.">
 <link rel="canonical" href="https://garmentstock.net/">
 <link rel="icon" href="favicon.png?v=20261210b" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=20261210b">
@@ -70,16 +70,16 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .lw b{color:var(--head)}
 .lw i{font-style:normal;color:var(--mut);font-weight:600}
 .lw small{font-size:11.5px;font-weight:500;color:var(--mut);letter-spacing:0}
-@media(max-width:1380px){.lw small{display:none}}
+@media(max-width:1560px){.lw small{display:none}}
 .menu{display:flex;gap:4px;margin-left:auto}
 .menu a{text-decoration:none;font-weight:600;font-size:15px;color:var(--mut);padding:8px 9px;border-radius:8px;white-space:nowrap}
 .menu a:hover{color:var(--head);background:var(--soft)}
 .menu a.cur{color:var(--head);box-shadow:inset 0 -2px 0 var(--teal);border-radius:0}
 .nav .btn{min-height:42px;padding:0 16px;font-size:15px}
 .burger{display:none;margin-left:auto;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
-@media(max-width:1140px){.menu{display:none;position:absolute;left:0;right:0;top:68px;flex-direction:column;background:var(--bg);border-bottom:1px solid var(--line);padding:8px max(5vw,16px) 16px}
+@media(max-width:1200px){.menu{display:none;position:absolute;left:0;right:0;top:68px;flex-direction:column;background:var(--bg);border-bottom:1px solid var(--line);padding:8px max(5vw,16px) 16px}
  .menu.open{display:flex}.menu a{padding:12px;font-size:16px}.burger{display:grid;place-items:center}.nav .btn{display:none}.menu .btn{display:flex;margin-top:8px}}
-@media(min-width:1141px){.menu .btn{display:none}}
+@media(min-width:1201px){.menu .btn{display:none}}
 
 /* hero */
 .hero{position:relative;overflow:hidden;background:var(--soft)}
@@ -277,6 +277,19 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
 @media(max-width:960px){.method,.ext{grid-template-columns:1fr}}
 @media(max-width:600px){.flow{grid-template-columns:1fr}.cols{min-height:240px}}
 
+/* kho thành phẩm */
+.fg{display:grid;grid-template-columns:5fr 7fr;gap:40px;align-items:center}
+.fgsteps{list-style:none;margin:24px 0 0;padding:0;display:grid;gap:12px;counter-reset:g}
+.fgsteps li{counter-increment:g;display:grid;grid-template-columns:36px 1fr;gap:14px;align-items:start}
+.fgsteps li::before{content:counter(g);width:36px;height:36px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;box-shadow:0 0 0 1.5px var(--teal)}
+.fgsteps b{display:block;color:var(--head)}.fgsteps span{color:var(--mut);font-size:15px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:36px}
+.lite{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 24px;margin-top:24px;padding:20px 24px;border:1.5px dashed var(--teal);border-radius:var(--r);background:var(--card2)}
+.lite p{color:var(--mut);font-size:15px;max-width:760px}.lite b{color:var(--head)}
+@media(max-width:1100px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:960px){.fg{grid-template-columns:1fr}}
+@media(max-width:600px){.grid4{grid-template-columns:1fr}}
+
 /* hiện dần khi cuộn (chỉ khi có JS và không giảm chuyển động) */
 .anim .rv{opacity:0;transform:translateY(18px);transition:opacity .6s ease,transform .6s ease}
 .anim .rv.in{opacity:1;transform:none}
@@ -308,7 +321,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
   <div class="wrap nav">
     <a class="logo" href="#tong-quan" aria-label="GarmentStock.net"><img src="img/logo-mark.png?v=20261210b" alt="" width="40" height="40"><span class="lw"><b>Garment<span>Stock</span><i>.net</i></b><small>Phần mềm quản lý kho NPL cho xưởng may</small></span></a>
     <nav class="menu" id="menu">
-      <a href="#phuong-phap">Phương pháp</a><a href="#tinh-nang">Tính năng</a><a href="#loi-ich">Lợi ích</a><a href="#quy-trinh">Quy trình</a><a href="#mo-rong">Mở rộng</a><a href="#bang-gia">Bảng giá</a><a href="#lien-he">Liên hệ</a>
+      <a href="#phuong-phap">Phương pháp</a><a href="#tinh-nang">Tính năng</a><a href="#kho-tp">Kho TP</a><a href="#loi-ich">Lợi ích</a><a href="#quy-trinh">Quy trình</a><a href="#mo-rong">Mở rộng</a><a href="#bang-gia">Bảng giá</a><a href="#lien-he">Liên hệ</a>
       <a class="btn pri" href="#dang-ky">Đăng ký dùng thử</a>
     </nav>
     <a class="btn pri" href="#dang-ky">Đăng ký dùng thử</a>
@@ -404,7 +417,33 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
   </div>
 </section>
 
-<section class="band" id="giao-dien">
+<section class="band" id="kho-tp">
+  <div class="wrap">
+    <div class="fg">
+      <div class="rv">
+        <span class="ovl">Kho thành phẩm</span>
+        <h2>Từ hàng may xong đến thùng giao khách, cùng một sổ với nguyên phụ liệu</h2>
+        <p class="mut" style="margin-top:12px">Kho thành phẩm nối tiếp ngay sau cấp phát: tổ nào đã nhận NPL của đơn thì nhập thành phẩm về kho, đóng thùng theo size và giao cho khách theo từng đợt. Số lượng đơn vẫn là giới hạn trần.</p>
+        <ol class="fgsteps">
+          <li><div><b>Nhập thành phẩm theo size</b><span>Theo tổ giao, chủng loại, size; lũy kế không vượt số lượng đơn, nhập vượt cần lý do và PIN quản lý.</span></div></li>
+          <li><div><b>Đóng thùng / kiện theo size</b><span>Số bộ mỗi thùng, số thùng tự đánh nối tiếp; in checklist giao cho tổ đóng gói.</span></div></li>
+          <li><div><b>Xuất hàng theo số thùng</b><span>Gõ dãy số thùng (vd. 1-20, 25) là xuất; giao theo đợt trong lịch giao của đơn.</span></div></li>
+          <li><div><b>Phiếu xuất, packing list in sẵn</b><span>Tiếng Việt hoặc tiếng Nga; tồn theo chủng loại, đồng bộ, đóng gói; báo cáo giao hàng theo khách.</span></div></li>
+        </ol>
+      </div>
+      <div class="shot rv"><div class="tb"><i></i><i></i><i></i></div><img class="zoom" src="img/tp-tien-do.jpg?v=20261223" alt="Tiến độ đóng gói: đã nhập, đã đóng thùng, đã xuất so với số bộ đơn" width="1440" height="900" loading="lazy" decoding="async"></div>
+    </div>
+    <div class="grid4">
+      <div class="card pic rv"><img class="thumb zoom" src="img/tp-nhap-nho.jpg?v=20261223" alt="Nhập thành phẩm theo chủng loại × size, còn lại so với đơn" width="960" height="540" loading="lazy" decoding="async"><h3>Nhập không vượt đơn</h3><p>Ô còn lại theo từng size; vượt đơn báo đỏ ngay khi gõ.</p></div>
+      <div class="card pic rv"><img class="thumb zoom" src="img/tp-dong-thung-nho.jpg?v=20261223" alt="Đóng thùng theo size: số bộ mỗi thùng, đánh số thùng" width="960" height="540" loading="lazy" decoding="async"><h3>Đóng thùng theo size</h3><p>Đóng từ tồn đồng bộ; bộ thiếu chủng loại không đóng được.</p></div>
+      <div class="card pic rv"><img class="thumb zoom" src="img/tp-xuat-nho.jpg?v=20261223" alt="Xuất thành phẩm theo dãy số thùng / kiện" width="960" height="540" loading="lazy" decoding="async"><h3>Xuất theo số thùng</h3><p>Xuất lẻ bộ chưa đóng thùng cần lý do và PIN.</p></div>
+      <div class="card pic rv"><img class="thumb zoom" src="img/tp-packing.jpg?v=20261223" alt="Packing list in từ phần mềm: số bộ theo size, bộ / thùng, số thùng" width="960" height="540" loading="lazy" decoding="async"><h3>Packing list in sẵn</h3><p>Cả đơn hoặc từng lần giao, tiếng Việt / tiếng Nga.</p></div>
+    </div>
+    <div class="lite rv"><p><b>Xưởng chỉ cần kho thành phẩm?</b> Có bản GarmentStock Lite: đơn hàng, nhập thành phẩm, đóng thùng, xuất hàng, tồn và báo cáo thành phẩm, không cần khai báo nguyên phụ liệu.</p><a class="btn sec" href="#dang-ky">Hỏi về bản Lite</a></div>
+  </div>
+</section>
+
+<section class="band soft" id="giao-dien">
   <div class="wrap">
     <div class="rowhead rv">
       <div class="head"><span class="ovl">Giao diện</span><h2>Giao diện phần mềm</h2><p>Ảnh chụp từ phần mềm đang chạy với dữ liệu mẫu.</p></div>
@@ -413,13 +452,13 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
     <div class="slider" id="gal" tabindex="0" aria-label="Ảnh giao diện"></div>
     <p class="mut" style="font-size:13px;margin-top:8px">Ảnh chụp giao diện thật của bản dành cho xưởng.</p>
     <div class="vid rv">
-      <video controls preload="metadata" poster="video/poster.jpg?v=20261222" playsinline><source src="video/gioi-thieu.mp4?v=20261222" type="video/mp4"></video>
-      <div><h3 style="font-size:24px;font-weight:800">Xem phần mềm làm việc trong 90 giây</h3><p class="mut" style="margin-top:10px">Định mức ma trận theo size, phiếu cắt nhám, chun theo vị trí, cấp phát theo size, trừ dư phiếu cũ, cân đối tổ và kiểm tra đáp ứng.</p><a class="btn pri" style="margin-top:20px" href="#dang-ky">Đăng ký dùng thử</a></div>
+      <video controls preload="metadata" poster="video/poster.jpg?v=20261222" playsinline><source src="video/gioi-thieu.mp4?v=20261223" type="video/mp4"></video>
+      <div><h3 style="font-size:24px;font-weight:800">Xem phần mềm làm việc trong 2 phút</h3><p class="mut" style="margin-top:10px">Định mức ma trận theo size, phiếu cắt nhám, chun theo vị trí, cấp phát theo size, trừ dư phiếu cũ, cân đối tổ, kiểm tra đáp ứng; kho thành phẩm: nhập theo size, đóng thùng, xuất hàng, packing list.</p><a class="btn pri" style="margin-top:20px" href="#dang-ky">Đăng ký dùng thử</a></div>
     </div>
   </div>
 </section>
 
-<section class="band soft" id="quy-trinh">
+<section class="band" id="quy-trinh">
   <div class="wrap">
     <div class="head rv"><span class="ovl">Quy trình</span><h2>Quy trình hoạt động</h2><p>Bốn bước, đi từ đơn hàng tới nguyên phụ liệu.</p></div>
     <div class="steps">
@@ -431,7 +470,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
   </div>
 </section>
 
-<section class="band" id="mo-rong">
+<section class="band soft" id="mo-rong">
   <div class="wrap ext">
     <div class="rv">
       <span class="ovl">Mở rộng</span><h2>Cải tiến và mở rộng theo yêu cầu của xưởng</h2>
@@ -449,7 +488,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
   </div>
 </section>
 
-<section class="band soft" id="bang-gia">
+<section class="band" id="bang-gia">
   <div class="wrap">
     <div class="head rv"><span class="ovl">Bảng giá</span><h2>Bảng giá</h2><p>Mọi gói đều có đầy đủ tính năng. Giá được báo riêng theo quy mô xưởng, số máy và số mã hàng mỗi năm.</p></div>
     <div class="price">
@@ -468,7 +507,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
   </div>
 </section>
 
-<section class="band" id="dang-ky">
+<section class="band soft" id="dang-ky">
   <div class="wrap">
     <div class="head rv"><span class="ovl">Đăng ký</span><h2>Đăng ký dùng thử và nhận báo giá</h2><p>Điền thông tin xưởng, người phát triển sẽ liên hệ trong 24 giờ làm việc để tìm hiểu nhu cầu, hướng dẫn dùng thử và gửi báo giá riêng.</p></div>
     <div class="reg">
@@ -502,7 +541,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
   </div>
 </section>
 
-<section class="band soft" id="hoi-dap">
+<section class="band" id="hoi-dap">
   <div class="wrap">
     <div class="head rv"><span class="ovl">Hỏi đáp</span><h2>Câu hỏi thường gặp</h2></div>
     <div class="faq">
@@ -513,6 +552,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
       <details><summary>Có cải tiến theo yêu cầu riêng của xưởng không?</summary><p>Có. Báo cáo, mẫu phiếu hoặc nghiệp vụ riêng được bổ sung qua gói Mở rộng, phạm vi và chi phí thương lượng theo từng yêu cầu.</p></details>
       <details><summary>Gói cấu hình mã hàng là gì?</summary><p>Là bộ dữ liệu dựng sẵn cho một mã hàng: khách hàng, NPL, lưới size, chủng loại và mọi BOM. Bạn gửi BOM của khách, người phát triển dựng và gửi lại một tệp; xưởng bấm cài là dùng được ngay.</p></details>
       <details><summary>Có dùng được nhiều máy không?</summary><p>Mỗi bản quyền và mỗi gói cấu hình cấp cho một máy theo Mã máy hiển thị trong phần mềm. Cần dùng nhiều máy thì ghi số máy khi đăng ký để được tính vào báo giá.</p></details>
+      <details><summary>Có quản lý kho thành phẩm không?</summary><p>Có. Thành phẩm nhập theo tổ, chủng loại, size, không vượt số lượng đơn; đóng thùng / kiện theo size; xuất cho khách theo dãy số thùng, in phiếu xuất và packing list tiếng Việt hoặc tiếng Nga. Xưởng chỉ cần kho thành phẩm thì dùng bản Lite.</p></details>
       <details><summary>Dữ liệu có bị gửi đi đâu không?</summary><p>Không. Phần mềm chạy offline, dữ liệu nằm trên máy của xưởng và trong các bản sao lưu bạn chọn (USB, ổ mạng, OneDrive).</p></details>
       <details><summary>Phần mềm có dùng trên điện thoại được không?</summary><p>Chưa. GarmentStock là phần mềm cho máy tính Windows, chạy offline tại kho hoặc văn phòng xưởng.</p></details>
       <details><summary>Máy tính cần cấu hình thế nào?</summary><p>Windows 10 hoặc 11 bản 64-bit, RAM từ 4 GB, ổ cứng trống từ 1 GB, máy in A4.</p></details>
@@ -534,8 +574,8 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
   <div class="wrap">
     <div class="fgrid">
       <div><a class="logo" href="#tong-quan"><img src="img/logo-mark.png?v=20261210b" alt="" width="40" height="40" style="background:#fff;border-radius:10px;padding:3px"><span class="lw"><b>Garment<span style="color:var(--teal)">Stock</span><i>.net</i></b></span></a>
-        <p style="margin-top:14px;max-width:380px">Phần mềm quản lý kho nguyên phụ liệu cho xưởng may: giám sát đơn hàng theo giới hạn trần, tiến độ đến từng size, cấp phát và quyết toán NPL. Cải tiến theo yêu cầu.</p></div>
-      <div><h4>Điều hướng</h4><ul><li><a href="#phuong-phap">Phương pháp</a></li><li><a href="#tinh-nang">Tính năng</a></li><li><a href="#mo-rong">Cải tiến theo yêu cầu</a></li><li><a href="#quy-trinh">Quy trình</a></li><li><a href="#bang-gia">Bảng giá</a></li><li><a href="#hoi-dap">Câu hỏi thường gặp</a></li></ul></div>
+        <p style="margin-top:14px;max-width:380px">Phần mềm quản lý kho nguyên phụ liệu cho xưởng may: giám sát đơn hàng theo giới hạn trần, tiến độ đến từng size, cấp phát và quyết toán NPL, kho thành phẩm và đóng thùng. Cải tiến theo yêu cầu.</p></div>
+      <div><h4>Điều hướng</h4><ul><li><a href="#phuong-phap">Phương pháp</a></li><li><a href="#tinh-nang">Tính năng</a></li><li><a href="#kho-tp">Kho thành phẩm</a></li><li><a href="#mo-rong">Cải tiến theo yêu cầu</a></li><li><a href="#quy-trinh">Quy trình</a></li><li><a href="#bang-gia">Bảng giá</a></li><li><a href="#hoi-dap">Câu hỏi thường gặp</a></li></ul></div>
       <div><h4>Liên hệ</h4><ul><li>Phan Anh Đức</li><li>+7 977 615-67-89 (Zalo / WhatsApp)</li><li>Chekhov</li><li><a href="chinh-sach-bao-mat.html">Chính sách bảo mật</a></li><li><a href="dieu-khoan.html">Điều khoản sử dụng</a></li></ul></div>
     </div>
     <div class="copy"><span>© 2026 GarmentStock.net</span><span>GarmentStock - Quản Lý Nguyên Phụ Liệu</span></div>
@@ -557,6 +597,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
     ['i-send', 'Cấp phát & phiếu', 'Cấp phát NPL theo đơn cho từng tổ', 'phieu-xuat', ['Chọn tổ, số bộ theo size; NPL tự tính theo định mức', 'Đề xuất số cấp, tự trừ phần dư phiếu cũ', 'In phiếu xuất kho và phiếu cắt theo vị trí']],
     ['i-swap', 'Cân đối tổ', 'Cân đối nguyên phụ liệu từng tổ', 'can-doi', ['Nhận, dùng, dư, thiếu của từng tổ theo đơn', 'Trả NPL, cấp bổ sung, điều chuyển NPL dư sang đơn khác', 'Cấp thêm ngoài định mức (hỏng, mất…) có lý do, ghi riêng']],
     ['i-box', 'Tồn kho & cảnh báo', 'Nhập kho, tồn kho và cảnh báo thiếu', 'kiem-tra-dap-ung', ['Phiếu nhập, tồn đầu kỳ dán từ Excel; kiểm kê, điều chỉnh tồn', 'Kiểm tra đáp ứng: thiếu mã nào, thiếu bao nhiêu', 'Số bộ tối đa sản xuất được từ tồn hiện có']],
+    ['i-box', 'Kho thành phẩm', 'Kho thành phẩm: nhập, đóng thùng, xuất hàng', 'tp-xuat', ['Nhập thành phẩm theo tổ, chủng loại, size; không vượt số lượng đơn', 'Đóng thùng / kiện theo size, checklist cho tổ đóng gói', 'Xuất theo dãy số thùng; phiếu xuất, packing list tiếng Việt / tiếng Nga']],
     ['i-chart', 'Báo cáo & quyết toán', 'Báo cáo và quyết toán đơn hàng', 'quyet-toan', ['13 báo cáo: tồn, nhập – xuất – tồn, thẻ kho, tiến độ, hao hụt…', 'Quyết toán NPL theo đơn, xử lý dư thiếu rồi đóng đơn', 'Lọc kiểu Excel; xuất Excel, PDF; khóa sổ theo kỳ']]
   ];
   const tabs = document.getElementById('tabs'), pane = document.getElementById('pane');
@@ -578,7 +619,10 @@ footer a{text-decoration:none}footer a:hover{color:#fff;text-decoration:underlin
     ['goi-cau-hinh', 'Gói cấu hình', 'định mức cài sẵn, cấp riêng cho máy của xưởng'], ['cap-phat', 'Cấp phát cho tổ', 'đề xuất số cấp theo size'],
     ['phieu-xuat', 'Phiếu xuất kho', 'cột dư / thiếu phiếu cũ, đề xuất, thực cấp'], ['phieu-cat', 'Phiếu cắt theo vị trí', 'dài bao nhiêu, mấy đoạn, size nào'],
     ['can-doi', 'Cân đối tổ', 'nhận, dùng, dư, thiếu từng tổ'], ['ton-kho', 'Tồn hiện tại', 'tồn thực tế và khả dụng'],
-    ['so-bo-toi-da', 'Số bộ tối đa', 'may được bao nhiêu bộ từ tồn hiện có'], ['quyet-toan', 'Quyết toán & đóng đơn', 'đối chiếu cấp, dùng, hao hụt, trả']
+    ['so-bo-toi-da', 'Số bộ tối đa', 'may được bao nhiêu bộ từ tồn hiện có'], ['quyet-toan', 'Quyết toán & đóng đơn', 'đối chiếu cấp, dùng, hao hụt, trả'],
+    ['tp-nhap', 'Nhập thành phẩm', 'theo tổ, chủng loại, size, không vượt đơn'], ['tp-dong-thung', 'Đóng thùng / kiện', 'theo size, đánh số thùng'],
+    ['tp-xuat', 'Xuất thành phẩm', 'gõ dãy số thùng, in phiếu và packing list'], ['tp-ton', 'Tồn thành phẩm', 'theo chủng loại, đồng bộ, đóng gói'],
+    ['tp-bao-cao', 'Báo cáo thành phẩm', 'nhập – xuất theo kỳ, giao hàng theo khách']
   ];
   const g = document.getElementById('gal');
   g.innerHTML = S.map(s => `<figure><div class="shot"><div class="tb"><i></i><i></i><i></i></div><img src="img/${s[0]}.jpg?v=20261222" alt="${esc(s[1])}" loading="lazy"></div><figcaption><b>${esc(s[1])}</b> · ${esc(s[2])}</figcaption></figure>`).join('');

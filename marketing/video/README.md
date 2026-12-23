@@ -19,7 +19,7 @@ Cần cài: Node + Playwright (Chromium), Python 3, ffmpeg.
 1. **0–3 giây: đánh thẳng vào nỗi đau.** Chữ lớn "Cuối đơn lại thiếu NPL?" hiện ngay khung đầu, không có logo, không chào hỏi.
 2. **Khoét sâu:** ba chuyện xưởng nào cũng gặp: dừng chuyền chờ phụ liệu, tổ lĩnh dư, tính định mức tay.
 3. **Giới thiệu giải pháp:** GarmentStock, làm riêng cho xưởng may.
-4. **7 tính năng, mỗi tính năng là một lợi ích** ("Hết tính định mức bằng tay", không phải "Mô-đun BOM").
+4. **11 tính năng (7 kho NPL + 4 kho thành phẩm), mỗi tính năng là một lợi ích** ("Hết tính định mức bằng tay", không phải "Mô-đun BOM").
 5. **Ưu điểm:** offline, dữ liệu của xưởng, không phí máy chủ.
 6. **Kêu gọi:** dùng thử miễn phí với một mã hàng thật, vào garmentstock.net.
 
@@ -27,7 +27,7 @@ Gợi ý đăng: chọn ảnh bìa là khung câu hỏi ở giây đầu; chú t
 
 ## Thêm giọng thuyết minh
 
-Mỗi cảnh một tệp: `audio/scene_00.mp3` … `audio/scene_11.mp3` (nhận cả .m4a, .wav). Mỗi cảnh tự dài theo lời đọc.
+Mỗi cảnh một tệp: `audio/scene_00.mp3` … `audio/scene_15.mp3` (nhận cả .m4a, .wav). Mỗi cảnh tự dài theo lời đọc.
 Muốn có nhạc nền: đặt tệp `audio/nhac.mp3`. Nhạc tự giảm nhỏ dưới lời đọc; chỉ dùng nhạc được phép dùng.
 
 **Cách 1 – tự đọc (tự nhiên, khách tin hơn):** dùng điện thoại ghi âm từng cảnh theo kịch bản bên dưới. Câu mở đầu đọc nhanh, dứt khoát, như đang hỏi thẳng chủ xưởng; các cảnh sau đọc rõ, vừa phải. Đặt tên tệp `scene_00.m4a`, `scene_01.m4a`… rồi chép vào thư mục `audio/`.

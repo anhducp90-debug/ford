@@ -112,3 +112,5 @@ Chủ dự án: "danh sách size và số lượng trong các phiếu phải đ�
 - Mô-típ: đường chỉ may nét đứt teal, nhãn chữ hoa nhỏ (overline) đầu mỗi khu như trong ứng dụng; khung ảnh chụp có thanh tiêu đề navy.
 - Ảnh giao diện lấy từ UiSmoke (thư mục `web/`, bản Khách hàng, khổ 1440×900) và phiếu in thật từ IssueDemo; khi thay ảnh tăng `?v=` trong `index.html`.
 - Nội dung, bố cục các khu, form đăng ký giữ nguyên; video giới thiệu chưa quay lại theo giao diện mới.
+- Khu **Kho thành phẩm** (`#kho-tp`, menu "Kho TP"): 4 bước nhập – đóng thùng – xuất – packing list, ảnh Tiến độ đóng gói, 4 thẻ ảnh, khối giới thiệu bản Lite; thêm tab "Kho thành phẩm" ở Tính năng, 5 ảnh TP ở thư viện ảnh, 1 câu hỏi thường gặp. Ảnh TP lấy từ UiSmoke `web/tp-*` (bản Khách hàng, đơn DH-0412) và packing list PDF thật.
+- Video giới thiệu (`marketing/video`, 16 cảnh, ~2 phút): khung hình theo Denim & Chalk, thêm 4 cảnh kho thành phẩm; bản web nén 1280×720 ở `website/video/gioi-thieu.mp4`.

@@ -919,7 +919,9 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
         ("Cân đối tổ", "can-doi"), ("Tồn hiện tại", "ton-kho"), ("Số bộ tối đa sản xuất được", "so-bo-toi-da"), ("Quyết toán & đóng đơn", "quyet-toan"),
         ("Tiến độ cấp phát theo size", "tien-do-cap"), ("Kiểm tra đáp ứng", "kiem-tra-dap-ung"), ("Gói cấu hình mã hàng", "goi-cau-hinh"),
         ("Phiếu nhập", "nhap-kho"), ("Tổng quan đơn hàng & NPL", "tong-quan"), ("Đáp ứng đơn hàng", "dap-ung"), ("Nhật ký thay đổi", "nhat-ky"),
-        ("Khóa sổ & kiểm tra dữ liệu", "khoa-so"), (QuanLyNPL.App.Screens.ReturnScreen.ScreenTitle, "tra-bu"), ("Nhập – xuất – tồn", "nxt") })
+        ("Khóa sổ & kiểm tra dữ liệu", "khoa-so"), (QuanLyNPL.App.Screens.ReturnScreen.ScreenTitle, "tra-bu"), ("Nhập – xuất – tồn", "nxt"),
+        ("Tiến độ đóng gói", "tp-tien-do"), ("Nhập thành phẩm", "tp-nhap"), ("Đóng thùng / kiện", "tp-dong-thung"), ("Xuất thành phẩm", "tp-xuat"),
+        ("Tồn thành phẩm", "tp-ton"), ("Báo cáo thành phẩm", "tp-bao-cao") })
     {
         Go(screen); Pump();
         w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + ".png"));

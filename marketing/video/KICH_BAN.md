@@ -1,9 +1,9 @@
-# Kịch bản video GarmentStock – bản Khách hàng (nháp 3)
+# Kịch bản video GarmentStock – bản Khách hàng (nháp 4: thêm kho thành phẩm, giao diện Denim & Chalk)
 
 Mạch kể: **câu mở đầu đánh vào nỗi đau định mức theo size** → **GarmentStock là giải pháp** (hàng trăm size, hàng chục loại NPL, định mức như ma trận)
 → **các giải pháp**, mỗi tính năng trả lời một nỗi đau → **kết quả** → **kêu gọi**.
 
-Thời lượng dự kiến khoảng 85 giây · 12 cảnh. Mỗi cảnh có **Hình**, **Chữ trên hình**, **Thuyết minh**. Phụ đề giống lời đọc, trừ khi ghi khác.
+Thời lượng khoảng 2 phút · 16 cảnh (lời đọc, chữ trên hình chuẩn nằm ở `narration.json`). Mỗi cảnh có **Hình**, **Chữ trên hình**, **Thuyết minh**. Phụ đề giống lời đọc, trừ khi ghi khác.
 Sửa thẳng vào tệp này, hoặc trả lời theo số cảnh.
 
 ---
@@ -20,7 +20,7 @@ Sửa thẳng vào tệp này, hoặc trả lời theo số cảnh.
 
 ## Cảnh 1 · Đây là giải pháp
 - **Chữ trên hình:** Thì đây là giải pháp → GarmentStock · Hàng trăm size · Hàng chục loại NPL · Định mức như ma trận
-- **Thuyết minh:** Thì đây là giải pháp. GarmentStock, giải quyết nỗi đau của anh chị trong ngành may, với đơn hàng lên tới hàng trăm size, hàng chục loại nguyên phụ liệu, và bảng định mức như ma trận.
+- **Thuyết minh:** Thì đây là giải pháp. GarmentStock, giải quyết nỗi đau của anh chị trong ngành may, với đơn hàng lên tới hàng trăm size, hàng chục loại nguyên phụ liệu, bảng định mức như ma trận, từ kho nguyên phụ liệu đến kho thành phẩm.
 
 ## Cảnh 2 · Định mức ma trận được cài sẵn
 - **Hình:** BOM & định mức (ma trận theo size, vóc, chiều cao) + Gói cấu hình mã hàng
@@ -57,16 +57,36 @@ Sửa thẳng vào tệp này, hoặc trả lời theo số cảnh.
 - **Chữ trên hình:** Biết thiếu gì trước khi lên chuyền
 - **Thuyết minh:** Trước khi lên chuyền, biết ngay kho có đủ cho đơn không, thiếu mã nào, thiếu bao nhiêu, may được tối đa bao nhiêu bộ.
 
-## Cảnh 9 · Kết quả
-- **Hình:** Quyết toán & đóng đơn
-- **Chữ trên hình:** ✓ Hết thừa, hết thiếu · ✓ Chuyền chạy đều · ✓ Quyết toán rõ ràng
-- **Thuyết minh:** Hết thừa, hết thiếu. Chuyền chạy đều, chi phí giảm. Cuối đơn quyết toán rõ ràng với khách hàng.
+## Cảnh 9 · Nhập thành phẩm theo size
+- **Hình:** Kho thành phẩm › Nhập thành phẩm (chủng loại × size, còn lại so với đơn)
+- **Chữ trên hình:** Nhập thành phẩm theo size – không vượt đơn
+- **Thuyết minh:** Hàng may xong nhập kho thành phẩm theo từng tổ, chủng loại và size. Tổng nhập không vượt số lượng đơn, muốn nhập vượt phải có lý do và mã PIN quản lý.
 
-## Cảnh 10 · Yên tâm sử dụng
+## Cảnh 10 · Đóng thùng theo size
+- **Hình:** Kho thành phẩm › Đóng thùng / kiện (bảng đóng theo size)
+- **Chữ trên hình:** Đóng thùng theo size, có checklist
+- **Thuyết minh:** Đóng thùng theo size: khai số bộ mỗi thùng, số thùng tự đánh nối tiếp. In checklist giao thẳng cho tổ đóng gói.
+
+## Cảnh 11 · Xuất hàng
+- **Hình:** Kho thành phẩm › Xuất thành phẩm (đợt giao, dãy số thùng)
+- **Chữ trên hình:** Xuất hàng theo số thùng – packing list in sẵn
+- **Thuyết minh:** Xuất hàng chỉ cần gõ dãy số thùng. Phiếu xuất và packing list in sẵn bằng tiếng Việt hoặc tiếng Nga.
+
+## Cảnh 12 · Tiến độ đóng gói
+- **Hình:** Kho thành phẩm › Tiến độ đóng gói
+- **Chữ trên hình:** Tiến độ đóng gói và giao hàng từng đơn
+- **Thuyết minh:** Mỗi đơn đã nhập bao nhiêu bộ, đã đóng bao nhiêu thùng, đã giao cho khách bao nhiêu, theo từng đợt giao, đều thấy ngay.
+
+## Cảnh 13 · Kết quả
+- **Hình:** Quyết toán & đóng đơn
+- **Chữ trên hình:** ✓ Hết thừa, hết thiếu NPL · ✓ Giao đủ hàng, đúng thùng, đúng hạn · ✓ Quyết toán rõ ràng
+- **Thuyết minh:** Hết thừa, hết thiếu nguyên phụ liệu. Hàng giao đủ, đúng thùng, đúng hạn. Cuối đơn quyết toán rõ ràng với khách hàng.
+
+## Cảnh 14 · Yên tâm sử dụng
 - **Chữ trên hình:** ✓ Chạy offline trên máy của xưởng · ✓ Tự sao lưu · ✓ Khóa mã PIN
 - **Thuyết minh:** Chạy offline trên máy của xưởng, tự sao lưu, khóa bằng mã PIN.
 
-## Cảnh 11 · Kêu gọi
+## Cảnh 15 · Kêu gọi
 - **Chữ trên hình:** Dùng thử miễn phí · garmentstock.net · Zalo/WhatsApp +7 977 615 6789
 - **Thuyết minh:** Dùng thử miễn phí với một mã hàng thật của xưởng bạn. Vào garmentstock chấm nét để đăng ký.
 - **Phụ đề:** Dùng thử miễn phí với một mã hàng thật của xưởng bạn. Vào garmentstock.net để đăng ký.
