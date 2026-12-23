@@ -508,3 +508,10 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Báo cáo: Tồn hiện tại, Nhập – xuất – tồn, Thẻ kho và Thư viện báo cáo (mọi báo cáo khác, xếp theo nhóm).
    - Thiết lập: Khách hàng & nơi nhận, Mã hàng & size (thẻ: Mã hàng | Chủng loại | Lưới size),
      NPL & định mức (thẻ: Nguyên phụ liệu | BOM & định mức | Định mức một bộ), Gói cấu hình mã hàng.
+
+39. Khi gặp lỗi (bản 2.21.2):
+   - Phần mềm không tự tắt khi có lỗi bất ngờ: hiện hộp thoại báo lỗi, ghi nhật ký, làm tiếp được.
+   - Màn hình báo "Không hiển thị được màn hình": bấm nút "Mở lại màn hình" để mở lại – dữ liệu không mất.
+   - Nhật ký lỗi nằm trong thư mục dữ liệu, thư mục con logs (tệp loi_năm tháng.log). Gửi tệp này cho
+     nhà cung cấp khi báo lỗi để được xử lý nhanh.
+   - Dữ liệu chép sang máy khác (chế độ CHỈ XEM) vẫn sao lưu tự động và đổi tỉ lệ hiển thị được.
