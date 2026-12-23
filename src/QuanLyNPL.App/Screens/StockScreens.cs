@@ -11,7 +11,7 @@ internal static class DocText
 {
     public static string Type(DocRow d) => d.ReversalOf is not null ? "Hủy phiếu" : d.Kind == TransferService.Kind ? (d.Type == "OUT" ? "Chuyển sang KH khác" : "Nhận từ KH khác") : d.Type switch
     {
-        "IN" => d.SubKind == StockService.OpeningKind ? "Tồn đầu kỳ" : "Nhập", "OUT" when StockService.OtherOutKinds.Any(k => k.Code == d.SubKind) => "Xuất khác – " + StockService.OtherOutLabel(d.SubKind), "OUT" => d.RefDocId is not null ? (d.SubKind == "BU_HAO_HUT" ? "Cấp thêm ngoài ĐM" : "Bù thiếu") : d.Scope is not null ? "Cấp phát" : "Xuất", "RETURN" => "Trả",
+        "IN" => d.SubKind == StockService.OpeningKind ? "Tồn đầu kỳ" : "Nhập", "OUT" when StockService.OtherOutKinds.Any(k => k.Code == d.SubKind) => "Xuất khác – " + StockService.OtherOutLabel(d.SubKind), "OUT" => d.RefDocId is not null ? (d.SubKind == "BU_HAO_HUT" ? "Cấp thêm ngoài ĐM" : "Bù thiếu") : d.Scope is not null ? "Cấp phát" : "Xuất", "RETURN" => d.Note?.StartsWith("Thu hồi việc") == true ? "Thu hồi việc" : "Trả",
         "ADJUST_UP" => "Điều chỉnh tăng", "ADJUST_DOWN" => "Điều chỉnh giảm", _ => d.Type
     };
     public static string Status(string s) => s == "DRAFT" ? "Nháp" : "Đã xác nhận";

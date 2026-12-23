@@ -527,3 +527,11 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      (đã cấp Tổ cắt / Sản xuất / Đóng gói, đã nhập TP, đã xuất) và theo nơi nhận.
    - Nhập thành phẩm: tổ nộp vượt số NPL đã cấp, hoặc nơi chưa nhận NPL của đơn (làm hộ, gia công – chọn
      "(nguồn khác – cần duyệt)"): nhập được với lý do + PIN quản lý.
+
+41. Thu hồi việc về kho (vd. đã giao gia công, nay chuyển chuyền nội bộ làm):
+   - Kho NPL > Trả NPL & cấp bổ sung > khung "Thu hồi việc về kho".
+   - Chọn nơi trả (gia công / tổ) > gõ số sản phẩm CHƯA LÀM theo ô chủng loại × size (mỗi ô hiện "còn X" thu hồi được) > ghi lý do > "Tạo phiếu thu hồi nháp".
+   - Phiếu nháp điền sẵn NPL phải trả theo định mức; sửa "Thực trả" theo số thực nhận lại > Xác nhận.
+   - Sau khi xác nhận: NPL vào kho, đơn có lại số sản phẩm đó để cấp cho chuyền khác (Cấp phát cho tổ như bình thường).
+   - Nơi trả chưa đủ NPL: phần còn lại hiện là NPL DƯ của nơi đó ở Cân đối tổ (trả tiếp hoặc điều chuyển).
+   - Không thu hồi được phần đã cấp ít hơn hoặc phần đã nộp thành phẩm.

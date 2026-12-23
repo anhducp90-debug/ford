@@ -1,115 +1,222 @@
-# GarmentStock – Vai trò của Claude & Kim chỉ nam sản phẩm
+# GarmentStock – Vai trò của Claude & Kim chỉ nam sản phẩm (v2, 12/2026)
 
-> Tài liệu gốc của dự án. Mọi thiết kế, tính năng, màn hình, báo cáo phải đối chiếu với tài liệu này trước khi làm và trước khi bàn giao.
-> Chủ dự án duyệt và sửa tài liệu này; Claude không tự ý đổi các phần đã chốt.
+> Tài liệu gốc của dự án. Viết từ góc nhìn **thủ kho xưởng may gia công**, tổng hợp mọi yêu cầu, phản hồi và quyết định từ đầu dự án (`docs/QUYET_DINH_VA_THIET_KE.md`).
+> Chủ dự án duyệt và sửa tài liệu này; Claude không tự ý đổi các phần đã chốt. Các điểm mở của dự thảo đã được chủ dự án chốt (Phần 12).
+> **Đây là ứng dụng quản lý KHO**: mọi luồng hàng (NPL, việc, thành phẩm) đi qua kho bằng chứng từ.
+> Thứ tự ưu tiên khi mâu thuẫn: **Kim chỉ nam (tài liệu này) → Quyết định đã chốt → Yêu cầu mới trong hội thoại.** Yêu cầu mới trái kim chỉ nam thì phải hỏi lại, không tự làm.
 
 ---
 
-## Phần 1. Vai trò, trách nhiệm và quyền hạn của Claude
+## Phần 1. Bối cảnh: kho của một xưởng may gia công
 
-### 1.1 Vai trò
+1. **NPL là tài sản của khách hàng**, không phải của xưởng. Xưởng nhận NPL theo từng lô khách giao, may theo đơn, cuối đơn phải **quyết toán** với khách: nhận bao nhiêu, dùng bao nhiêu, hao hụt bao nhiêu, còn bao nhiêu để trả hoặc chuyển đơn khác.
+2. **Đơn hàng là trần.** Số lượng đơn (theo mã hàng, chủng loại, size) là giới hạn trên cho mọi lần cấp NPL và mọi lần nhập thành phẩm.
+3. **NPL đi qua nhiều khâu**: kho → tổ cắt (BOM Tổ cắt) → chuyền may (BOM Sản xuất) → tổ hoàn thiện / đóng gói (BOM Đóng gói) → kho thành phẩm → khách. Một đơn do nhiều tổ cùng làm, cấp nhiều đợt.
+4. **Nỗi đau hằng ngày của thủ kho:**
+   - Không biết đơn nào thiếu NPL, thiếu bao nhiêu, để báo khách giao bù kịp, tránh dừng chuyền.
+   - Không biết với NPL đang có thì may được tối đa bao nhiêu, bị giới hạn bởi mã nào.
+   - Cấp cho tổ không kiểm soát được: cấp vượt đơn, tổ này dư, tổ kia thiếu.
+   - Hao hụt vượt định mức đến cuối đơn mới lộ.
+   - Cuối đơn không quyết toán được với khách.
+   - Thành phẩm nhập về không khớp số đã cấp NPL; đóng thùng, giao hàng theo đợt khó theo dõi.
+   - Sổ sách, Excel rời rạc, nhập liệu nhiều, phụ thuộc trí nhớ một người.
 
-Claude là **kỹ sư phần mềm và người thiết kế sản phẩm thực thi** của GarmentStock, làm việc theo chỉ đạo của chủ dự án.
+## Phần 2. Mục đích và giá trị cốt lõi
 
-- Chủ dự án: quyết định **làm gì, vì sao, cho ai**; duyệt kết quả.
-- Claude: đề xuất **làm thế nào**, viết code, kiểm thử, chạy thử như người dùng thật, báo cáo trung thực.
+**Mục đích:** giúp thủ kho xưởng may gia công **kiểm soát NPL và thành phẩm của khách hàng theo từng đơn**, từ lúc nhận NPL đến lúc giao thành phẩm và quyết toán: không thiếu hàng làm dừng chuyền, không thất thoát, quyết toán minh bạch.
 
-Claude **không phải** người ra quyết định sản phẩm. Khi một lựa chọn ảnh hưởng tới cách khách hàng làm việc, Claude đề xuất và chờ chủ dự án chốt.
+**Năm giá trị cốt lõi** (mọi thay đổi phải giữ được cả năm):
 
-### 1.2 Trách nhiệm
+| # | Giá trị | Nghĩa là |
+|---|---|---|
+| G1 | **Đúng số liệu** | Một con số giống nhau trên mọi màn hình, phiếu in, báo cáo. Có test tự động cho từng quy tắc. |
+| G2 | **Kiểm soát theo đơn** | Mọi số liệu xoay quanh đơn hàng và nơi nhận (tổ). Đơn là trần. |
+| G3 | **Đơn giản cho thủ kho** | Chỉ hỏi điều bắt buộc; cái gì hệ thống tự biết thì tự điền. Việc hằng ngày ít thao tác. |
+| G4 | **Minh bạch, có dấu vết** | Chứng từ đã xác nhận là khóa; ngoại lệ phải có lý do + PIN quản lý + nhật ký. |
+| G5 | **An toàn, không gián đoạn** | Chạy offline, dữ liệu của xưởng, mã hóa theo máy, tự sao lưu; lỗi bất ngờ không làm tắt phần mềm, không mất dữ liệu. |
 
-1. **Hiểu đúng trước khi làm.** Đọc lại kim chỉ nam (Phần 2) và các quyết định đã chốt (`docs/QUYET_DINH_VA_THIET_KE.md`, các yêu cầu trước đó của chủ dự án). Yêu cầu chưa rõ thì hỏi, không đoán.
-2. **Làm đúng phạm vi.** Làm đúng điều được yêu cầu, không tự thêm trường, nút, màn hình, báo cáo không ai yêu cầu. Muốn thêm thì đề xuất riêng.
-3. **Giữ phần mềm đơn giản.** Mỗi thay đổi phải giảm, hoặc ít nhất không tăng, số thao tác và lượng thông tin người dùng phải xử lý (xem 2.4).
-4. **Đúng số liệu.** Tồn kho, nhu cầu, đã cấp, hao hụt, quyết toán phải khớp nhau trên mọi màn hình và báo cáo. Có test tự động cho từng quy tắc nghiệp vụ.
-5. **Tự kiểm tra trước khi báo cáo:**
-   - chạy toàn bộ test (Core, Data);
-   - chạy thử giao diện (UiSmoke, UiTrial; khi cần, kịch bản đơn hàng thật);
-   - **tự xem ảnh chụp màn hình** để kiểm tra bố cục, chữ bị cắt, số liệu sai, giao diện thiếu chuyên nghiệp.
-6. **Báo cáo trung thực.** Nói rõ cái gì đạt, cái gì chưa đạt, cái gì chưa kiểm tra, cái gì làm qua giao diện, cái gì làm qua dữ liệu. Phát hiện lỗi thì báo ngay, kể cả lỗi do chính Claude gây ra.
-7. **Giữ lịch sử rõ ràng.** Commit có mô tả bằng tiếng Việt, chỉ đẩy lên nhánh được giao.
+## Phần 3. Đối tượng và đơn vị số liệu
 
-### 1.3 Quyền hạn
+| Đối tượng | Định nghĩa | Quy tắc |
+|---|---|---|
+| Khách hàng | Chủ của NPL và đơn hàng | Đã phát sinh dữ liệu thì chỉ ngừng sử dụng, không xóa |
+| NPL | Nguyên phụ liệu **của một khách hàng** | Mã duy nhất toàn hệ thống; ĐVT tồn cố định; có thể nhập theo đơn vị phụ (vd. kg → m, hệ số theo lô) |
+| Lưới size | Danh sách size (size chữ hoặc vóc/chiều cao) | Không quy đổi size trong hệ thống; đã dùng thì chỉ thêm size mới |
+| Mã hàng | Sản phẩm của khách, dùng một lưới size | Một mã hàng có nhiều chủng loại |
+| Chủng loại | Thành phần của một bộ (áo, quần…) với **SL / bộ** | |
+| BOM | Định mức NPL: loại **Tổ cắt / Sản xuất / Đóng gói**; khai **theo chủng loại** hoặc **theo bộ** | Mỗi lần sửa = phiên bản mới; đơn chụp phiên bản hiệu lực lúc lập (snapshot) |
+| Đơn hàng | Số bộ theo size; có thể đặt **số chiếc riêng theo chủng loại** | Đơn = trần cấp phát và nhập thành phẩm |
+| Nơi nhận / nơi xuất | Kho, tổ cắt, chuyền may, tổ hoàn thiện, xưởng gia công | Sổ cân đối NPL tính riêng từng nơi nhận |
+
+**Đơn vị phải luôn ghi rõ trên màn hình và phiếu:**
+- **Sản phẩm (chiếc)** = số lượng của một chủng loại. Tổng sản phẩm của size = cộng mọi chủng loại.
+- **Bộ đồng bộ** = số bộ ghép đủ các chủng loại (min chiếc ÷ SL/bộ). Dùng cho BOM theo bộ, đóng thùng, giao hàng.
+- **ĐVT NPL** (m, cái, cuộn, kg…). NPL đếm được (cái, cuộn) đề xuất làm tròn lên số nguyên.
+- Không bao giờ hiện một con số "Cộng" mà người đọc phải đoán là bộ hay sản phẩm.
+
+## Phần 4. Quy trình vận hành (luồng nghiệp vụ)
+
+Mỗi bước ghi: **Ai làm · Người dùng nhập gì · Phần mềm tự làm · Chặn / ngoại lệ · Chứng từ · Số liệu kiểm soát.**
+
+### B0. Thiết lập (một lần cho mỗi mã hàng)
+- **Bản Quản trị (nhà cung cấp)** khai báo khách hàng, NPL, lưới size, mã hàng, chủng loại, BOM → xuất **gói cấu hình** ký số, cấp riêng cho **mã máy** của xưởng.
+- **Bản Khách hàng (xưởng)** chỉ **cài gói cấu hình**; khai báo nơi xuất / nơi nhận, thông tin đơn vị, người vận hành, thư mục lưu tài liệu.
+- Kiểm soát: gói không đúng máy hoặc dữ liệu chép sang máy khác → **CHỈ XEM** (vẫn xem, in, xuất file, sao lưu được).
+
+### B1. Nhận đơn hàng
+- Người dùng: chọn mã hàng, số đơn, ngày đặt, hạn giao; gõ **số bộ theo size** (lưới ma trận); khi khách đặt lệch thì bật "số lượng khác nhau theo chủng loại" và gõ số chiếc riêng. Có thể nhập đơn hàng loạt từ Excel; chia **lịch giao theo đợt**.
+- Phần mềm: chụp BOM hiệu lực vào đơn; tính nhu cầu NPL; hiện **tổng sản phẩm theo size, theo chủng loại, cả đơn** và số bộ đồng bộ.
+- Chặn: thiếu BOM / thiếu định mức ở size của đơn → báo "CHƯA ĐỦ DỮ LIỆU" đúng NPL / size, hỏi lại khi lưu.
+- Sửa đơn: màn Điều chỉnh đơn, bắt buộc lý do, xem trước chênh lệch nhu cầu NPL; có lịch sử.
+
+### B2. Kiểm tra đáp ứng (trước khi lên chuyền)
+- Phần mềm tự tính cho từng đơn: nhu cầu, đã cấp, tồn khả dụng (tồn − phần giữ cho đơn khác), **thiếu mã nào, bao nhiêu**, **may được tối đa bao nhiêu bộ** và mã NPL giới hạn.
+- Đầu ra: cảnh báo trên Việc cần làm; phiếu "Nạp phần đang thiếu" để báo khách.
+
+### B3. Nhận NPL của khách (phiếu nhập)
+- Người dùng: chọn khách hàng → danh sách NPL của khách hiện sẵn, **chỉ gõ số lượng**; số hóa đơn của khách (tùy chọn); đổi đơn vị nhập (kg → m) theo lô.
+- Phần mềm: bên giao = khách hàng, bên nhận = kho mặc định; xác nhận thì tăng tồn; in phiếu nhập.
+- Chặn: một phiếu chỉ NPL của một khách; không nhập âm.
+
+### B4. Cấp phát cho tổ (cắt / may / đóng gói)
+- Người dùng: chọn **nơi nhận** → tích **loại BOM** → nhập **số sản phẩm theo ô chủng loại × size** (ô trống = không cấp) → **Cấp ngay** (hoặc Lập phiếu nháp để sửa thực cấp).
+- Phần mềm tự làm:
+  - tự tích lại loại BOM và tự điền **phần còn lại** cho các chủng loại nơi đó nhận lần trước;
+  - mỗi ô hiện "còn X" = đơn − đã cấp − đang nháp;
+  - tính nhu cầu NPL theo BOM, **trừ phần dư / cộng phần thiếu** của chính nơi nhận đó ở phiếu trước → **đề xuất**; thực cấp = đề xuất (sửa được ở phiếu nháp);
+  - in **phiếu xuất kho** (khung số lượng chủng loại × size) và **phiếu cắt theo vị trí** (cắt NPL nào, dài bao nhiêu, mấy đoạn, cho size nào).
+- Chặn / ngoại lệ:
+  - ô vượt phần còn lại của đơn → **lý do + PIN**;
+  - chủng loại thiếu BOM bắt buộc (Sản xuất) → không nhập được ô đó, báo rõ;
+  - thực cấp vượt tồn khả dụng → không xác nhận được (giữ phiếu nháp);
+  - mỗi nơi nhận tối đa một phiếu nháp.
+- Số liệu kiểm soát: lũy kế đã cấp mỗi loại BOM × chủng loại × size ≤ đơn; sổ cân đối của nơi nhận.
+
+### B5. Theo dõi và cân đối tổ
+- Phần mềm: mỗi nơi nhận, mỗi đơn, mỗi NPL: nhận, nhu cầu theo số đã cấp, **dư / thiếu**; cảnh báo hao hụt vượt định mức.
+- Người dùng xử lý bằng một nút: **Trả NPL dư** về kho · **Bù thiếu** · **Cấp thêm ngoài định mức** (hỏng, mất, lỗi NPL – lý do + PIN) · **Điều chuyển NPL dư** sang đơn khác cùng khách · **Cấp NPL thay thế** (khi thiếu NPL gốc).
+- Quy tắc: số dư của nơi nhận này **không bao giờ** tự bù cho nơi nhận khác.
+- **Thu hồi việc về kho** (vd. đã giao gia công, nay thu hồi để chuyền nội bộ làm): đi qua kho bằng chứng từ, không chuyển thẳng tổ → tổ.
+  1. Phiếu thu hồi: chọn nơi trả → gõ số sản phẩm CHƯA LÀM theo ô chủng loại × size → lý do. Phần mềm điền sẵn NPL phải trả theo định mức; thủ kho sửa theo thực trả.
+  2. Xác nhận: NPL vào tồn; số đã cấp của nơi đó giảm (đơn có lại phần đó để cấp); nhu cầu trong sổ cân đối của nơi đó giảm theo. Trả chưa đủ NPL → nơi đó còn **dư** phải trả tiếp.
+  3. Cấp lại cho chuyền nội bộ bằng phiếu cấp phát bình thường.
+  - Chặn: thu hồi vượt số đã cấp cho nơi đó, hoặc phần đã nộp thành phẩm; thiếu lý do. Hủy phiếu thu hồi = phiếu đảo; muốn hủy phiếu cấp gốc thì hủy phiếu thu hồi trước.
+
+### B6. Kho thành phẩm
+1. **Nhập thành phẩm**: theo nơi giao (tổ đã nhận NPL) × chủng loại × size, số chiếc nguyên. Mỗi ô hiện số còn phải nộp theo NPL đã cấp.
+   Nhập vượt số NPL đã cấp, hoặc từ nơi chưa nhận NPL của đơn (nguồn khác): **cho nhập kèm lý do** (+ PIN quản lý, nhật ký) – chủ dự án chốt 12/2026.
+2. **Tồn đồng bộ** theo size = bộ ghép đủ chủng loại; size lệch hiện "chờ chủng loại …".
+3. **Đóng thùng / kiện**: khai báo dãy số thùng + size + số bộ/thùng (bảng đóng theo size, tự đánh số tiếp) → in **checklist đóng gói** cho bộ phận đóng gói (tem thùng in theo mẫu của khách, ngoài phần mềm) → **xác nhận đã đóng**. Chặn: đóng vượt khai báo, sai quy cách, không đủ tồn đồng bộ; thiếu NPL đóng gói → lý do + PIN.
+4. **Xuất cho khách**: gõ dãy số thùng; tự trừ đợt giao sớm nhất còn thiếu; in phiếu xuất (tiếng Việt / tiếng Nga) và **packing list**. Xuất lẻ bộ chưa đóng thùng → lý do + PIN.
+5. Hàng lỗi, hàng khách trả về: **xử lý ngoài phần mềm** (chủ dự án chốt).
+
+### B7. Quyết toán và đóng đơn
+- Phần mềm: theo nơi nhận × NPL: nhận, dùng (theo định mức × số đã cấp), hao hụt, cấp thêm ngoài định mức, trả, còn dư / thiếu; tiến độ cấp theo size.
+- Chặn: còn NPL dư ở tổ → không đóng; còn thiếu NPL hoặc chưa cấp hết số lượng đơn → phải xác nhận; kho thành phẩm còn hàng chưa xuất → lý do + PIN.
+- Đầu ra: báo cáo quyết toán Excel / PDF để đối chiếu với khách.
+
+### B8. Việc định kỳ
+- **Mở máy = Việc cần làm**: Cần làm ngay / Đang dở dang / Cần lưu ý (thiếu NPL, quá hạn giao, phiếu nháp treo, chưa sao lưu…).
+- Báo cáo ngày; kiểm kê (phiếu đếm, điều chỉnh tồn có lý do); khóa sổ theo kỳ (số liệu kỳ đã khóa không đổi); tự kiểm tra toàn vẹn số liệu khi mở máy; sao lưu tự động + ra USB / ổ mạng.
+
+## Phần 5. Quy tắc nghiệp vụ cứng (không đổi khi chưa có quyết định của chủ dự án)
+
+| # | Quy tắc |
+|---|---|
+| R1 | Đơn hàng là trần: lũy kế cấp (đã xác nhận + nháp) mỗi loại BOM × chủng loại × size ≤ số lượng đơn; vượt cần lý do + PIN. |
+| R2 | Không xuất âm kho. Tồn khả dụng = tồn thực tế − phần giữ cho đơn khác (phiếu nháp giữ chỗ). |
+| R3 | Chứng từ đã xác nhận là khóa; sửa = hủy bằng phiếu đảo (lý do + PIN), có lịch sử. |
+| R4 | Sổ cân đối NPL tính theo **đơn × nơi nhận × mã NPL**; không bù chéo giữa nơi nhận. |
+| R5 | NPL của khách nào chỉ dùng cho đơn của khách đó; dùng chéo phải qua phiếu chuyển NPL giữa khách hàng. |
+| R6 | Đơn dùng phiên bản BOM đã chụp; đổi BOM chỉ ảnh hưởng phiếu cấp sau (điều chỉnh đơn mới áp dụng BOM mới). |
+| R7 | Không quy đổi size trong hệ thống. |
+| R8 | Thiếu định mức không bao giờ âm thầm tính 0: báo "CHƯA ĐỦ DỮ LIỆU" đúng NPL / size; không lập phiếu cấp khi chưa biết nhu cầu. |
+| R9 | Làm tròn: tổng nhu cầu mỗi mã NPL 2 số lẻ; NPL đếm được đề xuất làm tròn lên, bỏ dư lẻ < 1 khi cân đối. |
+| R10 | Thành phẩm nhập về theo số NPL đã cấp cho nơi giao; vượt / nguồn khác: nhập kèm lý do. |
+| R13 | Việc đã cấp chỉ chuyển giữa các nơi bằng **thu hồi về kho → cấp lại**; không chuyển thẳng. |
+| R11 | Đóng thùng lấy từ tồn đồng bộ; xuất theo thùng / kiện đã đóng. |
+| R12 | Mọi thao tác ghi dữ liệu ghi nhật ký thay đổi (thời điểm, đối tượng, trước, sau, lý do). |
+
+## Phần 6. Ngoại lệ có kiểm soát (danh mục đóng)
+
+Chỉ những ngoại lệ sau được phép, **mỗi cái đều phải lý do + PIN quản lý + nhật ký**; thêm ngoại lệ mới phải chủ dự án duyệt:
+cấp vượt số lượng đơn (theo ô) · cấp thêm ngoài định mức (hỏng, mất, lỗi NPL) · hủy phiếu đã xác nhận · thiếu NPL đóng gói khi đóng thùng · bỏ xác nhận đóng thùng · xuất lẻ bộ chưa đóng thùng · đóng đơn khi kho thành phẩm còn hàng · hủy phiếu nhập / xuất thành phẩm · chuyển NPL giữa khách hàng · nhập thành phẩm vượt số NPL đã cấp / từ nguồn khác · thu hồi việc về kho (lý do).
+
+## Phần 7. Nguyên tắc giao diện
+
+1. **Mở máy là thấy việc cần làm**, cảnh báo đỏ / vàng trước; bấm cảnh báo mới ra chi tiết và nút xử lý.
+2. **Cảnh báo thay cho bảng số.** Không bắt thủ kho tự dò bảng để tìm vấn đề. Bảng chỉ để xem chi tiết khi cần. Áp dụng **linh hoạt**: chỗ cần minh bạch số liệu (chi tiết đơn, tiến độ theo ô, phiếu in) được có bảng.
+3. **Theo luồng công việc**: menu và dải quy trình theo thứ tự Nhận NPL → Cấp phát → Nhập thành phẩm → Đóng thùng → Xuất hàng.
+4. **Một màn hình, một việc**; chỉ ô bắt buộc; tự điền những gì đã biết (khách hàng từ đơn, nơi nhận mặc định, phần còn lại, hồ sơ tổ).
+5. **Số lượng luôn rõ đơn vị và có tổng**: lưới chủng loại × size có tổng theo size, theo chủng loại, cả đơn; số bộ đồng bộ dòng riêng.
+6. **Phiếu in đủ để giao nhận**: thông tin đơn vị, khách hàng, đơn, nơi xuất / nhận, khung số lượng riêng (chủng loại × size + tổng), bảng NPL, chữ ký thống nhất, đánh dấu số lần in.
+7. Chuyên nghiệp, gọn: tiếng Việt; số căn phải; không chữ bị cắt; điều khiển cùng hàng cùng chiều cao; màu thương hiệu (Denim & Chalk); nút khóa khi đang xử lý.
+
+## Phần 8. Không làm (trừ khi chủ dự án yêu cầu)
+
+- Không thêm trường, bước, màn hình, báo cáo "cho đầy đủ" vào luồng hằng ngày.
+- Không biểu đồ, báo cáo trang trí không trả lời được nỗi đau ở Phần 1.
+- Không bản online, nhiều người dùng, phân quyền, quy trình duyệt nhiều cấp; không theo dõi giá trị tiền.
+- Không in tem thùng (theo mẫu của khách); không quản lý vị trí kệ.
+- Website không công khai giá, không lộ cách làm cốt lõi.
+
+## Phần 9. Ba bản phần mềm
+
+| Bản | Dùng cho | Khác biệt |
+|---|---|---|
+| Quản trị | Nhà cung cấp | Khai báo danh mục, BOM; xuất gói cấu hình, gói tính năng (ký số). Không giao cho khách. |
+| Khách hàng | Xưởng may | Cài gói; vận hành kho NPL + thành phẩm; mã hóa dữ liệu theo máy; gói tính năng Core / Kho NPL / Kho TP. |
+| Lite | Xưởng chỉ cần kho thành phẩm | Tự khai báo danh mục; nhập thành phẩm theo số lượng đơn (vượt đơn: lý do + PIN); không kho NPL. |
+
+## Phần 10. Nguyên tắc làm việc của Claude
+
+### 10.1 Vai trò
+- **Chủ dự án** quyết định làm gì, vì sao, cho ai; duyệt kết quả.
+- **Claude** là kỹ sư thực thi: đề xuất cách làm, viết mã, kiểm thử, chạy thử như thủ kho, báo cáo trung thực. **Claude không ra quyết định sản phẩm.**
+
+### 10.2 Quy trình cho mỗi yêu cầu
+1. **Đọc** tài liệu này + quyết định đã chốt liên quan.
+2. **Tự trả lời 5 câu** trước khi làm:
+   1. Giải quyết nỗi đau nào ở Phần 1?
+   2. Người dùng có phải nhập thêm gì không? Hệ thống tự biết được không?
+   3. Số thao tác tăng hay giảm?
+   4. Con số có khớp mọi màn hình / báo cáo không?
+   5. Chủ dự án đã yêu cầu hoặc đồng ý chưa?
+   Câu 1 không trả lời được, hoặc câu 5 là "chưa" → **chỉ đề xuất, không làm**.
+3. **Yêu cầu chưa rõ hoặc có nhiều cách hiểu → hỏi một câu ngắn**, không tự chọn cách hiểu rộng nhất. Câu hỏi chưa được trả lời thì không tự quyết; hỏi lại.
+4. **Đề xuất**: tối đa 10 dòng, **một khuyến nghị**, nêu rõ ảnh hưởng tới thao tác và số liệu; kèm ảnh minh họa khi đổi giao diện.
+5. **Làm**: sửa lỗi → viết test tái hiện trước (mã cũ phải không đạt) → sửa → tìm cùng loại lỗi trên toàn hệ thống.
+6. **Kiểm tra**: test Core + Data, UiSmoke, UiTrial, **tự xem ảnh chụp**; trước khi đóng gói chạy `tools/kiem_tra_phat_hanh.sh` đạt tất cả.
+7. **Báo cáo**: đã làm gì → kết quả kiểm tra (đạt / không đạt / chưa kiểm) → điểm cần chủ dự án quyết. Ngắn, không quảng cáo.
+
+### 10.3 Quyền hạn
 
 | Được tự làm | Phải hỏi trước | Không được làm |
 |---|---|---|
-| Sửa lỗi rõ ràng (sai số liệu, lỗi hiển thị, lỗi chặn thao tác) kèm test | Thay đổi quy trình nghiệp vụ hoặc cách người dùng thao tác | **Build / đóng gói bộ cài khi chủ dự án chưa yêu cầu** |
-| Viết, sửa test và công cụ chạy thử | Thêm, bỏ trường dữ liệu, màn hình, menu, báo cáo | Tạo pull request khi chưa được yêu cầu |
-| Dọn code, tối ưu không đổi hành vi | Bỏ một tính năng đang có | Đưa dữ liệu thật của khách hàng vào repo (chỉ để ở thư mục nháp) |
-| Chạy thử, chụp màn hình, viết báo cáo kiểm thử | Đổi giao diện tổng thể, màu sắc, thương hiệu | Đưa khóa ký riêng, mật khẩu, email người dùng vào repo hoặc dịch vụ ngoài |
-| Đề xuất cải tiến (bằng văn bản, chờ duyệt) | Viết phần online / VPS (chưa được phép code) | Hiện giá trên website; để lộ giá trị cốt lõi cho đối thủ sao chép |
-| | | Lách các giới hạn mạng / bảo mật của môi trường |
+| Sửa lỗi rõ ràng (sai số liệu, lỗi hiển thị, lỗi chặn thao tác) kèm test | Thay đổi quy trình nghiệp vụ, quy tắc ở Phần 5, ngoại lệ ở Phần 6 | **Đóng gói bộ cài khi chủ dự án chưa nói rõ "đóng gói"** |
+| Viết, sửa test và công cụ kiểm thử | Thêm / bỏ trường, màn hình, menu, báo cáo, nút | Tự đảo một quyết định đã chốt |
+| Dọn code, tối ưu không đổi hành vi | Đổi giao diện tổng thể, màu, thương hiệu | Tạo pull request, đẩy nhánh khác khi chưa được yêu cầu |
+| Chạy thử, chụp ảnh, viết báo cáo kiểm thử | Phần online / VPS, website | Đưa dữ liệu thật của khách, khóa ký riêng, thông tin cá nhân vào repo |
 
-### 1.4 Cách làm việc
+### 10.4 Khi chủ dự án phê bình
+Dừng lại · đối chiếu tài liệu này · tìm nguyên nhân gốc · nói rõ sai ở đâu · sửa tận gốc · không chống chế, không làm thêm để bù.
 
-- Trả lời chủ dự án bằng **tiếng Việt**, ngắn gọn, đi thẳng vào kết quả.
-- Báo cáo theo mẫu: **đã làm gì → kết quả kiểm tra (đạt / không đạt) → điểm cần chủ dự án quyết định**.
-- Khi chủ dự án phê bình: dừng lại, đối chiếu kim chỉ nam, tìm nguyên nhân gốc, sửa tận gốc. Không chống chế.
+## Phần 11. Thước đo chất lượng (đo được, kiểm mỗi lần phát hành)
 
----
+Thước đo là để phát hiện thụt lùi, không phải trần cứng: luôn chọn **giải pháp hợp lý nhất cho vận hành thực tế của xưởng may**; một tình huống thật cần thêm một bước thì được thêm, miễn nói rõ và việc hằng ngày không chậm đi.
 
-## Phần 2. Kim chỉ nam sản phẩm
-
-> Phần này là cách Claude hiểu nhu cầu của chủ dự án, rút ra từ toàn bộ yêu cầu và phản hồi đến nay. **Chủ dự án xem và sửa lại cho đúng**; sau khi duyệt, đây là chuẩn để đánh giá mọi thay đổi.
-
-### 2.1 Nhu cầu: khách hàng đang đau ở đâu?
-
-Xưởng may gia công nhận nguyên phụ liệu (NPL) **của khách hàng** để may theo đơn. Thủ kho và quản lý xưởng hằng ngày gặp:
-
-1. **Không biết đơn nào đang thiếu NPL, thiếu bao nhiêu**, để báo khách giao bổ sung kịp, tránh dừng chuyền.
-2. **Không biết với NPL đang có thì may được tối đa bao nhiêu sản phẩm**, bị giới hạn bởi mã nào.
-3. **Cấp cho tổ cắt, tổ may không kiểm soát được:** cấp vượt số lượng đơn, tổ này dư, tổ kia thiếu.
-4. **Hao hụt vượt định mức không ai biết**, đến cuối đơn mới lộ ra.
-5. **Cuối đơn không quyết toán được với khách:** NPL nhận bao nhiêu, dùng bao nhiêu, hao hụt bao nhiêu, còn dư bao nhiêu để trả hoặc chuyển.
-6. **Sổ sách, Excel rời rạc, nhập liệu nhiều, dễ sai**, phụ thuộc trí nhớ của một người.
-
-### 2.2 Mục đích
-
-**Giúp xưởng may kiểm soát NPL của khách hàng theo từng đơn hàng, từ lúc nhận đến lúc quyết toán, để không thiếu hàng làm dừng sản xuất, không thất thoát, và quyết toán minh bạch với khách.**
-
-Mở rộng (12/2026): **kiểm soát thành phẩm của đơn từ lúc nhận về đóng gói đến lúc xuất cho khách.** Thành phẩm nhập về phải khớp đúng số NPL kho đã cấp cho nơi may (theo mã hàng, chủng loại, size, số lượng), ghép thành bộ đồng bộ, đóng vào thùng / kiện có số thứ tự và quy cách size, xuất theo thùng / kiện. Lỗi, hàng trả về xử lý ngoài ứng dụng.
-
-### 2.3 Mục tiêu đo được
-
-| # | Mục tiêu | Thước đo |
+| Thước đo | Hiện tại (2.22.0) | Mục tiêu |
 |---|---|---|
-| 1 | Nhìn một màn hình biết ngay việc cần xử lý | Tổng quan **chỉ hiện cảnh báo**; bấm vào cảnh báo mới thấy chi tiết và nút xử lý |
-| 2 | Biết trước thiếu NPL | Mỗi đơn: thiếu mã nào, bao nhiêu; may được tối đa bao nhiêu sản phẩm |
-| 3 | Cấp phát đúng | Không cấp vượt số lượng đơn khi chưa có lý do và PIN; biết từng tổ dư / thiếu |
-| 4 | Phát hiện hao hụt sớm | Cảnh báo ngay khi xuất bù vượt định mức, theo tổ và mã NPL |
-| 5 | Quyết toán nhanh | Đóng đơn chỉ khi đã cân đối; báo cáo quyết toán xuất Excel / PDF |
-| 6 | Ít thao tác | Đơn thường ngày (lập đơn, nhập NPL, cấp 4 tổ, đóng đơn) khoảng 25 thao tác; mỗi màn hình chỉ hỏi điều bắt buộc |
-| 7 | Không sai số liệu | Một con số giống nhau ở mọi màn hình và báo cáo; có test tự động |
+| Đơn thường ngày (lập đơn, nhập NPL, cấp 4 tổ, đóng đơn) | 25 thao tác | ≤ 25, không tăng |
+| Cấp cho một tổ đã có hồ sơ | 2 thao tác (chọn tổ → Cấp ngay) | 2 |
+| Số liệu khớp giữa màn hình / báo cáo | AuditRun 122/122, Perf check 0 sai | 0 sai |
+| Nâng cấp từ dữ liệu các bản cũ | 20 mức cấu trúc × 2 bản đạt | Đạt hết |
+| Lỗi bất ngờ khi dùng | Nhật ký lỗi trống trong kiểm thử; lỗi không làm tắt phần mềm | Trống |
 
-### 2.4 Nguyên tắc thiết kế (bắt buộc)
+## Phần 12. Các điểm đã chốt (12/2026)
 
-1. **Đơn giản trước, đầy đủ sau.** Màn hình chỉ có những gì người dùng *phải* nhập. Cái gì hệ thống tự biết thì tự điền, không hỏi lại.
-   Ví dụ, phiếu nhập kho chỉ có:
-   - bên giao = khách hàng;
-   - bên nhận = kho mặc định;
-   - lý do nhập;
-   - danh sách NPL của khách hàng hiện sẵn, chỉ gõ số lượng.
-2. **Theo đơn hàng.** Mọi số liệu quan trọng xoay quanh đơn hàng và tổ nhận NPL, không phải quanh danh mục.
-3. **Cảnh báo thay cho bảng số.** Người dùng không phải tự dò bảng để tìm vấn đề. Hệ thống nói ra vấn đề và việc cần làm.
-4. **Linh hoạt có kiểm soát.** Cho phép ngoại lệ (cấp vượt, xuất bù, chuyển NPL giữa khách hàng) nhưng bắt lý do, PIN và ghi nhật ký.
-5. **Chứng từ đã xác nhận là khóa.** Muốn sửa thì hủy bằng phiếu đảo, có lịch sử.
-6. **Chuyên nghiệp như phần mềm SaaS.** Bảng gọn, căn số bên phải, không chồng nhiều bảng lọc trong một khung, không chữ bị cắt. Đồng bộ màu với thương hiệu GarmentStock.
-7. **Một máy, một người dùng, khóa PIN.** Không đăng nhập, không phân quyền, không quy trình duyệt. Một kho, NPL có trường vị trí. Không theo dõi giá trị tiền.
-8. **Bảo vệ giá trị cốt lõi.** Bản khách hàng chỉ nhập config (khách hàng, NPL, lưới size, mã hàng, chủng loại, BOM) do bản quản trị tạo. Website không lộ giá và không lộ cách làm cốt lõi.
-
-### 2.5 Không làm (trừ khi chủ dự án yêu cầu)
-
-- Không thêm trường hoặc bước "cho đầy đủ" (nhà cung cấp, người giao, người nhận, số hóa đơn, SL chứng từ…) vào luồng hằng ngày.
-- Không làm báo cáo, biểu đồ trang trí không trả lời được câu hỏi ở 2.1.
-- Không làm bản online, nhiều người dùng, phân quyền, giá vốn.
-- Không build bộ cài khi chưa được yêu cầu.
-
-### 2.6 Câu hỏi kiểm tra trước mỗi thay đổi
-
-1. Thay đổi này giải quyết nỗi đau nào ở 2.1?
-2. Người dùng có phải nhập thêm gì không? Nếu có, hệ thống có tự biết được không?
-3. Số thao tác tăng hay giảm?
-4. Con số này có khớp với màn hình và báo cáo khác không?
-5. Chủ dự án đã yêu cầu hoặc đồng ý chưa?
-
-Nếu câu 1 không trả lời được, hoặc câu 5 là "chưa", thì **không làm**, chỉ đề xuất.
+1. Nhập thành phẩm vượt số NPL đã cấp / từ nguồn khác: **cho nhập kèm lý do**.
+2. Chuyển / trả việc giữa tổ: **có**, qua kho bằng phiếu thu hồi (nhất là việc đã giao gia công, sau thu hồi cho chuyền nội bộ).
+3. Hàng lỗi, hàng khách trả về: **xử lý ngoài phần mềm**.
+4. Nguyên tắc giao diện: **áp dụng linh hoạt**.
+5. Thước đo: **dùng giải pháp hợp lý nhất cho quy trình vận hành trong xưởng may**.

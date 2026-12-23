@@ -378,6 +378,31 @@ Shot(w, "901f_tra_cuu_nhanh");
 QuanLyNPL.App.Screens.SearchScreen.Go(x.Q.Search("DH-0412").First(h => h.Kind == "Đơn hàng")); Pump();
 Expect(w.GetVisualDescendantsTexts().Any(t => t.Contains("DH-0412")), "bấm kết quả → mở màn đơn hàng");
 Go("Cân đối tổ"); Shot(w, "901g_can_doi_to");
+// Thu hồi việc về kho (gia công / chuyền → kho → cấp lại chuyền khác): trả số sản phẩm chưa làm + NPL theo định mức, đơn có lại phần đó để cấp
+{
+    decimal RemAo() => x.Issue.Objects(dh0, IssueScopes.SanXuat).First(ob => ob.Code == "AO_DO").Sizes.First(p => p.Size == "110/56").Remaining;
+    var rem0 = RemAo(); var chi0 = x.Stock.OnHand("CHI");
+    Go(QuanLyNPL.App.Screens.ReturnScreen.ScreenTitle); Pick(All<ComboBox>().First(), "DH-0412");
+    Pick(All<ComboBox>().Last(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("Chuyền may 1"))), "Chuyền may 1");
+    var rc = CellBox("AO_DO", "110/56");
+    Expect(rc is not null && HasTextAny("Thu hồi việc về kho"), "thu hồi việc: lưới chủng loại × size của nơi đã nhận (ô áo đỏ 110/56)");
+    rc!.Text = "10"; Pump();
+    Type("vd. Gia công chậm, chuyển chuyền nội bộ", "Chuyền 1 quá tải, chuyển chuyền 2 làm");
+    rc.BringIntoView(); Pump();
+    Shot(w, "901h_thu_hoi_viec_lap");
+    Click("Tạo phiếu thu hồi nháp");
+    var th = x.Q.Docs("RETURN", dh0).FirstOrDefault(d => d.Status == "DRAFT" && d.Note?.StartsWith("Thu hồi việc") == true);
+    Expect(th is not null && All<TextBox>().Any(t => t.Classes.Contains("recall-actual")) && HasTextAny("Sản phẩm thu hồi"),
+        "thu hồi việc: phiếu nháp điền sẵn NPL theo định mức, sửa được NPL thực trả");
+    Shot(w, "901i_thu_hoi_viec_nhap");
+    Click("Xác nhận");
+    Expect(x.Q.Docs("RETURN", dh0).Any(d => d.Id == th!.Id && d.Status == "CONFIRMED") && RemAo() == rem0 + 10 && x.Stock.OnHand("CHI") > chi0,
+        $"thu hồi việc: xác nhận → đơn có lại 10 áo để cấp ({rem0} → {RemAo()}), NPL vào kho");
+    Expect(x.Q.Docs("RETURN", dh0).Any(d => d.Id == th!.Id) && w.GetVisualDescendantsTexts().Any(t => t == "Thu hồi việc"), "danh sách phiếu ghi loại Thu hồi việc");
+    Shot(w, "901j_thu_hoi_viec_xong");
+    x.Stock.Reverse(th!.Id, "kiểm thử: trả lại như cũ", "HUY-TH");   // hoàn nguyên để các bước sau giữ số liệu cũ
+    Expect(RemAo() == rem0 && x.Stock.OnHand("CHI") == chi0, "hủy phiếu thu hồi: số đã cấp và tồn trở lại như cũ");
+}
 // Gói cấu hình mã hàng: xuất (ký bằng khóa thử) rồi cài
 {
     var (priv, pub) = ConfigService.NewKeyPair();

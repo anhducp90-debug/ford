@@ -385,6 +385,50 @@ public sealed class ReturnScreen : Screen
     public override string Subtitle => "Trả: nơi nhận trả NPL về kho – tăng tồn và giảm lượng đã cấp của ĐÚNG nơi nhận đó. Cấp bổ sung chỉ cần chọn tổ / nơi nhận: Bù thiếu tính vào cân đối; Cấp thêm ngoài định mức (hỏng, mất…) cần lý do + PIN quản lý, được cộng vào quyết toán của tổ nhưng không làm tổ dư / thiếu. Dùng nút \"Nạp phần đang dư / đang thiếu\" để lấy số từ sổ cân đối, không phải gõ lại.";
     long? _order; long? _key; long? _supPlace; SupplementKind _kind = SupplementKind.BuThieu; DocRow? _sel;
     readonly List<LineState> _ret = new(), _sup = new();
+    long? _recPlace; string _recReason = "";
+    readonly Dictionary<string, string> _recCells = new(), _recNpl = new();
+
+    /// <summary>Thu hồi việc về kho: nơi nhận trả số sản phẩm chưa làm + NPL tương ứng; đơn có lại phần đó để cấp cho nơi khác.</summary>
+    Control RecallSheet(long orderId, IReadOnlyList<(long Id, string Name)> places)
+    {
+        if (places.Count == 0) return Ui.Sheet("Thu hồi việc về kho", "Gia công → chuyền nội bộ", "muted", Ui.Hint("Đơn chưa có nơi nhận nào nhận cấp phát (đã xác nhận)."));
+        if (_recPlace is null || places.All(p => p.Id != _recPlace)) _recPlace = places[0].Id;
+        var (types, caps) = X.Issue.RecallCapacity(orderId, _recPlace.Value);
+        var vars = X.Issue.Variants(orderId).Where(v => caps.Keys.Any(k => k.Variant == v.Code)).Select(v => new MatrixRow(v.Code, v.Name, v.QtyPerSet)).ToList();
+        var cap = caps.ToDictionary(kv => (kv.Key.Variant, kv.Key.Size), kv => (kv.Value, kv.Value));
+        var reason = Ui.Input(360, "vd. Gia công chậm, chuyển chuyền nội bộ", _recReason); reason.TextChanged += (_, _) => _recReason = reason.Text ?? "";
+        return Ui.Sheet("Thu hồi việc về kho", "Gia công → chuyền nội bộ", "muted",
+            Ui.Row(Ui.Label("Thu hồi từ"), Ui.Combo(places.Select(p => new Opt<long?>(p.Name, p.Id)), _recPlace, 380, v => { _recPlace = v; _recCells.Clear(); Reload(); })),
+            Ui.Hint("Gõ số sản phẩm CHƯA LÀM mà nơi này trả lại (mỗi ô hiện số còn thu hồi được = đã cấp − đã nộp thành phẩm). " +
+                    "Phần mềm điền sẵn NPL phải trả theo định mức; khi xác nhận NPL vào kho, đơn có lại số sản phẩm đó để cấp cho chuyền khác."),
+            vars.Count == 0 ? Ui.Text("Nơi này không còn sản phẩm nào để thu hồi.", Ui.Muted)
+                : CellMatrix.Input(vars, X.Orders.LoadLines(orderId).Select(l => l.DefaultSize).ToList(), _recCells, cap, quickSets: false),
+            vars.Count == 0 ? null : Ui.Row(Ui.Label("Lý do", true), reason, Ui.Btn("Tạo phiếu thu hồi nháp", () => Ui.Try(() =>
+            {
+                var id = X.Issue.CreateRecall(orderId, _recPlace!.Value, types, CellMatrix.Read(_recCells), X.Q.NextNo("TH"), _recReason);
+                _recCells.Clear(); _recReason = ""; _recNpl.Clear(); _sel = X.Q.Docs(null, orderId).First(d => d.Id == id); Reload();
+            }, "Đã tạo phiếu thu hồi nháp – kiểm tra NPL thực trả rồi bấm Xác nhận."), primary: true)));
+    }
+
+    /// <summary>Phiếu thu hồi nháp: sửa NPL thực trả (mặc định = định mức của số sản phẩm thu hồi).</summary>
+    Control RecallActual(DocRow d)
+    {
+        var lines = X.Q.DocLines(d.Id);
+        var rows = new List<Control> { Ui.Text("Sản phẩm thu hồi: " + X.Issue.RecallText(d.Id), Ui.Navy, true) };
+        foreach (var l in lines)
+        {
+            if (!_recNpl.ContainsKey(l.Material)) _recNpl[l.Material] = Ui.N(l.Qty);
+            var tb = Ui.Input(110, "", _recNpl[l.Material]); tb.Classes.Add("recall-actual"); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
+            var m = l.Material; tb.TextChanged += (_, _) => _recNpl[m] = tb.Text ?? "";
+            rows.Add(Ui.Row(Ui.Text($"{l.Material} – {l.MaterialName}", null, false), Ui.Text($"theo định mức {Ui.N(l.Suggested ?? 0)}", Ui.Muted), Ui.Label("Thực trả"), tb));
+        }
+        rows.Add(Ui.Row(Ui.Btn("Lưu NPL thực trả", () => Ui.Try(() =>
+        {
+            foreach (var (m, v) in _recNpl) X.Issue.SetActual(d.Id, m, Ui.Dec(v, "thực trả " + m));
+            _recNpl.Clear(); Reload();
+        }, "Đã lưu. Trả thiếu so với định mức thì phần còn thiếu hiện là NPL DƯ của nơi đó (phải trả tiếp)."))));
+        return Ui.Col(rows.ToArray());
+    }
 
     public ReturnScreen(long? orderId = null, long? placeId = null, Prefill prefill = Prefill.None, long? docId = null)
     {
@@ -440,12 +484,15 @@ public sealed class ReturnScreen : Screen
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) _kind = k; };
             kindRow.Children.Add(rb);
         }
-        var selCard = _sel is null ? null : Ui.Card($"{DocText.Type(_sel)} {_sel.DocNo} – {_sel.IssuePlace} · {DocText.Status(_sel.Status)}", DocText.PlacesAndPrint(_sel, Reload), DocText.Lines(_sel.Id),
+        var isRecall = _sel is not null && DocText.Type(_sel) == "Thu hồi việc";
+        var selCard = _sel is null ? null : Ui.Card($"{DocText.Type(_sel)} {_sel.DocNo} – {_sel.IssuePlace} · {DocText.Status(_sel.Status)}", DocText.PlacesAndPrint(_sel, Reload),
+                isRecall && _sel.Status == "DRAFT" ? RecallActual(_sel) : DocText.Lines(_sel.Id),
                 _sel.Status != "DRAFT" ? null : Ui.Row(
                     Ui.BtnAsync("Xác nhận", async () =>
                     {
                         if (!await Dialog.Confirm("Xác nhận phiếu", $"Xác nhận {DocText.Type(_sel)} {_sel.DocNo}? Không sửa được sau khi xác nhận.", "Xác nhận")) return;
-                        X.Stock.Confirm(_sel.Id); App.Main.Status("Đã xác nhận phiếu.", "ok"); Reload();
+                        if (isRecall) foreach (var (m, v) in _recNpl) X.Issue.SetActual(_sel.Id, m, Ui.Dec(v, "thực trả " + m));
+                        X.Stock.Confirm(_sel.Id); _recNpl.Clear(); App.Main.Status("Đã xác nhận phiếu.", "ok"); Reload();
                     }, primary: true),
                     Ui.BtnAsync("Hủy phiếu nháp", async () =>
                     {
@@ -491,7 +538,8 @@ public sealed class ReturnScreen : Screen
                     _sup.Clear(); _sel = X.Q.Docs(null, o.Id).First(d => d.Id == id); Reload();
                     App.Main.Status("Đã tạo phiếu cấp bổ sung nháp – kiểm tra rồi bấm Xác nhận.", "ok");
                 }, primary: true))),
-            Ui.Card("Phiếu trả / cấp bổ sung của đơn", Ui.SearchList("return-docs", docs, DocText.OrderCols, d => { if (d is not null && d.Id != _sel?.Id) { _sel = d; Reload(); } }, 240, d => d.Id == _sel?.Id)),
+            RecallSheet(o.Id, supPlaces.Select(p => (p.Id, p.Name)).ToList()),
+            Ui.Card("Phiếu trả / thu hồi / cấp bổ sung của đơn", Ui.SearchList("return-docs", docs, DocText.OrderCols, d => { if (d is not null && d.Id != _sel?.Id) { _sel = d; Reload(); } }, 240, d => d.Id == _sel?.Id)),
             selCard is not null && _sel!.Status != "DRAFT" ? selCard : null);
     }
 }

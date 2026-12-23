@@ -927,4 +927,19 @@ Chủ dự án dùng thử đơn đặt lệch 166 / 167 chiếc giữa chủng 
 - **Phiếu in, màn hình**: khung "Số lượng cấp – chủng loại × size" có cột Tổng, dòng Tổng sản phẩm, dòng bộ; trang chi tiết cắt ghi tổng sản phẩm.
 - **Chi tiết đơn**: bảng chủng loại × size (chiếc) có tổng theo size / chủng loại / cả đơn, dòng số bộ đồng bộ, xuất Excel / PDF; **tiến độ theo ô** từng khâu (đã cấp Tổ cắt / Sản xuất / Đóng gói, đã nhập TP, đã xuất; ghi phần đang ở phiếu nháp); bảng theo nơi nhận (đã cấp, đã nộp TP, còn phải nộp). Lập / điều chỉnh đơn: bảng số chiếc theo chủng loại có dòng Tổng sản phẩm; lưới số bộ ghi "Cộng (bộ)".
 - **Nhập thành phẩm (bản đầy đủ)** – thay quyết định mục 43 "không được nhập vượt": nộp vượt số NPL đã cấp, hoặc nhập từ nơi chưa nhận NPL của đơn (nguồn khác: làm hộ, gia công), **được với lý do + PIN quản lý**; lý do ghi trên phiếu. Chủng loại / size phải thuộc đơn, số chiếc nguyên.
-- Chưa làm (đợt sau): chuyển / trả việc giữa tổ kèm số dư NPL; hàng lỗi / chờ sửa; khách trả hàng; chuyển thành phẩm giữa đơn; tỉ lệ được làm dư theo đơn. Tạm thời chuyển việc: tổ A trả NPL → cấp tổ B (ô vượt có lý do + PIN) → tổ B nộp thành phẩm (vượt có lý do + PIN).
+- Chưa làm (đợt sau): chuyển thành phẩm giữa đơn; tỉ lệ được làm dư theo đơn. Chuyển việc giữa tổ: xem mục 69 (thu hồi việc về kho). Hàng lỗi, khách trả hàng: ngoài phần mềm.
+
+## 69. Kim chỉ nam v2 và thu hồi việc về kho (12/2026)
+
+Chủ dự án chốt: "1. Cho nhập kèm lý do. 2. Có, nhất là việc đã chuyển cho Gia Công nhưng sau thu hồi để chuyền nội bộ sản xuất. Nhớ rằng đây là ứng dụng quản lý KHO. 3. Đúng. 4. Áp dụng linh hoạt. 5. Sử dụng giải pháp hợp lý nhất cho quy trình vận hành trong xưởng may."
+
+- `docs/VAI_TRO_VA_KIM_CHI_NAM.md` thay bằng bản v2 (bối cảnh kho gia công, giá trị cốt lõi, luồng B0–B8, quy tắc R1–R13, ngoại lệ, nguyên tắc làm việc).
+- Nhập thành phẩm vượt số NPL đã cấp / từ nguồn khác: giữ như mục 68 (lý do + PIN, nhật ký).
+- Hàng lỗi, khách trả hàng: xử lý ngoài phần mềm (bỏ khỏi danh sách "đợt sau" của mục 68).
+- **Thu hồi việc về kho** (`IssueService.CreateRecall`, màn Trả NPL & cấp bổ sung › khung "Thu hồi việc về kho"): việc đã cấp chỉ chuyển giữa các nơi bằng thu hồi về kho rồi cấp lại, không chuyển thẳng tổ → tổ.
+  - Phiếu `RETURN` của nơi nhận, ghi chú "Thu hồi việc: <lý do>", số sản phẩm thu hồi lưu ở `issue_qty` với **số âm** (không thêm bảng / cột).
+  - Nhập: nơi trả, số sản phẩm chưa làm theo ô chủng loại × size (mỗi ô hiện số còn thu hồi được = đã cấp − đã thu hồi − đã nộp thành phẩm), lý do. Loại BOM lấy theo các loại nơi đó đã nhận.
+  - NPL điền sẵn = định mức của phần thu hồi, không quá số nơi đó đang giữ; thủ kho sửa "thực trả" ở phiếu nháp.
+  - Xác nhận: NPL vào tồn; sổ cân đối của nơi đó giảm đã nhận và giảm nhu cầu (dòng `demand` âm) → trả chưa đủ thì nơi đó còn dư phải trả; số đã cấp của đơn giảm (đơn có lại phần đó để cấp); nguồn nhập thành phẩm của nơi đó giảm.
+  - Chặn: vượt số đã cấp cho nơi đó; phần đã nộp thành phẩm; thiếu lý do. Hủy phiếu thu hồi bằng phiếu đảo. Hủy phiếu cấp gốc của nơi đã có phiếu thu hồi → phải hủy phiếu thu hồi trước.
+  - Test: `RecallTests` (6 bài), UiSmoke chạy trọn luồng trên giao diện.

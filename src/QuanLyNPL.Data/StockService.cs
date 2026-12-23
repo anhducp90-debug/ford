@@ -69,13 +69,14 @@ public sealed class StockService(SqliteConnection c)
         var isIssue = doc.type == "OUT" && doc.scope is not null && doc.refDoc is null;   // phiếu cấp theo nhu cầu
         var isSupplement = doc.type == "OUT" && doc.scope is not null && doc.refDoc is not null;
         var isReturn = doc.type == "RETURN" && doc.order is not null && doc.scope is not null;
+        var isRecall = isReturn && IssueService.IsRecall(c, docId);   // thu hồi việc: giảm cả nhu cầu (dòng demand âm)
         if (lines.Count == 0) throw new BusinessException("Phiếu rỗng, không thể xác nhận.");
         if (isIssue)
         {
             var missing = lines.Where(l => !l.entered).Select(l => l.code).ToList();
             if (missing.Count > 0) throw new BusinessException("Kho chưa nhập thực cấp cho: " + string.Join(", ", missing) + " (nhập 0 nếu không cấp).");
         }
-        else if (lines.All(l => l.qty == 0)) throw new BusinessException("Phiếu rỗng, không thể xác nhận.");
+        else if (lines.All(l => l.qty == 0) && !isRecall) throw new BusinessException("Phiếu rỗng, không thể xác nhận.");
         var sign = Sign[doc.type];
 
         if (sign < 0)
@@ -100,7 +101,7 @@ public sealed class StockService(SqliteConnection c)
             {
                 var scope = IssueScopes.Ledger(doc.scope!);
                 var net = Math.Max(0m, CarryIssued(doc.order!.Value, l.id, scope, doc.place, tx));
-                if (l.qty <= net) { ledgerLines.Add((l.id, -l.qty, 0m)); continue; }
+                if (l.qty <= net) { ledgerLines.Add((l.id, -l.qty, isRecall ? l.demand : 0m)); continue; }
                 var sub = Db.Query(c, @"SELECT l.subst_of,l.subst_factor FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id
                                         WHERE d.order_id=$o AND d.issue_place_id IS $p AND d.status='CONFIRMED' AND d.cancelled_by IS NULL AND l.material_id=$m AND l.subst_of IS NOT NULL
                                         ORDER BY l.id DESC LIMIT 1", r => (orig: r.GetInt64(0), f: Db.D(r.GetString(1))), tx, ("$o", doc.order), ("$p", doc.place), ("$m", l.id)).FirstOrDefault();
@@ -113,7 +114,7 @@ public sealed class StockService(SqliteConnection c)
                                           AND d.status='CONFIRMED' AND d.cancelled_by IS NULL AND d.reversal_of IS NULL AND l.material_id=$m AND d.id<>$d");
                 if (sub == default || rest > substIssued - substReturned || rest * sub.f > CarryIssued(doc.order!.Value, sub.orig, scope, doc.place, tx))
                     throw new BusinessException($"Trả {l.code} vượt lượng nơi nhận này đã nhận (đã nhận {AuditLog.N(net)}, trả {AuditLog.N(l.qty)}).");
-                if (net > 0) ledgerLines.Add((l.id, -net, 0m));
+                if (net > 0) ledgerLines.Add((l.id, -net, isRecall ? l.demand : 0m));
                 ledgerLines.Add((sub.orig, -rest * sub.f, 0m));
             }
 
@@ -454,6 +455,14 @@ public sealed class StockService(SqliteConnection c)
         if (d.order is long o) OrderService.RequireOpen(c, o);
         var refs = Db.Query(c, "SELECT doc_no FROM stock_doc WHERE ref_doc_id=$i AND status='CONFIRMED' AND cancelled_by IS NULL", r => r.GetString(0), null, ("$i", docId));
         if (refs.Count > 0) throw new BusinessException($"Phiếu {d.no} đã có phiếu xuất bù {string.Join(", ", refs)} – hủy các phiếu bù đó trước.");
+        if (d.type == "OUT" && d.order is long ord0)
+        {
+            // Phiếu cấp của nơi nhận đã có phiếu thu hồi việc: hủy phiếu cấp làm số đã cấp của nơi đó âm → hủy phiếu thu hồi trước.
+            var recalls = Db.Query(c, @"SELECT DISTINCT r.doc_no FROM stock_doc r JOIN issue_qty q ON q.doc_id=r.id JOIN stock_doc s ON s.id=$i
+                                        WHERE r.type='RETURN' AND r.order_id=$o AND r.issue_place_id=s.issue_place_id AND r.cancelled_by IS NULL AND r.reversal_of IS NULL",
+                r => r.GetString(0), null, ("$i", docId), ("$o", ord0));
+            if (recalls.Count > 0) throw new BusinessException($"Nơi nhận của phiếu {d.no} đã có phiếu thu hồi việc {string.Join(", ", recalls)} – hủy phiếu thu hồi trước.");
+        }
         var txns = Db.Query(c, "SELECT t.material_id,m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id WHERE t.doc_id=$d",
             r => (mid: r.GetInt64(0), code: r.GetString(1), q: Db.D(r.GetString(2))), null, ("$d", docId));
         // Đảo phiếu làm GIẢM tồn (hủy nhập / trả / điều chỉnh tăng): không được làm tồn khả dụng âm
