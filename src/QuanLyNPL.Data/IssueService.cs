@@ -17,6 +17,14 @@ public sealed record CutRow(string Material, string MaterialName, string Unit, s
 {
     public string Spec => Dim is not null ? BomQty.Text(PerQty, Dim, DimUnit) : PerQty is not null ? $"{AuditLog.N(PerQty.Value)} {Unit}" : $"{AuditLog.N(PerUsage)} {Unit}";
 }
+/// <summary>Một ô lưới cấp phát: số sản phẩm (chiếc) của chủng loại ở size.</summary>
+public sealed record IssueCell(string Variant, string Size, decimal Qty);
+/// <summary>
+/// Ô lưới cấp phát: số chiếc đơn, còn cấp được (theo các loại BOM đã tích – lấy số còn ít nhất), lý do không cấp được (chủng loại thiếu BOM bắt buộc).
+/// Dòng bộ (BOM khai theo bộ): Variant = "(Bộ)", đơn vị bộ.
+/// </summary>
+public sealed record CellCap(string Variant, string Size, decimal Ordered, decimal Remaining, string? Missing = null);
+
 /// <summary>Chủng loại của đơn (số lượng trên một bộ).</summary>
 public sealed record OrderVariant(string Code, string Name, decimal QtyPerSet);
 /// <summary>Số bộ tối đa còn cấp được ở một size cho tổ hợp loại BOM + chủng loại đã chọn.</summary>
@@ -412,7 +420,19 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var (rows, expErr) = Expand(orderId, types, variants, st);
         errs.AddRange(expErr);
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
+        return WriteIssue(orderId, placeId, types, variants, rows, st, docNo, overReason, null);
+    }
+
+    /// <summary>
+    /// Phần chung của lập / sửa phiếu cấp: kiểm số lượng còn lại từng loại BOM / đối tượng / size (trừ phần của chính phiếu đang sửa),
+    /// tính nhu cầu NPL, ghi phiếu. <paramref name="editDoc"/> có giá trị: ghi đè số lượng + dòng NPL của phiếu nháp đó.
+    /// </summary>
+    long WriteIssue(long orderId, long placeId, IReadOnlyList<string> types, IReadOnlyList<string> variants, List<IssueQtyRow> rows,
+        IReadOnlyList<OrderLine> st, string docNo, string? overReason, long? editDoc)
+    {
+        var errs = new List<string>();
         rows = rows.Where(r => r.Qty != 0).ToList();
+        var own = editDoc is long ed ? DocQuantities(ed).GroupBy(r => (r.Type, r.Object, r.Size)).ToDictionary(g => g.Key, g => g.Sum(r => r.Qty)) : new();
         foreach (var t in rows.Select(r => r.Type).Distinct())
         {
             var objs = Objects(orderId, t).ToDictionary(o => o.Code);
@@ -420,7 +440,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             {
                 var ob = objs[q.Object];
                 var sp = ob.Sizes.First(x => x.Size == q.Size);
-                if (q.Qty > sp.Remaining && string.IsNullOrWhiteSpace(overReason))
+                if (q.Qty > sp.Remaining + own.GetValueOrDefault((t, q.Object, q.Size)) && string.IsNullOrWhiteSpace(overReason))
                     errs.Add($"{IssueScopes.Label(t)} – {ob.Label} size {q.Size}: cấp {AuditLog.N(q.Qty)} vượt số lượng còn lại {AuditLog.N(sp.Remaining)} (đơn {AuditLog.N(sp.Ordered)}, đã cấp {AuditLog.N(sp.Issued)}, đang nháp {AuditLog.N(sp.Draft)}).");
             }
         }
@@ -440,35 +460,188 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
                 r => r.GetString(0), null, ("$o", orderId), ("$p", placeId), ("$s", L))
             .Where(m => !demand.ContainsKey(m) && stock.CarryClosing(orderId, cat.MaterialId(m), L, placeId) < 0).ToList();
         var codes = demand.Keys.Union(owed).OrderBy(x => x, StringComparer.Ordinal).ToList();
-        if (rows.Count == 0 && owed.Count == 0) throw new BusinessException("Chưa nhập số bộ cấp.");
+        if (rows.Count == 0 && owed.Count == 0) throw new BusinessException("Chưa nhập số lượng cấp.");
         var mats = codes.ToDictionary(k => k, cat.MaterialId);
         var units = new Queries(c).Materials().Where(m => mats.ContainsKey(m.Code)).ToDictionary(m => m.Code, m => m.Unit);
         var scope = IssueScopes.Join(types);
 
         using var tx = Db.Begin(c, deferred: false);
         var over = string.IsNullOrWhiteSpace(overReason) ? null : overReason.Trim();
+        if (editDoc is long eid)
+        {   // sửa số lượng phiếu nháp: thay số lượng, dòng NPL theo định mức tính lại (giữ dòng NPL thay thế); thực cấp đặt lại = đề xuất ở màn hình
+            Db.Exec(c, "DELETE FROM issue_qty WHERE doc_id=$d", tx, ("$d", eid));
+            Db.Exec(c, "DELETE FROM issue_set WHERE doc_id=$d", tx, ("$d", eid));
+            Db.Exec(c, "DELETE FROM stock_doc_line WHERE doc_id=$d AND subst_of IS NULL", tx, ("$d", eid));
+            Db.Exec(c, "UPDATE stock_doc SET scope=$s, issue_variants=$v, over_reason=COALESCE($ov,over_reason) WHERE id=$d", tx,
+                ("$s", scope), ("$v", string.Join(",", variants)), ("$ov", over), ("$d", eid));
+            if (over is not null) AuditLog.Write(c, "stock_doc", "Cấp vượt đơn", docNo, null, "Cho phép cấp vượt số lượng đơn", over, null, tx);
+            WriteLines(eid, tx);
+            AuditLog.Write(c, "stock_doc", "Sửa số lượng phiếu nháp", docNo, null, CellsText(rows), null, eid, tx);
+            tx.Commit();
+            return eid;
+        }
         var id = Db.Insert(c, @"INSERT INTO stock_doc(type,doc_no,order_id,scope,issue_place_id,to_place_id,issue_variants,created_at,customer_id,over_reason)
                                 VALUES('OUT',$n,$o,$s,$p,$p,$v,$d,(SELECT customer_id FROM ""order"" WHERE id=$o),$ov)", tx,
             ("$n", docNo), ("$o", orderId), ("$s", scope), ("$p", placeId), ("$v", string.Join(",", variants)), ("$d", Db.Date(DateTime.Now)), ("$ov", over));
         if (over is not null) AuditLog.Write(c, "stock_doc", "Cấp vượt đơn", docNo, null, "Cho phép cấp vượt số lượng đơn", over, null, tx);
-        foreach (var x in st)
-            Db.Exec(c, "INSERT INTO issue_set(doc_id,size_code,qty) VALUES($d,$s,$q)", tx, ("$d", id), ("$s", x.DefaultSize), ("$q", Db.D(x.Sets)));
-        foreach (var q in rows)
-            Db.Exec(c, "INSERT INTO issue_qty(doc_id,bom_type,object,size_code,qty) VALUES($d,$t,$o,$s,$q)", tx, ("$d", id), ("$t", q.Type), ("$o", q.Object), ("$s", q.Size), ("$q", Db.D(q.Qty)));
-        foreach (var code in codes)
-        {
-            var mid = mats[code];
-            var period = demand.GetValueOrDefault(code);
-            var suggested = NplUnits.Suggest(Math.Max(0m, period - stock.CarryClosing(orderId, mid, L, placeId, tx)), units[code]);
-            Db.Exec(c, "INSERT INTO stock_doc_line(doc_id,material_id,qty,qty_suggested,demand,entered) VALUES($d,$m,'0',$s,$p,0)", tx,
-                ("$d", id), ("$m", mid), ("$s", Db.D(suggested)), ("$p", Db.D(period)));
-        }
+        WriteLines(id, tx);
         AuditLog.Write(c, "stock_doc", "Lập phiếu nháp", docNo, null,
             $"Cấp phát · {Db.Scalar(c, "SELECT name FROM place WHERE id=$p", tx, ("$p", placeId))} · {IssueScopes.Label(scope)} · chủng loại {string.Join(",", variants)} · " +
-            string.Join("; ", st.Select(x => $"{x.DefaultSize}: {AuditLog.N(x.Sets)} bộ")), null, id, tx);
+            (st.Count > 0 ? string.Join("; ", st.Select(x => $"{x.DefaultSize}: {AuditLog.N(x.Sets)} bộ")) + " · " : "") + CellsText(rows), null, id, tx);
         tx.Commit();
         return id;
+
+        void WriteLines(long docId, Microsoft.Data.Sqlite.SqliteTransaction t)
+        {
+            foreach (var x in st.Where(x => x.Sets > 0))
+                Db.Exec(c, "INSERT INTO issue_set(doc_id,size_code,qty) VALUES($d,$s,$q)", t, ("$d", docId), ("$s", x.DefaultSize), ("$q", Db.D(x.Sets)));
+            foreach (var q in rows)
+                Db.Exec(c, "INSERT INTO issue_qty(doc_id,bom_type,object,size_code,qty) VALUES($d,$t,$o,$s,$q)", t, ("$d", docId), ("$t", q.Type), ("$o", q.Object), ("$s", q.Size), ("$q", Db.D(q.Qty)));
+            foreach (var code in codes)
+            {
+                var mid = mats[code];
+                var period = demand.GetValueOrDefault(code);
+                var suggested = NplUnits.Suggest(Math.Max(0m, period - stock.CarryClosing(orderId, mid, L, placeId, t)), units[code]);
+                Db.Exec(c, "INSERT INTO stock_doc_line(doc_id,material_id,qty,qty_suggested,demand,entered) VALUES($d,$m,'0',$s,$p,0)", t,
+                    ("$d", docId), ("$m", mid), ("$s", Db.D(suggested)), ("$p", Db.D(period)));
+            }
+        }
     }
+
+    /// <summary>"AO 110/56: 100; QUAN 120/60: 50" – số lượng phiếu theo chủng loại × size (nhật ký).</summary>
+    static string CellsText(IEnumerable<IssueQtyRow> rows) =>
+        string.Join("; ", rows.GroupBy(r => (r.Object, r.Size)).Select(g => $"{g.Key.Object} {g.Key.Size}: {AuditLog.N(g.Max(r => r.Qty))}"));
+
+    // ---------------- Cấp theo ô chủng loại × size ----------------
+
+    /// <summary>
+    /// Lưới cấp phát cho các loại BOM đã tích: mỗi chủng loại × size số chiếc đơn và còn cấp được (lấy số còn ít nhất giữa các loại BOM
+    /// có BOM cho chủng loại đó); chủng loại thiếu BOM loại bắt buộc (Sản xuất) có <see cref="CellCap.Missing"/>.
+    /// Loại BOM khai theo bộ (Đóng gói) có thêm dòng bộ theo size.
+    /// </summary>
+    public (List<CellCap> Cells, List<CellCap> Sets, List<string> Errors) CellCapacity(long orderId, IReadOnlyList<string> types)
+    {
+        var errs = new List<string>();
+        if (types.Count == 0) return (new(), new(), new() { "Chọn ít nhất một loại BOM (Tổ cắt / Sản xuất / Đóng gói)." });
+        foreach (var t in types) IssueScopes.Require(t);
+        var snap = orders.LoadSnapshot(orderId); var bt = BomTypes(snap); var lines = orders.LoadLines(orderId);
+        var objs = types.Distinct().ToDictionary(t => t, t => Objects(orderId, t).ToDictionary(o => o.Code));
+        var boms = types.Distinct().ToDictionary(t => t, t => TypeBoms(snap, bt, t));
+        var cells = new List<CellCap>();
+        foreach (var v in snap.Variants)
+        {
+            var cover = types.Where(t => boms[t].Any(b => !b.PerSet && (b.ScopeVariant == v.Code || b.ScopeVariant is null))).ToList();
+            var lack = types.Where(t => !IssueScopes.Optional(t) && !boms[t].Any(b => b.PerSet) && !cover.Contains(t)).ToList();
+            if (cover.Count == 0 && lack.Count == 0) continue;                                  // chỉ loại BOM theo bộ / không bắt buộc: không có ô chủng loại
+            var missing = lack.Count == 0 ? null : $"Chủng loại {v.Code} chưa có BOM {string.Join(", ", lack.Select(IssueScopes.Label))} hiệu lực cho đơn.";
+            foreach (var l in lines)
+            {
+                var ordered = l.PiecesOf(v.Code, v.QtyPerSet);
+                var rem = cover.Count == 0 ? 0m : cover.Min(t => objs[t].TryGetValue(v.Code, out var ob) ? ob.Sizes.First(s => s.Size == l.DefaultSize).Remaining : 0m);
+                cells.Add(new CellCap(v.Code, l.DefaultSize, ordered, rem, missing));
+            }
+        }
+        var setTypes = types.Where(t => boms[t].Any(b => b.PerSet)).ToList();
+        var sets = setTypes.Count == 0 ? new List<CellCap>() : lines.Select(l => new CellCap(IssueScopes.SetObject, l.DefaultSize, l.Sets,
+            setTypes.Min(t => objs[t].TryGetValue(IssueScopes.SetObject, out var ob) ? ob.Sizes.First(s => s.Size == l.DefaultSize).Remaining : 0m))).ToList();
+        if (cells.Count == 0 && sets.Count == 0)
+            errs.Add($"Đơn không có BOM {string.Join(" / ", types.Select(IssueScopes.Label))} – tích loại BOM khác.");
+        return (cells, sets, errs);
+    }
+
+    /// <summary>
+    /// Dựng số lượng phiếu từ lưới: mỗi ô chủng loại × size → mỗi loại BOM có BOM cho chủng loại đó; loại khai theo bộ lấy dòng bộ
+    /// (<paramref name="setRow"/>; null = tự tính số bộ đồng bộ của các ô). Chủng loại thiếu BOM loại bắt buộc: chặn.
+    /// </summary>
+    (List<IssueQtyRow> rows, List<string> variants, List<OrderLine> sets, List<string> errs) FromCells(long orderId, IReadOnlyList<string> types,
+        IReadOnlyList<IssueCell> cells, IReadOnlyList<OrderLine>? setRow)
+    {
+        var errs = new List<string>(); var rows = new List<IssueQtyRow>();
+        var snap = orders.LoadSnapshot(orderId); var bt = BomTypes(snap); var lines = orders.LoadLines(orderId);
+        if (types.Count == 0) errs.Add("Chọn ít nhất một loại BOM (Tổ cắt / Sản xuất / Đóng gói).");
+        foreach (var t in types) IssueScopes.Require(t);
+        var cs = cells.Where(x => x.Qty != 0).ToList();
+        if (cs.Any(x => x.Qty < 0) || (setRow ?? Array.Empty<OrderLine>()).Any(x => x.Sets < 0)) errs.Add("Số lượng không được âm.");
+        if (cs.Any(x => x.Qty != Math.Floor(x.Qty))) errs.Add("Số sản phẩm phải là số nguyên.");
+        foreach (var x in cs.Where(x => snap.Variants.All(v => v.Code != x.Variant))) errs.Add($"Chủng loại {x.Variant} không thuộc đơn.");
+        foreach (var x in cs.Select(x => x.Size).Concat((setRow ?? Array.Empty<OrderLine>()).Select(x => x.DefaultSize)).Distinct().Where(sz => lines.All(l => l.DefaultSize != sz)))
+            errs.Add($"Size {x} không có trong đơn.");
+        if (cs.GroupBy(x => (x.Variant, x.Size)).Any(g => g.Count() > 1)) errs.Add("Trùng ô chủng loại × size.");
+        if (errs.Count > 0) return (rows, new(), new(), errs);
+        var qty = cs.ToDictionary(x => (x.Variant, x.Size), x => x.Qty);
+        // số bộ đồng bộ của các ô theo size: min(chiếc ÷ SL/bộ) các chủng loại có đặt ở size đó
+        var autoSets = lines.ToDictionary(l => l.DefaultSize, l =>
+        {
+            var vs = snap.Variants.Where(v => l.PiecesOf(v.Code, v.QtyPerSet) > 0).ToList();
+            return vs.Count == 0 ? 0m : vs.Min(v => Math.Floor(qty.GetValueOrDefault((v.Code, l.DefaultSize)) / v.QtyPerSet));
+        });
+        var setBy = setRow?.ToDictionary(x => x.DefaultSize, x => x.Sets);
+        var setsOut = lines.Select(l => new OrderLine(l.DefaultSize, setBy is null ? autoSets[l.DefaultSize] : setBy.GetValueOrDefault(l.DefaultSize))).Where(x => x.Sets > 0).ToList();
+        foreach (var t in IssueScopes.Types.Where(types.Contains))
+        {
+            var boms = TypeBoms(snap, bt, t);
+            if (boms.Any(b => b.PerSet)) rows.AddRange(setsOut.Select(x => new IssueQtyRow(t, IssueScopes.SetObject, x.DefaultSize, x.Sets)));
+            foreach (var g in cs.GroupBy(x => x.Variant))
+                if (boms.Any(b => !b.PerSet && (b.ScopeVariant == g.Key || b.ScopeVariant is null)))
+                    rows.AddRange(g.Select(x => new IssueQtyRow(t, g.Key, x.Size, x.Qty)));
+                else if (!boms.Any(b => b.PerSet) && !IssueScopes.Optional(t))
+                    errs.Add($"Chủng loại {g.Key} chưa có BOM {IssueScopes.Label(t)} hiệu lực cho đơn: khai báo BOM (rồi cập nhật cấu hình đơn) hoặc bỏ số lượng của chủng loại này.");
+        }
+        if (errs.Count == 0 && rows.Count == 0)
+            errs.Add(cs.Count == 0 && setsOut.Count == 0 ? "Chưa nhập số lượng cấp." : $"Đơn không có BOM {string.Join(" / ", types.Select(IssueScopes.Label))} cho các ô đã nhập.");
+        var variants = snap.Variants.Select(v => v.Code).Where(v => cs.Any(x => x.Variant == v)).ToList();
+        if (variants.Count == 0 && rows.Any(r => r.Object == IssueScopes.SetObject)) variants = snap.Variants.Select(v => v.Code).ToList();   // chỉ cấp theo bộ = cả bộ
+        return (rows, variants, setsOut, errs);
+    }
+
+    /// <summary>Phiếu cấp nháp theo ô chủng loại × size (số chiếc) + dòng bộ cho BOM khai theo bộ (null = tự tính).</summary>
+    public long CreateIssueDraftCells(long orderId, long placeId, IReadOnlyList<string> types, IReadOnlyList<IssueCell> cells, IReadOnlyList<OrderLine>? setRow,
+        string docNo, string? overReason = null)
+    {
+        OrderService.RequireOpen(c, orderId);
+        RequireReceiver(placeId);
+        var drafts = Convert.ToInt32(Db.Scalar(c, "SELECT COUNT(*) FROM stock_doc WHERE order_id=$o AND issue_place_id=$p AND type='OUT' AND status='DRAFT' AND ref_doc_id IS NULL AND scope IS NOT NULL",
+            null, ("$o", orderId), ("$p", placeId)));
+        if (drafts > 0) throw new BusinessException("Nơi nhận này đã có phiếu cấp nháp chưa xác nhận – sửa số lượng trên phiếu nháp đó.");
+        var (rows, variants, sets, errs) = FromCells(orderId, types, cells, setRow);
+        if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
+        return WriteIssue(orderId, placeId, types, variants, rows, sets, docNo, overReason, null);
+    }
+
+    /// <summary>Sửa số lượng (ô chủng loại × size, dòng bộ) của phiếu cấp nháp: kiểm lại phần còn lại (trừ phần của chính phiếu), tính lại NPL.</summary>
+    public void UpdateIssueDraftCells(long docId, IReadOnlyList<IssueCell> cells, IReadOnlyList<OrderLine>? setRow, string? overReason = null)
+    {
+        var d = Db.Query(c, "SELECT order_id,issue_place_id,status,doc_no,scope FROM stock_doc WHERE id=$i AND type='OUT' AND scope IS NOT NULL AND ref_doc_id IS NULL",
+            r => (o: r.GetInt64(0), p: r.GetInt64(1), st: r.GetString(2), no: r.GetString(3), scope: r.GetString(4)), null, ("$i", docId)).SingleOrDefault();
+        if (d == default) throw new BusinessException("Không phải phiếu cấp phát.");
+        if (d.st != "DRAFT") throw new BusinessException("Chỉ sửa số lượng phiếu nháp.");
+        OrderService.RequireOpen(c, d.o);
+        var types = IssueScopes.Split(d.scope);
+        var (rows, variants, sets, errs) = FromCells(d.o, types, cells, setRow);
+        if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
+        WriteIssue(d.o, d.p, types, variants, rows, sets, d.no, overReason, docId);
+    }
+
+    /// <summary>Lập + xác nhận ngay phiếu cấp theo ô (thực cấp = đề xuất).</summary>
+    public long IssueNowCells(long orderId, long placeId, IReadOnlyList<string> types, IReadOnlyList<IssueCell> cells, IReadOnlyList<OrderLine>? setRow,
+        string docNo, string? overReason = null, Action<long>? beforeConfirm = null)
+    {
+        var id = CreateIssueDraftCells(orderId, placeId, types, cells, setRow, docNo, overReason);
+        SaveProfile(placeId, types, IssueScopes.Split(Db.Scalar(c, "SELECT issue_variants FROM stock_doc WHERE id=$i", null, ("$i", id)) as string ?? ""));
+        FillActualFromSuggested(id);
+        beforeConfirm?.Invoke(id);
+        try { stock.Confirm(id); }
+        catch (BusinessException ex) { throw new BusinessException($"Đã lập phiếu nháp {docNo} nhưng chưa xác nhận được: {ex.Message}\nSửa thực cấp trên phiếu nháp rồi xác nhận."); }
+        return id;
+    }
+
+    /// <summary>
+    /// Số lượng phiếu cấp theo ô chủng loại × size (chiếc; lấy số lớn nhất giữa các loại BOM của phiếu – cùng một số sản phẩm)
+    /// và dòng bộ ("(Bộ)", số bộ của BOM khai theo bộ). Màn hình, phiếu in dùng để hiện khung số lượng.
+    /// </summary>
+    public static List<IssueCell> DocCells(SqliteConnection c, long docId) =>
+        Db.Query(c, "SELECT object,size_code,qty FROM issue_qty WHERE doc_id=$d ORDER BY id", r => (o: r.GetString(0), s: r.GetString(1), q: Db.D(r.GetString(2))), null, ("$d", docId))
+            .GroupBy(x => (x.o, x.s)).Select(g => new IssueCell(g.Key.o, g.Key.s, g.Max(x => x.q))).ToList();
 
     void RequireReceiver(long placeId)
     {
