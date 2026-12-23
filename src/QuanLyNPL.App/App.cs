@@ -62,17 +62,27 @@ public sealed class App : Application
     {
         try
         {
-            X = new Ctx(dir, vault);
-            QuanLyNPL.Data.MachineLock.Check(X.C);   // bản Khách hàng: dữ liệu của máy khác → chỉ xem
-            X.AutoBackup();
-            try { X.Issue.ReconcileAllOnce(); } catch (Exception ex) { Log.Error("ReconcileOverOrder", ex); }
-            try { QuanLyNPL.Data.IntegrityService.Refresh(X.C); } catch (Exception ex) { Log.Error("Integrity", ex); }
+            X = OpenData(dir, vault);
             Main = new MainWindow();
             desktop.MainWindow = Main;
             desktop.ShutdownRequested += (_, _) => { X.TryExternalBackup(); X.C.Dispose(); };
             if (show) Main.Show();
         }
         catch (Exception ex) { StartFailed(desktop, ex); if (show) desktop.MainWindow?.Show(); }
+    }
+
+    /// <summary>
+    /// Mở dữ liệu đúng như khi khởi động phần mềm: nâng cấp cấu trúc (sao lưu trước), kiểm tra khóa máy, sao lưu tự động,
+    /// đối chiếu cấp vượt đơn, tự kiểm tra toàn vẹn số liệu. Kiểm thử nâng cấp dữ liệu cũ dùng chính hàm này.
+    /// </summary>
+    public static Ctx OpenData(string dir, QuanLyNPL.Data.DataVault? vault)
+    {
+        var x = new Ctx(dir, vault);
+        QuanLyNPL.Data.MachineLock.Check(x.C);   // bản Khách hàng: dữ liệu của máy khác → chỉ xem
+        x.AutoBackup();
+        try { x.Issue.ReconcileAllOnce(); } catch (Exception ex) { Log.Error("ReconcileOverOrder", ex); }
+        try { QuanLyNPL.Data.IntegrityService.Refresh(x.C); } catch (Exception ex) { Log.Error("Integrity", ex); }
+        return x;
     }
 
     static void StartFailed(IClassicDesktopStyleApplicationLifetime desktop, Exception ex)

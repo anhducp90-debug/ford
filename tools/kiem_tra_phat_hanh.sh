@@ -10,6 +10,8 @@
 #      lưới an toàn (lỗi bất ngờ không làm tắt phần mềm, màn lỗi mở lại được), nhật ký lỗi phải trống
 #   4. UiTrial: dùng thử như người dùng thật từ máy trống, nhật ký lỗi phải trống
 #   5. AuditRun: đối chiếu số liệu tính tay
+#   6. Nâng cấp dữ liệu cũ: mở dữ liệu do 20 mức cấu trúc đã phát hành tạo ra (tests/fixtures/nang_cap) bằng bản mới –
+#      bản Quản trị và bản Khách hàng (mã hóa theo máy): nâng cấp đủ, không mất dòng, toàn vẹn, sao lưu trước, đi dạo mọi màn
 set -u
 cd "$(dirname "$0")/.."
 export PATH=/opt/dotnet:$PATH DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
@@ -17,7 +19,7 @@ OUT="${1:-$(mktemp -d -t kiem_tra_phat_hanh_XXXX)}"
 mkdir -p "$OUT"
 FAIL=0
 RESULT=()
-EXPECTED=15   # số bước phải chạy; thiếu bước nào (script hỏng, bị ngắt) cũng là KHÔNG ĐẠT
+EXPECTED=16   # số bước phải chạy; thiếu bước nào (script hỏng, bị ngắt) cũng là KHÔNG ĐẠT
 
 step() {   # step "tên" lệnh… – ghi nhật ký vào $OUT/<số>.log
   local name="$1"; shift
@@ -51,6 +53,8 @@ step "UiSmoke 1366×768 (+ đi dạo 3 bản)" ui_smoke 1366x768
 step "UiSmoke 1440×900"                ui_smoke 1440x900
 step "UiTrial (dùng thử từ máy trống)" dotnet run -c Release --no-build --project tools/UiTrial -- "$OUT/trial"
 step "AuditRun (đối chiếu số liệu)"    timeout 900 dotnet run -c Release --no-build --project tools/AuditRun
+step "Nâng cấp dữ liệu cũ (20 mức cấu trúc)" env QLNPL_UPGRADE_DIR="$PWD/tests/fixtures/nang_cap" QLNPL_SMOKE_SIZE=1366x768 \
+                                       timeout 3500 dotnet run -c Release --no-build --project tools/UiSmoke -- "$OUT/nang_cap"
 
 echo
 echo "================ TỔNG KẾT ================"

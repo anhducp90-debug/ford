@@ -67,13 +67,19 @@ public static class MachineLock
     public static IDisposable Unlock() { Interlocked.Increment(ref _open); return new Scope(Features.Unlock()); }
     sealed class Scope(IDisposable f) : IDisposable { bool _done; public void Dispose() { if (!_done) { _done = true; Interlocked.Decrement(ref _open); f.Dispose(); } } }
 
-    /// <summary>Chặn câu lệnh ghi khi chỉ xem (trừ thiết lập giao diện trong app_setting, PRAGMA, VACUUM sao lưu).</summary>
+    /// <summary>
+    /// Chặn câu lệnh ghi khi chỉ xem (trừ thiết lập giao diện trong app_setting, PRAGMA, VACUUM sao lưu, nhật ký thao tác).
+    /// Nhật ký thao tác (audit_log) luôn ghi được: thao tác nghiệp vụ bị chặn đã dừng trước khi ghi nhật ký; còn sao lưu,
+    /// đổi thiết lập giao diện, in lại phiếu… vẫn chạy được ở chế độ chỉ xem và cần ghi nhật ký (12/2026: thiếu điều này
+    /// làm sao lưu tự động không tạo được bản sao và đổi tỉ lệ hiển thị báo lỗi khi chỉ xem).
+    /// </summary>
     internal static void Guard(string sql)
     {
         if (!ViewOnly || _open > 0) return;
         var s = sql.TrimStart();
         if (s.StartsWith("PRAGMA", StringComparison.OrdinalIgnoreCase) || s.StartsWith("VACUUM", StringComparison.OrdinalIgnoreCase) ||
-            s.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) || s.Contains("app_setting", StringComparison.OrdinalIgnoreCase)) return;
+            s.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) || s.Contains("app_setting", StringComparison.OrdinalIgnoreCase) ||
+            s.StartsWith("INSERT INTO audit_log", StringComparison.OrdinalIgnoreCase)) return;
         throw new BusinessException("Đang ở chế độ CHỈ XEM: " + Reason + "\nGửi Mã máy (Hệ thống › Gói cấu hình mã hàng) cho nhà cung cấp để nhận gói cấp cho máy này.");
     }
 }

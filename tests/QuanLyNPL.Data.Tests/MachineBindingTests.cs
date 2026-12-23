@@ -136,4 +136,33 @@ public class MachineBindingTests
             Assert.False(MachineLock.ViewOnly);                                                            // máy mới cài: bình thường
         });
     }
+
+    /// <summary>
+    /// Lỗi tìm ra khi kiểm tra nâng cấp dữ liệu cũ (12/2026): ở chế độ chỉ xem, ghi nhật ký thao tác bị chặn nên
+    /// (1) sao lưu (tự động khi mở phần mềm, sao lưu tay) KHÔNG tạo được bản sao, (2) đổi tỉ lệ hiển thị báo lỗi.
+    /// Chỉ xem vẫn phải chặn ghi nghiệp vụ, nhưng sao lưu và thiết lập giao diện phải chạy được.
+    /// </summary>
+    [Fact]
+    public void ViewOnly_StillBacksUp_AndSavesUiSettings_ButBlocksBusinessWrites()
+    {
+        using var f = new Fixture();   // có mã hàng nhưng không có gói cấp cho máy này → chỉ xem
+        var dir = Path.Combine(Path.GetTempPath(), $"qlnpl_vo_{Guid.NewGuid():N}");
+        try
+        {
+            As(A, () =>
+            {
+                MachineLock.Check(f.C, Trust);
+                Assert.True(MachineLock.ViewOnly);
+                var bak = Path.Combine(dir, "TuDong_test.db");
+                new BackupService(f.C).Backup(bak);                                                        // (1) sao lưu được
+                Assert.True(File.Exists(bak));
+                var co = new CompanyInfo(f.C);
+                co.UiScale = "125";                                                                       // (2) thiết lập giao diện được
+                Assert.Equal("125", co.UiScale);
+                Assert.Contains("CHỈ XEM", Assert.Throws<BusinessException>(() =>                            // nghiệp vụ vẫn bị chặn
+                    f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 10m) })).Message);
+            });
+        }
+        finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); try { Directory.Delete(dir, true); } catch { } }
+    }
 }

@@ -5,7 +5,7 @@ Ba lớp, lớp sau đỡ lớp trước:
 
 ## Lớp 1 – Chặn lỗi trước khi phát hành (bắt buộc)
 Chạy **`tools/kiem_tra_phat_hanh.sh`** trước MỖI lần đóng gói. Một bước không đạt = **không đóng gói**.
-Script tự kiểm: đủ 15 bước đã chạy và đều đạt (thiếu bước, script hỏng hay bị ngắt cũng là KHÔNG ĐẠT).
+Script tự kiểm: đủ 16 bước đã chạy và đều đạt (thiếu bước, script hỏng hay bị ngắt cũng là KHÔNG ĐẠT).
 
 | Bước | Bắt được gì |
 |---|---|
@@ -18,8 +18,17 @@ Script tự kiểm: đủ 15 bước đã chạy và đều đạt (thiếu bư�
 | ↳ Lưới an toàn | nút lỗi không làm tắt phần mềm; màn lỗi có nút Mở lại màn hình và mở lại được |
 | UiTrial | dùng thử như người thật từ máy trống; nhật ký lỗi phải trống |
 | AuditRun (122 mục) | đối chiếu số liệu tính tay giữa các màn / báo cáo |
+| **Nâng cấp dữ liệu cũ** (20 tệp mẫu × 2 bản) | mở dữ liệu do từng mức cấu trúc đã phát hành tạo ra (1.2.0 → 2.21.1) bằng bản mới, đúng đường khởi động thật (`App.OpenData`): nâng cấp đủ, có sao lưu trước nâng cấp, không mất dòng nào, SQLite toàn vẹn, không khóa ngoại hỏng, tự kiểm tra số liệu không lỗi, mở khóa PIN cũ, đi dạo mọi màn – cả bản Quản trị và bản Khách hàng (mã hóa tệp cũ theo máy) |
 
 Đã thử cố ý đưa lại lỗi 12/2026: cổng báo KHÔNG ĐẠT ở 3 chỗ độc lập (bài chuyển thẻ, đi dạo, nhật ký lỗi).
+
+### Dữ liệu mẫu nâng cấp (`tests/fixtures/nang_cap`)
+Mỗi tệp là dữ liệu do UiSmoke **của chính bản đã phát hành** tạo ra (dữ liệu thử, không có dữ liệu khách thật), một tệp cho mỗi mức cấu trúc.
+Phát hành bản có **thêm migration** → sau khi phát hành chạy `tools/nang_cap/tao_du_lieu_mau.sh <commit> <phiên bản>` và commit tệp mới.
+
+Lần chạy đầu (12/2026) tìm ra 2 lỗi thật ở chế độ **chỉ xem** (dữ liệu chép sang máy khác), đã sửa và có test:
+- Sao lưu (tự động khi mở phần mềm, sao lưu tay) **không tạo được bản sao** vì ghi nhật ký thao tác bị chặn.
+- Đổi tỉ lệ hiển thị báo lỗi (bản cũ chưa có lưới an toàn: tắt phần mềm).
 
 ## Lớp 2 – Khách vẫn làm tiếp được khi có lỗi lọt qua
 - Mọi nút (`Ui.Btn`) và mọi thao tác giao diện khác (chọn danh sách, gõ ô…) có lưới bắt lỗi: lỗi bất ngờ → hộp thoại báo,

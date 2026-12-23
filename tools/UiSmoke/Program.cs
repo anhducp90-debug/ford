@@ -60,6 +60,57 @@ Dialog.AutoAnswer = true;
 void Go(string title) { for (var m = 0; m < MainWindow.Modules.Length; m++) for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++) if (MainWindow.Modules[m].Items[i].Title == title) { w.Navigate(m, i); Pump(); return; } throw new Exception("Không có màn " + title); }
 IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<T>();
 void Click(string text, int nth = 0) { var b = All<Button>().Where(b => (b.Content as string) == text).ElementAtOrDefault(nth) ?? throw new Exception("Không thấy nút: " + text); b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); }
+
+// ---- Chế độ KIỂM TRA NÂNG CẤP: mở dữ liệu do các bản đã phát hành tạo ra (tests/fixtures/nang_cap) bằng bản mới ----
+if (Environment.GetEnvironmentVariable("QLNPL_UPGRADE_DIR") is { Length: > 0 } upDir)
+{
+    var latest = Schema.Migrations.Length;
+    var fixtures = Directory.GetFiles(upDir, "*.db.gz").OrderBy(f => f).ToList();
+    Expect(fixtures.Count > 0, $"nâng cấp: có {fixtures.Count} tệp dữ liệu mẫu");
+    long Count(SqliteConnection c, string t) => Convert.ToInt64(Db.Scalar(c, $"SELECT COUNT(*) FROM \"{t}\""));
+    foreach (var gz in fixtures)
+    {
+        var tag = Path.GetFileName(gz).Replace(".db.gz", "");
+        foreach (var customer in new[] { false, true })
+        {
+            var ed = customer ? "bản Khách hàng (mã hóa theo máy)" : "bản Quản trị";
+            var dir = Path.Combine(Path.GetTempPath(), "qlnpl_upg_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+            var db = Path.Combine(dir, "data.db");
+            using (var gi = new System.IO.Compression.GZipStream(File.OpenRead(gz), System.IO.Compression.CompressionMode.Decompress)) using (var fo = File.Create(db)) gi.CopyTo(fo);
+            int oldVer; Dictionary<string, long> before;
+            using (var c0 = Db.Connect(db, null))
+            {
+                oldVer = Convert.ToInt32(Db.Scalar(c0, "PRAGMA user_version"));
+                before = Db.Query(c0, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'", r => r.GetString(0)).ToDictionary(t => t, t => Count(c0, t));
+            }
+            SqliteConnection.ClearAllPools();
+            Edition.IsLite = false; Edition.IsAdmin = !customer; Edition.Apply(); MachineLock.Reset();
+            var logAt = logErrors.Count;
+            try { x = App.OpenData(dir, customer ? DataVault.Prepare(dir, MachineIdentity.Current) : null); App.X = x; }
+            catch (Exception ex) { Expect(false, $"nâng cấp {tag} – {ed}: mở được dữ liệu cũ (v{oldVer}) | {ex.GetType().Name}: {ex.Message}"); continue; }
+            var ver = Convert.ToInt32(Db.Scalar(x.C, "PRAGMA user_version"));
+            var integ = string.Join(";", Db.Query(x.C, "PRAGMA integrity_check", r => r.GetString(0)));
+            var fk = Db.Query(x.C, "PRAGMA foreign_key_check", r => r.GetString(0)).Count;
+            var lost = before.Where(kv => Count(x.C, kv.Key) < kv.Value).Select(kv => $"{kv.Key} {kv.Value}→{Count(x.C, kv.Key)}").ToList();
+            var bad = (IntegrityService.LastResult ?? new()).Where(i => i.Level == "Lỗi").Select(i => i.Message).ToList();
+            var backedUp = oldVer >= latest || (Directory.Exists(Path.Combine(dir, "backups")) && Directory.GetFiles(Path.Combine(dir, "backups"), "TruocNangCap_*").Length > 0);
+            Expect(ver == latest && integ == "ok" && fk == 0 && lost.Count == 0 && bad.Count == 0 && backedUp && logErrors.Count == logAt,
+                $"nâng cấp {tag} – {ed}: v{oldVer} → v{ver}/{latest}, toàn vẹn {integ}, khóa ngoại hỏng {fk}, " +
+                $"mất dòng [{string.Join(", ", lost)}], lỗi số liệu [{string.Join("; ", bad.Take(3))}], sao lưu trước nâng cấp {(backedUp ? "có" : "KHÔNG")}" +
+                (logErrors.Count > logAt ? $", nhật ký lỗi: {logErrors[^1]}" : ""));
+            w = new MainWindow { Width = size[0], Height = size[1] }; App.Main = w; w.Show(); Pump();
+            if (!x.Pin.HasPin) x.Pin.SetPin("1234");
+            Expect(w.TryUnlock("1234"), $"nâng cấp {tag} – {ed}: mở khóa bằng PIN cũ");
+            Pump();
+            Crawl($"nâng cấp {tag} – {ed}");
+            w.Close(); x.C.Dispose(); SqliteConnection.ClearAllPools(); MachineLock.Reset();
+        }
+    }
+    Console.WriteLine(logErrors.Count == 0 ? "NHẬT KÝ LỖI: trống" : $"NHẬT KÝ LỖI: {logErrors.Count} lỗi bất ngờ");
+    errors.AddRange(logErrors.Distinct().Select(e => "NHẬT KÝ LỖI: " + e));
+    Console.WriteLine(errors.Count == 0 ? "KHÔNG CÓ LỖI" : "LỖI:\n" + string.Join("\n", errors));
+    return errors.Count == 0 ? 0 : 1;
+}
 TextBox Box(string watermark, int nth = 0) => All<TextBox>().Where(t => t.Watermark == watermark).ElementAt(nth);
 void Type(string watermark, string text, int nth = 0) { Box(watermark, nth).Text = text; Pump(); }
 void Pick(ComboBox cb, string startsWith) { cb.SelectedItem = cb.Items.Cast<object>().First(o => o.ToString()!.StartsWith(startsWith)); Pump(); }
