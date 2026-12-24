@@ -41,20 +41,15 @@ public sealed class DashboardService(SqliteConnection c, StockService stock)
         var inP = inTx.Where(t => t.at >= from && t.at < toEx && unitIds.Contains(t.mid)).Sum(t => t.q);
         var outP = -outTx.Where(t => t.at >= from && t.at < toEx && unitIds.Contains(t.mid)).Sum(t => t.q);
 
-        // Ngưỡng tồn: sắp hết theo khả dụng (tồn − giữ kho − phiếu xuất nháp), vượt tối đa theo tồn thực tế
-        var held = Db.Query(c, $@"SELECT l.material_id,{StockService.HeldQty} FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id WHERE d.type='OUT' AND d.status='DRAFT'
-                                  UNION ALL SELECT material_id,qty FROM reservation WHERE active=1", r => (mid: r.GetInt64(0), q: Db.D(r.GetString(1))))
-            .GroupBy(x => x.mid).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
-        int low = 0, outOfStock = 0, over = 0, none = 0;
-        foreach (var m in mats)
-        {
-            var lv = ReportService.Level(OH(m.id) - held.GetValueOrDefault(m.id), OH(m.id), m.min, m.max);
-            if (lv == "Sắp hết") low++; else if (lv == "Hết hàng") outOfStock++; else if (lv == "Vượt tối đa") over++; else if (lv == "") none++;
-        }
-        // Chậm luân chuyển: còn tồn, không xuất trong SlowDays ngày (chưa xuất bao giờ: tính từ lần nhập đầu)
-        var lastOut = outTx.GroupBy(t => t.mid).ToDictionary(g => g.Key, g => g.Max(t => t.at));
-        var firstTx = txns.GroupBy(t => t.mid).ToDictionary(g => g.Key, g => g.Min(t => t.at));
-        var slow = mats.Count(m => OH(m.id) > 0 && (lastOut.TryGetValue(m.id, out var lo) ? lo : firstTx.GetValueOrDefault(m.id, today)) < today.AddDays(-f.SlowDays));
+        // Ngưỡng tồn và tồn lâu ngày: đếm đúng các dòng của báo cáo mà ô cảnh báo mở ra (Hàng sắp hết, Tồn vượt tối đa, Tồn lâu ngày) – một nguồn số liệu
+        var rep = new ReportService(c, new OrderService(c), stock);
+        var rf = new ReportFilter(CustomerId: f.CustomerId, Group: f.Group, SlowDays: f.SlowDays);
+        var lowT = rep.LowStock(rf);
+        var outOfStock = lowT.Rows.Count(r => (string?)lowT.Val(r, "Mức tồn") == "Hết hàng");
+        var low = lowT.Rows.Count - outOfStock;
+        var over = rep.OverStock(rf).Rows.Count;
+        var slow = rep.SlowMoving(rf).Rows.Count;
+        var none = mats.Count(m => m.min is null && m.max is null);   // chưa đặt ngưỡng tồn
 
         // Việc chờ xử lý
         var drafts = Db.Query(c, "SELECT type,COUNT(*) FROM stock_doc WHERE status='DRAFT' AND ($k IS NULL OR customer_id=$k) GROUP BY type", r => (t: r.GetString(0), n: r.GetInt32(1)), null, ("$k", f.CustomerId));

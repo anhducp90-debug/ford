@@ -99,12 +99,12 @@ public sealed class ReportLibraryScreen : Screen
         }),
         ("Tổ / chuyền", new[] {
             ("Cân đối tổ", "Đã cấp – nhu cầu – dư / thiếu từng nơi nhận"),
-            ("Tiến độ cấp phát theo size", "Đã cấp bao nhiêu bộ mỗi size, mỗi nơi"),
-            ("Hao hụt vượt định mức", "Cấp vượt định mức theo tổ, theo đơn"),
+            ("Tiến độ cấp phát theo size", "Đơn – đã cấp – còn lại theo loại BOM, chủng loại, size"),
+            ("Hao hụt vượt định mức", "Cấp thêm ngoài định mức (hỏng, mất…) theo tổ, đơn"),
             ("Cân đối cấp phát", "Sổ dư / thiếu chuyển giữa các phiếu cấp"),
         }),
         ("Đơn hàng", new[] {
-            ("Đáp ứng đơn hàng", "Đơn nào đủ / thiếu NPL, thiếu bao nhiêu"),
+            ("Đáp ứng đơn hàng", "Đơn nào thiếu NPL, thiếu bao nhiêu, may được tối đa mấy bộ"),
             ("Nhu cầu theo đơn", "NPL cần cho từng đơn theo BOM"),
             ("Số bộ tối đa sản xuất được", "Với tồn hiện tại may được tối đa bao nhiêu bộ"),
             ("Định mức một bộ", "Lượng NPL cho một bộ theo size"),
@@ -114,8 +114,8 @@ public sealed class ReportLibraryScreen : Screen
             ("Tiến độ đóng gói", "Đã nhập, đã đóng, đã xuất từng đơn"),
         }),
         ("Hệ thống", new[] {
-            ("Lịch sử cấu hình", "Các lần cài / cập nhật gói cấu hình"),
-            ("Nhật ký thay đổi", "Ai sửa gì, lúc nào"),
+            ("Lịch sử cấu hình", "Các lần điều chỉnh đơn: lý do, BOM áp dụng"),
+            ("Nhật ký thay đổi", "Sửa gì, lúc nào, lý do"),
         }),
     };
 

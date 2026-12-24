@@ -42,7 +42,8 @@ public sealed class ReportScreen : Screen
         "card" => "Thẻ kho của một mã NPL: tồn đầu kỳ, từng phiếu nhập/xuất trong kỳ với tồn sau mỗi giao dịch, cộng phát sinh và tồn cuối kỳ.",
         "short" => "Cân đối = Đã cấp cho đơn + Tồn thực tế − Giữ cho đơn khác − Nhu cầu: dương là thừa, âm là thiếu. Các cột bên phải tự cân: Tồn thực tế = Đã nhập − Đã cấp cho đơn − Cấp thêm ngoài ĐM − Xuất khác / điều chỉnh. Tồn khả dụng = Tồn thực tế − Giữ cho đơn (phiếu cấp nháp) − Giữ cho đơn khác.",
         "settle" => "Theo nơi nhận / loại BOM / mã NPL: nhu cầu (định mức × số lượng đã cấp), đã cấp, cấp thêm ngoài định mức (hỏng, mất…), trả/chuyển đi, số dư (dư – thiếu – đủ).",
-        "progress" => "Theo loại BOM / chủng loại / size: số lượng đơn, đã cấp, đang nháp, còn lại – kiểm soát tổng số lượng cấp không vượt đơn hàng.",
+        "progress" => "Theo loại BOM / chủng loại / size: số lượng đơn, đã cấp, đang nháp, còn lại (chủng loại tính chiếc, \"Cả bộ\" tính bộ) – kiểm soát tổng số lượng cấp không vượt đơn hàng. Lọc một loại BOM để có dòng tổng.",
+        "fulfil" => "Mỗi đơn đang mở: đủ / thiếu NPL, mã thiếu kèm số lượng thiếu (để báo khách giao bù), hạn giao, số bộ may được tối đa với NPL đã cấp + tồn khả dụng (cùng công thức màn Số bộ tối đa).",
         "loss" => "Phần cấp thêm ngoài định mức (hỏng, mất…) theo đơn / nơi nhận / mã NPL, so với nhu cầu theo định mức đã cấp, kèm lý do.",
         "max" => "Theo cơ cấu size của đơn: số bộ tối đa = tổng số bộ × min(tồn khả dụng / nhu cầu) của mọi mã NPL. Riêng từng size: số bộ tối đa nếu chỉ sản xuất size đó (các size không cộng với nhau).",
         _ => ""

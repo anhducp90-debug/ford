@@ -15,6 +15,11 @@ public sealed record ReportTable(string Title, IReadOnlyList<string> Filters, IR
     /// <summary>Đơn / khách hàng của báo cáo (để lưu tệp xuất vào đúng thư mục khách hàng › mã hàng › đơn).</summary>
     public long? OrderId { get; init; }
     public long? CustomerId { get; init; }
+    /// <summary>
+    /// Các cột mà mọi dòng phải cùng một giá trị thì mới có dòng Cộng (mặc định: ĐVT – không cộng lẫn m / cái / cuộn).
+    /// Vd. tiến độ cấp: ĐVT + Loại BOM (không cộng bộ với chiếc, không cộng Tổ cắt với Sản xuất); báo cáo phiếu: + Trạng thái (không cộng nháp / đã hủy vào số đã nhập).
+    /// </summary>
+    public IReadOnlyList<string>? TotalKeys { get; init; }
     /// <summary>Giá trị ô theo tên cột (không phụ thuộc vị trí cột).</summary>
     public object? Val(object?[] row, string header) { var i = Headers.ToList().IndexOf(header); return i < 0 ? throw new ArgumentException("Không có cột " + header) : row[i]; }
 }
@@ -151,11 +156,13 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     {
         var q = new Queries(c);
         var rows = new List<(DateTime at, object?[] r)>();
-        string NplType(DocRow d) => d.Kind == TransferService.Kind ? "Chuyển NPL" : d.Type switch
+        string BaseType(DocRow d) => d.Kind == TransferService.Kind ? (d.Type == "IN" ? "Nhận NPL từ khách hàng khác" : "Chuyển NPL sang khách hàng khác") : d.Type switch
         {
-            "IN" => "Nhập NPL", "RETURN" => "Trả về kho", "ADJUST_UP" or "ADJUST_DOWN" => "Điều chỉnh tồn",
+            "IN" => "Nhập NPL", "RETURN" => d.Note?.StartsWith("Thu hồi việc") == true ? "Thu hồi việc về kho" : "Trả về kho", "ADJUST_UP" or "ADJUST_DOWN" => "Điều chỉnh tồn",
             _ => d.Scope is not null && d.RefDocId is null ? "Cấp phát" : d.RefDocId is not null ? "Cấp bổ sung" : "Xuất khác"
         };
+        // Phiếu đảo (hủy phiếu đã xác nhận) giữ loại của phiếu gốc: ghi rõ là hủy, không đếm thành một phiếu nhập / xuất mới
+        string NplType(DocRow d) => d.Kind == StockService.ReversalKind ? "Hủy phiếu " + BaseType(d).ToLowerInvariant() : BaseType(d);
         foreach (var d in q.Docs())
         {
             var draft = d.Status == "DRAFT";
@@ -185,11 +192,17 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
                 f.cancelled ? "Đã hủy" : "Đã xác nhận", f.cust, f.order, content }));
         }
         var list = rows.OrderBy(x => x.at).Select(x => x.r).ToList();
-        int N(string kho, string loai) => list.Count(r => (string)r[0]! == kho && ((string)r[2]!).StartsWith(loai) && (string)r[4]! != "Nháp – chưa xác nhận");
+        // Đếm phiếu còn hiệu lực: đã xác nhận, chưa bị hủy, không phải phiếu đảo; phiếu hủy đếm riêng
+        bool Live(object?[] r) => (string)r[4]! == "Đã xác nhận" && !((string)r[2]!).StartsWith("Hủy phiếu");
+        // nhận NPL chuyển từ khách hàng khác là một lần nhập (như cột Nhập của Nhập – xuất – tồn)
+        bool IsIn(object?[] r) => ((string)r[2]!).StartsWith("Nhập") || ((string)r[2]!).StartsWith("Nhận");
+        int N(string kho, string loai) => list.Count(r => (string)r[0]! == kho && Live(r) && (loai == "Nhập" ? IsIn(r) : ((string)r[2]!).StartsWith(loai)));
         var drafts = list.Count(r => (string)r[4]! == "Nháp – chưa xác nhận");
+        // hủy trong ngày: phiếu đảo NPL lập hôm nay + phiếu thành phẩm đã hủy (thành phẩm hủy không có phiếu đảo)
+        var cancelled = list.Count(r => (string)r[0]! == "NPL" ? ((string)r[2]!).StartsWith("Hủy phiếu") : (string)r[4]! == "Đã hủy");
         return new ReportTable($"Báo cáo ngày {day:dd/MM/yyyy}",
-            new[] { $"NPL: {N("NPL", "Nhập")} phiếu nhập, {list.Count(r => (string)r[0]! == "NPL" && (string)r[4]! != "Nháp – chưa xác nhận" && !((string)r[2]!).StartsWith("Nhập"))} phiếu xuất / trả / điều chỉnh · " +
-                    $"Thành phẩm: {N("Thành phẩm", "Nhập")} phiếu nhập, {N("Thành phẩm", "Xuất")} phiếu xuất · {drafts} phiếu NPL nháp còn treo" },
+            new[] { $"NPL: {N("NPL", "Nhập")} phiếu nhập, {list.Count(r => (string)r[0]! == "NPL" && Live(r) && !IsIn(r))} phiếu xuất / trả / điều chỉnh · " +
+                    $"Thành phẩm: {N("Thành phẩm", "Nhập")} phiếu nhập, {N("Thành phẩm", "Xuất")} phiếu xuất · {drafts} phiếu NPL nháp còn treo" + (cancelled > 0 ? $" · {cancelled} phiếu hủy trong ngày" : "") },
             new[] { "Kho", "Giờ", "Loại phiếu", "Số phiếu", "Trạng thái", "Khách hàng", "Đơn hàng", "Nội dung" }, list) with { Signers = Signatures.Report };
     }
 
@@ -428,7 +441,10 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         return parts.Count == 0 ? "" : "Thiếu NPL " + string.Join(" · ", parts);
     }
 
-    /// <summary>Đáp ứng đơn hàng: mỗi đơn mở một dòng, kèm danh sách mã thiếu.</summary>
+    /// <summary>
+    /// Đáp ứng đơn hàng: mỗi đơn mở một dòng – trạng thái, mã thiếu kèm số lượng thiếu (để báo khách giao bù), hạn giao, số bộ đơn
+    /// và số bộ làm được tối đa với NPL hiện có (cùng công thức màn Số bộ tối đa).
+    /// </summary>
     public ReportTable Fulfillment(ReportFilter? f = null)
     {
         f ??= new();
@@ -436,19 +452,27 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         using var scope = stock.ReadScope();
         foreach (var o in OpenOrders(f))
         {
-            string status, missing = "";
+            string status, missing = ""; decimal? max = null;
+            var total = orders.LoadLines(o.id).Sum(l => l.Sets);
             try
             {
-                var r = stock.CheckOrder(o.id, orders);
+                var d = orders.CalculateDemand(o.id);
+                var r = stock.CheckOrder(o.id, d);
                 status = StatusText(r.Status);
-                missing = string.Join(", ", r.Lines.Where(l => !l.Incomplete && l.Shortage > 0).Select(l => l.MaterialCode))
-                    + (r.Lines.Any(l => l.Incomplete) ? (r.Lines.Any(l => !l.Incomplete && l.Shortage > 0) ? " · " : "") + "chưa đủ dữ liệu: " + string.Join(", ", r.Lines.Where(l => l.Incomplete).Select(l => l.MaterialCode)) : "");
+                var shortL = r.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList();
+                missing = string.Join(", ", shortL.Select(l => $"{l.MaterialCode} {AuditLog.N(l.Shortage)} {MatUnit(l.MaterialCode)}"))
+                    + (r.Lines.Any(l => l.Incomplete) ? (shortL.Count > 0 ? " · " : "") + "chưa đủ dữ liệu: " + string.Join(", ", r.Lines.Where(l => l.Incomplete).Select(l => l.MaterialCode)) : "");
+                if (d.IsComplete)
+                {
+                    var pos = stock.Positions(o.id, d.Sources.Select(x => x.MaterialCode).Distinct()).ToDictionary(p => p.MaterialCode);
+                    max = MaxSetsSummaryOf(d, total, pos).MaxSets;
+                }
             }
             catch (BusinessException) { status = StatusText(FulfillStatus.Incomplete); }   // chỉ lỗi nghiệp vụ (thiếu BOM…) mới thành "chưa đủ dữ liệu"; lỗi hệ thống không bị che
             if (f.OnlyShortage && status != "THIẾU NPL") continue;
-            rows.Add(new object?[] { o.no, o.cust, o.prod, FDate(o.date), status, missing });
+            rows.Add(new object?[] { o.no, o.cust, o.prod, FDate(o.date), status, missing, o.due, total, max });
         }
-        return new("Đáp ứng đơn hàng", Describe(f), new[] { "Số đơn", "Khách hàng", "Mã hàng", "Ngày đặt", "Trạng thái", "Mã NPL thiếu" }, rows);
+        return new("Đáp ứng đơn hàng", Describe(f), new[] { "Số đơn", "Khách hàng", "Mã hàng", "Ngày đặt", "Trạng thái", "Mã NPL thiếu", "Hạn giao", "Số bộ đơn", "Làm được tối đa (bộ)" }, rows);
     }
 
     /// <summary>Lịch sử giao dịch kho theo mã NPL / kỳ / đơn / khách hàng: mọi biến động tồn đã xác nhận, kèm nơi xuất, nơi nhận, phạm vi, ghi chú.</summary>
@@ -456,8 +480,9 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     {
         var from = f.From ?? DateTime.MinValue; var toEx = EndOfDay(f.To) ?? DateTime.MaxValue;
         var rows = Txns(f.MaterialCode, f.OrderId, f.CustomerId).Where(t => t.At >= from && t.At < toEx)
-            .Select(t => new object?[] { t.At.ToString("dd/MM/yyyy HH:mm"), t.DocNo, t.TypeText, t.Customer, t.Material, t.Qty, t.Order, t.ScopeText, t.FromPlace, t.ToPlace, t.Note }).ToList();
-        return new("Lịch sử giao dịch", Describe(f), new[] { "Thời gian", "Số phiếu", "Loại", "Khách hàng", "Mã NPL", "Số lượng (±)", "Đơn", "Loại BOM", "Nơi xuất", "Nơi nhận", "Ghi chú" }, rows);
+            .Select(t => new object?[] { t.At.ToString("dd/MM/yyyy HH:mm"), t.DocNo, t.TypeText, t.Customer, t.Material, t.Qty, t.Unit, t.Order, t.ScopeText, t.FromPlace, t.ToPlace, t.Note }).ToList();
+        // Có ĐVT: dòng Cộng chỉ hiện khi các dòng cùng một đơn vị (không cộng m với cuộn)
+        return new("Lịch sử giao dịch", Describe(f), new[] { "Thời gian", "Số phiếu", "Loại", "Khách hàng", "Mã NPL", "Số lượng (±)", "ĐVT", "Đơn", "Loại BOM", "Nơi xuất", "Nơi nhận", "Ghi chú" }, rows);
     }
 
     /// <summary>
@@ -522,10 +547,13 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     public ReportTable IssueProgress(long orderId)
     {
         var rows = new IssueService(c, orders, stock).Progress(orderId)
-            .Select(p => new object?[] { IssueScopes.Label(p.Type), p.Obj.Label, p.P.Size, p.P.Ordered, p.P.Issued, p.P.Draft, p.P.Remaining,
+            .Select(p => new object?[] { IssueScopes.Label(p.Type), p.Obj.Label, p.P.Size, p.Obj.Code == IssueScopes.SetObject ? "bộ" : "chiếc", p.P.Ordered, p.P.Issued, p.P.Draft, p.P.Remaining,
                 p.P.Remaining < 0 ? "Vượt đơn" : p.P.Remaining == 0 ? (p.P.Draft > 0 ? "Đủ (còn phiếu nháp)" : "Đã cấp đủ") : p.P.Issued + p.P.Draft == 0 ? "Chưa cấp" : "Đang cấp" }).ToList();
-        return new("Tiến độ cấp phát theo size", Describe(new ReportFilter(OrderId: orderId)),
-            new[] { "Loại BOM", "Chủng loại", "Size", "Số lượng đơn", "Đã cấp", "Đang nháp", "Còn lại", "Trạng thái" }, rows);
+        var f = Describe(new ReportFilter(OrderId: orderId));
+        f.Add("Chủng loại tính theo chiếc (sản phẩm), \"Cả bộ\" tính theo bộ; mỗi loại BOM theo dõi riêng – dòng Cộng chỉ có khi lọc một loại BOM, một ĐVT");
+        // Không cộng bộ với chiếc, không cộng Tổ cắt với Sản xuất (cùng một sản phẩm được đếm hai lần)
+        return new ReportTable("Tiến độ cấp phát theo size", f,
+            new[] { "Loại BOM", "Chủng loại", "Size", "ĐVT", "Số lượng đơn", "Đã cấp", "Đang nháp", "Còn lại", "Trạng thái" }, rows) with { TotalKeys = new[] { "ĐVT", "Loại BOM" } };
     }
 
     /// <summary>Hao hụt vượt định mức (cấp thêm ngoài định mức: hỏng, mất…) theo đơn / nơi nhận / mã NPL, so với nhu cầu theo định mức.</summary>
@@ -557,19 +585,19 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         return new("Nhật ký thay đổi", filters, new[] { "Thời gian", "Nhóm", "Thao tác", "Đối tượng", "Trước", "Sau", "Lý do / ghi chú" }, rows);
     }
 
-    sealed record Txn(DateTime At, string DocNo, string TypeText, string Customer, string Material, decimal Qty, string Order, string ScopeText, string FromPlace, string ToPlace, string? Note);
+    sealed record Txn(DateTime At, string DocNo, string TypeText, string Customer, string Material, decimal Qty, string Order, string ScopeText, string FromPlace, string ToPlace, string? Note, string Unit);
 
     List<Txn> Txns(string? material, long? orderId, long? customerId) =>
         Db.Query(c, @"SELECT t.created_at,d.doc_no,d.type,COALESCE(d.kind,''),d.ref_doc_id,d.scope,COALESCE(k.code,''),m.code,t.qty_signed,COALESCE(o.order_no,''),
-                             COALESCE(pf.name,''),COALESCE(pt.name,''),d.note,COALESCE(d.sub_kind,'')
+                             COALESCE(pf.name,''),COALESCE(pt.name,''),d.note,COALESCE(d.sub_kind,''),m.unit
                       FROM stock_txn t JOIN stock_doc d ON d.id=t.doc_id JOIN material m ON m.id=t.material_id
                       LEFT JOIN ""order"" o ON o.id=d.order_id LEFT JOIN customer k ON k.id=d.customer_id
                       LEFT JOIN place pf ON pf.id=d.from_place_id LEFT JOIN place pt ON pt.id=d.to_place_id
                       WHERE ($m IS NULL OR m.code=$m) AND ($o IS NULL OR d.order_id=$o) AND ($k IS NULL OR m.customer_id=$k) ORDER BY t.created_at, t.id",
-            r => new Txn(Db.Date(r.GetString(0)), r.GetString(1), TypeText(r.GetString(2), !r.IsDBNull(4), r.GetString(3), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(13)),
+            r => new Txn(Db.Date(r.GetString(0)), r.GetString(1), RecallText(TypeText(r.GetString(2), !r.IsDBNull(4), r.GetString(3), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(13)), r.GetString(2), r.IsDBNull(12) ? null : r.GetString(12)),
                 r.GetString(6), r.GetString(7), Db.D(r.GetString(8)), r.GetString(9),
                 IssueScopes.Label(r.IsDBNull(5) ? null : r.GetString(5)),
-                r.GetString(10), r.GetString(11), r.IsDBNull(12) ? null : r.GetString(12)),
+                r.GetString(10), r.GetString(11), r.IsDBNull(12) ? null : r.GetString(12), r.GetString(14)),
             null, ("$m", material), ("$o", orderId), ("$k", customerId));
 
 
@@ -585,18 +613,24 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
 
     string MatName(string code) => (string)Db.Scalar(c, "SELECT name FROM material WHERE code=$c", null, ("$c", code))!;
 
-    List<(long id, string no, string cust, string prod, DateTime date)> OpenOrders(ReportFilter f) =>
-        Db.Query(c, @"SELECT o.id,o.order_no,cu.code,p.code,o.order_date FROM ""order"" o JOIN customer cu ON cu.id=o.customer_id JOIN product p ON p.id=o.product_id
+    List<(long id, string no, string cust, string prod, DateTime date, DateTime? due)> OpenOrders(ReportFilter f) =>
+        Db.Query(c, @"SELECT o.id,o.order_no,cu.code,p.code,o.order_date,o.due_date FROM ""order"" o JOIN customer cu ON cu.id=o.customer_id JOIN product p ON p.id=o.product_id
                       WHERE o.status='OPEN' AND ($c IS NULL OR o.customer_id=$c) AND ($p IS NULL OR o.product_id=$p) AND ($o IS NULL OR o.id=$o) ORDER BY o.id",
-            r => (r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), Db.Date(r.GetString(4))), null,
+            r => (r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), Db.Date(r.GetString(4)), r.IsDBNull(5) ? (DateTime?)null : Db.Date(r.GetString(5))), null,
             ("$c", f.CustomerId), ("$p", f.ProductId), ("$o", f.OrderId))
           .Where(o => (f.From is null || o.Item5 >= f.From) && (f.To is null || o.Item5 < EndOfDay(f.To))).ToList();
+
+    /// <summary>Nhãn phiếu tồn đầu kỳ (khởi tạo) trong danh sách giao dịch – khác nhãn dòng tổng hợp "Tồn đầu kỳ" của thẻ kho, để dòng này vẫn được cộng.</summary>
+    public const string OpeningText = "Tồn đầu kỳ (khởi tạo)";
+
+    /// <summary>Phiếu trả là thu hồi việc về kho (ghi chú "Thu hồi việc: …") thì ghi rõ, không lẫn với trả NPL dư.</summary>
+    static string RecallText(string text, string type, string? note) => type == "RETURN" && note?.StartsWith("Thu hồi việc") == true ? text.Replace("Trả", "Thu hồi việc") : text;
 
     public static string StatusText(FulfillStatus s) => s switch { FulfillStatus.Enough => "ĐỦ NPL", FulfillStatus.Short => "THIẾU NPL", _ => "CHƯA ĐỦ DỮ LIỆU" };
 
     static string TypeText(string t, bool bu, string kind = "", string? scope = null, string sub = "") => kind == StockService.ReversalKind ? "Hủy phiếu (" + TypeText(t, bu, "", scope, sub).ToLowerInvariant() + ")"
         : kind == TransferService.Kind ? (t == "OUT" ? "Chuyển sang khách hàng khác" : "Nhận từ khách hàng khác") : t switch
     {
-        "IN" => sub == StockService.OpeningKind ? "Tồn đầu kỳ" : "Nhập", "OUT" when StockService.OtherOutKinds.Any(k => k.Code == sub) => "Xuất khác – " + StockService.OtherOutLabel(sub), "OUT" => bu ? (sub == "BU_HAO_HUT" ? "Cấp thêm ngoài định mức" : "Xuất bù thiếu") : scope is not null ? "Xuất cấp phát" : "Xuất", "RETURN" => "Trả", "ADJUST_UP" => "Điều chỉnh tăng", "ADJUST_DOWN" => "Điều chỉnh giảm", _ => t
+        "IN" => sub == StockService.OpeningKind ? OpeningText : "Nhập", "OUT" when StockService.OtherOutKinds.Any(k => k.Code == sub) => "Xuất khác – " + StockService.OtherOutLabel(sub), "OUT" => bu ? (sub == "BU_HAO_HUT" ? "Cấp thêm ngoài định mức" : "Xuất bù thiếu") : scope is not null ? "Xuất cấp phát" : "Xuất", "RETURN" => "Trả", "ADJUST_UP" => "Điều chỉnh tăng", "ADJUST_DOWN" => "Điều chỉnh giảm", _ => t
     };
 }

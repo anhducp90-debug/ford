@@ -299,17 +299,8 @@ public sealed class FilterGrid
         }
         if (_totals)
         {
-            // Bỏ dòng tổng hợp sẵn của báo cáo (Tồn đầu kỳ, Cộng phát sinh…) và cột tồn lũy kế; chỉ cộng khi cùng một ĐVT
-            var data = rows.Where(r => !r.C.Any(x => x is not null && (x.StartsWith("Cộng", StringComparison.Ordinal) || x == "Tồn đầu kỳ"))).ToList();
-            var unitCol = _headers.ToList().FindIndex(h => h == "ĐVT");
-            var units = unitCol < 0 ? new List<string>() : data.Select(r => r.C[unitCol]).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct().ToList();
-            // Không cộng cột tồn lũy kế, tỷ lệ %, số bộ tối đa (mỗi dòng là một giới hạn riêng, cộng lại vô nghĩa)
-            var cols = _numeric.Where(c => _headers[c] != "Tồn" && !_headers[c].Contains('%') && !_headers[c].Contains("tối đa", StringComparison.OrdinalIgnoreCase)).OrderBy(c => c).ToList();
-            if (data.Count < 2 || cols.Count == 0) _sum.Text = "";
-            else if (units.Count > 1) _sum.Text = $"Tổng: các dòng đang hiện có {units.Count} ĐVT khác nhau – lọc cột ĐVT (hoặc một mã NPL) để xem tổng.";
-            else
-                _sum.Text = $"Tổng {data.Count} dòng đang hiện{(units.Count == 1 ? $" ({units[0]})" : "")} – " +
-                    string.Join(" · ", cols.Select(c => $"{_headers[c]}: {AuditLog.N(data.Select(r => Num(r.C[c])).Where(v => v is not null).Sum(v => v!.Value))}"));
+            // Cùng quy tắc với dòng Cộng của tệp xuất (ReportExporter): bỏ dòng tổng hợp sẵn, cột tồn lũy kế / % / tối đa / số ngày; không cộng lẫn ĐVT (hoặc cột khóa của báo cáo)
+            _sum.Text = _export is null ? "" : ReportExporter.TotalText(_export(rows));
             _sum.IsVisible = _sum.Text.Length > 0;
         }
     }

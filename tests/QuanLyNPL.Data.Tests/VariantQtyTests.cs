@@ -86,7 +86,7 @@ public class VariantQtyTests
         fg.Receive(o, f.Place("TO1"), new[] { new FgLineInput("AO", A, 120), new FgLineInput("QUAN", A, 100) }, "N1");
         Assert.Equal(100m, fg.SizeStock(o).Single().Synced);                                         // đồng bộ = 100 bộ, 20 áo lẻ
         var sbv = fg.StockByVariant(o); var row = sbv.Rows.Single(r => (string)sbv.Val(r, "Chủng loại")! == "AO");
-        Assert.Equal((120m, 120m), ((decimal)sbv.Val(row, "Số lượng đơn")!, (decimal)sbv.Val(row, "Đã nhập")!));
+        Assert.Equal((120m, 120m), ((decimal)sbv.Val(row, "Số lượng đơn (chiếc)")!, (decimal)sbv.Val(row, "Đã nhập (chiếc)")!));
     }
 }
 
