@@ -291,6 +291,41 @@ var closeErr = false; try { x.Issue.CloseOrder(o1); } catch (Exception e) { clos
 Console.WriteLine("  Đóng đơn DH1: " + (closeErr ? mClose2 : "ĐÃ ĐÓNG"));
 Ok(!closeErr || !mClose2.Contains("dư"), "phần vượt đã trả kho / điều chuyển → đóng đơn không còn bị chặn vì dư", mClose2);
 
+// ---------- B11: thu hồi việc về kho (gia công → chuyền nội bộ) ----------
+H("B11. Thu hồi việc về kho: gia công nộp 8 áo, thu hồi phần chưa làm, cấp lại cho chuyền nội bộ");
+var gcp = places.Add("GC", "Xưởng gia công", PlaceKind.CaHai);
+var o3 = x.Orders.CreateOrder(prod, "DH3", DateTime.Today.AddDays(-2), new[] { new OrderLine("S", 20) }, DateTime.Today.AddDays(30));
+x.Stock.Confirm(Receipt("NK5", ("NUT", 200), ("CHI", 10)));
+var nut0 = x.Stock.OnHand("NUT");
+var pxg = Try(() => x.Issue.IssueNowCells(o3, gcp, SX, new[] { new IssueCell("AO", "S", 20), new IssueCell("QUAN", "S", 20) }, null, "PX-GC"), out var eGc);
+Ok(eGc is null && Eq(x.Stock.OnHand("NUT"), nut0 - 120), "cấp Sản xuất cho gia công 20 áo + 20 quần: NUT = 20×5 + 20×1 = 120", eGc ?? $"{nut0 - x.Stock.OnHand("NUT")}");
+var fgs = new FinishedGoodsService(x.C, x.Orders, x.Issue);
+fgs.Receive(o3, gcp, new[] { new FgLineInput("AO", "S", 8) }, "NTP-GC1");
+var th = Try(() => x.Issue.CreateRecall(o3, gcp, SX, new[] { new IssueCell("AO", "S", 12), new IssueCell("QUAN", "S", 20) }, "TH-GC1", "Gia công chậm, chuyển chuyền nội bộ"), out var eTh);
+var thLines = eTh is null ? x.Q.DocLines(th) : new();
+Ok(eTh is null && Eq(thLines.FirstOrDefault(l => l.Material == "NUT")?.Qty ?? -1, 80m) && Eq(thLines.FirstOrDefault(l => l.Material == "CHI")?.Qty ?? -1, 2.2m),
+    "phiếu thu hồi 12 áo + 20 quần: NPL điền sẵn NUT 12×5 + 20 = 80, CHI 12×0,1 + 20×0,05 = 2,2", eTh ?? string.Join("; ", thLines.Select(l => $"{l.Material} {l.Qty}")));
+Ok(Throws(() => x.Issue.CreateRecall(o3, gcp, SX, new[] { new IssueCell("AO", "S", 1) }, "TH-GC2", "thử"), out var mTh2), "không thu hồi thêm áo: 8 đã nộp + 12 đang thu hồi = 20 đã cấp", mTh2);
+if (eTh is null)
+{
+    x.Issue.SetActual(th, "CHI", 2m);                         // chỉ trả 2 cuộn (cuộn đếm được)
+    x.Stock.Confirm(th);
+}
+var gcNut = x.Issue.Settlement(o3).FirstOrDefault(s => s.PlaceId == gcp && s.Material == "NUT");
+var gcChi = x.Issue.Settlement(o3).FirstOrDefault(s => s.PlaceId == gcp && s.Material == "CHI");
+Ok(gcNut is not null && Eq(gcNut.Balance, 0m) && Eq(gcNut.Demand, 40m) && Eq(gcNut.Returned, 80m), "quyết toán gia công NUT: nhu cầu còn 8×5 = 40, trả 80, số dư 0", $"{gcNut?.Demand}/{gcNut?.Returned}/{gcNut?.Balance}");
+Ok(gcChi is not null && Eq(gcChi.Balance, 0.2m) && gcChi.Due == 0, "gia công CHI: còn 0,2 cuộn lẻ – 'Đủ (dư lẻ)', không bắt trả", $"{gcChi?.Balance} / {gcChi?.Conclusion}");
+Ok(Eq(x.Stock.OnHand("NUT"), nut0 - 40), "tồn NUT tăng 80 khi xác nhận thu hồi", $"{nut0 - x.Stock.OnHand("NUT")}");
+var progAo = x.Issue.Progress(o3).First(p => p.Type == IssueScopes.SanXuat && p.Obj.Code == "AO").P;
+Ok(Eq(progAo.Issued, 8m) && Eq(fgs.Sources(o3).Single(s => s.PlaceId == gcp).Issued, 8m), "tiến độ cấp SX áo S = 8 = nguồn nhập thành phẩm của gia công (đã nộp 8)", $"tiến độ {progAo.Issued}, nguồn {fgs.Sources(o3).Single(s => s.PlaceId == gcp).Issued}");
+var trNut = Col(x.Reports.InOutStock(new ReportFilter(From: DateTime.Today, To: DateTime.Today)), "Trả về kho", r => (string?)r[0] == "NUT");
+Ok(trNut >= 80m, "NXT hôm nay: cột Trả về kho NUT gồm 80 thu hồi", $"{trNut}");
+CrossStock("sau thu hồi việc");
+Try(() => x.Issue.IssueNowCells(o3, may2, SX, new[] { new IssueCell("AO", "S", 12), new IssueCell("QUAN", "S", 20) }, null, "PX-M3"), out var eRe);
+Ok(eRe is null && x.Issue.Progress(o3).Where(p => p.Type == IssueScopes.SanXuat).All(p => p.P.Issued == 20), "cấp lại cho chuyền nội bộ trong phần còn lại của đơn (không cần cấp vượt): tiến độ 20/20", eRe);
+Ok(Throws(() => x.Stock.Reverse(th, "thử hủy", "HUY-TH"), out var mRevTh), "không hủy phiếu thu hồi khi phần thu hồi đã cấp lại cho chuyền", mRevTh);
+Ok(Throws(() => x.Stock.Reverse(pxg, "thử hủy", "HUY-PXGC"), out var mRevGc), "không hủy phiếu cấp gốc của gia công khi đã có phiếu thu hồi / đã nộp thành phẩm", mRevGc);
+
 // ---------- D: toàn vẹn ----------
 H("D. Kiểm tra toàn vẹn dữ liệu");
 var integ = new IntegrityService(x.C).Run();
