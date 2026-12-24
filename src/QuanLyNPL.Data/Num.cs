@@ -13,6 +13,19 @@ namespace QuanLyNPL.Data;
 /// </summary>
 public static class Num
 {
+    /// <summary>
+    /// % hoàn thành (đã cấp / đã giao…) để hiển thị và so ngưỡng: làm tròn XUỐNG, chưa đủ thì không bao giờ ra 100
+    /// (199 / 200 = 99,5 → 99, không phải 100 "xong"); đủ hoặc vượt = 100. total ≤ 0 → 0.
+    /// </summary>
+    public static decimal PctDone(decimal done, decimal total, int decimals = 1)
+    {
+        if (total <= 0) return 0m;
+        if (done >= total) return 100m;
+        var f = (decimal)Math.Pow(10, decimals);
+        return Math.Max(0m, Math.Floor(done * 100m / total * f) / f);
+    }
+
+
     static readonly Regex Thousands = new(@"^-?[1-9]\d{0,2}(\.\d{3})+$", RegexOptions.Compiled);
 
     public static bool TryDec(string? text, out decimal v)

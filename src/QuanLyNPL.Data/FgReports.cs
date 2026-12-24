@@ -119,7 +119,7 @@ public sealed class FgReportService(SqliteConnection c, FinishedGoodsService fg)
                 ? (late?.Plan.Due ?? (st is null ? o.DueDate : null)) is DateTime ld && ld.Date < today ? (today - ld.Date).Days : null
                 : o.TotalSets > 0 && sh.Count > 0 && o.DueDate is DateTime fd ? Math.Max(0, (sh[^1].At.Date - fd.Date).Days) : null;
             rows.Add(FinishedGoodsService.OrderCols(o).Concat(new object?[] { status, lateDays, o.TotalSets, done, left,
-                o.TotalSets == 0 ? null : Math.Round(done / o.TotalSets * 100, 1), (decimal)sh.Count, inPeriod.Sum(s => s.Total),
+                o.TotalSets == 0 ? null : Num.PctDone(done, o.TotalSets), (decimal)sh.Count, inPeriod.Sum(s => s.Total),
                 sh.Count == 0 ? null : sh[^1].At.Date,
                 string.Join("; ", sh.Select(s => $"{s.At:dd/MM}: {AuditLog.N(s.Total)} bộ ({s.DocNo})")),
                 next is null ? (st is null ? "" : "Đã giao đủ mọi đợt") : $"{next.Plan.Label}: còn {AuditLog.N(next.Left)} / {AuditLog.N(next.Plan.Total)} bộ" }).ToArray());
