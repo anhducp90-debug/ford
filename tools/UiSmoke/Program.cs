@@ -1029,6 +1029,15 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
 // Khóa tự động
 x.Pin.IdleMinutes = 1; w.ResetIdle();
 Expect(!w.IsLocked, "đang mở khóa");
+foreach (var o in LockAudit(w)) errors.Add("SAI: " + o);
+// Máy kho để phần mềm chạy qua đêm: sang ngày mới tự sao lưu (trước chỉ sao lưu khi mở phần mềm)
+{
+    var tomorrow = DateTime.Now.AddDays(1);
+    var f = Path.Combine(x.BackupDir, $"TuDong_{tomorrow:yyyy-MM-dd}.db");
+    Expect(!x.DailyBackup(DateTime.Now) && x.DailyBackup(tomorrow) && File.Exists(f) && !x.DailyBackup(tomorrow.AddMinutes(5)),
+        "chạy qua đêm: sang ngày mới tự sao lưu một lần (TuDong_<ngày mới>)");
+    File.Delete(f);
+}
 
 var logDir = Path.Combine(dataDir, "logs");
 if (Directory.Exists(logDir)) foreach (var f in Directory.GetFiles(logDir)) errors.Add(File.ReadAllText(f));
@@ -1596,6 +1605,43 @@ void ClickCrawl(string edition)
     var mute = silent.Where(s => !s.EndsWith("…\"") && !s.EndsWith("\"Lọc\"") && !s.EndsWith("\"Hôm nay\"")).ToList();
     Expect(mute.Count == 0, $"bấm mọi nút bản {edition}: nút nào cũng có phản hồi (kết quả hoặc lời báo)" + (mute.Count > 0 ? ":\n  " + string.Join("\n  ", mute) : ""));
     Expect(bad.Count == 0, $"bấm mọi nút bản {edition}: {clicks} lần bấm" + (bad.Count > 0 ? $" – {bad.Count} lỗi:\n  " + string.Join("\n  ", bad.Distinct().Take(40)) : ""));
+}
+
+// Khóa PIN thật (audit 12/2026): hộp thoại đang mở khi khóa bị đóng (= hủy, không bấm được "Xóa" trên màn khóa);
+// phím Tab từ ô PIN không chuyển tới nút / ô nhập phía sau màn khóa; mở khóa xong làm việc lại bình thường.
+static List<string> LockAudit(MainWindow w)
+{
+    var bad = new List<string>();
+    var auto = Dialog.AutoAnswer;
+    Dialog.AutoAnswer = null;
+    var pending = Dialog.Confirm("Xóa", "Xóa hẳn phiếu thử?", "Xóa", danger: true);
+    Pump();
+    if (w.OwnedWindows.Count != 1) bad.Add($"khóa PIN: cần 1 hộp thoại đang mở trước khi khóa, thực tế {w.OwnedWindows.Count}");
+    w.Shortcut(Avalonia.Input.Key.L, Avalonia.Input.KeyModifiers.Control); Pump();
+    if (!w.IsLocked) bad.Add("khóa PIN: Ctrl+L không khóa");
+    if (w.OwnedWindows.Count > 0 || !pending.IsCompleted || pending.Result) bad.Add("khóa PIN: hộp thoại xác nhận vẫn mở / bấm được trên màn khóa");
+    var all = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).ToList();
+    var pin = all.OfType<TextBox>().FirstOrDefault(t => t.Watermark == "Mã PIN");
+    var layer = pin is null ? null : Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(pin).OfType<Panel>().FirstOrDefault(p => p.Background is Avalonia.Media.LinearGradientBrush);
+    if (pin is null || layer is null) bad.Add("khóa PIN: không thấy ô nhập PIN trên màn khóa");
+    else
+    {
+        bool Behind(Visual v) => !Avalonia.VisualTree.VisualExtensions.IsVisualAncestorOf(layer, v);
+        var reach = all.OfType<Avalonia.Input.InputElement>().Where(e => e.Focusable && e.IsEffectivelyEnabled && e.IsEffectivelyVisible && Behind(e)).ToList();
+        if (reach.Count > 0) bad.Add($"khóa PIN: {reach.Count} điều khiển phía sau màn khóa vẫn dùng được (vd. {reach[0].GetType().Name} {(reach[0] as Button)?.Content})");
+        Avalonia.Input.IInputElement? cur = pin;
+        for (var k = 0; k < 80 && cur is not null; k++)
+        {
+            cur = Avalonia.Input.KeyboardNavigationHandler.GetNext(cur, Avalonia.Input.NavigationDirection.Next);
+            if (cur is Visual v && Behind(v)) { bad.Add($"khóa PIN: phím Tab chuyển ra phía sau màn khóa ({v.GetType().Name} {(v as Button)?.Content})"); break; }
+        }
+    }
+    if (!w.TryUnlock("1234")) bad.Add("khóa PIN: không mở khóa lại được");
+    Pump();
+    if (w.IsLocked || !Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<Button>().Any(b => b.IsEffectivelyEnabled && b.IsEffectivelyVisible))
+        bad.Add("khóa PIN: mở khóa xong nút chưa dùng lại được");
+    Dialog.AutoAnswer = auto;
+    return bad;
 }
 
 static void Pump() { for (var k = 0; k < 5; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); } }

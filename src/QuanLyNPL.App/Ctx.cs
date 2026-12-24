@@ -92,18 +92,35 @@ public sealed class Ctx
     /// <summary>Thời điểm bản sao lưu gần nhất (tự động hoặc thủ công trong thư mục sao lưu).</summary>
     public DateTime? LastBackup => Directory.Exists(BackupDir) ? Directory.GetFiles(BackupDir, "*.db").Select(File.GetLastWriteTime).DefaultIfEmpty().Max() is var t && t != default ? t : null : null;
 
+    DateTime _backupDay = DateTime.Today;
+
     /// <summary>Tự sao lưu mỗi ngày một bản khi mở phần mềm; giữ 14 bản gần nhất.</summary>
-    public void AutoBackup()
+    public void AutoBackup(DateTime? now = null)
     {
+        var t = now ?? DateTime.Now;
+        _backupDay = t.Date;
         try
         {
             Directory.CreateDirectory(BackupDir);
-            var today = Path.Combine(BackupDir, $"TuDong_{DateTime.Now:yyyy-MM-dd}.db");
+            var today = Path.Combine(BackupDir, $"TuDong_{t:yyyy-MM-dd}.db");
             if (!File.Exists(today)) Backup.Backup(today);
             foreach (var old in Directory.GetFiles(BackupDir, "TuDong_*.db").OrderByDescending(f => f).Skip(14)) File.Delete(old);
+            DeleteJunk(BackupDir);
         }
         catch (Exception ex) { Log.Error("AutoBackup", ex); }
         TryExternalBackup();
+    }
+
+    /// <summary>
+    /// Máy kho để phần mềm chạy liên tục qua đêm: sang ngày mới thì tự sao lưu như lúc mở máy (trước 12/2026 chỉ sao lưu khi mở –
+    /// không tắt phần mềm là không có bản sao lưu mới). Trả về true nếu đã chạy sao lưu.
+    /// </summary>
+    public bool DailyBackup(DateTime? now = null)
+    {
+        var t = now ?? DateTime.Now;
+        if (t.Date == _backupDay) return false;
+        AutoBackup(t);
+        return true;
     }
 
     /// <summary>
@@ -119,7 +136,15 @@ public sealed class Ctx
         Backup.Backup(path);
         Company.ExternalBackupAt = DateTime.Now;
         foreach (var old in Directory.GetFiles(dir, "QuanLyNPL_*.db").OrderByDescending(f => f).Skip(30)) File.Delete(old);
+        DeleteJunk(dir);
         return path;
+    }
+
+    /// <summary>Xóa tệp phụ (-wal / -shm của tệp tạm) các bản trước 2.22 để lại sau mỗi lần sao lưu.</summary>
+    static void DeleteJunk(string dir)
+    {
+        foreach (var f in Directory.GetFiles(dir, "*.db.tmp-*"))
+            try { File.Delete(f); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Sao lưu ra ngoài khi mở / đóng phần mềm (bỏ qua lặng lẽ nếu chưa chọn thư mục hoặc USB không cắm).</summary>

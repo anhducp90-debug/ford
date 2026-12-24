@@ -309,6 +309,11 @@ var chiIdx = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList
 var cnt = All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ToList();
 TypeBox(cnt[chiIdx], Ui.N(x.Stock.OnHand("AP-CHI") - 1));
 Type("Lý do kiểm kê", "Kiểm kê cuối tháng");
+// gõ nhầm ngày kiểm kê (sau hôm nay): báo lỗi, không để phiếu kiểm kê nháp mang ngày sai (lưu lại không ra phiếu thứ hai)
+All<CalendarDatePicker>().First().SelectedDate = DateTime.Today.AddDays(1); Pump();
+Click("Lưu phiếu kiểm kê (nháp)");
+Ok(x.Q.Counts().Count == 0, "kiểm kê: ngày sai → báo lỗi, không tạo phiếu kiểm kê nháp dở");
+All<CalendarDatePicker>().First().SelectedDate = DateTime.Today; Pump();
 Click("Lưu phiếu kiểm kê (nháp)"); Click("Chốt kiểm kê");
 Ok(x.Q.Counts().Single().Status == "CONFIRMED", "chốt kiểm kê, tạo điều chỉnh giảm chỉ");
 Shot("kiem_ke");
@@ -337,7 +342,9 @@ actions++; All<DataGrid>().First().SelectedIndex = 0; Pump();
 Shot("don_hang_7_chang");
 Ok(x.Flow.Stages(oid).All(st => st.State == "done"), "7 chặng của đơn đều hoàn tất");
 Go("Việc cần làm"); Shot("viec_can_lam_cuoi");
+File.WriteAllBytes(Path.Combine(extDir, "QuanLyNPL_2026-01-01_0800.db.tmp-shm"), new byte[8]);   // tệp phụ bản cũ để lại
 Go("Sao lưu / Phục hồi"); Click("Sao lưu ra ngoài ngay");
+Ok(Directory.GetFiles(extDir).All(f => f.EndsWith(".db")), "sao lưu ra ngoài: chỉ có tệp .db, không còn tệp phụ -wal / -shm");
 Ok(Directory.GetFiles(extDir, "QuanLyNPL_*.db").Length == 1 && x.Company.ExternalBackupAt is not null, "sao lưu ra ngoài (USB) một nút bấm");
 Ok(x.Flow.Todos().Count == 0, "không còn việc tồn đọng");
 
@@ -374,8 +381,15 @@ Go("Xuất khác");
 Pick(ComboWith("AP –"), "AP –");
 Ok(ComboWith("Trả khách hàng").SelectedItem?.ToString() == "Trả khách hàng", "mặc định loại xuất: Trả khách hàng");
 Click("Nạp toàn bộ tồn khả dụng của khách hàng");
+// gõ nhầm ngày chứng từ (sau hôm nay): báo lỗi, KHÔNG để lại phiếu nháp ghi dở (lưu lại lần sau không ra phiếu thứ hai)
+var draftsBefore = x.Q.Docs("OUT").Count(d => d.Status == "DRAFT");
+All<CalendarDatePicker>().First().SelectedDate = DateTime.Today.AddDays(1); Pump();
+Click("Lưu nháp");
+Ok(x.Q.Docs("OUT").Count(d => d.Status == "DRAFT") == draftsBefore, "xuất khác: ngày chứng từ sai → báo lỗi, không tạo phiếu nháp dở");
+All<CalendarDatePicker>().First().SelectedDate = DateTime.Today; Pump();
 Shot("xuat_khac_tra_khach");
 Click("Xác nhận xuất");
+Ok(x.Q.Docs("OUT").Count(d => d.Status == "DRAFT") == draftsBefore, "xuất khác: sửa ngày rồi xác nhận – không còn phiếu nháp thừa");
 var xk = x.Q.Docs("OUT").FirstOrDefault(d => d.SubKind == "TRA_KH" && d.Status == "CONFIRMED");
 Ok(leftBefore > 0 && xk is not null && x.Q.Materials(apId).Where(m => m.CustomerId == apId).All(m => x.Stock.OnHand(m.Code) == 0),
     $"trả khách toàn bộ tồn còn lại ({Ui.N(leftBefore)}) bằng một phiếu xuất khác");

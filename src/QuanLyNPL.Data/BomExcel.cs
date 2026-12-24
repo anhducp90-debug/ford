@@ -85,7 +85,7 @@ public static class BomExcel
     /// hoặc định dạng cũ (material_code, size_code, usage, waste_percent…) – nhận theo tiêu đề cột 1.</summary>
     public static (List<BomLineInput> lines, List<int> rows, List<string> errors) Read(Stream input)
     {
-        using var wb = new XLWorkbook(input);
+        using var wb = ExcelFile.Load(input);
         if (!wb.TryGetWorksheet("BOM", out var ws)) return (new(), new(), new() { "Thiếu sheet 'BOM'." });
         if (string.Equals(ws.Cell(1, 1).GetString().Trim(), Headers[0], StringComparison.OrdinalIgnoreCase)) return ReadLegacy(ws);
         return ReadFlat(ws);

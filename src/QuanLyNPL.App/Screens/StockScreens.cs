@@ -322,7 +322,7 @@ public sealed class ReceiptScreen : Screen
             var path = await Ui.OpenPath("Chọn file phiếu nhập", "xlsx", "Bảng tính Excel");
             if (path is null) return;
             List<ReceiptExcelLine> xs;
-            await using (var fs = File.OpenRead(path)) xs = ReceiptExcel.Read(fs);
+            await using (var fs = ExcelFile.OpenRead(path)) xs = ReceiptExcel.Read(fs);
             ImportRows(xs, mats); Reload();
         });
         var tpl = Ui.BtnAsync("Tải mẫu Excel", async () =>
@@ -432,8 +432,10 @@ public sealed class CountScreen : Screen
                 Ui.Row(
                     Ui.Btn("Lưu phiếu kiểm kê (nháp)", () => Ui.Try(() =>
                     {
+                        using var tx = Db.Begin(X.C);   // phiếu + ngày kiểm kê một giao dịch: ngày sai thì không để phiếu nháp mang ngày hôm nay
                         var id = X.Count.Create(X.Q.NextNo("KK"), LinesEditor.Read(_lines, "thực đếm"), _reason, _cust);
                         X.Count.SetDate(id, _date);
+                        tx.Commit();
                         _lines.Clear(); _reason = ""; _date = null; _sel = X.Q.Counts().First(c => c.Id == id); Reload();
                     }, "Đã lưu phiếu kiểm kê nháp. Kiểm tra rồi bấm Chốt kiểm kê."), primary: true))),
             Ui.Card("Danh sách phiếu kiểm kê",

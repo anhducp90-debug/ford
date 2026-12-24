@@ -126,7 +126,10 @@ public static class Db
             Directory.CreateDirectory(dir);
             var file = Path.Combine(dir, $"TruocNangCap_v{v}_{DateTime.Now:yyyy-MM-dd_HHmmss}.db");
             using (var dest = Connect(file, KeyOf(c)))   // bản sao mã hóa cùng khóa
+            {
                 c.BackupDatabase(dest);
+                BackupService.SingleFile(dest);
+            }
             foreach (var old in Directory.GetFiles(dir, "TruocNangCap_*.db")
                 .OrderByDescending(File.GetLastWriteTimeUtc).ThenByDescending(f => f, StringComparer.Ordinal).Skip(5)) File.Delete(old);
         }

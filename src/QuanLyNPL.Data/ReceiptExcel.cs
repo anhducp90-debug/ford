@@ -35,7 +35,7 @@ public static class ReceiptExcel
     /// <summary>Đọc dòng; bỏ dòng không có số lượng. Lỗi định dạng báo theo số dòng Excel, có lỗi thì không trả dòng nào.</summary>
     public static List<ReceiptExcelLine> Read(Stream input)
     {
-        using var wb = new XLWorkbook(input);
+        using var wb = ExcelFile.Load(input);
         var ws = wb.Worksheet(1);
         var o = NplColumns.Offset(ws, 1);   // file mẫu mới: B = Tên NPL, C = ĐVT tồn (chỉ đối chiếu)
         var lines = new List<ReceiptExcelLine>(); var errs = new List<string>();

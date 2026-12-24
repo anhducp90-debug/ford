@@ -200,7 +200,7 @@ public sealed class BomScreen : Screen
                     {
                         var path = await Ui.OpenPath("Chọn file BOM", "xlsx", "Bảng tính Excel");
                         if (path is null) return;
-                        await using (var fs = File.OpenRead(path)) _version = BomExcel.Import(X.Bom, bomId, fs, DateTime.Now);
+                        await using (var fs = ExcelFile.OpenRead(path)) _version = BomExcel.Import(X.Bom, bomId, fs, DateTime.Now);
                         _editFor = null; Reload();
                         App.Main.Status("Đã nhập BOM từ Excel thành phiên bản mới.", "ok");
                     }))));
@@ -491,7 +491,7 @@ public sealed class OrderScreen : Screen
                 {
                     var path = await Ui.OpenPath("Chọn file đơn hàng", "xlsx", "Bảng tính Excel");
                     if (path is null) return;
-                    await using (var fs = File.OpenRead(path)) _imp = OrderExcel.Read(X.C, fs);
+                    await using (var fs = ExcelFile.OpenRead(path)) _imp = OrderExcel.Read(X.C, fs);
                     _impFile = Path.GetFileName(path); Reload();
                 }, primary: _imp is null)),
             preview);
@@ -774,7 +774,7 @@ public sealed class OrderDetailScreen : Screen
                     var path = await Ui.OpenPath("Chọn file tổng vật tư của khách hàng", "xlsx", "Bảng tính Excel");
                     if (path is null) return;
                     List<CustomerTotalRow> rows;
-                    await using (var fs = File.OpenRead(path)) rows = CustomerTotalsCompare.Read(fs);
+                    await using (var fs = ExcelFile.OpenRead(path)) rows = CustomerTotalsCompare.Read(fs);
                     _cmp = CustomerTotalsCompare.Compare(X.C, o.Id, rows); _cmpOrder = o.Id; Reload();
                 }),
                 Ui.BtnAsync("Tải mẫu file tổng vật tư", async () =>

@@ -943,3 +943,20 @@ Chủ dự án chốt: "1. Cho nhập kèm lý do. 2. Có, nhất là việc đ�
   - Xác nhận: NPL vào tồn; sổ cân đối của nơi đó giảm đã nhận và giảm nhu cầu (dòng `demand` âm) → trả chưa đủ thì nơi đó còn dư phải trả; số đã cấp của đơn giảm (đơn có lại phần đó để cấp); nguồn nhập thành phẩm của nơi đó giảm.
   - Chặn: vượt số đã cấp cho nơi đó; phần đã nộp thành phẩm; thiếu lý do. Hủy phiếu thu hồi bằng phiếu đảo. Hủy phiếu cấp gốc của nơi đã có phiếu thu hồi → phải hủy phiếu thu hồi trước.
   - Test: `RecallTests` (6 bài), UiSmoke chạy trọn luồng trên giao diện.
+
+## 70. Đợt audit 6 vai trò song song (24/12/2026)
+
+Chủ dự án yêu cầu audit bằng nhiều tác nhân (chạy thử, logic & số liệu, giao diện & thao tác, luồng vận hành, an toàn dữ liệu, báo cáo/BI); sửa lỗi phát hiện, không phình dự án. Mọi bản sửa có test tái hiện (mã cũ không đạt). Thay đổi hành vi người dùng thấy:
+
+- **Chặn hủy phiếu** (`IssueService.ReverseBlocks`, gọi trong `StockService.Reverse`):
+  - Hủy phiếu cấp làm số đã cấp của nơi nhận nhỏ hơn số thành phẩm nơi đó đã nộp → phải hủy phiếu nhập thành phẩm trước.
+  - Hủy phiếu thu hồi khi phần thu hồi đã cấp lại cho nơi khác → phải hủy phiếu cấp lại trước.
+- **Thu hồi việc**: kiểm tra lại khi xác nhận; mỗi ô chỉ thu hồi các loại BOM nơi đó đã nhận; phiếu thu hồi nháp không sửa qua đường sửa phiếu thường; phiếu in "PHIẾU NHẬP KHO (THU HỒI VIỆC)" có khung chủng loại × size; xác nhận xong có nút "Cấp lại cho nơi khác".
+- **Phiếu trả / điều chuyển dư**: một mã NPL chỉ một dòng.
+- **% đã cấp / đã giao** làm tròn xuống (`Num.PctDone`): còn thiếu thì không bao giờ hiện 100%.
+- **Việc cần làm**: đơn quá hạn / còn ≤ 3 ngày mà chưa cấp đủ vào "Cần làm ngay"; không giục đóng đơn khi kho thành phẩm còn dở (xưởng dùng kho TP); vấn đề đỏ của kho TP lên đầu.
+- **Nhập thành phẩm**: lý do nhập vượt / nguồn khác hiện ở danh sách và in trên phiếu; nơi đã nộp đủ tự chuyển sang nơi còn phải nộp.
+- **Báo cáo**: cột số nguyên xuất Excel là số; Lịch sử giao dịch và Tiến độ cấp có cột ĐVT, không cộng lẫn đơn vị / loại BOM; báo cáo nhập / xuất chỉ có dòng Cộng khi cùng trạng thái; Báo cáo ngày không đếm phiếu đã hủy / phiếu đảo, chuyển NPL giữa khách đếm đúng; ô cảnh báo Tổng quan đếm đúng dòng của báo cáo; Đáp ứng đơn hàng có số thiếu + ĐVT, hạn giao, làm được tối đa (bộ); Giao hàng theo khách có "Trễ hạn (ngày)".
+- **An toàn**: màn khóa PIN chặn Tab / hộp thoại phía sau; đếm nhập sai PIN lưu trong dữ liệu; đổi PIN trong một giao dịch; nhập Excel (mã hàng một file, NPL) cả tệp trong một giao dịch; tệp sai / rỗng / .csv báo lỗi tiếng Việt; số "1,234.5" / "1.234,5" đọc theo dấu đứng sau cùng là thập phân, sai nhóm nghìn thì từ chối; tệp khóa hỏng cho mở bằng mã khôi phục; phục hồi xong tự kiểm tra lại; bản sao lưu là một tệp độc lập (không để .tmp-wal/.tmp-shm); **chạy qua đêm tự sao lưu ngày mới** (trước chỉ sao lưu khi mở); nhật ký ghi đúng tên thiết lập.
+- **Giao diện**: phiếu thu hồi nháp giữ số "Thực trả" riêng từng phiếu; Ctrl+S ở phiếu cấp không bấm nhầm "Lưu nơi xuất/nhận"; cửa sổ 1024×700 không chồng thanh trên, dải quy trình đủ 5 bước; nút "Điền…" luôn báo kết quả; Nhập TP cột "Cộng (chiếc)" + dòng Tổng sản phẩm.
+- **Kiểm thử thêm**: mô phỏng ngẫu nhiên 17 loại thao tác đối chiếu chéo (`ReconcileSimTests`), bấm mọi nút mọi màn, khóa PIN, kịch bản xưởng thật T1–T7 trong UiTrial, AuditRun 142 mục.

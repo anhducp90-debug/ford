@@ -35,7 +35,7 @@ public static class MaterialExcel
     /// <summary>Đọc sheet đầu; bỏ dòng trống. Lỗi định dạng báo theo số dòng, có lỗi thì không trả dòng nào.</summary>
     public static List<MaterialExcelLine> Read(Stream input)
     {
-        using var wb = new XLWorkbook(input);
+        using var wb = ExcelFile.Load(input);
         var ws = wb.Worksheet(1);
         var list = new List<MaterialExcelLine>(); var errs = new List<string>();
         foreach (var row in ws.RowsUsed().Skip(1))

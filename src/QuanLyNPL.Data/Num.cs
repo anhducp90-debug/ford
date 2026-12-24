@@ -5,7 +5,7 @@ namespace QuanLyNPL.Data;
 
 /// <summary>
 /// Đọc số nhập tay / từ Excel theo cách viết Việt Nam – cùng quy ước phần mềm dùng để HIỂN THỊ (1.234,5):
-/// - có cả "." và ",": "." là phân cách hàng nghìn, "," là thập phân (1.234,5 = 1234,5);
+/// - có cả "." và ",": dấu đứng sau cùng là thập phân, dấu kia là phân cách hàng nghìn đúng nhóm 3 chữ số (1.234,5 = 1234,5; ô chữ kiểu Anh 1,234.5 = 1234,5); sai nhóm (1.23,4) = không hợp lệ;
 /// - chỉ có ",": thập phân (1,5);
 /// - chỉ có ".": nếu đúng dạng nhóm 3 chữ số (1.000, 12.500, 1.234.567) là phân cách hàng nghìn, còn lại là thập phân (1.5, 13.34, 0.125).
 /// Nhờ vậy số phần mềm điền sẵn (vd. "1.000") đọc lại đúng 1000, không thành 1.
@@ -33,11 +33,20 @@ public static class Num
         v = 0;
         var t = (text ?? "").Trim().Replace(" ", "").Replace("\u00a0", "");
         if (t.Length == 0) return false;
-        if (t.Contains(',') && t.Contains('.')) t = t.Replace(".", "").Replace(',', '.');
+        if (t.Contains(',') && t.Contains('.'))
+        {   // có cả hai dấu: dấu đứng sau cùng là thập phân, dấu kia phải là nhóm 3 chữ số – sai nhóm thì báo sai, không đoán
+            var (dec, grp) = t.LastIndexOf(',') > t.LastIndexOf('.') ? (',', '.') : ('.', ',');
+            var at = t.LastIndexOf(dec);
+            if (t.IndexOf(dec) != at || !Grouped(t[..at], grp)) return false;
+            t = t[..at].Replace(grp.ToString(), "") + "." + t[(at + 1)..];
+        }
         else if (t.Contains(',')) t = t.Replace(',', '.');
         else if (Thousands.IsMatch(t)) t = t.Replace(".", "");
         return decimal.TryParse(t, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out v);
     }
+
+    static bool Grouped(string intPart, char sep) =>
+        Regex.IsMatch(intPart, @"^-?[1-9]\d{0,2}(" + Regex.Escape(sep.ToString()) + @"\d{3})+$") || Regex.IsMatch(intPart, @"^-?\d{1,3}$");
 
     public static bool TryQty(string? text, out decimal v)
     {

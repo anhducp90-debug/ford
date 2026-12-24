@@ -41,7 +41,7 @@ public static class CustomerTotalsCompare
 
     public static List<CustomerTotalRow> Read(Stream input)
     {
-        using var wb = new XLWorkbook(input);
+        using var wb = ExcelFile.Load(input);
         foreach (var ws in wb.Worksheets)
         {
             var used = ws.RangeUsed();

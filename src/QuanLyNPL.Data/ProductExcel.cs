@@ -79,7 +79,7 @@ public static class ProductExcel
     /// <summary>Đọc file, gom mọi lỗi định dạng (không dừng ở lỗi đầu) để báo một lần cùng lỗi dữ liệu.</summary>
     static (List<VariantRow> variants, List<BomRowX> bom, List<string> errors) ReadAll(Stream input)
     {
-        using var wb = new XLWorkbook(input);
+        using var wb = ExcelFile.Load(input);
         IXLWorksheet Sheet(string name) => wb.Worksheets.FirstOrDefault(w => string.Equals(w.Name, name, StringComparison.OrdinalIgnoreCase))
             ?? throw new BusinessException($"File thiếu sheet \"{name}\".");
         var errs = new List<string>(); var vars = new List<VariantRow>(); var bom = new List<BomRowX>();
@@ -174,6 +174,7 @@ public static class ProductExcel
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
 
         var created = prod is null;
+        using var tx = Db.Begin(c);   // mã hàng + chủng loại + mọi BOM: một giao dịch – BOM sau bị từ chối thì không để mã hàng ghi dở
         var pid = prod?.Id ?? cat.AddProduct(customerId, productCode.Trim(), productName.Trim().Length > 0 ? productName.Trim() : productCode.Trim(), gridId);
         foreach (var v in newVars) cat.AddVariant(pid, v.Code, v.Name, v.Group, v.QtyPerSet);
         var varIds = q.Variants(pid).ToDictionary(v => v.Code, v => v.Id, StringComparer.OrdinalIgnoreCase);
@@ -186,6 +187,7 @@ public static class ProductExcel
             repo.AddVersion(bomId, createdAt, g.Select(r => new BomLineInput(r.Material, r.Scope, r.Usage, r.Waste, r.Part, r.Qty, r.Dim, r.DimUnit)).ToList(), g.Select(r => r.Row).ToList());
             versions++;
         }
+        tx.Commit();
         return new(created, newVars.Count, versions, notes);
     }
 }

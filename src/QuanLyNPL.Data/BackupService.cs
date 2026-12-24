@@ -17,12 +17,28 @@ public sealed class BackupService(SqliteConnection c)
         try
         {
             using (var dest = Db.Connect(tmp, Db.KeyOf(c)))   // bản sao lưu mã hóa cùng khóa với dữ liệu
+            {
                 c.BackupDatabase(dest);
+                SingleFile(dest);
+            }
             SqliteConnection.ClearAllPools();
             Validate(tmp, Db.KeyOf(c));
             File.Move(tmp, destinationPath, overwrite: true);
         }
         catch { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } throw; }
+        finally { DeleteSideFiles(tmp); }
+    }
+
+    /// <summary>
+    /// Bản sao chép từ dữ liệu đang mở mang chế độ WAL: đổi sang một tệp độc lập (journal DELETE) – mở kiểm tra / phục hồi từ USB,
+    /// thư mục chỉ đọc không cần (và không để lại) tệp phụ -wal / -shm, chép một tệp là đủ.
+    /// </summary>
+    internal static void SingleFile(SqliteConnection dest) => Db.Exec(dest, "PRAGMA journal_mode=DELETE;");
+
+    static void DeleteSideFiles(string path)
+    {
+        foreach (var ext in new[] { "-wal", "-shm", "-journal" })
+            try { if (File.Exists(path + ext)) File.Delete(path + ext); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Kiểm tra tệp có phải dữ liệu QuanLyNPL không (có bảng chính và phiên bản cấu trúc hợp lệ).</summary>
@@ -94,6 +110,9 @@ public sealed class BackupService(SqliteConnection c)
             AuditLog.Write(c, "backup", "Phục hồi", Path.GetFileName(sourcePath), "Dữ liệu trước khi phục hồi: " + Path.GetFileName(safety), Path.GetFileName(sourcePath));
         Features.Load(c);       // gói tính năng nằm trong dữ liệu phục hồi (gắn máy: của máy khác thì không dùng được)
         MachineLock.Check(c);   // dữ liệu phục hồi có thể là của máy khác → chỉ xem
+        // Như lúc mở máy: đối chiếu cấp vượt đơn (dữ liệu bản cũ) và tự kiểm tra số liệu – Việc cần làm báo đúng dữ liệu vừa phục hồi
+        try { new IssueService(c, new OrderService(c), new StockService(c)).ReconcileAllOnce(); } catch (Exception ex) when (ex is BusinessException or SqliteException) { }
+        try { IntegrityService.Refresh(c); } catch (Exception) { /* dữ liệu đã phục hồi xong; kiểm tra chạy lại được ở màn Khóa sổ & kiểm tra dữ liệu */ }
         return safety;
     }
 }

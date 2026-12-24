@@ -105,7 +105,7 @@ public static class OrderExcel
         var existing = q.Orders().Select(o => o.No).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var products = q.Products();
-        using var wb = new XLWorkbook(input);
+        using var wb = ExcelFile.Load(input);
         foreach (var ws in wb.Worksheets.Where(w => !string.Equals(w.Name, "Hướng dẫn", StringComparison.OrdinalIgnoreCase)))
         {
             var used = ws.RangeUsed();

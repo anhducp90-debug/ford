@@ -300,6 +300,7 @@ public sealed class CatalogRepository(SqliteConnection c)
         }
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
         int added = 0, updated = 0;
+        using var tx = Db.Begin(c);   // cả file một giao dịch: lỗi ở dòng nào (kể cả lỗi bất ngờ khi ghi) thì không ghi dòng nào
         foreach (var r in rows)
         {
             if (existing.TryGetValue(r.Code, out var ex))
@@ -310,6 +311,7 @@ public sealed class CatalogRepository(SqliteConnection c)
             else { AddMaterial(r.Code, r.Name, r.Unit, customerId, r.Note); added++; }
             if (r.AltUnit is not null) SetMaterialConversion(r.Code, r.AltUnit, r.AltFactor);
         }
+        tx.Commit();
         return (added, updated);
     }
 
