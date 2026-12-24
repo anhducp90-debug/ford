@@ -914,8 +914,10 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         if (demand.Count == 0) throw new BusinessException("Phần thu hồi không có NPL theo định mức.");
         // NPL điền sẵn = định mức của phần thu hồi, nhưng không quá số nơi đó đang thực giữ (lúc cấp có thể thực cấp ít hơn định mức)
         var cat = new CatalogRepository(c); var ledger = IssueScopes.Ledger(IssueScopes.Place);
+        // NPL đếm được (cuộn, cái…): trả nguyên đơn vị – làm tròn xuống (phần lẻ còn lại hiện là dư nhỏ của nơi đó, bỏ qua khi < 1)
+        decimal Prefill(string m, decimal q) => NplUnits.IsCount(Db.Scalar(c, "SELECT unit FROM material WHERE code=$m", null, ("$m", m)) as string) ? Math.Floor(Math.Round(q, 4)) : q;
         decimal Holds(string m) => Math.Max(0m, stock.CarryIssued(orderId, cat.MaterialId(m), ledger, placeId));
-        var id = stock.CreateDraft("RETURN", docNo, demand.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, Math.Min(kv.Value, Holds(kv.Key)))).ToList(),
+        var id = stock.CreateDraft("RETURN", docNo, demand.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, Prefill(kv.Key, Math.Min(kv.Value, Holds(kv.Key))))).ToList(),
             orderId, "Thu hồi việc: " + reason.Trim());
         using var tx = Db.Begin(c, deferred: false);
         Db.Exec(c, "UPDATE stock_doc SET scope=$s, issue_place_id=$p, from_place_id=$p, to_place_id=$k, issue_variants=$v WHERE id=$i", tx,

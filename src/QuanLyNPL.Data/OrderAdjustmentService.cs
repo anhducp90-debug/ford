@@ -47,6 +47,19 @@ public sealed class OrderAdjustmentService(SqliteConnection c, OrderService orde
             if (p.Issued + p.Draft > newQty)
                 warnings.Add($"{IssueScopes.Label(type)} / {ob.Label} size {p.Size}: đã đưa vào phiếu cấp {AuditLog.N(p.Issued + p.Draft)} > số lượng mới {AuditLog.N(newQty)}. NPL của phần vượt sẽ tính là DƯ của nơi nhận, phải trả kho hoặc điều chuyển trước khi đóng đơn.");
         }
+        // Giảm đơn dưới số thành phẩm đã nhập / đã khai báo đóng thùng: cảnh báo (phần vượt phải xử lý ở kho thành phẩm)
+        var fg = new FinishedGoodsService(c, orders, new IssueService(c, orders, stock));
+        foreach (var ((v, z), q) in fg.ReceivedPieces(orderId).Where(kv => kv.Value > 0))
+        {
+            var nl = newBySize.GetValueOrDefault(z);
+            var newQty = nl is null ? 0m : nl.PiecesOf(v, snapNow.Variants.FirstOrDefault(x => x.Code == v)?.QtyPerSet ?? 1m);
+            if (q > newQty) warnings.Add($"{v} size {z}: đã nhập {AuditLog.N(q)} thành phẩm > số lượng mới {AuditLog.N(newQty)} chiếc – phần vượt cần xử lý ở kho thành phẩm.");
+        }
+        foreach (var g in fg.Packs(orderId).SelectMany(p => p.Lines).GroupBy(l => l.Size))
+        {
+            var newSets = newBySize.GetValueOrDefault(g.Key)?.Sets ?? 0m; var declared = g.Sum(l => l.Sets);
+            if (declared > newSets) warnings.Add($"Size {g.Key}: đã khai báo {AuditLog.N(declared)} bộ vào thùng / kiện > số bộ mới {AuditLog.N(newSets)} – xóa / bớt thùng trước khi xuất.");
+        }
         // Đã chia đợt giao: không giảm số bộ của size xuống dưới tổng các đợt (xóa / sửa đợt trước)
         var sched = Db.Query(c, "SELECT l.default_size_code,l.sets FROM order_delivery_line l JOIN order_delivery d ON d.id=l.delivery_id WHERE d.order_id=$o",
                 r => (r.GetString(0), Db.D(r.GetString(1))), null, ("$o", orderId)).GroupBy(x => x.Item1).ToDictionary(g => g.Key, g => g.Sum(x => x.Item2));

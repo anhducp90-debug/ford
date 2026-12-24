@@ -118,4 +118,40 @@ public class PostAuditTests
         new PeriodLockService(f.C).Lock(first.AddDays(-1), "Khóa sổ tháng");
         Assert.DoesNotContain(Wf(f).Todos(), x => x.Group == "Việc định kỳ" && x.Target == "control");
     }
+
+    /// <summary>Đề xuất 5: giảm đơn xuống dưới số thành phẩm đã nhập / đã khai báo đóng thùng → cảnh báo ở màn xem trước.</summary>
+    [Fact]
+    public void AdjustPreview_WarnsBelowFinishedGoodsReceivedOrPacked()
+    {
+        var (f, o1, _) = TwoOrders();
+        var c1 = f.Place("C1");
+        f.Iss.IssueNowCells(o1, c1, new[] { SX }, new[] { new IssueCell("AO", "110/56", 50), new IssueCell("QUAN", "110/56", 50) }, null, "PX1");
+        var fg = new FinishedGoodsService(f.C, f.Orders, f.Iss);
+        fg.Receive(o1, c1, new[] { new FgLineInput("AO", "110/56", 30), new FgLineInput("QUAN", "110/56", 30) }, "NTP1");
+        fg.DeclareRows(o1, new[] { new FgPackRow(FinishedGoodsService.Thung, "1-2", "110/56", 10) });      // khai báo 20 bộ
+        var adj = new OrderAdjustmentService(f.C, f.Orders, f.Stock);
+        var w = adj.Preview(o1, new[] { new OrderLine("110/56", 25) }).Warnings;
+        Assert.Contains(w, x => x.Contains("AO") && x.Contains("đã nhập 30 thành phẩm"));
+        Assert.DoesNotContain(w, x => x.Contains("thùng"));
+        w = adj.Preview(o1, new[] { new OrderLine("110/56", 15) }).Warnings;
+        Assert.Contains(w, x => x.Contains("đã khai báo 20 bộ vào thùng"));
+        Assert.Empty(adj.Preview(o1, new[] { new OrderLine("110/56", 40) }).Warnings.Where(x => x.Contains("thành phẩm") || x.Contains("thùng")));
+    }
+
+    /// <summary>Đề xuất 6: thu hồi việc – NPL đếm được (cuộn, cái) điền sẵn làm tròn xuống (không điền 0,6 cuộn), NPL đo (m) giữ 2 số lẻ.</summary>
+    [Fact]
+    public void Recall_CountableNpl_PrefillRoundedDown()
+    {
+        var f = new Fixture(); var d0 = new DateTime(2026, 1, 1);
+        foreach (var v in new[] { f.VAo, f.VQuan })
+            f.Bom.AddVersion(f.Bom.CreateBom(v, BomType.SanXuat), d0, new[] { new BomLineInput("CHI", "*", 0.03m), new BomLineInput("VAI", "*", 1.25m) });
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", d0, new[] { new OrderLine("110/56", 100) });
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK1", new[] { ("CHI", 100m), ("VAI", 500m) }));
+        var gc = f.Place("GC");
+        f.Iss.IssueNowCells(o, gc, new[] { SX }, new[] { new IssueCell("AO", "110/56", 100) }, null, "PX1");   // CHI 3 cuộn, VAI 125 m
+        var doc = f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", "110/56", 47) }, "TH1", "Thu hồi");   // định mức CHI 1,41 cuộn, VAI 58,75 m
+        var lines = new Queries(f.C).DocLines(doc);
+        Assert.Equal(1m, lines.Single(l => l.Material == "CHI").Qty);
+        Assert.Equal(58.75m, lines.Single(l => l.Material == "VAI").Qty);
+    }
 }
