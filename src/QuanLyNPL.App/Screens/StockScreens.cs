@@ -41,7 +41,7 @@ internal static class DocText
         var from = Ui.Combo(PlaceOpts(true), d.FromPlaceId, 240);
         var to = Ui.Combo(PlaceOpts(false), d.ToPlaceId, 240);
         return Ui.Row(Ui.Label("Nơi xuất"), from, Ui.Label("Nơi nhận"), to,
-            Ui.Btn("Lưu nơi xuất/nhận", () => Ui.Try(() => { App.X.Places.SetDocPlaces(d.Id, Ui.Sel<long?>(from), Ui.Sel<long?>(to)); reload(); }, "Đã lưu nơi xuất / nơi nhận.")),
+            Ui.NoShortcut(Ui.Btn("Lưu nơi xuất/nhận", () => Ui.Try(() => { App.X.Places.SetDocPlaces(d.Id, Ui.Sel<long?>(from), Ui.Sel<long?>(to)); reload(); }, "Đã lưu nơi xuất / nơi nhận."))),
             PrintButton(d.Id));
     }
 

@@ -16,11 +16,14 @@ public static class VoucherPdf
         "ADJUST_UP" => "PHIẾU ĐIỀU CHỈNH TĂNG", "ADJUST_DOWN" => "PHIẾU ĐIỀU CHỈNH GIẢM", _ => "CHỨNG TỪ KHO"
     };
 
+    /// <summary>Phiếu cấp phát (không phải bù / cấp thêm).</summary>
+    static bool IsIssue(DocRow d) => d.Type == "OUT" && d.Scope is not null && d.RefDocId is null;
+
     /// <summary>Phiếu thu hồi việc về kho (RETURN ghi chú "Thu hồi việc: lý do", xem IssueService.CreateRecall).</summary>
     static bool IsRecall(DocRow d) => d.Type == "RETURN" && d.Note?.StartsWith("Thu hồi việc") == true;
 
     /// <summary>Khung số lượng in trên phiếu (chủng loại × size, chiếc): phiếu cấp phát = số cấp; phiếu thu hồi việc = số sản phẩm thu hồi (số dương).</summary>
-    internal static List<IssueCell> QtyCells(SqliteConnection c, DocRow d) =>
+    public static List<IssueCell> QtyCells(SqliteConnection c, DocRow d) =>
         d.Type == "OUT" && d.Scope is not null && d.RefDocId is null ? IssueService.DocCells(c, d.Id)
         : IsRecall(d) ? IssueService.DocCells(c, d.Id).Select(x => x with { Qty = -x.Qty }).ToList() : new List<IssueCell>();
 
@@ -40,7 +43,7 @@ public static class VoucherPdf
         var toContact = Contacts.OfPlace(c, d.ToPlaceId);
         var product = d.OrderId is long oid ? Db.Query(c, "SELECT p.code||' – '||p.name FROM \"order\" o JOIN product p ON p.id=o.product_id WHERE o.id=$o", r => r.GetString(0), null, ("$o", oid)).FirstOrDefault() : null;
         var refNo = d.RefDocId is long rid ? q.Docs().FirstOrDefault(x => x.Id == rid)?.DocNo : null;
-        var isIssue = d.Type == "OUT" && d.Scope is not null && d.RefDocId is null;
+        var isIssue = IsIssue(d);
         var qtyText = isIssue ? IssueService.Describe(c, docId) : "";
         var (issueScope, issueSets) = isIssue ? IssueService.ScopeAndSets(c, docId) : ("", new List<(string, decimal)>());
         // số lượng phiếu theo ô chủng loại × size (chiếc) + dòng bộ; size theo thứ tự đơn, chủng loại theo khai báo mã hàng

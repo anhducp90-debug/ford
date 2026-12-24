@@ -188,7 +188,7 @@ public sealed class BomScreen : Screen
                         _version = X.Bom.AddVersion(bomId, DateTime.Now, lines, rows);
                         _editFor = null; Reload();
                     }, "Đã lưu phiên bản BOM mới."), primary: true),
-                    _version is long v2 ? Ui.Btn("Nạp lại từ phiên bản đang xem", () => { LoadLines(v2); Reload(); }) : null,
+                    _version is long v2 ? Ui.Btn("Nạp lại từ phiên bản đang xem", () => { LoadLines(v2); Reload(); App.Main.Status("Đã nạp lại dòng định mức từ phiên bản đang xem (bỏ phần sửa chưa lưu).", "muted"); }) : null,
                     Ui.BtnAsync("Tải file mẫu Excel (kèm định mức hiện có)", async () =>
                     {
                         var path = await Ui.SaveDoc(Ui.KMauExcel, null, null, $"Mau BOM {info.Name}", "xlsx");

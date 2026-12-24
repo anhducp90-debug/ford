@@ -119,6 +119,9 @@ public static class Ui
         return b;
     }
 
+    /// <summary>Nút phụ không nhận phím tắt Ctrl+S khi khung còn nút Lưu chính (vd. "Lưu nơi xuất/nhận" đứng trước "Lưu thực cấp").</summary>
+    public static Button NoShortcut(Button b) { b.Classes.Add("no-shortcut"); return b; }
+
     public static Button BtnAsync(string text, Func<Task> onClick, bool primary = false, bool danger = false)
     {
         var b = Btn(text, () => { }, primary, danger);
