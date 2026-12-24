@@ -20,7 +20,7 @@ public sealed partial class ReportService
     public Dictionary<string, decimal> OnHandAll() => SumBy("SELECT m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id");
     /// <summary>
     /// Phần các đơn đang mở còn phải cấp theo mã NPL = Σ max(0, nhu cầu − đã cấp). Mã thuộc đơn chưa đủ dữ liệu BOM / định mức nằm trong Unknown
-    /// (không kết luận dư). Dùng cho cột "Dư so với đơn mở" (Tồn hiện tại) và việc "Tồn kho không đơn nào cần".
+    /// (không kết luận dư). Dùng cho cột "Thừa / thiếu so với đơn mở" (Tồn hiện tại: + thừa, − thiếu) và việc "Tồn kho không đơn nào cần".
     /// </summary>
     public (Dictionary<string, decimal> Need, HashSet<string> Unknown) OpenOrderNeed()
     {

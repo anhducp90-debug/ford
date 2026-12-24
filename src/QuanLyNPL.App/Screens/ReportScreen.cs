@@ -30,7 +30,7 @@ public sealed class ReportScreen : Screen
     {
         "norm" => "Lượng NPL cho 1 bộ theo từng size = Σ (SL chủng loại trong bộ × định mức × (1 + hao hụt)) + định mức BOM theo bộ. Chọn \"Chi tiết nguồn\" để xem từng chủng loại/BOM.",
         "inout" => "Tồn cuối kỳ = Tồn đầu kỳ + Nhập − Xuất cấp phát − Xuất khác + Trả về kho + Điều chỉnh (chỉ giao dịch đã xác nhận). Chờ nhập / Chờ xuất là phiếu nháp; Khả dụng hiện tại = Tồn hiện tại − Chờ xuất − Đã giữ cho đơn.",
-        "stock" => "Khả dụng = Tồn thực tế − Đã giữ (giữ kho cho đơn + phiếu xuất nháp). Mức tồn: khả dụng ≤ tồn tối thiểu → Sắp hết (chỉ NPL có trong BOM của đơn đang mở); tồn thực tế > tồn tối đa → Vượt tối đa. Đặt ngưỡng ở Thiết lập › Nguyên phụ liệu.",
+        "stock" => "Khả dụng = Tồn thực tế − Đã giữ (giữ kho cho đơn + phiếu xuất nháp). Thừa / thiếu so với đơn mở = đáp ứng các đơn đang mở: Tồn thực tế − phần các đơn mở còn phải cấp (+ thừa, − thiếu; trống = đơn chưa đủ dữ liệu BOM). Mức tồn: khả dụng ≤ tồn tối thiểu → Sắp hết (chỉ NPL có trong BOM của đơn đang mở); tồn thực tế > tồn tối đa → Vượt tối đa. Đặt ngưỡng ở Thiết lập › Nguyên phụ liệu.",
         "receipt" => "Từng dòng phiếu nhập theo ngày chứng từ: bên giao, bên nhận, lý do nhập và số lượng thực nhập. Chỉ phiếu đã xác nhận mới được ghi vào tồn.",
         "issue" => "Từng dòng phiếu xuất theo ngày chứng từ: loại xuất, đơn hàng, mã hàng, nơi nhận, đề xuất theo định mức và thực xuất. Vượt đề xuất = thực xuất − đề xuất (khi lớn hơn).",
         "group" => "Tồn theo nhóm NPL, tách theo đơn vị tính (không cộng lẫn m / cái / cuộn). Nhóm khai báo ở Thiết lập › Nguyên phụ liệu.",

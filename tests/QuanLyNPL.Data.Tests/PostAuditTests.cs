@@ -69,17 +69,19 @@ public class PostAuditTests
     [Fact]
     public void IdleStock_BeyondOpenOrdersNeed_ShownInStockAndTodo()
     {
-        var (f, o1, o2) = TwoOrders();                                    // VAI 100; mỗi đơn cần 100 (50 áo + 50 quần) – thiếu, không dư
-        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK2", new[] { ("KHOA", 30m), ("VAI", 150m) }));   // VAI 250 vs cần 200 → dư 50; KHOA không đơn nào dùng → dư 30
+        var (f, o1, o2) = TwoOrders();                                    // VAI 100; mỗi đơn cần 100 (50 áo + 50 quần)
         var rep = new ReportService(f.C, f.Orders, f.Stock);
         var cur = rep.CurrentStock(new ReportFilter());
         decimal? Col(string m, string col) => (decimal?)cur.Val(cur.Rows.Single(r => (string)r[0]! == m), col);
+        Assert.Equal(-100m, Col("VAI", "Thừa / thiếu so với đơn mở"));     // đáp ứng đơn đang mở: tồn 100, cần 200 → thiếu 100 (số âm)
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK2", new[] { ("KHOA", 30m), ("VAI", 150m) }));   // VAI 250 vs cần 200 → thừa 50; KHOA không đơn nào dùng → thừa 30
+        cur = rep.CurrentStock(new ReportFilter());
         Assert.Equal(200m, Col("VAI", "Đơn mở còn cần"));
-        Assert.Equal(50m, Col("VAI", "Dư so với đơn mở"));
-        Assert.Equal(30m, Col("KHOA", "Dư so với đơn mở"));
+        Assert.Equal(50m, Col("VAI", "Thừa / thiếu so với đơn mở"));
+        Assert.Equal(30m, Col("KHOA", "Thừa / thiếu so với đơn mở"));
         f.Iss.IssueNowCells(o1, f.Place("C1"), new[] { SX }, new[] { new IssueCell("AO", "110/56", 50) }, null, "PX1");   // cấp 50: đơn mở còn cần 150, tồn 200 → dư vẫn 50
         cur = rep.CurrentStock(new ReportFilter());
-        Assert.Equal(150m, Col("VAI", "Đơn mở còn cần")); Assert.Equal(50m, Col("VAI", "Dư so với đơn mở"));
+        Assert.Equal(150m, Col("VAI", "Đơn mở còn cần")); Assert.Equal(50m, Col("VAI", "Thừa / thiếu so với đơn mở"));
         var t = Assert.Single(Wf(f).Todos(), x => x.Group == "Tồn kho không đơn nào cần");
         Assert.Contains("KH1", t.Title); Assert.Contains("2 mã", t.Title); Assert.Equal("stock", t.Target);
     }

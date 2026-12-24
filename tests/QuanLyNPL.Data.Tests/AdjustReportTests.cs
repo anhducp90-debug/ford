@@ -152,7 +152,7 @@ public class ReportTests
         f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 100m) }));
         f.Stock.Reserve(o, "VAI", 30m);
         var row = Rep(f).CurrentStock(new ReportFilter(MaterialCode: "VAI")).Rows.Single();
-        Assert.Equal(new object?[] { "VAI", "Vải chính", "", "KH1", "m", 100m, 30m, 70m, null, null, "", "", 20m, 80m }, row);   // đơn mở còn cần 20, dư so với đơn mở 80
+        Assert.Equal(new object?[] { "VAI", "Vải chính", "", "KH1", "m", 100m, 30m, 70m, null, null, "", "", 20m, 80m }, row);   // đơn mở còn cần 20, thừa so với đơn mở 80
     }
 
     [Fact]

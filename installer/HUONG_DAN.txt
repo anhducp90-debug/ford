@@ -539,7 +539,7 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 42. Thay đổi sau đợt rà soát (12/2026):
    - Phiếu nháp giữ hàng: phiếu nháp của đơn khác lập trước đang giữ NPL thì phiếu sau không xác nhận lấy mất phần đó (thông báo ghi rõ phiếu nào đang giữ).
    - Sắp hết / Hết hàng chỉ cảnh báo NPL có trong BOM của đơn đang mở.
-   - Tồn hiện tại có cột "Đơn mở còn cần" và "Dư so với đơn mở"; Việc cần làm nhắc NPL của khách tồn vượt nhu cầu các đơn đang mở (trả khách hoặc giữ cho đơn sau).
+   - Tồn hiện tại có cột "Đơn mở còn cần" và "Thừa / thiếu so với đơn mở" (đáp ứng các đơn đang mở: số dương = thừa, số âm = thiếu); Việc cần làm nhắc NPL của khách tồn vượt nhu cầu các đơn đang mở (trả khách hoặc giữ cho đơn sau).
    - Quyết toán & đóng đơn có cột "Hao hụt thực tế" theo từng tổ = đã nhận − trả − định mức × thành phẩm tổ đã nộp.
    - Việc cần làm nhắc khóa sổ tháng trước và kiểm kê khi quá 30 ngày.
    - Không mở được 2 cửa sổ GarmentStock cùng lúc trên một dữ liệu.
