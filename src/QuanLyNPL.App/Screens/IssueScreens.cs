@@ -16,7 +16,7 @@ internal static class Keys
 public sealed class IssueScreen : Screen
 {
     public override string Title => "Cấp phát cho tổ";
-    public override string Subtitle => "Chọn nơi nhận → loại BOM, chủng loại tự theo lần cấp trước, số bộ tự điền phần còn lại → Cấp ngay. Hệ thống tính NPL theo BOM, đề xuất = nhu cầu − số dư của đúng nơi nhận, và chặn cấp vượt đơn ở từng size.";
+    public override string Subtitle => "Chọn nơi nhận → loại BOM, chủng loại tự theo lần cấp trước, lưới chủng loại × size tự điền phần còn lại → Cấp ngay. Hệ thống tính NPL theo BOM, đề xuất = nhu cầu − số dư của đúng nơi nhận; ô cấp vượt số lượng đơn cần lý do + PIN quản lý.";
     long? _order; long? _place; DocRow? _sel;
     readonly HashSet<string> _types = new() { IssueScopes.ToCat };
     readonly Dictionary<string, string> _actual = new();

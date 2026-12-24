@@ -477,8 +477,12 @@ Pick(Place("MAY2"), "MAY2");
 Ok(CellBox("QUAN", "L").Text == "30" && string.IsNullOrWhiteSpace(CellBox("QUAN", "S").Text), "chọn tổ may 2: lưới tự điền đúng 30 quần L vừa thu hồi");
 Click("Cấp ngay");
 Ok(CellRemain(o3.Id, IssueScopes.SanXuat, "QUAN", "L") == 0 && x.Q.Docs("OUT", o3.Id).Any(d => d.IssuePlace == "Tổ may 2" && d.Status == "CONFIRMED"), "cấp lại 30 quần L cho tổ may 2 (qua kho, không chuyển thẳng)");
+OrderScreen.OpenDetail(o3.Id); Pump(); actions++; Shot("t_chi_tiet_don_sau_thu_hoi");
+Click("Đã cấp Sản xuất"); actions--;
+ShotAt(All<Button>().Last(b => (b.Content as string) == "Đã xuất"), "t_chi_tiet_don_tien_do_o");
 Go("Cân đối tổ");
 Ok(Shows("Xưởng gia công Minh Anh"), "cân đối tổ hiện xưởng gia công còn dư nút");
+Shot("t_can_doi_gc_du");
 Click("Trả hết phần dư", NthFor("Xưởng gia công Minh Anh", "Trả hết phần dư"));
 Ok(x.Issue.Settlement(o3.Id).Where(s => s.PlaceId == gcId).All(s => s.Due == 0), "xưởng gia công trả nốt phần dư: cân đối");
 
@@ -545,6 +549,9 @@ Go("Quyết toán & đóng đơn"); Shot("t_quyet_toan");
 var set3 = x.Issue.Settlement(o3.Id);
 Note("Quyết toán: " + string.Join("; ", set3.Where(s => s.Due != 0).Select(s => $"{s.Place}/{s.Material} {s.Conclusion} {Ui.N(s.Due)}")));
 Ok(set3.Where(s => s.PlaceId == gcId).All(s => s.Due == 0), "quyết toán: xưởng gia công cân đối sau thu hồi + trả dư");
+Go("Việc cần làm"); Shot("t_viec_can_lam");
+Go("Quyết toán & đóng đơn"); Click("Đóng đơn");
+Ok(x.Q.Orders(status: null).First(o => o.Id == o3.Id).Status == "CLOSED", "đóng đơn thứ ba (còn 8 bộ M + quần lẻ trong kho TP, chưa cấp NPL đóng gói: hỏi xác nhận / lý do + PIN)" + (x.Q.Orders(status: null).First(o => o.Id == o3.Id).Status == "CLOSED" ? "" : " – " + (Dialog.LastMessage ?? w.StatusText)));
 // ---------------- 17. Dọn dữ liệu chạy thử ----------------
 Step("17. Xóa đơn hàng và dọn toàn bộ dữ liệu chạy thử");
 var o2del = x.Q.Orders(status: null).First(o => o.Id != oid);
