@@ -415,13 +415,28 @@ public sealed class ReturnScreen : Screen
     {
         var lines = X.Q.DocLines(d.Id);
         var rows = new List<Control> { Ui.Text("Sản phẩm thu hồi: " + X.Issue.RecallText(d.Id), Ui.Navy, true) };
+        // bảng thẳng cột như phiếu cấp nháp: Mã NPL | Tên | ĐVT | Theo định mức | Thực trả
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("150,220,70,120,130,*"), RowDefinitions = new RowDefinitions(), HorizontalAlignment = HorizontalAlignment.Left };
+        void Cell(Control c, int row, int col)
+        {
+            c.Margin = new Avalonia.Thickness(0, 2, 14, 2); Grid.SetRow(c, row); Grid.SetColumn(c, col); grid.Children.Add(c);
+            if (col == 3) { c.HorizontalAlignment = HorizontalAlignment.Right; if (c is TextBlock tb0) tb0.TextAlignment = Avalonia.Media.TextAlignment.Right; }
+        }
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        var hdr = new[] { "Mã NPL", "Tên", "ĐVT", "Theo định mức", "Thực trả" };
+        for (var i = 0; i < hdr.Length; i++) Cell(Ui.Text(hdr[i], Ui.Muted, true), 0, i);
+        var r = 1;
         foreach (var l in lines)
         {
             if (!_recNpl.ContainsKey(l.Material)) _recNpl[l.Material] = Ui.N(l.Qty);
             var tb = Ui.Input(110, "", _recNpl[l.Material]); tb.Classes.Add("recall-actual"); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
             var m = l.Material; tb.TextChanged += (_, _) => _recNpl[m] = tb.Text ?? "";
-            rows.Add(Ui.Row(Ui.Text($"{l.Material} – {l.MaterialName}", null, false), Ui.Text($"theo định mức {Ui.N(l.Suggested ?? 0)}", Ui.Muted), Ui.Label("Thực trả"), tb));
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            Cell(Ui.Text(l.Material), r, 0); Cell(Ui.Text(l.MaterialName), r, 1); Cell(Ui.Text(l.Unit, Ui.Muted), r, 2);
+            Cell(Ui.Text(Ui.N(l.Suggested ?? 0)), r, 3); Cell(tb, r, 4);
+            r++;
         }
+        rows.Add(grid);
         rows.Add(Ui.Row(Ui.Btn("Lưu NPL thực trả", () => Ui.Try(() =>
         {
             foreach (var (m, v) in _recNpl) X.Issue.SetActual(d.Id, m, Ui.Dec(v, "thực trả " + m));
