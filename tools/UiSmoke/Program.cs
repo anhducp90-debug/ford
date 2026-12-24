@@ -52,6 +52,7 @@ for (var m = 0; m < MainWindow.Modules.Length; m++)
         if (texts.Any(t => t.StartsWith("Không hiển thị được màn hình"))) errors.Add(name + ": " + texts.First(t => t.StartsWith("Không hiển thị")));
         foreach (var o in LayoutAudit(w)) layout.Add($"{name}: {o}");
         foreach (var o in AlignAudit(w)) align.Add($"{name}: {o}");
+        if (TopbarAudit(w, MainWindow.Modules[m].Items[i].Title) is string tb) errors.Add($"{name}: {tb}");
         Console.WriteLine("ok " + name);
     }
 // ---------- Thao tác thật trên giao diện ----------
@@ -311,6 +312,13 @@ Go("Cấp phát cho tổ"); Pick(All<ComboBox>().First(), "DH-0412");
 var actual = All<TextBox>().Where(t => t.Classes.Contains("issue-actual")).ToList();
 foreach (var a in actual) a.Text = "0"; Pump();
 actual[0].Text = "4,8"; Pump();
+// Ctrl+S khi đang gõ thực cấp: lưu THỰC CẤP (nút Lưu của phiếu), không phải nút "Lưu nơi xuất/nhận" đứng trước trong khung
+actual[0].Focus(); Pump();
+w.Shortcut(Avalonia.Input.Key.S, Avalonia.Input.KeyModifiers.Control); Pump();
+{
+    var pxd = x.Q.Docs("OUT").First(d => d.Status == "DRAFT" && d.OrderNo == "DH-0412");
+    Expect(x.Q.DocLines(pxd.Id).Any(l => l.Entered && l.Qty == 4.8m) , "phím tắt: Ctrl+S ở phiếu cấp nháp lưu thực cấp (không bấm nhầm Lưu nơi xuất/nhận)");
+}
 Click("Xác nhận xuất");
 Expect(x.Stock.OnHand("CHI") == 11.2m, "xác nhận phiếu xuất (CHI 16 − 4,8)");
 // Lập phiếu bằng lưới chủng loại × size: tổ cắt 2 tự điền phần còn lại cả bộ; chuyền may 2 may lẻ quần
@@ -402,6 +410,23 @@ Go("Cân đối tổ"); Shot(w, "901g_can_doi_to");
     Shot(w, "901j_thu_hoi_viec_xong");
     x.Stock.Reverse(th!.Id, "kiểm thử: trả lại như cũ", "HUY-TH");   // hoàn nguyên để các bước sau giữ số liệu cũ
     Expect(RemAo() == rem0 && x.Stock.OnHand("CHI") == chi0, "hủy phiếu thu hồi: số đã cấp và tồn trở lại như cũ");
+    // Hai phiếu thu hồi nháp: số "thực trả" đang sửa dở của phiếu này không được mang sang phiếu khác khi đổi phiếu đang chọn
+    var pl1 = x.Issue.IssuedPlaces(dh0).First(p => p.Name.StartsWith("Chuyền may 1")).Id;
+    var tys = x.Issue.RecallCapacity(dh0, pl1).Types;
+    var r1 = x.Issue.CreateRecall(dh0, pl1, tys, new[] { new IssueCell("AO_DO", "110/56", 10) }, "TH-T1", "kiểm thử phiếu 1");
+    var r2 = x.Issue.CreateRecall(dh0, pl1, tys, new[] { new IssueCell("AO_DO", "110/56", 4) }, "TH-T2", "kiểm thử phiếu 2");
+    var chi2 = x.Q.DocLines(r2).First(l => l.Material == "CHI").Qty;
+    Go(QuanLyNPL.App.Screens.ReturnScreen.ScreenTitle); Pick(All<ComboBox>().First(), "DH-0412");
+    void SelDoc(long id) { var dg = All<DataGrid>().First(g => g.ItemsSource is IEnumerable<GridRow> rs && rs.Any(r => (r.Tag as DocRow)?.Id == id)); dg.SelectedItem = dg.ItemsSource!.Cast<GridRow>().First(r => (r.Tag as DocRow)?.Id == id); Pump(); }
+    SelDoc(r1);
+    All<TextBox>().First(t => t.Classes.Contains("recall-actual")).Text = "0,15"; Pump();   // sửa dở, chưa lưu
+    SelDoc(r2);
+    Expect(All<TextBox>().First(t => t.Classes.Contains("recall-actual")).Text == Ui.N(chi2), $"thu hồi việc: đổi sang phiếu nháp khác → ô thực trả hiện số của phiếu đó ({Ui.N(chi2)}), không mang số sửa dở của phiếu trước");
+    Click("Xác nhận");
+    Expect(x.Q.Docs("RETURN", dh0).Any(d => d.Id == r2 && d.Status == "CONFIRMED") && x.Q.DocLines(r2).First(l => l.Material == "CHI").Qty == chi2,
+        $"thu hồi việc: xác nhận phiếu 2 ghi đúng NPL thực trả của phiếu 2 (CHI {Ui.N(x.Q.DocLines(r2).First(l => l.Material == "CHI").Qty)}, đúng {Ui.N(chi2)})");
+    x.Stock.Reverse(r2, "kiểm thử: trả lại như cũ", "HUY-TH2"); x.Stock.DeleteDraft(r1, "kiểm thử"); Pump();
+    Expect(RemAo() == rem0 && x.Stock.OnHand("CHI") == chi0, "hủy hai phiếu thu hồi thử: số đã cấp và tồn trở lại như cũ");
 }
 // Gói cấu hình mã hàng: xuất (ký bằng khóa thử) rồi cài
 {
@@ -1197,6 +1222,7 @@ Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains
 }
 
 Crawl("Quản trị");
+ClickCrawl("Quản trị");
 
 // ---- Lưới an toàn: lỗi bất ngờ không làm tắt phần mềm, màn lỗi tự phục hồi được ----
 {
@@ -1227,6 +1253,7 @@ Crawl("Quản trị");
     var liteDir = Path.Combine(Path.GetTempPath(), "qlnpl_lite_" + Guid.NewGuid().ToString("N"));
     var vault = DataVault.Prepare(liteDir, MachineIdentity.Current);   // bản Lite mã hóa dữ liệu theo máy như bản chạy thật
     x = new Ctx(liteDir, vault); App.X = x;
+    x.Company.ExportRoot = Path.Combine(outDir, "tai_lieu_lite");   // xuất Excel / PDF: lưu vào thư mục kết quả, không vào thư mục đang chạy
     Expect(x.Fg.Standalone && !MasterData.Locked, "bản Lite: kho thành phẩm độc lập, tự khai báo danh mục");
     Expect(Ctx.EncryptData && !Db.IsPlain(x.DbPath) && !Db.CanOpen(x.DbPath, null), "bản Lite: tệp dữ liệu đã mã hóa, không mở được nếu không có khóa");
     x.Pin.SetPin("1234");
@@ -1319,8 +1346,10 @@ Crawl("Quản trị");
             var texts = w.GetVisualDescendantsTexts();
             if (texts.Any(t => t.StartsWith("Không hiển thị được màn hình"))) errors.Add("Lite " + name + ": " + texts.First(t => t.StartsWith("Không hiển thị")));
             foreach (var o2 in LayoutAudit(w)) layout.Add($"Lite {name}: {o2}");
+            if (TopbarAudit(w, MainWindow.Modules[m].Items[i].Title) is string tb2) errors.Add($"Lite {name}: {tb2}");
         }
     Crawl("Lite");
+    ClickCrawl("Lite");
     var liteLog = Path.Combine(liteDir, "logs");
     if (Directory.Exists(liteLog)) foreach (var f in Directory.GetFiles(liteLog)) errors.Add(File.ReadAllText(f));
     Edition.IsLite = false; Edition.IsAdmin = true; Edition.Apply();
@@ -1364,6 +1393,20 @@ static List<string> AlignAudit(Window w)
         }
     }
     return res.Distinct().Take(10).ToList();
+}
+
+// Thanh trên: đường dẫn (phân hệ / màn hình) không được nằm dưới ô tra cứu (cửa sổ hẹp phải rút gọn chữ, không chồng chữ).
+static string? TopbarAudit(Window w, string title)
+{
+    var all = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).ToList();
+    var search = all.OfType<TextBox>().FirstOrDefault(t => (t.Watermark ?? "").StartsWith("Tra cứu đơn") && t.IsEffectivelyVisible);
+    var crumb = all.OfType<TextBlock>().Where(t => t.Text == title && t.IsEffectivelyVisible && t.TranslatePoint(new Point(0, 0), w) is { } p && p.Y < 45)
+        .Select(t => (t, p: t.TranslatePoint(new Point(0, 0), w)!.Value)).OrderByDescending(x => x.p.X).FirstOrDefault();
+    if (crumb.t is null) return "thanh trên: không thấy đường dẫn màn hình \"" + title + "\"";
+    if (search is null) return null;
+    var sx = search.TranslatePoint(new Point(0, 0), w)!.Value.X;
+    var right = crumb.p.X + crumb.t.Bounds.Width;
+    return right > sx + 0.5 ? $"thanh trên: đường dẫn \"{title}\" chồng lên ô tra cứu {Math.Round(right - sx)}px" : null;
 }
 
 static List<string> LayoutAudit(Window w)
@@ -1468,6 +1511,64 @@ void Crawl(string edition)
             else Screen(title);
         }
     Expect(bad.Count == 0, $"đi dạo bản {edition}: {steps} thao tác trên mọi màn / thẻ" + (bad.Count > 0 ? $" – {bad.Count} lỗi:\n  " + string.Join("\n  ", bad.Distinct().Take(40)) : ""));
+}
+
+// Bấm mọi nút của mọi màn (dữ liệu thử, chạy sau cùng vì có thể đổi dữ liệu): bấm không được văng lỗi / không ghi nhật ký lỗi,
+// thông báo cho người dùng phải là tiếng Việt dễ hiểu (không lộ thông báo kỹ thuật). Nút không phản hồi gì ghi ra bam_nut.txt để xem tay.
+void ClickCrawl(string edition)
+{
+    var bad = new List<string>(); var silent = new List<string>(); var clicks = 0; var logAt = logErrors.Count;
+    string[] skip = { "Khóa", "Phục hồi", "Dọn", "PIN", "Xóa", "Ngừng", "Đóng đơn", "Mở tệp", "Mở thư mục", "Thoát", "Mở lại màn hình", "Cài", "Chọn", "Nhập từ Excel", "Nhập Excel", "Đổi thư mục", "Sao lưu ra" };
+    var tech = new System.Text.RegularExpressions.Regex(@"Lỗi không mong muốn|Exception|Object reference|Sequence contains|SQLite|constraint|Value cannot|Input string|Index was|null\b|NaN|∞", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static string Lbl(Button b) => (b.Content as string ?? (b.Content as TextBlock)?.Text ?? "").Trim();
+    List<Button> Btns() => w.CurrentScreen is null ? new() : Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w.CurrentScreen).OfType<Button>()
+        .Where(b => b is not Avalonia.Controls.Primitives.ToggleButton && b.IsEffectivelyVisible && b.IsEffectivelyEnabled && !b.Classes.Contains("tab") && !b.Classes.Contains("view-toggle") && !b.Classes.Contains("reopen"))
+        .Where(b => Lbl(b) is { Length: > 0 } t && !skip.Any(s => t.Contains(s))).ToList();
+    for (var m = 0; m < MainWindow.Modules.Length; m++)
+        for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++)
+        {
+            var title = MainWindow.Modules[m].Items[i].Title;
+            void Open() { if (w.ModalOpen) w.CloseModal(); w.Navigate(m, i); Pump(); }
+            try { Open(); } catch (Exception ex) { bad.Add($"{title}: mở màn văng {ex.GetType().Name} {ex.Message}"); continue; }
+            // phím tắt trên mọi màn: F5 tải lại, Ctrl+E xuất Excel, Ctrl+P in – không văng lỗi, không ghi nhật ký lỗi
+            foreach (var (key, mods, kn) in new[] { (Avalonia.Input.Key.F5, Avalonia.Input.KeyModifiers.None, "F5"), (Avalonia.Input.Key.E, Avalonia.Input.KeyModifiers.Control, "Ctrl+E"), (Avalonia.Input.Key.P, Avalonia.Input.KeyModifiers.Control, "Ctrl+P") })
+            {
+                try { w.Shortcut(key, mods); Pump(); } catch (Exception ex) { bad.Add($"{edition} › {title} › phím {kn}: văng {ex.GetType().Name} {ex.Message}"); }
+                if (logErrors.Count > logAt) { bad.Add($"{edition} › {title} › phím {kn}: nhật ký lỗi {logErrors[^1]}"); logAt = logErrors.Count; }
+                if (w.GetVisualDescendantsTexts().FirstOrDefault(t => t.StartsWith("Không hiển thị được màn hình")) is string e2) bad.Add($"{edition} › {title} › phím {kn}: {e2}");
+                Open();
+            }
+            var plan = Btns().Select(Lbl).GroupBy(t => t).SelectMany(g => g.Take(2).Select((t, n) => (t, n))).Take(40).ToList();
+            var scr = w.CurrentScreen;
+            foreach (var (label, nth) in plan)
+            {
+                if (!ReferenceEquals(w.CurrentScreen, scr) || w.ModalOpen) { Open(); scr = w.CurrentScreen; }
+                var b = Btns().Where(x => Lbl(x) == label).ElementAtOrDefault(nth);
+                if (b is null) continue;
+                var where = $"{edition} › {title} › nút \"{label}\"" + (nth > 0 ? $" (thứ {nth + 1})" : "");
+                const string mark = "· kiểm thử bấm nút ·";
+                w.Status(mark, "muted"); _ = Dialog.Info("kiểm thử", new string(mark.ToCharArray())); Pump();   // mốc: thông báo / hộp thoại mới thì khác mốc
+                var st0 = w.StatusText; var file0 = w.LastFile; var tx0 = string.Join("|", w.GetVisualDescendantsTexts());
+                var msg0 = Dialog.LastMessage; clicks++;
+                try { b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); Pump(); }
+                catch (Exception ex) { bad.Add($"{where}: văng {ex.GetType().Name} {ex.Message}"); }
+                var texts = w.GetVisualDescendantsTexts();
+                if (texts.FirstOrDefault(t => t.StartsWith("Không hiển thị được màn hình")) is string err) bad.Add($"{where}: {err}");
+                if (logErrors.Count > logAt) { bad.Add($"{where}: nhật ký lỗi {logErrors[^1]}"); logAt = logErrors.Count; }
+                var newMsg = !ReferenceEquals(Dialog.LastMessage, msg0);
+                var msg = (newMsg ? Dialog.LastMessage : "") + " " + (w.StatusText == st0 ? "" : w.StatusText);
+                if (tech.IsMatch(msg)) bad.Add($"{where}: thông báo khó hiểu \"{msg.Trim()}\"");
+                var changed = newMsg || w.StatusText != st0 || w.LastFile != file0 || w.ModalOpen || !ReferenceEquals(w.CurrentScreen, scr) || string.Join("|", texts) != tx0;
+                if (!changed) silent.Add(where);
+            }
+        }
+    if (w.ModalOpen) w.CloseModal();
+    File.AppendAllLines(Path.Combine(outDir, "bam_nut.txt"), silent.Select(s => "không phản hồi: " + s));
+    Console.WriteLine($"BẤM NÚT bản {edition}: {clicks} lần bấm, {silent.Count} nút không thấy phản hồi (xem bam_nut.txt)");
+    // nút "…" mở hộp chọn tệp (kiểm thử: hủy chọn), lọc / về hôm nay khi không đổi điều kiện: không phản hồi là đúng; nút khác bấm phải thấy kết quả hoặc lời báo
+    var mute = silent.Where(s => !s.EndsWith("…\"") && !s.EndsWith("\"Lọc\"") && !s.EndsWith("\"Hôm nay\"")).ToList();
+    Expect(mute.Count == 0, $"bấm mọi nút bản {edition}: nút nào cũng có phản hồi (kết quả hoặc lời báo)" + (mute.Count > 0 ? ":\n  " + string.Join("\n  ", mute) : ""));
+    Expect(bad.Count == 0, $"bấm mọi nút bản {edition}: {clicks} lần bấm" + (bad.Count > 0 ? $" – {bad.Count} lỗi:\n  " + string.Join("\n  ", bad.Distinct().Take(40)) : ""));
 }
 
 static void Pump() { for (var k = 0; k < 5; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); } }

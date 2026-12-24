@@ -180,8 +180,11 @@ public sealed class IssueScreen : Screen
         }
         void FillRemaining(Func<CellCap, bool> which)
         {
-            foreach (var c in cells.Where(c => c.Missing is null && which(c))) _cells[CellMatrix.Key(c.Variant, c.Size)] = c.Remaining > 0 ? Ui.N(c.Remaining) : "";
+            var pick = cells.Where(c => c.Missing is null && which(c)).ToList();
+            foreach (var c in pick) _cells[CellMatrix.Key(c.Variant, c.Size)] = c.Remaining > 0 ? Ui.N(c.Remaining) : "";
             Reload();
+            var n = pick.Where(c => c.Remaining > 0).Sum(c => c.Remaining);
+            App.Main.Status(n > 0 ? $"Đã điền phần còn lại: {Ui.N(n)} sản phẩm – kiểm tra rồi lập phiếu." : "Không còn phần nào để cấp ở các ô này (đã cấp đủ số lượng đơn).", n > 0 ? "ok" : "muted");
         }
         var byVariant = Ui.Combo(rows.Where(r => r.Missing is null).Select(r => new Opt<string>("Điền phần còn lại của chủng loại " + r.Code, r.Code)).ToList(), null, 300,
             v => { if (v is not null) FillRemaining(c => c.Variant == v); });
@@ -371,7 +374,8 @@ public sealed class IssueScreen : Screen
                     X.Stock.DeleteDraft(d.Id, "Hủy phiếu xuất nháp"); _sel = null; _actual.Clear(); Reload();
                 }, danger: true)),
             Ui.Section("Thông tin phiếu", QtyLine(d.Id), DocText.PlacesAndPrint(d, Reload)), d.OrderId is long od ? MatrixBox(d.Id, od) : null, d.OrderId is null ? null : EditBox(d),
-            Ui.Section("NPL cấp – nhập thực cấp", grid), SubstBox(d, lines), CutBox(d.Id));
+            Ui.Section("NPL cấp – nhập thực cấp", new ScrollViewer { Content = grid, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled }),   // cửa sổ hẹp: cuộn ngang, không tràn khung
+            SubstBox(d, lines), CutBox(d.Id));
         card.BorderBrush = Ui.Teal; card.BorderThickness = new Avalonia.Thickness(1.5);   // phiếu đang làm dở: viền chỉ teal
         return card;
     }
@@ -385,8 +389,8 @@ public sealed class ReturnScreen : Screen
     public override string Subtitle => "Trả: nơi nhận trả NPL về kho – tăng tồn và giảm lượng đã cấp của ĐÚNG nơi nhận đó. Cấp bổ sung chỉ cần chọn tổ / nơi nhận: Bù thiếu tính vào cân đối; Cấp thêm ngoài định mức (hỏng, mất…) cần lý do + PIN quản lý, được cộng vào quyết toán của tổ nhưng không làm tổ dư / thiếu. Dùng nút \"Nạp phần đang dư / đang thiếu\" để lấy số từ sổ cân đối, không phải gõ lại.";
     long? _order; long? _key; long? _supPlace; SupplementKind _kind = SupplementKind.BuThieu; DocRow? _sel;
     readonly List<LineState> _ret = new(), _sup = new();
-    long? _recPlace; string _recReason = "";
-    readonly Dictionary<string, string> _recCells = new(), _recNpl = new();
+    long? _recPlace; string _recReason = ""; long? _recNplFor;
+    readonly Dictionary<string, string> _recCells = new(), _recNpl = new();   // _recNpl: NPL thực trả đang sửa của phiếu thu hồi _recNplFor
 
     /// <summary>Thu hồi việc về kho: nơi nhận trả số sản phẩm chưa làm + NPL tương ứng; đơn có lại phần đó để cấp cho nơi khác.</summary>
     Control RecallSheet(long orderId, IReadOnlyList<(long Id, string Name)> places)
@@ -403,7 +407,8 @@ public sealed class ReturnScreen : Screen
                     "Phần mềm điền sẵn NPL phải trả theo định mức; khi xác nhận NPL vào kho, đơn có lại số sản phẩm đó để cấp cho chuyền khác."),
             vars.Count == 0 ? Ui.Text("Nơi này không còn sản phẩm nào để thu hồi.", Ui.Muted)
                 : CellMatrix.Input(vars, X.Orders.LoadLines(orderId).Select(l => l.DefaultSize).ToList(), _recCells, cap, quickSets: false),
-            vars.Count == 0 ? null : Ui.Row(Ui.Label("Lý do", true), reason, Ui.Btn("Tạo phiếu thu hồi nháp", () => Ui.Try(() =>
+            vars.Count == 0 ? null : Ui.Row(Ui.Label("Lý do", true), reason),
+            vars.Count == 0 ? null : Ui.Row(Ui.Btn("Tạo phiếu thu hồi nháp", () => Ui.Try(() =>
             {
                 var id = X.Issue.CreateRecall(orderId, _recPlace!.Value, types, CellMatrix.Read(_recCells), X.Q.NextNo("TH"), _recReason);
                 _recCells.Clear(); _recReason = ""; _recNpl.Clear(); _sel = X.Q.Docs(null, orderId).First(d => d.Id == id); Reload();
@@ -414,14 +419,29 @@ public sealed class ReturnScreen : Screen
     Control RecallActual(DocRow d)
     {
         var lines = X.Q.DocLines(d.Id);
+        if (_recNplFor != d.Id) { _recNpl.Clear(); _recNplFor = d.Id; }   // đổi phiếu đang chọn: bỏ số sửa dở của phiếu trước
         var rows = new List<Control> { Ui.Text("Sản phẩm thu hồi: " + X.Issue.RecallText(d.Id), Ui.Navy, true) };
+        // bảng NPL thực trả: cột thẳng hàng, số căn phải, có đơn vị tính
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("150,220,70,120,130"), HorizontalAlignment = HorizontalAlignment.Left };
+        void Cell(Control c, int row, int col)
+        {
+            c.Margin = new Avalonia.Thickness(0, 2, 14, 2); c.VerticalAlignment = VerticalAlignment.Center; Grid.SetRow(c, row); Grid.SetColumn(c, col); grid.Children.Add(c);
+            if (col >= 3) { c.HorizontalAlignment = HorizontalAlignment.Right; if (c is TextBlock tb) tb.TextAlignment = Avalonia.Media.TextAlignment.Right; }
+        }
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        var hdr = new[] { "Mã NPL", "Tên", "ĐVT", "Theo định mức", "Thực trả" };
+        for (var i = 0; i < hdr.Length; i++) Cell(Ui.Text(hdr[i], Ui.Muted, true), 0, i);
+        var r = 1;
         foreach (var l in lines)
         {
             if (!_recNpl.ContainsKey(l.Material)) _recNpl[l.Material] = Ui.N(l.Qty);
             var tb = Ui.Input(110, "", _recNpl[l.Material]); tb.Classes.Add("recall-actual"); tb.HorizontalContentAlignment = HorizontalAlignment.Right;
             var m = l.Material; tb.TextChanged += (_, _) => _recNpl[m] = tb.Text ?? "";
-            rows.Add(Ui.Row(Ui.Text($"{l.Material} – {l.MaterialName}", null, false), Ui.Text($"theo định mức {Ui.N(l.Suggested ?? 0)}", Ui.Muted), Ui.Label("Thực trả"), tb));
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            Cell(Ui.Text(l.Material), r, 0); Cell(Ui.Text(l.MaterialName), r, 1); Cell(Ui.Text(l.Unit, Ui.Muted), r, 2); Cell(Ui.Text(Ui.N(l.Suggested ?? 0)), r, 3); Cell(tb, r, 4);
+            r++;
         }
+        rows.Add(new ScrollViewer { Content = grid, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
         rows.Add(Ui.Row(Ui.Btn("Lưu NPL thực trả", () => Ui.Try(() =>
         {
             foreach (var (m, v) in _recNpl) X.Issue.SetActual(d.Id, m, Ui.Dec(v, "thực trả " + m));
@@ -466,7 +486,7 @@ public sealed class ReturnScreen : Screen
     {
         var orders = Opts.Orders();
         if (_order is null || orders.All(o => o.Value != _order)) _order = Opts.DefaultOrder(orders);
-        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; Opts.WorkingOrder = v; _sel = null; _supPlace = null; _key = null; _ret.Clear(); _sup.Clear(); Reload(); });
+        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; Opts.WorkingOrder = v; _sel = null; _supPlace = null; _key = null; _ret.Clear(); _sup.Clear(); _recPlace = null; _recCells.Clear(); _recReason = ""; _recNpl.Clear(); Reload(); });
         if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Không có đơn đang mở.", "warn"));
         var o = X.Q.Orders().First(x => x.Id == _order);
         var mats = Opts.Materials(o.CustomerId);
@@ -486,6 +506,7 @@ public sealed class ReturnScreen : Screen
         }
         var isRecall = _sel is not null && DocText.Type(_sel) == "Thu hồi việc";
         var selCard = _sel is null ? null : Ui.Card($"{DocText.Type(_sel)} {_sel.DocNo} – {_sel.IssuePlace} · {DocText.Status(_sel.Status)}", DocText.PlacesAndPrint(_sel, Reload),
+                isRecall && _sel.Status != "DRAFT" ? Ui.Text("Sản phẩm thu hồi: " + X.Issue.RecallText(_sel.Id), Ui.Navy, true) : null,
                 isRecall && _sel.Status == "DRAFT" ? RecallActual(_sel) : DocText.Lines(_sel.Id),
                 _sel.Status != "DRAFT" ? null : Ui.Row(
                     Ui.BtnAsync("Xác nhận", async () =>
@@ -497,7 +518,7 @@ public sealed class ReturnScreen : Screen
                     Ui.BtnAsync("Hủy phiếu nháp", async () =>
                     {
                         if (!await Dialog.Confirm("Hủy phiếu nháp", $"Hủy phiếu nháp {_sel.DocNo}?", "Hủy phiếu", danger: true)) return;
-                        X.Stock.DeleteDraft(_sel.Id, "Hủy phiếu nháp"); _sel = null; Reload();
+                        X.Stock.DeleteDraft(_sel.Id, "Hủy phiếu nháp"); _sel = null; _recNpl.Clear(); Reload();
                     }, danger: true)));
         if (selCard is not null) Ui.FocusLater(selCard);
         return Ui.Col(
@@ -539,7 +560,7 @@ public sealed class ReturnScreen : Screen
                     App.Main.Status("Đã tạo phiếu cấp bổ sung nháp – kiểm tra rồi bấm Xác nhận.", "ok");
                 }, primary: true))),
             RecallSheet(o.Id, supPlaces.Select(p => (p.Id, p.Name)).ToList()),
-            Ui.Card("Phiếu trả / thu hồi / cấp bổ sung của đơn", Ui.SearchList("return-docs", docs, DocText.OrderCols, d => { if (d is not null && d.Id != _sel?.Id) { _sel = d; Reload(); } }, 240, d => d.Id == _sel?.Id)),
+            Ui.Card("Phiếu trả / thu hồi / cấp bổ sung của đơn", Ui.SearchList("return-docs", docs, DocText.OrderCols, d => { if (d is not null && d.Id != _sel?.Id) { _sel = d; _recNpl.Clear(); Reload(); } }, 240, d => d.Id == _sel?.Id)),
             selCard is not null && _sel!.Status != "DRAFT" ? selCard : null);
     }
 }

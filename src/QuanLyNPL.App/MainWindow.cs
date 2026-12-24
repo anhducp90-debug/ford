@@ -206,8 +206,7 @@ public sealed class MainWindow : Window
                     Dock(keysBtn, Avalonia.Controls.Dock.Right),
                     Dock(_bell, Avalonia.Controls.Dock.Right),
                     Dock(_search, Avalonia.Controls.Dock.Right),
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = {
-                        toggle, _crumbMod, _crumbSep, _crumbItem } }
+                    Crumbs(toggle)
                 }
             }
         };
@@ -298,6 +297,15 @@ public sealed class MainWindow : Window
             Foreground = Ui.Bad, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) } } };
     }
 
+    /// <summary>Đường dẫn trên thanh trên: phần còn lại sau ô tra cứu; cửa sổ hẹp thì rút gọn tên màn ("…"), không chồng lên ô tra cứu.</summary>
+    Control Crumbs(Control toggle)
+    {
+        var d = new DockPanel { VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
+        foreach (var c in new[] { toggle, _crumbMod, _crumbSep }) { c.Margin = new Thickness(0, 0, 8, 0); DockPanel.SetDock(c, Avalonia.Controls.Dock.Left); d.Children.Add(c); }
+        _crumbItem.HorizontalAlignment = HorizontalAlignment.Left; d.Children.Add(_crumbItem);
+        return d;
+    }
+
     readonly TextBox _search = new() { Width = 360, Watermark = "Tra cứu đơn, NPL, phiếu, hóa đơn…   Ctrl+K", Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
         Background = Ui.Surface2, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 7), BorderBrush = Ui.Line,
         InnerLeftContent = new Border { Padding = new Thickness(10, 0, 0, 0), Child = NavIcon("search", Ui.Muted, 15) } };
@@ -324,6 +332,8 @@ public sealed class MainWindow : Window
         _scaleHost.LayoutTransform = Math.Abs(Scale - 1) < 0.001 ? null : new ScaleTransform(Scale, Scale);
         var effective = w / Scale;
         if (_left is not null) _left.Width = _collapsed ? 64 : effective < 1200 ? 220 : effective >= 1600 ? 264 : 248;
+        _search.Width = effective < 1200 ? 250 : 360;   // cửa sổ hẹp: ô tra cứu ngắn lại, chừa chỗ cho đường dẫn
+        _search.Watermark = effective < 1200 ? "Tra cứu đơn, phiếu…   Ctrl+K" : "Tra cứu đơn, NPL, phiếu, hóa đơn…   Ctrl+K";
         if (_brandText is not null) _brandText.IsVisible = !_collapsed;
         if (_brand is not null) _brand.Margin = _collapsed ? new Thickness(13, 18, 8, 6) : new Thickness(18, 18, 12, 6);
         _chip.IsVisible = !_collapsed;
@@ -566,7 +576,7 @@ public sealed class MainWindow : Window
             case Key.F2: Go("Việc cần làm"); return true;
             case Key.F5 when _content.Content is Screen s: s.Reload(); Status("Đã tải lại màn hình.", "muted"); return true;
             case Key.L when ctrl: Lock(); return true;
-            case Key.S when ctrl: return Found(ClickFirst((_, t) => t.StartsWith("Lưu")));
+            case Key.S when ctrl: return Found(ClickFirst((b, t) => t.StartsWith("Lưu") && !b.Classes.Contains("no-shortcut")) || ClickFirst((_, t) => t.StartsWith("Lưu")));
             case Key.Enter when ctrl: return Found(ClickFirst((_, t) => t.StartsWith("Xác nhận")) || ClickFirst((b, _) => b.Classes.Contains("primary")));
             case Key.P when ctrl: return Found(ClickFirst((_, t) => t.StartsWith("In ")));
             case Key.E when ctrl: return Found(ClickFirst((_, t) => t.StartsWith("Xuất Excel")));
@@ -581,6 +591,9 @@ public sealed class MainWindow : Window
 
     /// <summary>Màn hình đang mở (bộ phận in trên báo cáo xuất file).</summary>
     public Screen? CurrentScreen => _content.Content as Screen;
+
+    /// <summary>Bề rộng vùng nội dung (đã trừ menu trái, theo tỉ lệ hiển thị) – màn hình chọn bố cục gọn khi cửa sổ hẹp.</summary>
+    public double ContentWidth => ClientSize.Width / Scale - (_left?.Width ?? 0);
 
     /// <summary>Mở màn hình mặc định của một mục theo tên.</summary>
     public void Go(string itemTitle)

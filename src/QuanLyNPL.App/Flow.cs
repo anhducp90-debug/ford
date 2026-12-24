@@ -64,6 +64,7 @@ public static class Flow
     {
         var steps = Visible();
         if (steps.Count == 0) return new Control();
+        if (large && App.Main is { ContentWidth: > 0 and < 880 }) large = false;   // cửa sổ hẹp (≈1024 px): bản gọn, đủ 5 bước trên một dòng
         var loads = Loads();
         var g = new Grid { Classes = { "flow-ribbon" } };
         for (var i = 0; i < steps.Count; i++)

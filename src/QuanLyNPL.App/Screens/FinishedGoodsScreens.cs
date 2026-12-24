@@ -268,11 +268,20 @@ public sealed class FgReceiptScreen : Screen
         TextBlock H(string t) => new() { Text = t, Foreground = Ui.Muted, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         Put(H("Chủng loại \\ Size"), 0, 0);
         for (var j = 0; j < sizes.Count; j++) Put(H(sizes[j]), 0, j + 1);
-        Put(H("Cộng"), 0, sizes.Count + 1);
+        Put(H("Cộng (chiếc)"), 0, sizes.Count + 1);
         var totals = new List<TextBlock>();
         var grand = new TextBlock { FontWeight = FontWeight.Bold, Foreground = Ui.Navy };
         decimal V((string, string) k) => Num.TryDec(_q.GetValueOrDefault(k, ""), out var d) ? d : 0;
-        void Sum() { for (var i = 0; i < vars.Count; i++) totals[i].Text = Ui.N(sizes.Sum(z => V((vars[i].Code, z)))); grand.Text = $"Tổng nhập: {Ui.N(_q.Keys.Sum(V))} chiếc"; }
+        // dòng "Tổng sản phẩm" theo size (như lưới cấp phát) – thấy ngay mỗi size nhập bao nhiêu chiếc
+        TextBlock Tot() => new() { FontWeight = FontWeight.Bold, Foreground = Ui.Navy, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+        var sizeTotals = sizes.Select(_ => Tot()).ToList(); var allTotal = Tot();
+        void Sum()
+        {
+            for (var i = 0; i < vars.Count; i++) totals[i].Text = Ui.N(sizes.Sum(z => V((vars[i].Code, z))));
+            for (var j = 0; j < sizes.Count; j++) sizeTotals[j].Text = Ui.N(vars.Sum(v => V((v.Code, sizes[j]))));
+            allTotal.Text = Ui.N(_q.Keys.Sum(V));
+            grand.Text = $"Tổng nhập: {Ui.N(_q.Keys.Sum(V))} chiếc";
+        }
         for (var i = 0; i < vars.Count; i++)
         {
             var v = vars[i];
@@ -300,10 +309,23 @@ public sealed class FgReceiptScreen : Screen
             var t = new TextBlock { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
             totals.Add(t); Put(t, i + 1, sizes.Count + 1);
         }
+        if (vars.Count > 1)
+        {
+            Put(new TextBlock { Text = "Tổng sản phẩm", FontWeight = FontWeight.SemiBold, Foreground = Ui.Navy, VerticalAlignment = VerticalAlignment.Center }, vars.Count + 1, 0);
+            for (var j = 0; j < sizes.Count; j++) { sizeTotals[j].Margin = new Thickness(0, 0, 6, 0); Put(sizeTotals[j], vars.Count + 1, j + 1); }
+            Put(allTotal, vars.Count + 1, sizes.Count + 1);
+        }
         Sum();
         var left = cells.Sum(c => c.Remaining);
         var actions = Ui.ActionBar(grand,
-                Ui.Btn("Điền đủ phần còn lại", () => { foreach (var c in cells.Where(c => c.Remaining > 0)) _q[(c.Variant, c.Size)] = Ui.N(c.Remaining); Reload(); }),
+                Ui.Btn("Điền đủ phần còn lại", () =>
+                {
+                    var rest = cells.Where(c => c.Remaining > 0).ToList();
+                    foreach (var c in rest) _q[(c.Variant, c.Size)] = Ui.N(c.Remaining);
+                    Reload();
+                    App.Main.Status(rest.Count > 0 ? $"Đã điền phần còn lại: {Ui.N(rest.Sum(c => c.Remaining))} chiếc – kiểm tra rồi bấm Nhập kho."
+                        : lite ? "Đơn đã nhập đủ số lượng đặt – không còn phần nào để điền." : "Nơi này đã nhập đủ số tương ứng NPL đã cấp – không còn phần nào để điền.", rest.Count > 0 ? "ok" : "muted");
+                }),
                 Ui.BtnAsync("Nhập kho", async () =>
                 {
                     var lines = _q.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).Select(kv => new FgLineInput(kv.Key.Item1, kv.Key.Item2, Ui.Dec(kv.Value, $"số lượng {kv.Key.Item1} size {kv.Key.Item2}"))).ToList();
@@ -425,8 +447,14 @@ public sealed class FgPackScreen : Screen
         mix.IsCheckedChanged += (_, _) => { _mix = mix.IsChecked == true; Reload(); };
         var cap = Ui.Input(80, "bộ / thùng", _mixCap); cap.TextChanged += (_, _) => { _mixCap = cap.Text ?? ""; Recalc(); };
         var actions = Ui.ActionBar(summary,
-                Ui.Btn("Điền tất cả theo tồn", () => { foreach (var z in info) { var r = _plan[z.Size]; var n = FgPlanSize.CanPack(z.Available(_packNow), D(r.PerPack)); r.Count = n > 0 ? n.ToString() : ""; r.CountTouched = true; } Reload(); }),
-                Ui.Btn("Bỏ trống", () => { foreach (var r in _plan.Values) { r.Count = "0"; r.CountTouched = true; } Reload(); }),
+                Ui.Btn("Điền tất cả theo tồn", () =>
+                {
+                    var total = 0;
+                    foreach (var z in info) { var r = _plan[z.Size]; var n = FgPlanSize.CanPack(z.Available(_packNow), D(r.PerPack)); r.Count = n > 0 ? n.ToString() : ""; r.CountTouched = true; total += Math.Max(0, n); }
+                    Reload();
+                    App.Main.Status(total > 0 ? $"Đã điền theo tồn: {total} thùng / kiện lần này." : "Không đủ tồn để đóng thêm thùng nào (hoặc chưa nhập số bộ / thùng).", total > 0 ? "ok" : "muted");
+                }),
+                Ui.Btn("Bỏ trống", () => { foreach (var r in _plan.Values) { r.Count = "0"; r.CountTouched = true; } Reload(); App.Main.Status("Đã bỏ trống số thùng lần này.", "muted"); }),
                 Ui.BtnAsync(_packNow ? "Đóng thùng" : "Khai báo trước", async () =>
                 {
                     var inputs = Inputs(); var plan = Compute(); int n;

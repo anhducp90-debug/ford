@@ -109,4 +109,15 @@ public class RecallTests
         f.Stock.Confirm(doc);
         Assert.Equal(-10m, f.Stock.CarryClosing(o, f.Cat.MaterialId("VAI"), IssueScopes.Place, may));          // còn 10 áo phải làm, đang thiếu 10 m
     }
+
+    [Fact]
+    public void Recall_PrintedVoucher_ShowsRecallTitleAndProducts()
+    {   // phiếu in đủ để giao nhận: tên phiếu "thu hồi việc" + khung sản phẩm thu hồi (chủng loại × size), không chỉ "trả NPL"
+        var (f, o, gc, _, _) = Setup();
+        var doc = f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 40), new IssueCell("QUAN", A, 10) }, "TH1", "Gia công chậm");
+        var d = new Queries(f.C).Docs().Single(x => x.Id == doc);
+        Assert.Equal("PHIẾU NHẬP KHO (THU HỒI VIỆC)", VoucherPdf.Title(d));
+        Assert.Equal(new[] { ("AO", A, 40m), ("QUAN", A, 10m) }, VoucherPdf.QtyCells(f.C, d).Select(x => (x.Variant, x.Size, x.Qty)).OrderBy(x => x.Variant).ToArray());
+        using var ms = new MemoryStream(); VoucherPdf.Generate(f.C, doc, ms); Assert.True(ms.Length > 1000);
+    }
 }

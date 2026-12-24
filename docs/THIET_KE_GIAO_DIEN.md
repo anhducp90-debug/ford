@@ -120,3 +120,16 @@ Chủ dự án: "danh sách size và số lượng trong các phiếu phải đ�
 - **Sửa:** `Ui.Detach` gỡ điều khiển khỏi cha cũ; `TabsScreen` gỡ màn con trước khi gắn; `Ui.Col` / `Ui.Row` luôn gỡ trước khi thêm (chặn loại lỗi này ở mọi màn).
 - **Kiểm thử:** UiSmoke đi tới – đi lùi – đi tới qua mọi thẻ của mọi màn gom, dựng lại sau mỗi thẻ, mở hai lần và dựng lại mọi mục menu; mã cũ báo lỗi ở cả 4 màn gom, mã mới đạt.
 - **Thẻ nổi bật:** thẻ đang mở nền navy chữ trắng (lớp `primary`, đổ bóng nhẹ); thẻ khác nền trắng viền `#D6D1C4` chữ navy đậm; rê chuột nền teal nhạt `#E4F6F3`, viền teal.
+
+## Audit giao diện & thao tác (24/12/2026)
+Kiểm thử mới trong UiSmoke (chạy ở mọi cỡ màn hình):
+- **Bấm mọi nút** của mọi màn (bản Quản trị và Lite, sau phần kịch bản, trên dữ liệu thử): không văng lỗi, nhật ký lỗi trống, lời báo cho người dùng không lộ chữ kỹ thuật (Exception, SQLite, null…); nút nào bấm cũng phải có kết quả hoặc lời báo (trừ nút "…" mở hộp chọn tệp đã hủy, Lọc / Hôm nay khi không đổi điều kiện). Danh sách nút không phản hồi ghi `bam_nut.txt`. Phím tắt F5, Ctrl+E, Ctrl+P trên mọi màn.
+- **Thanh trên**: đường dẫn màn hình không được chồng lên ô tra cứu.
+
+Lỗi tìm ra và đã sửa:
+- *Thu hồi việc về kho*: đổi sang phiếu thu hồi nháp khác, ô "Thực trả" vẫn giữ số đang sửa của phiếu trước và **Xác nhận ghi số đó vào phiếu sau** → mỗi phiếu giữ số riêng (đổi phiếu / đổi đơn / hủy nháp xóa số sửa dở). Bảng NPL thực trả thẳng cột, có ĐVT, số căn phải; nút "Tạo phiếu thu hồi nháp" về thanh thao tác như các khung phiếu khác; phiếu đã xác nhận ghi "Sản phẩm thu hồi".
+- *Phiếu in thu hồi việc*: tên phiếu "PHIẾU NHẬP KHO (THU HỒI VIỆC)" (trước: "TRẢ NPL") + khung "Sản phẩm thu hồi – chủng loại × size" (trước: thiếu số sản phẩm thu hồi).
+- *Ctrl+S ở phiếu cấp nháp* bấm nhầm "Lưu nơi xuất/nhận" (nút Lưu đứng trước trong khung) thay vì "Lưu thực cấp" → nút "Lưu nơi xuất/nhận" không nhận Ctrl+S khi khung còn nút Lưu khác (`Ui.NoShortcut`).
+- *Cửa sổ 1024 px*: đường dẫn trên thanh trên nằm dưới ô tra cứu (mọi màn); dải quy trình ở Việc cần làm mất bước 5; bảng thực cấp phiếu nháp tràn khung → ô tra cứu ngắn lại, đường dẫn rút gọn "…"; dải quy trình dùng bản gọn khi vùng nội dung < 880 px; bảng thực cấp cuộn ngang.
+- *Nút không phản hồi*: "Điền tất cả phần còn lại" (cấp phát), "Điền đủ phần còn lại" (nhập TP), "Điền tất cả theo tồn", "Bỏ trống" (đóng thùng), "Nạp lại từ phiên bản đang xem" (BOM) không báo gì khi không còn gì để điền → báo kết quả / lý do ở thanh trạng thái.
+- *Nhập thành phẩm*: cột "Cộng" → "Cộng (chiếc)"; thêm dòng "Tổng sản phẩm" theo size (như lưới cấp phát).

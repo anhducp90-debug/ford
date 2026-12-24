@@ -10,11 +10,24 @@ public static class VoucherPdf
 {
     public static string Title(DocRow d) => d.Kind == TransferService.Kind ? (d.Type == "OUT" ? "PHIẾU XUẤT KHO (CHUYỂN NPL)" : "PHIẾU NHẬP KHO (NHẬN CHUYỂN NPL)") : d.Type switch
     {
-        "IN" => d.SubKind == StockService.OpeningKind ? "PHIẾU NHẬP TỒN ĐẦU KỲ" : "PHIẾU NHẬP KHO", "RETURN" => "PHIẾU NHẬP KHO (TRẢ NPL)",
+        "IN" => d.SubKind == StockService.OpeningKind ? "PHIẾU NHẬP TỒN ĐẦU KỲ" : "PHIẾU NHẬP KHO", "RETURN" => IsRecall(d) ? "PHIẾU NHẬP KHO (THU HỒI VIỆC)" : "PHIẾU NHẬP KHO (TRẢ NPL)",
         "OUT" when StockService.OtherOutKinds.Any(k => k.Code == d.SubKind) => "PHIẾU XUẤT KHO (" + StockService.OtherOutLabel(d.SubKind).ToUpperInvariant() + ")",
         "OUT" => d.RefDocId is not null ? (d.SubKind == "BU_HAO_HUT" ? "PHIẾU XUẤT KHO (CẤP THÊM NGOÀI ĐỊNH MỨC)" : "PHIẾU XUẤT KHO (BÙ THIẾU)") : d.Scope is not null ? "PHIẾU XUẤT KHO (CẤP PHÁT NPL)" : "PHIẾU XUẤT KHO",
         "ADJUST_UP" => "PHIẾU ĐIỀU CHỈNH TĂNG", "ADJUST_DOWN" => "PHIẾU ĐIỀU CHỈNH GIẢM", _ => "CHỨNG TỪ KHO"
     };
+
+    /// <summary>Phiếu cấp phát (không phải bù / cấp thêm).</summary>
+    static bool IsIssue(DocRow d) => d.Type == "OUT" && d.Scope is not null && d.RefDocId is null;
+
+    /// <summary>Phiếu thu hồi việc về kho (nơi nhận trả số sản phẩm chưa làm + NPL tương ứng).</summary>
+    static bool IsRecall(DocRow d) => d.Type == "RETURN" && d.Note?.StartsWith("Thu hồi việc") == true;
+
+    /// <summary>Khung số lượng sản phẩm của phiếu (chủng loại × size, chiếc; dòng bộ): phiếu cấp phát; phiếu thu hồi việc (số dương).</summary>
+    public static List<IssueCell> QtyCells(SqliteConnection c, DocRow d) =>
+        IsIssue(d) ? IssueService.DocCells(c, d.Id)
+        : IsRecall(d) ? Db.Query(c, "SELECT object,size_code,qty FROM issue_qty WHERE doc_id=$d ORDER BY id", r => (o: r.GetString(0), s: r.GetString(1), q: -Db.D(r.GetString(2))), null, ("$d", d.Id))
+            .GroupBy(x => (x.o, x.s)).Select(g => new IssueCell(g.Key.o, g.Key.s, g.Max(x => x.q))).ToList()
+        : new List<IssueCell>();
 
     static string N(decimal d) => d.ToString("#,##0.####", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = "." });
 
@@ -32,14 +45,15 @@ public static class VoucherPdf
         var toContact = Contacts.OfPlace(c, d.ToPlaceId);
         var product = d.OrderId is long oid ? Db.Query(c, "SELECT p.code||' – '||p.name FROM \"order\" o JOIN product p ON p.id=o.product_id WHERE o.id=$o", r => r.GetString(0), null, ("$o", oid)).FirstOrDefault() : null;
         var refNo = d.RefDocId is long rid ? q.Docs().FirstOrDefault(x => x.Id == rid)?.DocNo : null;
-        var isIssue = d.Type == "OUT" && d.Scope is not null && d.RefDocId is null;
+        var isIssue = IsIssue(d);
         var qtyText = isIssue ? IssueService.Describe(c, docId) : "";
         var (issueScope, issueSets) = isIssue ? IssueService.ScopeAndSets(c, docId) : ("", new List<(string, decimal)>());
         // số lượng phiếu theo ô chủng loại × size (chiếc) + dòng bộ; size theo thứ tự đơn, chủng loại theo khai báo mã hàng
-        var issueCells = isIssue ? IssueService.DocCells(c, docId) : new List<IssueCell>();
-        var orderSizes = isIssue ? Db.Query(c, "SELECT l.default_size_code FROM order_line l JOIN stock_doc d ON d.order_id=l.order_id WHERE d.id=$d ORDER BY l.id",
+        var issueCells = QtyCells(c, d);
+        var hasCells = issueCells.Count > 0;
+        var orderSizes = hasCells ? Db.Query(c, "SELECT l.default_size_code FROM order_line l JOIN stock_doc d ON d.order_id=l.order_id WHERE d.id=$d ORDER BY l.id",
             r => r.GetString(0), null, ("$d", docId)).Where(z => issueCells.Any(x => x.Size == z)).ToList() : new List<string>();
-        var cellRows = isIssue ? Db.Query(c, "SELECT v.code,v.name FROM variant v JOIN \"order\" o ON o.product_id=v.product_id JOIN stock_doc d ON d.order_id=o.id WHERE d.id=$d ORDER BY v.id",
+        var cellRows = hasCells ? Db.Query(c, "SELECT v.code,v.name FROM variant v JOIN \"order\" o ON o.product_id=v.product_id JOIN stock_doc d ON d.order_id=o.id WHERE d.id=$d ORDER BY v.id",
             r => (r.GetString(0), r.GetString(1)), null, ("$d", docId)).Where(v => issueCells.Any(x => x.Variant == v.Item1)).ToList() : new List<(string, string)>();
         var cellBy = issueCells.GroupBy(x => (x.Variant, x.Size)).ToDictionary(g => g.Key, g => g.First().Qty);
         var setBy = issueCells.Where(x => x.Variant == IssueScopes.SetObject).ToDictionary(x => x.Size, x => x.Qty);
@@ -119,6 +133,9 @@ public static class VoucherPdf
                             setBy.Count == 0 ? null : ("Bộ (BOM theo bộ)", z => setBy.TryGetValue(z, out var q) ? q : null));
                     else PdfForm.SizeTable(col, "Số bộ cấp theo size", issueSets, "Tổng");
                 }
+                if (IsRecall(d) && orderSizes.Count > 0)   // phiếu thu hồi việc: khung số sản phẩm thu hồi (chưa làm) – nơi nhận và kho cùng đối chiếu
+                    PdfForm.MatrixTable(col, "Sản phẩm thu hồi – chủng loại × size", cellRows, orderSizes, (v, z) => cellBy.TryGetValue((v, z), out var q) ? q : null,
+                        setBy.Count == 0 ? null : ("Bộ (BOM theo bộ)", z => setBy.TryGetValue(z, out var q) ? q : null));
                 col.Item().PaddingTop(10).Table(t =>
                 {
                     t.ColumnsDefinition(cd =>
