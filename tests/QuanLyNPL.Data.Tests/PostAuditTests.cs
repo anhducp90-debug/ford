@@ -154,4 +154,25 @@ public class PostAuditTests
         Assert.Equal(1m, lines.Single(l => l.Material == "CHI").Qty);
         Assert.Equal(58.75m, lines.Single(l => l.Material == "VAI").Qty);
     }
+
+    /// <summary>
+    /// Đề xuất 1 (quyết toán theo tổ khi đóng đơn): hao hụt thực tế = NPL nơi đó đã nhận − đã trả − định mức × thành phẩm nơi đó đã nộp.
+    /// Nơi không nộp thành phẩm (tổ cắt) không tính.
+    /// </summary>
+    [Fact]
+    public void Settlement_ActualLossPerPlace_FromFinishedGoods()
+    {
+        var (f, o1, _) = TwoOrders();
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK2", new[] { ("VAI", 100m) }));
+        var c1 = f.Place("C1");
+        f.Iss.IssueNowCells(o1, c1, new[] { SX }, new[] { new IssueCell("AO", "110/56", 50), new IssueCell("QUAN", "110/56", 50) }, null, "PX1");   // 100 m
+        var fg = new FinishedGoodsService(f.C, f.Orders, f.Iss);
+        fg.Receive(o1, c1, new[] { new FgLineInput("AO", "110/56", 48), new FgLineInput("QUAN", "110/56", 49) }, "NTP1");                  // nộp 97 → định mức 97 m
+        f.Stock.Confirm(f.Iss.CreateReturn(o1, c1, "TR1", new[] { ("VAI", 1m) }));                                                          // trả 1 m
+        var rep = new ReportService(f.C, f.Orders, f.Stock).SettlementReport(o1);
+        var row = rep.Rows.Single(r => (string)r[1]! == "VAI");
+        Assert.Equal(97m, rep.Val(row, "Định mức × TP đã nộp"));
+        Assert.Equal(2m, rep.Val(row, "Hao hụt thực tế"));                                                                                   // 100 − 1 − 97
+        Assert.Contains(rep.Filters, x => x.StartsWith("Hao hụt thực tế theo nơi nhận") && x.Contains("Tổ C1") && x.Contains("VAI 2 m"));
+    }
 }

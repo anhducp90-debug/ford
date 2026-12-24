@@ -1118,6 +1118,46 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             .OrderBy(r => r.Place).ThenBy(r => r.Scope).ThenBy(r => r.Material, StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>
+    /// Định mức NPL của số thành phẩm mỗi nơi đã nộp (quyết toán theo tổ khi đóng đơn): theo các loại BOM nơi đó đã nhận cho từng chủng loại / bộ,
+    /// số lượng = thành phẩm đã nộp (chủng loại, chiếc) hoặc số bộ đồng bộ đã nộp (BOM theo bộ). Nơi chưa nộp thành phẩm không có trong kết quả.
+    /// </summary>
+    public Dictionary<(long Place, string Material), decimal> FinishedGoodsNorm(long orderId)
+    {
+        var res = new Dictionary<(long, string), decimal>();
+        var recv = Db.Query(c, @"SELECT d.place_id,l.variant_code,l.size_code,l.qty FROM fg_line l JOIN fg_doc d ON d.id=l.doc_id
+                                 WHERE d.order_id=$o AND d.type='IN' AND d.cancelled_at IS NULL AND d.place_id IS NOT NULL",
+                r => (p: r.GetInt64(0), v: r.GetString(1), s: r.GetString(2), q: Db.D(r.GetString(3))), null, ("$o", orderId))
+            .GroupBy(x => x.p).ToDictionary(g => g.Key, g => g.GroupBy(x => (x.v, x.s)).ToDictionary(h => h.Key, h => h.Sum(x => x.q)));
+        if (recv.Count == 0) return res;
+        var snap = orders.LoadSnapshot(orderId);
+        foreach (var (place, got) in recv)
+        {
+            var have = Db.Query(c, @"SELECT DISTINCT q.bom_type,q.object FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
+                                     WHERE d.order_id=$o AND d.issue_place_id=$p AND d.type='OUT' AND d.status='CONFIRMED' AND d.ref_doc_id IS NULL
+                                       AND d.cancelled_by IS NULL AND d.reversal_of IS NULL AND CAST(q.qty AS REAL)>0",
+                r => (t: r.GetString(0), obj: r.GetString(1)), null, ("$o", orderId), ("$p", place));
+            var sizes = got.Keys.Select(k => k.s).Distinct().ToList();
+            foreach (var g in have.GroupBy(h => h.t))
+            {
+                var qty = new List<IssueQty>();
+                foreach (var obj in g.Select(h => h.obj))
+                    if (obj == IssueScopes.SetObject)
+                        foreach (var z in sizes)
+                        {
+                            var sets = snap.Variants.Count == 0 ? 0m : snap.Variants.Min(v => Math.Floor(got.GetValueOrDefault((v.Code, z)) / (v.QtyPerSet == 0 ? 1 : v.QtyPerSet)));
+                            if (sets > 0) qty.Add(new IssueQty(obj, z, sets));
+                        }
+                    else
+                        foreach (var ((v, z), q) in got.Where(kv => kv.Key.v == obj && kv.Value > 0)) qty.Add(new IssueQty(v, z, q));
+                if (qty.Count == 0) continue;
+                var (dm, _) = DemandFor(orderId, g.Key, qty);
+                foreach (var (m, q) in dm) res[(place, m)] = res.GetValueOrDefault((place, m)) + q;
+            }
+        }
+        return res.ToDictionary(kv => kv.Key, kv => DemandCalculator.Round(kv.Value));
+    }
+
     // ---------------- Giảm đơn sau khi đã cấp ----------------
 
     /// <summary>

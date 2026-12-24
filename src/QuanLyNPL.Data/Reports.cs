@@ -522,9 +522,17 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     {
         var iss = new IssueService(c, orders, stock);
         var settle = iss.Settlement(orderId);
+        // Hao hụt thực tế theo nơi nhận (quyết toán theo tổ khi đóng đơn): đã nhận (kể cả cấp thêm ngoài ĐM) − trả − định mức × thành phẩm đã nộp
+        var norm = iss.FinishedGoodsNorm(orderId);
+        decimal? Norm(SettlementLine s) => s.PlaceId is long p && s.Scope == IssueScopes.Place && norm.TryGetValue((p, s.Material), out var n) ? n : null;
+        decimal? Lost(SettlementLine s) => Norm(s) is decimal n ? s.Issued + s.Loss - s.Returned - n : null;
         var rows = settle.Select(s => new object?[] { s.Scope == IssueScopes.Place ? s.Place : $"{s.Place} ({IssueScopes.Label(s.Scope)})", s.Material, s.MaterialName, s.Unit,
-            s.Demand, s.Issued, s.Loss, s.Returned, s.Balance, s.Conclusion }).ToList();
+            s.Demand, s.Issued, s.Loss, s.Returned, s.Balance, s.Conclusion, Norm(s), Lost(s) }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId));
+        var lossLines = settle.Where(s => Lost(s) is decimal l && l != 0).Select(s => (s, l: Lost(s)!.Value)).ToList();
+        if (lossLines.Count > 0)
+            filters.Add("Hao hụt thực tế theo nơi nhận (đã nhận − trả − định mức × thành phẩm đã nộp): " + string.Join("; ", lossLines.Take(8).Select(x =>
+                $"{x.s.Place} {x.s.Material} {AuditLog.N(x.l)} {x.s.Unit}" + (Norm(x.s) is decimal n && n > 0 ? $" ({AuditLog.N(Math.Round(x.l * 100 / n, 1))}%)" : ""))) + (lossLines.Count > 8 ? " …" : ""));
         // Số lượng chưa cấp / cấp vượt đơn theo loại BOM, đối tượng, size
         var prog = iss.Progress(orderId);
         var notIssued = prog.Where(p => p.P.Ordered - p.P.Issued > 0).Select(p => $"{IssueScopes.Label(p.Type)} {p.Obj.Label} {p.P.Size}: {AuditLog.N(p.P.Ordered - p.P.Issued)}").ToList();
@@ -546,7 +554,8 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         var dư = settle.Count(s => s.Due > 0); var thiếu = settle.Count(s => s.Due < 0);   // theo số dư, không đọc lại chữ trong cột Kết luận
         filters.Add(dư == 0 && thiếu == 0 ? (notIssued.Count > 0 ? "Kết luận: NPL các nơi nhận đã cân đối; đơn còn chưa cấp hết số lượng (xem dòng \"Chưa cấp\")" : "Kết luận: đã cân đối đủ") : $"Kết luận: {dư} dòng dư (phải trả kho / điều chuyển trước khi đóng), {thiếu} dòng thiếu");
         return new("Quyết toán NPL theo đơn", filters,
-            new[] { "Nơi nhận", "Mã NPL", "Tên", "ĐVT", "Nhu cầu phần đã cấp", "Đã cấp", "Cấp thêm ngoài ĐM", "Trả / chuyển đi", "Số dư", "Kết luận" }, rows);
+            new[] { "Nơi nhận", "Mã NPL", "Tên", "ĐVT", "Nhu cầu phần đã cấp", "Đã cấp", "Cấp thêm ngoài ĐM", "Trả / chuyển đi", "Số dư", "Kết luận",
+                "Định mức × TP đã nộp", "Hao hụt thực tế" }, rows);
     }
 
     /// <summary>Tiến độ cấp phát theo size: số lượng đơn hàng / đã cấp / đang nháp / còn lại cho từng loại BOM và chủng loại (hoặc bộ).</summary>
