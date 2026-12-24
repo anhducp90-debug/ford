@@ -98,6 +98,8 @@ public sealed class StockService(SqliteConnection c)
         if (isIssue || isSupplement)
             foreach (var l in lines)
                 ledgerLines.Add(l.substOf is long orig ? (orig, l.qty * l.factor, 0m) : (l.id, l.qty, isIssue ? l.demand : 0m));
+        if (isReturn && lines.GroupBy(l => l.id).FirstOrDefault(g => g.Count() > 1) is { } dup)   // mỗi dòng kiểm riêng với số đã nhận → hai dòng cùng mã sẽ trả vượt
+            throw new BusinessException($"{dup.First().code} ghi {dup.Count()} dòng trên phiếu trả – gộp thành một dòng rồi xác nhận.");
         if (isReturn)
             foreach (var l in lines)
             {

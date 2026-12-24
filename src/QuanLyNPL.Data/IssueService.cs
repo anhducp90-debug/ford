@@ -1024,6 +1024,8 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         const string fromScope = IssueScopes.Place, toScope = IssueScopes.Place;
         if (fromOrderId == toOrderId && fromPlaceId == toPlaceId) throw new BusinessException("Nơi chuyển và nơi nhận phải khác nhau.");
         if (lines.Count == 0) throw new BusinessException("Chưa có dòng nào.");
+        if (lines.GroupBy(l => l.Material).FirstOrDefault(g => g.Count() > 1) is { } dup)   // mỗi dòng kiểm riêng với số dư → hai dòng cùng mã sẽ chuyển vượt
+            throw new BusinessException($"{dup.Key} ghi {dup.Count()} dòng – gộp thành một dòng.");
         OrderService.RequireOpen(c, fromOrderId); OrderService.RequireOpen(c, toOrderId);
         RequireReceiver(toPlaceId);
         long Cust(long o) => Convert.ToInt64(Db.Scalar(c, "SELECT customer_id FROM \"order\" WHERE id=$o", null, ("$o", o)));

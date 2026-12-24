@@ -135,4 +135,24 @@ public class AuditLogicTests
         cnt.DeleteDraft(cnt.Create("KK1", new[] { ("VAI", 5m) }, "đếm", f.Cust), "lập nhầm");
         Assert.Equal("KK1", Db.Scalar(f.C, "SELECT ref_text FROM audit_log WHERE action='Hủy phiếu nháp' ORDER BY id DESC LIMIT 1") as string);
     }
+
+    // ---- Dò: một mã NPL ghi hai dòng trên phiếu trả – mỗi dòng kiểm riêng với số đã nhận → trả vượt ----
+    [Fact]
+    public void Return_DuplicateMaterialLines_CannotExceedWhatPlaceReceived()
+    {
+        var (f, o, gc, _, _) = Setup();                                                            // gia công nhận 300 m vải
+        var tr = f.Iss.CreateReturn(o, gc, "TR1", new[] { ("VAI", 200m), ("VAI", 200m) });
+        Assert.Throws<BusinessException>(() => f.Stock.Confirm(tr));
+        Assert.Equal(700m, f.Stock.OnHand("VAI"));
+    }
+
+    // ---- Cùng loại: điều chuyển dư ghi một mã hai dòng – mỗi dòng kiểm riêng với số dư → chuyển vượt số dư ----
+    [Fact]
+    public void TransferSurplus_DuplicateLines_CannotExceedSurplus()
+    {
+        var (f, o, gc, may, _) = Setup();
+        f.Stock.Confirm(f.Iss.CreateSupplementForPlace(o, gc, "BU1", new[] { ("VAI", 40m) }, SupplementKind.BuThieu));   // gia công dư 40 m
+        Assert.Equal(40m, f.Stock.CarryClosing(o, f.Cat.MaterialId("VAI"), IssueScopes.Place, gc));
+        Assert.Throws<BusinessException>(() => f.Iss.TransferSurplus("DC1", o, gc, o, may, new[] { new SurplusLine("VAI", 30m), new SurplusLine("VAI", 30m) }));
+    }
 }
