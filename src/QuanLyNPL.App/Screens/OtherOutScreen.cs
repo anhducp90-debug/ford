@@ -57,7 +57,7 @@ public sealed class OtherOutScreen : Screen
                     _lines.Clear();
                     foreach (var m in X.Q.Materials(_cust, true).Where(m => m.CustomerId == _cust))
                     {
-                        var avail = X.Stock.OnHand(m.Code) - X.Stock.ReservedForOthers(m.Code, null);
+                        var avail = X.Stock.OnHand(m.Code) - X.Stock.ReservedForOthers(m.Code, null, exceptDocId: _sel?.Id);
                         if (avail > 0) _lines.Add(new LineState { Mat = m.Code, Qty = Ui.N(avail) });
                     }
                     Reload();

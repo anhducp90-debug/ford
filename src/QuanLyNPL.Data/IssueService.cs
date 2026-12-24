@@ -724,7 +724,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         Db.Exec(c, "UPDATE stock_doc_line SET qty=$q, entered=1 WHERE id=$i", null, ("$q", Db.D(actual)), ("$i", line.id));
         var warns = new List<string>();
         if (line.sug is decimal s && actual > s) warns.Add($"{materialCode}: thực cấp {AuditLog.N(actual)} vượt đề xuất {AuditLog.N(s)}.");
-        var avail = stock.OnHand(materialCode) - stock.ReservedForOthers(materialCode, doc.o);
+        var avail = stock.OnHand(materialCode) - stock.ReservedForOthers(materialCode, doc.o, exceptDocId: docId);
         if (actual > avail) warns.Add($"{materialCode}: thực cấp {AuditLog.N(actual)} vượt tồn khả dụng {AuditLog.N(avail)}.");
         return warns;
     }

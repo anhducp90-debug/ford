@@ -18,6 +18,11 @@ public sealed partial class ReportService
 
     /// <summary>Tồn thực tế mọi mã (một truy vấn, cộng bằng decimal).</summary>
     public Dictionary<string, decimal> OnHandAll() => SumBy("SELECT m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id");
+    /// <summary>NPL đang dùng trong BOM (bản chụp) của các đơn đang mở – chỉ những mã này mới cảnh báo Sắp hết / Hết hàng (chủ dự án chốt 12/2026).</summary>
+    public HashSet<string> InUseMaterials() =>
+        Db.Query(c, "SELECT id FROM \"order\" WHERE status='OPEN'", r => r.GetInt64(0))
+            .SelectMany(o => orders.LoadSnapshot(o).Boms.SelectMany(b => b.Lines.Select(l => l.Material))).ToHashSet(StringComparer.Ordinal);
+
     Dictionary<string, decimal> ReservedAll() => SumBy("SELECT m.code,r.qty FROM reservation r JOIN material m ON m.id=r.material_id WHERE r.active=1");
 
     /// <summary>Chờ nhập = dòng phiếu nhập nháp; chờ xuất = dòng phiếu xuất nháp (chưa nhập thực cấp thì theo số đề xuất).</summary>
@@ -90,7 +95,8 @@ public sealed partial class ReportService
     {
         var onHand = OnHandAll(); var reserved = ReservedAll(); var (_, pout) = PendingAll();
         decimal Av(Mat m) => onHand.GetValueOrDefault(m.Code) - reserved.GetValueOrDefault(m.Code) - pout.GetValueOrDefault(m.Code);
-        string Lv(Mat m) => Level(Av(m), onHand.GetValueOrDefault(m.Code), m.Min, m.Max);
+        var use = InUseMaterials();
+        string Lv(Mat m) => Level(Av(m), onHand.GetValueOrDefault(m.Code), use.Contains(m.Code) ? m.Min : null, m.Max);
         var rows = Mats(f).GroupBy(m => (g: m.Group ?? "(chưa phân nhóm)", m.Unit)).OrderBy(g => g.Key.g).ThenBy(g => g.Key.Unit)
             .Select(g => new object?[]
             {
@@ -107,7 +113,8 @@ public sealed partial class ReportService
     {
         var onHand = OnHandAll(); var reserved = ReservedAll(); var (pin, pout) = PendingAll();
         var rows = new List<object?[]>();
-        foreach (var m in Mats(f).Where(m => m.Min is not null))
+        var use = InUseMaterials();
+        foreach (var m in Mats(f).Where(m => m.Min is not null && use.Contains(m.Code)))
         {
             var oh = onHand.GetValueOrDefault(m.Code); var avail = oh - pout.GetValueOrDefault(m.Code) - reserved.GetValueOrDefault(m.Code);
             if (avail > m.Min) continue;

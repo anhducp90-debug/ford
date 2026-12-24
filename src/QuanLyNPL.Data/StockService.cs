@@ -43,9 +43,22 @@ public sealed class StockService(SqliteConnection c)
         Db.Query(c, "SELECT t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id WHERE m.code=$c",
             r => Db.D(r.GetString(0)), tx, ("$c", materialCode)).Sum();
 
-    public decimal ReservedForOthers(string materialCode, long? exceptOrderId, SqliteTransaction? tx = null) =>
+    /// <summary>
+    /// Lượng NPL đang giữ cho nơi khác: giữ kho của đơn khác + phiếu xuất NHÁP của đơn khác / phiếu không theo đơn (R2: phiếu nháp giữ chỗ).
+    /// Phiếu nháp cùng đơn không tính (thủ kho thấy trên cùng đơn). <paramref name="exceptDocId"/> = phiếu đang xét: chỉ phiếu nháp lập TRƯỚC nó mới giữ chỗ (lập trước được trước).
+    /// </summary>
+    public decimal ReservedForOthers(string materialCode, long? exceptOrderId, SqliteTransaction? tx = null, long? exceptDocId = null) =>
         Db.Query(c, "SELECT r.qty FROM reservation r JOIN material m ON m.id=r.material_id WHERE m.code=$c AND r.active=1 AND ($o IS NULL OR r.order_id<>$o)",
-            r => Db.D(r.GetString(0)), tx, ("$c", materialCode), ("$o", exceptOrderId)).Sum();
+            r => Db.D(r.GetString(0)), tx, ("$c", materialCode), ("$o", exceptOrderId)).Sum()
+        + DraftHolders(materialCode, exceptOrderId, exceptDocId, tx).Sum(h => h.Qty);
+
+    /// <summary>Phiếu xuất nháp (của đơn khác hoặc không theo đơn) đang giữ một NPL – để báo rõ phiếu nào giữ.</summary>
+    public List<(string DocNo, decimal Qty)> DraftHolders(string materialCode, long? exceptOrderId, long? exceptDocId, SqliteTransaction? tx = null) =>
+        Db.Query(c, $@"SELECT d.doc_no,{HeldQty} FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id JOIN material m ON m.id=l.material_id
+                       WHERE m.code=$c AND d.type IN ('OUT','ADJUST_DOWN') AND d.status='DRAFT' AND ($x IS NULL OR d.id<$x)
+                         AND ($o IS NULL OR d.order_id IS NULL OR d.order_id<>$o)",
+            r => (no: r.GetString(0), q: Db.D(r.GetString(1))), tx, ("$c", materialCode), ("$o", exceptOrderId), ("$x", exceptDocId))
+            .GroupBy(x => x.no).Select(g => (g.Key, g.Sum(x => x.q))).Where(x => x.Item2 > 0).ToList();
 
     /// <summary>
     /// Xác nhận phiếu trong một transaction nguyên tử: chỉ lúc này mới ghi stock_txn (và sổ carry nếu là phiếu cấp/trả/bù theo đơn).
@@ -84,9 +97,14 @@ public sealed class StockService(SqliteConnection c)
         if (sign < 0)
             foreach (var g in lines.GroupBy(l => l.code))
             {
-                var avail = OnHand(g.Key, tx) - ReservedForOthers(g.Key, doc.order, tx);
+                var avail = OnHand(g.Key, tx) - ReservedForOthers(g.Key, doc.order, tx, docId);
                 var need = g.Sum(x => x.qty);
-                if (need > avail) throw new BusinessException($"Không đủ tồn khả dụng cho {g.Key}: cần {AuditLog.N(need)}, khả dụng {AuditLog.N(avail)}.");
+                if (need > avail)
+                {
+                    var held = DraftHolders(g.Key, doc.order, docId, tx);
+                    throw new BusinessException($"Không đủ tồn khả dụng cho {g.Key}: cần {AuditLog.N(need)}, khả dụng {AuditLog.N(avail)}." +
+                        (held.Count == 0 ? "" : $"\nĐang giữ cho phiếu nháp: {string.Join(", ", held.Select(h => $"{h.DocNo} ({AuditLog.N(h.Qty)})"))} – xác nhận hoặc hủy các phiếu đó, hoặc nhập thêm NPL."));
+                }
             }
         if (doc.type == "IN" && doc.sub == OpeningKind)
             foreach (var l in lines)

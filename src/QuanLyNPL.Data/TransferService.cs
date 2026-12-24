@@ -64,7 +64,7 @@ public sealed class TransferService(SqliteConnection c, StockService stock)
             r => (fromId: r.GetInt64(0), from: r.GetString(1), toId: r.GetInt64(2), to: r.GetString(3), qty: Db.D(r.GetString(4))), tx, ("$i", transferId));
         foreach (var g in lines.GroupBy(l => l.from))
         {
-            var avail = stock.OnHand(g.Key, tx) - stock.ReservedForOthers(g.Key, null, tx);
+            var avail = stock.OnHand(g.Key, tx) - stock.ReservedForOthers(g.Key, null, tx, t.outId);
             var need = g.Sum(x => x.qty);
             if (need > avail) throw new BusinessException($"Không đủ tồn khả dụng cho {g.Key}: cần {AuditLog.N(need)}, khả dụng {AuditLog.N(avail)}.");
         }

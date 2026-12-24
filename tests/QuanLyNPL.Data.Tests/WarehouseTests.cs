@@ -1,3 +1,4 @@
+using QuanLyNPL.Core;
 using QuanLyNPL.Data;
 using Xunit;
 
@@ -49,6 +50,7 @@ public class WarehouseTests
     {
         using var f = new Fixture(); var w = new WarehouseInfoService(f.C);
         w.SetMaterialInfo("VAI", new MaterialInfo("Vải", MinQty: 50m, MaxQty: 200m));
+        InUse(f);   // VAI có trong BOM của đơn đang mở → mới cảnh báo sắp hết
         w.SetMaterialInfo("KHOA", new MaterialInfo("Phụ liệu", MaxQty: 100m));
         f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 60m), ("KHOA", 150m) }));
         f.Stock.CreateDraft("IN", "N2", new[] { ("VAI", 30m) });                   // chờ nhập
@@ -84,11 +86,18 @@ public class WarehouseTests
         using var f = new Fixture(); var w = new WarehouseInfoService(f.C);
         w.SetMaterialInfo("VAI", new MaterialInfo("Vải", MinQty: 50m));
         f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 40m), ("KHOA", 300m) }));
+        InUse(f);   // VAI có trong BOM của đơn đang mở → mới cảnh báo sắp hết
         f.Stock.Confirm(f.Stock.CreateDraft("OUT", "X1", new[] { ("VAI", 10m) }));
         f.Stock.CreateDraft("IN", "N2", new[] { ("CHI", 3m) });
         var dash = new DashboardService(f.C, f.Stock).Load(new DashFilter(DateTime.Today.AddDays(-6), DateTime.Today, Unit: "m"), f.Orders);
         Assert.Equal((3, 2, 1, 1, 1, 1), (dash.Materials, dash.MaterialsInStock, dash.ReceiptsToday, dash.IssuesToday, dash.Low, dash.DraftIn));
         Assert.Equal(("m", 40m, 10m), (dash.Unit, dash.InQty, dash.OutQty));      // chỉ cộng trong ĐVT m
         Assert.Equal(30m, dash.StockByUnit.Single(u => u.Unit == "m").Qty);
+    }
+
+    static void InUse(Fixture f)
+    {
+        f.BomAll(new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
+        f.Orders.CreateOrder(f.Prod, "DH-TON", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 1) });
     }
 }

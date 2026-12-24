@@ -209,12 +209,13 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     public ReportTable CurrentStock(ReportFilter? f = null)
     {
         f ??= new();
-        var onHand = OnHandAll(); var reserved = ReservedAll(); var (_, pout) = PendingAll();
+        var onHand = OnHandAll(); var reserved = ReservedAll(); var (_, pout) = PendingAll(); var use = InUseMaterials();
         var rows = new List<object?[]>();
         foreach (var m in Mats(f))
         {
             var oh = onHand.GetValueOrDefault(m.Code); var rs = reserved.GetValueOrDefault(m.Code) + pout.GetValueOrDefault(m.Code);
-            rows.Add(new object?[] { m.Code, m.Name, m.Group ?? "", m.Cust, m.Unit, oh, rs, oh - rs, m.Min, m.Max, Level(oh - rs, oh, m.Min, m.Max), m.Location ?? "" });
+            rows.Add(new object?[] { m.Code, m.Name, m.Group ?? "", m.Cust, m.Unit, oh, rs, oh - rs, m.Min, m.Max,
+                Level(oh - rs, oh, use.Contains(m.Code) ? m.Min : null, m.Max, m.Min is not null), m.Location ?? "" });
         }
         return new("Tồn hiện tại", Describe(f), new[] { "Mã NPL", "Tên", "Nhóm", "Khách hàng", "ĐVT", "Tồn thực tế", "Đã giữ", "Khả dụng", "Tồn tối thiểu", "Tồn tối đa", "Mức tồn", "Vị trí" }, rows);
     }
@@ -222,9 +223,10 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     /// <summary>
     /// Mức tồn: khả dụng ≤ tối thiểu → "Sắp hết" ("Hết hàng" khi khả dụng ≤ 0); tồn thực tế > tối đa → "Vượt tối đa";
     /// có ngưỡng mà không vi phạm → "Bình thường"; chưa đặt ngưỡng → để trống.
+    /// Chỉ NPL đang dùng trong BOM của đơn đang mở mới cảnh báo Sắp hết / Hết hàng: mã khác truyền min = null, <paramref name="hasMin"/> = có đặt ngưỡng (hiện "Bình thường").
     /// </summary>
-    public static string Level(decimal available, decimal onHand, decimal? min, decimal? max) =>
-        min is decimal mn && available <= mn ? (available <= 0 ? "Hết hàng" : "Sắp hết") : max is decimal mx && onHand > mx ? "Vượt tối đa" : min is null && max is null ? "" : "Bình thường";
+    public static string Level(decimal available, decimal onHand, decimal? min, decimal? max, bool hasMin = false) =>
+        min is decimal mn && available <= mn ? (available <= 0 ? "Hết hàng" : "Sắp hết") : max is decimal mx && onHand > mx ? "Vượt tối đa" : min is null && max is null && !hasMin ? "" : "Bình thường";
 
     /// <summary>
     /// Nhập – xuất – tồn theo kỳ. Tồn cuối = đầu + nhập − xuất + trả + điều chỉnh.
