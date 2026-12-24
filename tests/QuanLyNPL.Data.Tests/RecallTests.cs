@@ -118,6 +118,36 @@ public class RecallTests
         Assert.Equal(100m, Rem(f, o, "AO", A));
     }
 
+    /// <summary>
+    /// Chạy thử 12/2026: thu hồi 40 áo từ gia công, cấp lại cho chuyền nội bộ, rồi hủy phiếu thu hồi → đơn bị cấp vượt 40 áo
+    /// (cả gia công lẫn chuyền cùng phải làm) mà không qua duyệt cấp vượt. Phải hủy phiếu cấp lại trước.
+    /// </summary>
+    [Fact]
+    public void CancelRecall_AfterWorkReissued_IsBlocked_UntilReissueCancelled()
+    {
+        var (f, o, gc, may, _) = Setup();
+        var doc = f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 40) }, "TH1", "Gia công chậm");
+        f.Stock.Confirm(doc);
+        var px2 = f.Iss.IssueNowCells(o, may, new[] { SX }, new[] { new IssueCell("AO", A, 40) }, null, "PX2");
+        Assert.Contains("PX2", Assert.Throws<BusinessException>(() => f.Stock.Reverse(doc, "Nhầm", "HUY1")).Message);
+        Assert.Equal(0m, Rem(f, o, "AO", A));                                                       // không bị cấp vượt
+        f.Stock.Reverse(px2, "Cấp lại nhầm", "HUY2");
+        f.Stock.Reverse(doc, "Nhầm", "HUY3");                                                       // hủy cấp lại trước → hủy thu hồi được
+        Assert.Equal(0m, Rem(f, o, "AO", A));
+    }
+
+    /// <summary>Đơn đã được duyệt cấp vượt (cắt dư) mà phần thu hồi chưa cấp lại: hủy phiếu thu hồi nhầm vẫn được.</summary>
+    [Fact]
+    public void CancelRecall_NotReissued_StillAllowed_EvenWhenOrderWasOverIssuedWithApproval()
+    {
+        var (f, o, gc, _, _) = Setup();
+        f.Iss.IssueNowCells(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 2) }, null, "PX2", "Cắt dư 2 áo");   // vượt đơn có duyệt
+        var doc = f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 10) }, "TH1", "Thu hồi");
+        f.Stock.Confirm(doc);
+        f.Stock.Reverse(doc, "Nhầm", "HUY1");
+        Assert.Equal(-2m, Rem(f, o, "AO", A));
+    }
+
     [Fact]
     public void Recall_PlaceGotLessNplThanNorm_PrefillCappedAtWhatItHolds()
     {
