@@ -144,8 +144,15 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             var chk = stock.CheckOrder(o.Id, demand);
             var shortLines = chk.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList();
             if (shortLines.Count > 0)
-                items.Add(new("Đơn hàng cần xử lý", "warn", $"{label}: thiếu NPL để cấp",
+            {   // thiếu NPL khâu Cắt (chưa cắt thì cả chuyền chờ) hoặc còn ≤ 7 ngày đến hạn giao → Cần làm ngay
+                var cutMats = orders.LoadSnapshot(o.Id).Boms.Where(b => b.Type == IssueScopes.ToCat).SelectMany(b => b.Lines.Select(l => l.Material)).ToHashSet();
+                var cutShort = shortLines.Any(l => cutMats.Contains(l.MaterialCode));
+                var dueDays = o.DueDate is DateTime dd ? (int?)(dd.Date - now.Date).TotalDays : null;
+                var soon = dueDays is int dn && dn <= ShortUrgentDays;
+                var why = string.Join(", ", new[] { cutShort ? "khâu Cắt" : null, soon ? (dueDays < 0 ? $"quá hạn {-dueDays} ngày" : $"còn {dueDays} ngày đến hạn") : null }.Where(x => x is not null));
+                items.Add(new("Đơn hàng cần xử lý", cutShort || soon ? "bad" : "warn", $"{label}: thiếu NPL để cấp" + (why.Length > 0 ? $" ({why})" : ""),
                     string.Join(", ", shortLines.Take(5).Select(l => $"{l.MaterialCode} thiếu {AuditLog.N(l.Shortage)}")) + (shortLines.Count > 5 ? " …" : ""), "Nhập phần thiếu", o.Id, Target: "receipt-short"));
+            }
             var settle = issue.Settlement(o.Id).Where(s => s.PlaceId is not null).ToList();
             foreach (var g in settle.Where(s => s.Due < 0).GroupBy(s => (s.PlaceId, s.Place)))
                 items.Add(new("Nơi nhận đang thiếu / dư", "bad", $"{g.Key.Place} đang THIẾU NPL – {o.No}",
@@ -156,7 +163,47 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             if (prog.Count > 0 && prog.All(p => p.P.Ordered - p.P.Issued <= 0 && p.P.Draft == 0) && settle.All(s => s.Due == 0) && FgOpenWork(o.Id).Count == 0)
                 items.Add(new("Đơn sẵn sàng đóng", "ok", $"{label}: đã cấp đủ, cân đối xong", "Quyết toán rồi đóng đơn.", "Quyết toán", o.Id, Target: "settle"));
         }
+        items.AddRange(IdleStock());
+        items.AddRange(Periodic(now));
         return items;
+    }
+
+    /// <summary>Đơn thiếu NPL còn ≤ số ngày này đến hạn giao thì vào Cần làm ngay.</summary>
+    public const int ShortUrgentDays = 7;
+    /// <summary>Quá số ngày này chưa có phiếu kiểm kê xác nhận thì nhắc kiểm kê.</summary>
+    public const int CountReminderDays = 30;
+    public const string IdleGroup = "Tồn kho không đơn nào cần", PeriodicGroup = "Việc định kỳ";
+
+    /// <summary>NPL của khách tồn kho vượt phần các đơn đang mở còn phải cấp: trả khách hoặc chuyển sang đơn sau (mỗi khách một việc).</summary>
+    List<TodoItem> IdleStock()
+    {
+        var rep = new ReportService(c, orders, stock);
+        var (need, unknown) = rep.OpenOrderNeed();
+        var mats = Db.Query(c, "SELECT m.code,m.unit,COALESCE(k.code,'(chưa gán)') FROM material m LEFT JOIN customer k ON k.id=m.customer_id",
+            r => (code: r.GetString(0), unit: r.GetString(1), cust: r.GetString(2))).ToDictionary(x => x.code);
+        var idle = rep.OnHandAll().Where(kv => kv.Value > 0 && !unknown.Contains(kv.Key) && mats.ContainsKey(kv.Key))
+            .Select(kv => (m: mats[kv.Key], q: kv.Value - need.GetValueOrDefault(kv.Key))).Where(x => x.q > 0).ToList();
+        return idle.GroupBy(x => x.m.cust).OrderBy(g => g.Key).Select(g => new TodoItem(IdleGroup, "warn",
+            $"{g.Key}: {g.Count()} mã NPL tồn vượt nhu cầu các đơn đang mở",
+            string.Join(", ", g.OrderByDescending(x => x.q).Take(5).Select(x => $"{x.m.code} dư {AuditLog.N(x.q)} {x.m.unit}")) + (g.Count() > 5 ? " …" : "") +
+            " – trả khách (Xuất khác) hoặc giữ cho đơn sau.", "Xem tồn", Target: "stock")).ToList();
+    }
+
+    /// <summary>Việc định kỳ: chưa khóa sổ tháng trước (khi tháng đó có phát sinh); quá 30 ngày chưa kiểm kê (khi kho có hàng).</summary>
+    List<TodoItem> Periodic(DateTime now)
+    {
+        var res = new List<TodoItem>();
+        var first = now.Date.AddDays(1 - now.Day); var prevEnd = first.AddDays(-1);
+        var firstTxn = Db.Scalar(c, "SELECT MIN(created_at) FROM stock_txn") is string ft ? Db.Date(ft) : (DateTime?)null;
+        if (firstTxn is DateTime f0 && f0 < first && !(PeriodLockService.LockedUntil(c) is DateTime lu && lu.Date >= prevEnd))
+            res.Add(new(PeriodicGroup, "warn", $"Chưa khóa sổ tháng {prevEnd:MM/yyyy}",
+                "Khóa sổ để số liệu tháng trước không bị sửa (Quản trị › Khóa sổ & kiểm tra dữ liệu).", "Khóa sổ", Target: "control"));
+        var lastCount = Db.Scalar(c, "SELECT MAX(confirmed_at) FROM stock_count WHERE status='CONFIRMED'") is string lc ? Db.Date(lc) : (DateTime?)null;
+        var since = lastCount ?? firstTxn;
+        if (since is DateTime s0 && (now - s0).TotalDays > CountReminderDays && new ReportService(c, orders, stock).OnHandAll().Any(kv => kv.Value > 0))
+            res.Add(new(PeriodicGroup, "warn", lastCount is null ? "Chưa kiểm kê lần nào" : $"Đã {(int)(now - s0).TotalDays} ngày chưa kiểm kê",
+                $"Nên kiểm kê ít nhất {CountReminderDays} ngày một lần để phát hiện chênh lệch sớm (in phiếu kiểm kê để đếm).", "Kiểm kê", Target: "count"));
+        return res;
     }
 
     /// <summary>7 chặng của đơn hàng kèm trạng thái và việc tiếp theo.</summary>

@@ -18,6 +18,27 @@ public sealed partial class ReportService
 
     /// <summary>Tồn thực tế mọi mã (một truy vấn, cộng bằng decimal).</summary>
     public Dictionary<string, decimal> OnHandAll() => SumBy("SELECT m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id");
+    /// <summary>
+    /// Phần các đơn đang mở còn phải cấp theo mã NPL = Σ max(0, nhu cầu − đã cấp). Mã thuộc đơn chưa đủ dữ liệu BOM / định mức nằm trong Unknown
+    /// (không kết luận dư). Dùng cho cột "Dư so với đơn mở" (Tồn hiện tại) và việc "Tồn kho không đơn nào cần".
+    /// </summary>
+    public (Dictionary<string, decimal> Need, HashSet<string> Unknown) OpenOrderNeed()
+    {
+        var need = new Dictionary<string, decimal>(StringComparer.Ordinal); var unknown = new HashSet<string>(StringComparer.Ordinal);
+        using var scope = stock.ReadScope();
+        foreach (var o in Db.Query(c, "SELECT id FROM \"order\" WHERE status='OPEN'", r => r.GetInt64(0)))
+        {
+            var demand = orders.CalculateDemand(o);
+            if (!demand.OrderComplete) { foreach (var m in orders.LoadSnapshot(o).Boms.SelectMany(b => b.Lines.Select(l => l.Material))) unknown.Add(m); continue; }
+            foreach (var l in stock.CheckOrder(o, demand).Lines)
+            {
+                if (l.Incomplete) unknown.Add(l.MaterialCode);
+                need[l.MaterialCode] = need.GetValueOrDefault(l.MaterialCode) + Math.Max(0m, l.Demand - l.Issued);
+            }
+        }
+        return (need, unknown);
+    }
+
     /// <summary>NPL đang dùng trong BOM (bản chụp) của các đơn đang mở – chỉ những mã này mới cảnh báo Sắp hết / Hết hàng (chủ dự án chốt 12/2026).</summary>
     public HashSet<string> InUseMaterials() =>
         Db.Query(c, "SELECT id FROM \"order\" WHERE status='OPEN'", r => r.GetInt64(0))

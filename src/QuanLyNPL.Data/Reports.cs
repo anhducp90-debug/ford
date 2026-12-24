@@ -209,15 +209,16 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     public ReportTable CurrentStock(ReportFilter? f = null)
     {
         f ??= new();
-        var onHand = OnHandAll(); var reserved = ReservedAll(); var (_, pout) = PendingAll(); var use = InUseMaterials();
+        var onHand = OnHandAll(); var reserved = ReservedAll(); var (_, pout) = PendingAll(); var use = InUseMaterials(); var (need, unknown) = OpenOrderNeed();
         var rows = new List<object?[]>();
         foreach (var m in Mats(f))
         {
             var oh = onHand.GetValueOrDefault(m.Code); var rs = reserved.GetValueOrDefault(m.Code) + pout.GetValueOrDefault(m.Code);
             rows.Add(new object?[] { m.Code, m.Name, m.Group ?? "", m.Cust, m.Unit, oh, rs, oh - rs, m.Min, m.Max,
-                Level(oh - rs, oh, use.Contains(m.Code) ? m.Min : null, m.Max, m.Min is not null), m.Location ?? "" });
+                Level(oh - rs, oh, use.Contains(m.Code) ? m.Min : null, m.Max, m.Min is not null), m.Location ?? "",
+                need.TryGetValue(m.Code, out var nd) ? nd : 0m, unknown.Contains(m.Code) ? null : Math.Max(0m, oh - need.GetValueOrDefault(m.Code)) });
         }
-        return new("Tồn hiện tại", Describe(f), new[] { "Mã NPL", "Tên", "Nhóm", "Khách hàng", "ĐVT", "Tồn thực tế", "Đã giữ", "Khả dụng", "Tồn tối thiểu", "Tồn tối đa", "Mức tồn", "Vị trí" }, rows);
+        return new("Tồn hiện tại", Describe(f), new[] { "Mã NPL", "Tên", "Nhóm", "Khách hàng", "ĐVT", "Tồn thực tế", "Đã giữ", "Khả dụng", "Tồn tối thiểu", "Tồn tối đa", "Mức tồn", "Vị trí", "Đơn mở còn cần", "Dư so với đơn mở" }, rows);
     }
 
     /// <summary>

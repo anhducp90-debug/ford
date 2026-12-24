@@ -62,4 +62,60 @@ public class PostAuditTests
         var dash = new DashboardService(f.C, f.Stock).Load(new DashFilter(DateTime.Today.AddDays(-29), DateTime.Today));
         Assert.Equal(0, dash.Low + dash.Out);
     }
+
+    static WorkflowService Wf(Fixture f) => new(f.C, f.Orders, f.Stock, f.Iss);
+
+    /// <summary>Đề xuất 3: NPL tồn kho mà không đơn đang mở nào cần (vượt phần đơn mở còn phải cấp) – báo ở Tồn hiện tại và Cần lưu ý.</summary>
+    [Fact]
+    public void IdleStock_BeyondOpenOrdersNeed_ShownInStockAndTodo()
+    {
+        var (f, o1, o2) = TwoOrders();                                    // VAI 100; mỗi đơn cần 100 (50 áo + 50 quần) – thiếu, không dư
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK2", new[] { ("KHOA", 30m), ("VAI", 150m) }));   // VAI 250 vs cần 200 → dư 50; KHOA không đơn nào dùng → dư 30
+        var rep = new ReportService(f.C, f.Orders, f.Stock);
+        var cur = rep.CurrentStock(new ReportFilter());
+        decimal? Col(string m, string col) => (decimal?)cur.Val(cur.Rows.Single(r => (string)r[0]! == m), col);
+        Assert.Equal(200m, Col("VAI", "Đơn mở còn cần"));
+        Assert.Equal(50m, Col("VAI", "Dư so với đơn mở"));
+        Assert.Equal(30m, Col("KHOA", "Dư so với đơn mở"));
+        f.Iss.IssueNowCells(o1, f.Place("C1"), new[] { SX }, new[] { new IssueCell("AO", "110/56", 50) }, null, "PX1");   // cấp 50: đơn mở còn cần 150, tồn 200 → dư vẫn 50
+        cur = rep.CurrentStock(new ReportFilter());
+        Assert.Equal(150m, Col("VAI", "Đơn mở còn cần")); Assert.Equal(50m, Col("VAI", "Dư so với đơn mở"));
+        var t = Assert.Single(Wf(f).Todos(), x => x.Group == "Tồn kho không đơn nào cần");
+        Assert.Contains("KH1", t.Title); Assert.Contains("2 mã", t.Title); Assert.Equal("stock", t.Target);
+    }
+
+    /// <summary>Đề xuất 4: đơn thiếu NPL còn ≤ 7 ngày đến hạn, hoặc thiếu NPL khâu Cắt → Cần làm ngay (bad).</summary>
+    [Fact]
+    public void ShortOrder_DueWithin7Days_OrCutStageShort_IsUrgent()
+    {
+        var f = new Fixture(); var d0 = new DateTime(2026, 1, 1);
+        f.BomAll(d0, new[] { new BomLineInput("VAI", "*", 1m) });                                             // Cắt: VAI
+        foreach (var v in new[] { f.VAo, f.VQuan }) f.Bom.AddVersion(f.Bom.CreateBom(v, BomType.SanXuat), d0, new[] { new BomLineInput("CHI", "*", 1m) });
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK1", new[] { ("VAI", 100m) }));                          // đủ vải, thiếu chỉ
+        var far = f.Orders.CreateOrder(f.Prod, "DH-XA", DateTime.Today, new[] { new OrderLine("110/56", 10) }, DateTime.Today.AddDays(30));
+        var near = f.Orders.CreateOrder(f.Prod, "DH-GAN", DateTime.Today, new[] { new OrderLine("110/56", 10) }, DateTime.Today.AddDays(5));
+        TodoItem Short(long o) => Wf(f).Todos().Single(x => x.OrderId == o && x.Title.Contains("thiếu NPL"));
+        Assert.Equal("warn", Short(far).Severity);                                                             // thiếu chỉ (Sản xuất), còn xa hạn
+        Assert.Equal("bad", Short(near).Severity);                                                             // còn 5 ngày
+        Assert.Contains("ngày", Short(near).Title);
+        var cut = f.Orders.CreateOrder(f.Prod, "DH-CAT", DateTime.Today, new[] { new OrderLine("110/56", 100) }, DateTime.Today.AddDays(30));   // cần 200 m vải
+        Assert.Equal("bad", Short(cut).Severity);
+        Assert.Contains("Cắt", Short(cut).Title);
+    }
+
+    /// <summary>Đề xuất 7: nhắc chưa khóa sổ tháng trước và quá 30 ngày chưa kiểm kê (Cần lưu ý).</summary>
+    [Fact]
+    public void Reminders_PeriodNotLocked_AndNoStockCount()
+    {
+        var f = new Fixture();
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK1", new[] { ("VAI", 10m) }));
+        var first = DateTime.Today.AddDays(1 - DateTime.Today.Day);
+        Db.Exec(f.C, "UPDATE stock_txn SET created_at=$t", null, ("$t", Db.Date(first.AddMonths(-2).AddDays(3))));   // có phát sinh từ 2 tháng trước
+        var todos = Wf(f).Todos();
+        var lockT = Assert.Single(todos, x => x.Group == "Việc định kỳ" && x.Target == "control");
+        Assert.Contains($"{first.AddDays(-1):MM/yyyy}", lockT.Title);
+        Assert.Single(todos, x => x.Group == "Việc định kỳ" && x.Target == "count");
+        new PeriodLockService(f.C).Lock(first.AddDays(-1), "Khóa sổ tháng");
+        Assert.DoesNotContain(Wf(f).Todos(), x => x.Group == "Việc định kỳ" && x.Target == "control");
+    }
 }

@@ -135,6 +135,7 @@ public sealed class HomeScreen : Screen
             case "supplement": App.Main.Go("Cân đối tổ"); break;
             case "return": App.Main.Open(ReturnScreen.ScreenTitle, new ReturnScreen(t.OrderId, docId: t.DocId)); break;
             case "count": App.Main.Go("Kiểm kê & điều chỉnh tồn"); break;
+            case "stock": App.Main.Go("Tồn hiện tại"); break;
             case "backup": App.Main.Go("Sao lưu / Phục hồi"); break;
             case "control": App.Main.Go("Khóa sổ & kiểm tra dữ liệu"); break;
             case "config": App.Main.Go("Gói cấu hình mã hàng"); break;
