@@ -84,6 +84,7 @@ public sealed class DataVault
         try
         {
             var blob = OperatingSystem.IsWindows() ? ProtectedData.Unprotect(data, Encoding.ASCII.GetBytes(WrapPurpose), DataProtectionScope.LocalMachine) : data;
+            if (blob.Length < 28) return null;   // ngắn hơn nonce + tag: tệp khóa hỏng
             var key = m.DeriveKey(WrapPurpose);
             var pt = new byte[blob.Length - 28];
             using (var g = new AesGcm(key, 16)) g.Decrypt(blob[..12], blob[28..], blob[12..28], pt, Encoding.ASCII.GetBytes(m.Fp));
@@ -117,9 +118,13 @@ public sealed class DataVault
         var db = Path.Combine(dir, "data.db");
         if (File.Exists(keyPath))
         {
-            KeyFile? kf = null;
-            try { kf = JsonSerializer.Deserialize<KeyFile>(File.ReadAllText(keyPath)); } catch (JsonException) { }
-            var code = kf is null ? null : Unwrap(m, Convert.FromBase64String(kf.W));
+            KeyFile? kf = null; string? code = null;
+            try
+            {   // tệp khóa hỏng (mất điện, ổ đĩa lỗi, bị sửa): coi như không gỡ được khóa → hỏi mã khôi phục, không lỗi khởi động
+                kf = JsonSerializer.Deserialize<KeyFile>(File.ReadAllText(keyPath));
+                code = kf?.W is { Length: > 0 } w ? Unwrap(m, Convert.FromBase64String(w)) : null;
+            }
+            catch (Exception ex) when (ex is JsonException or FormatException or NotSupportedException) { code = null; }
             if (code is null)
                 throw new RecoveryCodeNeededException("Dữ liệu này được tạo trên máy khác (hoặc Windows đã cài lại). Nhập mã khôi phục của dữ liệu để mở.");
             var v = new DataVault(dir, code, kf!.Confirmed);

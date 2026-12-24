@@ -93,6 +93,7 @@ public sealed class OtherOutScreen : Screen
         var lines = LinesEditor.Read(_lines.Where(l => !string.IsNullOrWhiteSpace(l.Qty)), "số lượng").Where(l => l.qty != 0).ToList();
         var k = _cust ?? throw new BusinessException("Chọn khách hàng.");
         long id;
+        using var tx = Db.Begin(X.C);   // phiếu + loại xuất + ngày + nơi nhận: một giao dịch – ngày sai / nơi nhận sai thì không để phiếu nháp ghi dở
         if (_sel is { Status: "DRAFT", ReversalOf: null } d)
         {
             if (NeedsReason(_kind) && string.IsNullOrWhiteSpace(_note)) throw new BusinessException("Phải ghi lý do.");
@@ -102,6 +103,7 @@ public sealed class OtherOutScreen : Screen
         else id = X.Stock.CreateOtherOut(_no.Trim(), _kind, lines, _note, k);
         X.Stock.SetDocDate(id, _date);
         X.Places.SetDocPlaces(id, X.Places.DefaultOutFrom, _toPlace);
+        tx.Commit();
         _sel = X.Q.Docs("OUT").First(x => x.Id == id);
         return id;
     }

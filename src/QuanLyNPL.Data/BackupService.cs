@@ -94,6 +94,9 @@ public sealed class BackupService(SqliteConnection c)
             AuditLog.Write(c, "backup", "Phục hồi", Path.GetFileName(sourcePath), "Dữ liệu trước khi phục hồi: " + Path.GetFileName(safety), Path.GetFileName(sourcePath));
         Features.Load(c);       // gói tính năng nằm trong dữ liệu phục hồi (gắn máy: của máy khác thì không dùng được)
         MachineLock.Check(c);   // dữ liệu phục hồi có thể là của máy khác → chỉ xem
+        // Như lúc mở máy: đối chiếu cấp vượt đơn (dữ liệu bản cũ) và tự kiểm tra số liệu – Việc cần làm báo đúng dữ liệu vừa phục hồi
+        try { new IssueService(c, new OrderService(c), new StockService(c)).ReconcileAllOnce(); } catch (Exception ex) when (ex is BusinessException or SqliteException) { }
+        try { IntegrityService.Refresh(c); } catch (Exception) { /* dữ liệu đã phục hồi xong; kiểm tra chạy lại được ở màn Khóa sổ & kiểm tra dữ liệu */ }
         return safety;
     }
 }

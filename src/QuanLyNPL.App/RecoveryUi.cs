@@ -98,7 +98,9 @@ public static class Recovery
             new Border { Background = Ui.Surface2, CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Child = code },
             agree,
             new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { save, done } } } };
-        if (firstTime) w.Closing += (_, e) => { if (!v.CodeConfirmed && Dialog.AutoAnswer is null) e.Cancel = true; };   // lần đầu: phải xác nhận đã ghi lại
+        // lần đầu: phải xác nhận đã ghi lại – trừ khi phần mềm tự khóa (không để mã khôi phục hiện trên màn khóa; mở khóa sẽ hiện lại)
+        if (firstTime) w.Closing += (_, e) => { if (!v.CodeConfirmed && Dialog.AutoAnswer is null && App.Main?.IsLocked != true) e.Cancel = true; };
+        MainWindow.TrackIdle(w);
         return w;
     }
 
@@ -116,6 +118,7 @@ public static class Recovery
             new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = {
                 Ui.Btn("Hủy", () => w.Close()),
                 Ui.Btn("Dùng mã này", () => { if (DataVault.Normalize(box.Text) is null) { err.Text = "Mã không đúng định dạng (24 ký tự)."; return; } result = box.Text; w.Close(); }, primary: true) } } } };
+        MainWindow.TrackIdle(w);
         await w.ShowDialog(App.Main);
         return result;
     }

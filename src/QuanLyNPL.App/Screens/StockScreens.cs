@@ -322,7 +322,7 @@ public sealed class ReceiptScreen : Screen
             var path = await Ui.OpenPath("Chọn file phiếu nhập", "xlsx", "Bảng tính Excel");
             if (path is null) return;
             List<ReceiptExcelLine> xs;
-            await using (var fs = File.OpenRead(path)) xs = ReceiptExcel.Read(fs);
+            await using (var fs = ExcelFile.OpenRead(path)) xs = ReceiptExcel.Read(fs);
             ImportRows(xs, mats); Reload();
         });
         var tpl = Ui.BtnAsync("Tải mẫu Excel", async () =>

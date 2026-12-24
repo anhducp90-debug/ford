@@ -186,9 +186,11 @@ public sealed class StockService(SqliteConnection c)
     /// <summary>Phiếu tồn đầu kỳ (khởi tạo số liệu khi bắt đầu dùng phần mềm): chỉ cho NPL chưa có giao dịch kho.</summary>
     public long CreateOpening(string docNo, IReadOnlyList<(string material, decimal qty)> lines, long customerId, DateTime? date = null)
     {
+        using var tx = Db.Begin(c);   // ngày chứng từ sai / kỳ đã khóa: không để phiếu nháp ghi dở
         var id = CreateDraft("IN", docNo, lines, null, "Tồn đầu kỳ (khởi tạo)", customerId);
         Db.Exec(c, "UPDATE stock_doc SET sub_kind=$k WHERE id=$i", null, ("$k", OpeningKind), ("$i", id));
         if (date is not null) SetDocDate(id, date);
+        tx.Commit();
         return id;
     }
 

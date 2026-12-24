@@ -372,8 +372,15 @@ Go("Xuất khác");
 Pick(ComboWith("AP –"), "AP –");
 Ok(ComboWith("Trả khách hàng").SelectedItem?.ToString() == "Trả khách hàng", "mặc định loại xuất: Trả khách hàng");
 Click("Nạp toàn bộ tồn khả dụng của khách hàng");
+// gõ nhầm ngày chứng từ (sau hôm nay): báo lỗi, KHÔNG để lại phiếu nháp ghi dở (lưu lại lần sau không ra phiếu thứ hai)
+var draftsBefore = x.Q.Docs("OUT").Count(d => d.Status == "DRAFT");
+All<CalendarDatePicker>().First().SelectedDate = DateTime.Today.AddDays(1); Pump();
+Click("Lưu nháp");
+Ok(x.Q.Docs("OUT").Count(d => d.Status == "DRAFT") == draftsBefore, "xuất khác: ngày chứng từ sai → báo lỗi, không tạo phiếu nháp dở");
+All<CalendarDatePicker>().First().SelectedDate = DateTime.Today; Pump();
 Shot("xuat_khac_tra_khach");
 Click("Xác nhận xuất");
+Ok(x.Q.Docs("OUT").Count(d => d.Status == "DRAFT") == draftsBefore, "xuất khác: sửa ngày rồi xác nhận – không còn phiếu nháp thừa");
 var xk = x.Q.Docs("OUT").FirstOrDefault(d => d.SubKind == "TRA_KH" && d.Status == "CONFIRMED");
 Ok(leftBefore > 0 && xk is not null && x.Q.Materials(apId).Where(m => m.CustomerId == apId).All(m => x.Stock.OnHand(m.Code) == 0),
     $"trả khách toàn bộ tồn còn lại ({Ui.N(leftBefore)}) bằng một phiếu xuất khác");

@@ -251,6 +251,7 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(left, Avalonia.Controls.Dock.Left);
         main.Children.Add(left); main.Children.Add(work);
 
+        _main = main;
         _scaleHost.Child = new Panel { Children = { main, _modalLayer, _lockLayer } };
         _modalLayer.PointerPressed += (_, e) => { if (e.Source == _modalLayer) CloseModal(); };   // bấm ra ngoài khung = đóng
         Content = _scaleHost;
@@ -283,6 +284,18 @@ public sealed class MainWindow : Window
         if (Edition.IsLite) { _bell.IsVisible = false; _search.IsVisible = false; }   // bản Lite: không có phiếu NPL nháp / tra cứu NPL
         Navigate(_mod, _item);
         ShowLock();
+    }
+
+    Control _main = null!;   // khung làm việc (menu + màn hình): khóa PIN thì tắt hẳn – Tab / phím tắt không với tới được
+
+    /// <summary>Thao tác trong hộp thoại cũng tính là đang dùng (không tự khóa khi đang gõ lý do, mã khôi phục…).</summary>
+    public void TouchIdle() => _autoLock.Touch();
+
+    /// <summary>Hộp thoại thuộc cửa sổ chính: thao tác trong đó tính là đang dùng (tự khóa không bắt đầu đếm).</summary>
+    public static void TrackIdle(Window w)
+    {
+        w.AddHandler(PointerPressedEvent, (_, _) => App.Main?.TouchIdle(), RoutingStrategies.Tunnel, true);
+        w.AddHandler(KeyDownEvent, (_, _) => App.Main?.TouchIdle(), RoutingStrategies.Tunnel, true);
     }
 
     readonly Border _lockBar = new() { Background = Ui.BadSoft, BorderBrush = Ui.Bad, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 6), IsVisible = false };
@@ -619,6 +632,10 @@ public sealed class MainWindow : Window
         _autoLock.Lock();
         _lockLayer.IsVisible = true;
         _lockLayer.Children.Clear();
+        // Khóa thật: khung làm việc tắt (phím Tab không chuyển được tới nút / ô nhập phía sau màn khóa);
+        // hộp thoại đang mở (xác nhận xóa, lý do + PIN, mã khôi phục…) đóng lại = hủy thao tác đang dở.
+        _main.IsEnabled = false; _modalLayer.IsEnabled = false;
+        foreach (var o in OwnedWindows.ToList()) try { o.Close(); } catch (Exception ex) { Log.Error("Lock", ex); }
         var hasPin = App.X.Pin.HasPin;
         var msg = new TextBlock { Foreground = Ui.Bad, TextWrapping = TextWrapping.Wrap, MinHeight = 18, HorizontalAlignment = HorizontalAlignment.Center };
         var pin = new TextBox { PasswordChar = '•', Width = 220, FontSize = 20, HorizontalContentAlignment = HorizontalAlignment.Center, Watermark = hasPin ? "Mã PIN" : "PIN mới (≥ 4 số)" };
@@ -680,6 +697,7 @@ public sealed class MainWindow : Window
     {
         _lockLayer.IsVisible = false;
         _lockLayer.Children.Clear();
+        _main.IsEnabled = true; _modalLayer.IsEnabled = true;
         _autoLock = new AutoLock(TimeSpan.FromMinutes(App.X.Pin.IdleMinutes), () => DateTime.Now);
         _autoLock.Unlock();
         if (App.X.Vault is { CodeConfirmed: false } || App.X.StartupNotes.Count > 0) Dispatcher.UIThread.Post(() => _ = AfterUnlock());

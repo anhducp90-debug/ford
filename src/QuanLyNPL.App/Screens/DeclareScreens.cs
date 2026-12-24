@@ -143,7 +143,7 @@ public sealed class MaterialScreen : Screen
                         var path = await Ui.OpenPath("Chọn file danh mục NPL", "xlsx", "Bảng tính Excel");
                         if (path is null) return;
                         List<MaterialExcelLine> rows;
-                        await using (var fs = File.OpenRead(path)) rows = MaterialExcel.Read(fs);
+                        await using (var fs = ExcelFile.OpenRead(path)) rows = MaterialExcel.Read(fs);
                         var kc = X.Q.Customers().First(c => c.Id == k).Code;
                         if (!await Dialog.Confirm("Nhập NPL từ Excel", $"Nhập {rows.Count} dòng NPL cho khách hàng {kc}? Mã mới được thêm; mã đã có được cập nhật tên / ĐVT / ghi chú / quy đổi.", "Nhập")) return;
                         var (added, updated) = X.Cat.ImportMaterials(k, rows, prefix: true);
@@ -439,7 +439,7 @@ public sealed class ProductScreen : Screen
                         var path = await Ui.OpenPath("Chọn file khai báo mã hàng", "xlsx", "Bảng tính Excel");
                         if (path is null) return;
                         ProductExcel.Result r;
-                        await using (var fs = File.OpenRead(path)) r = ProductExcel.Import(X.C, k, mc, mn, g, fs, DateTime.Now);
+                        await using (var fs = ExcelFile.OpenRead(path)) r = ProductExcel.Import(X.C, k, mc, mn, g, fs, DateTime.Now);
                         Reload();
                         await Dialog.Info("Đã khai báo mã hàng", $"{(r.ProductCreated ? "Tạo mới" : "Bổ sung")} mã hàng {mc}: thêm {r.VariantsAdded} chủng loại, {r.BomVersions} phiên bản BOM." +
                             (r.Notes.Count > 0 ? "\n\n" + string.Join("\n", r.Notes) : ""));

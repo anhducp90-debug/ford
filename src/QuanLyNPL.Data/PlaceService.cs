@@ -119,7 +119,12 @@ public sealed class CompanyInfo(SqliteConnection c)
         var old = Get(k) ?? "";
         if (old == (v ?? "")) return;
         Db.Exec(c, "INSERT INTO app_setting(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v", null, ("$k", k), ("$v", v ?? ""));
-        AuditLog.Write(c, "setting", "Sửa", k switch { "company_name" => "Tên đơn vị", "company_address" => "Địa chỉ đơn vị", "backup_external_dir" => "Thư mục sao lưu ra ngoài", _ => "Tỉ lệ hiển thị" }, old, v);
+        AuditLog.Write(c, "setting", "Sửa", k switch
+        {
+            "company_name" => "Tên đơn vị", "company_address" => "Địa chỉ đơn vị", "company_phone" => "Điện thoại đơn vị", "company_operator" => "Người vận hành",
+            "export_root" => "Thư mục lưu tài liệu", "close_tolerance_pct" => "Dung sai đóng đơn (%)", "backup_external_dir" => "Thư mục sao lưu ra ngoài",
+            "ui_scale" => "Tỉ lệ hiển thị", _ => k
+        }, old, v);
     }
 }
 

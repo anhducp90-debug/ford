@@ -677,7 +677,9 @@ public static class Dialog
         return result;
     }
 
-    static Window Make(string title, string message) => new()
+    static Window Make(string title, string message) { var w = MakeWindow(title, message); MainWindow.TrackIdle(w); return w; }
+
+    static Window MakeWindow(string title, string message) => new()
     {
         Title = title, Width = 520, SizeToContent = SizeToContent.Height, MaxHeight = 640, CanResize = false,
         WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Ui.Surface, FontFamily = Ui.AppFont, FontSize = 13.5,
