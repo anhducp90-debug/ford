@@ -901,14 +901,65 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         foreach (var d in others.Where(x => x.draftRecall).GroupBy(x => x.doc))
             foreach (var (v, size, q) in StagePieces(snap, bt, d.Select(x => (x.t, x.obj, x.size, x.q)).ToList()))
                 left[(v, size)] = left.GetValueOrDefault((v, size)) + q;
-        var recv = Db.Query(c, @"SELECT l.variant_code,l.size_code,l.qty FROM fg_line l JOIN fg_doc d ON d.id=l.doc_id
-                                 WHERE d.order_id=$o AND d.place_id=$p AND d.type='IN' AND d.cancelled_at IS NULL",
-                r => (k: (r.GetString(0), r.GetString(1)), q: Db.D(r.GetString(2))), null, ("$o", orderId), ("$p", placeId))
-            .GroupBy(x => x.k).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+        var recv = FgReceivedAt(orderId, placeId);
         foreach (var (v, size, q) in StagePieces(snap, bt, rows.Select(r => (r.Type, r.Object, r.Size, r.Qty)).ToList()))
         {
             var l = left.GetValueOrDefault((v, size)) - recv.GetValueOrDefault((v, size));
             if (q > l) errs.Add($"{v} size {size}: {place} đã nộp {AuditLog.N(recv.GetValueOrDefault((v, size)))} thành phẩm, chỉ thu hồi được {AuditLog.N(Math.Max(0, l))}.");
+        }
+        return errs;
+    }
+
+    /// <summary>Số thành phẩm (chiếc) một nơi đã nộp cho đơn theo chủng loại × size (phiếu nhập chưa hủy).</summary>
+    Dictionary<(string Variant, string Size), decimal> FgReceivedAt(long orderId, long placeId) =>
+        Db.Query(c, @"SELECT l.variant_code,l.size_code,l.qty FROM fg_line l JOIN fg_doc d ON d.id=l.doc_id
+                      WHERE d.order_id=$o AND d.place_id=$p AND d.type='IN' AND d.cancelled_at IS NULL",
+                r => (k: (r.GetString(0), r.GetString(1)), q: Db.D(r.GetString(2))), null, ("$o", orderId), ("$p", placeId))
+            .GroupBy(x => x.k).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+
+    /// <summary>
+    /// Hủy phiếu cấp (phiếu đảo) làm số đã cấp của nơi nhận ở khâu ra thành phẩm thấp hơn số thành phẩm nơi đó đã nộp → lỗi
+    /// (như thu hồi: không lấy lại phần đã nộp thành phẩm). Phải hủy phiếu nhập thành phẩm liên quan trước. Rỗng = hủy được.
+    /// </summary>
+    public List<string> CancelIssueFgErrors(long docId)
+    {
+        var d = Db.Query(c, "SELECT order_id,issue_place_id,doc_no FROM stock_doc WHERE id=$i AND type='OUT' AND ref_doc_id IS NULL AND order_id IS NOT NULL AND issue_place_id IS NOT NULL",
+            r => (o: r.GetInt64(0), p: r.GetInt64(1), no: r.GetString(2)), null, ("$i", docId)).SingleOrDefault();
+        if (d == default) return new();
+        var snap = orders.LoadSnapshot(d.o); var bt = BomTypes(snap);
+        var mine = StagePieces(snap, bt, DocQuantities(docId).Select(r => (r.Type, r.Object, r.Size, r.Qty)).ToList()).Where(x => x.Qty > 0).ToList();
+        if (mine.Count == 0) return new();
+        var issued = ProductionIssued(d.o).Where(x => x.PlaceId == d.p).GroupBy(x => (x.Variant, x.Size)).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
+        var recv = FgReceivedAt(d.o, d.p);
+        var errs = new List<string>();
+        foreach (var (v, size, q) in mine)
+        {
+            var r = recv.GetValueOrDefault((v, size)); var before = issued.GetValueOrDefault((v, size)); var after = before - q;
+            if (r > after && r - after > Math.Max(0m, r - before))
+                errs.Add($"{v} size {size}: nơi nhận đã nộp {AuditLog.N(r)} thành phẩm, hủy phiếu thì chỉ còn đã cấp {AuditLog.N(Math.Max(0, after))}.");
+        }
+        return errs;
+    }
+
+    /// <summary>
+    /// Hủy phiếu thu hồi việc (phiếu đảo) trả số sản phẩm thu hồi về lại nơi nhận cũ. Phần đó đã cấp lại cho nơi khác
+    /// (đơn không còn đủ phần chưa cấp) thì hủy sẽ làm đã cấp vượt đơn không lý do → lỗi; phải hủy phiếu cấp lại trước. Rỗng = hủy được.
+    /// </summary>
+    public List<string> CancelRecallErrors(long docId)
+    {
+        if (!IsRecall(c, docId)) return new();
+        var orderId = Convert.ToInt64(Db.Scalar(c, "SELECT order_id FROM stock_doc WHERE id=$i", null, ("$i", docId)));
+        var errs = new List<string>();
+        foreach (var g in DocQuantities(docId).GroupBy(r => r.Type))
+        {
+            var objs = Objects(orderId, g.Key).ToDictionary(x => x.Code);
+            foreach (var r in g.Where(r => r.Qty < 0))
+            {
+                if (!objs.TryGetValue(r.Object, out var ob) || ob.Sizes.FirstOrDefault(x => x.Size == r.Size) is not { } p) continue;
+                var back = -r.Qty;
+                if (back > p.Remaining && back - p.Remaining > Math.Max(0m, -p.Remaining))
+                    errs.Add($"{IssueScopes.Label(g.Key)} – {ob.Label} size {r.Size}: thu hồi {AuditLog.N(back)}, đơn chỉ còn {AuditLog.N(Math.Max(0, p.Remaining))} chưa cấp (phần thu hồi đã cấp lại cho nơi khác).");
+            }
         }
         return errs;
     }
@@ -934,10 +985,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             .GroupBy(x => x.k).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
         var types = IssueScopes.Types.Where(t => have.Any(kv => kv.Key.Item1 == t && kv.Value > 0)).ToList();
         var snap = orders.LoadSnapshot(orderId); var lines = orders.LoadLines(orderId);
-        var recv = Db.Query(c, @"SELECT l.variant_code,l.size_code,l.qty FROM fg_line l JOIN fg_doc d ON d.id=l.doc_id
-                                 WHERE d.order_id=$o AND d.place_id=$p AND d.type='IN' AND d.cancelled_at IS NULL",
-                r => (k: (r.GetString(0), r.GetString(1)), q: Db.D(r.GetString(2))), null, ("$o", orderId), ("$p", placeId))
-            .GroupBy(x => x.k).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+        var recv = FgReceivedAt(orderId, placeId);
         var cells = new Dictionary<(string, string), decimal>();
         foreach (var v in snap.Variants)
             foreach (var l in lines)

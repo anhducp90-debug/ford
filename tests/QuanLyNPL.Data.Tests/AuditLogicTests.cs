@@ -85,4 +85,30 @@ public class AuditLogicTests
         var th = f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 40) }, "TH1", "Thu hồi");
         Assert.Throws<BusinessException>(() => f.Stock.ReplaceDraftLines(th, new[] { ("VAI", 40m) }));
     }
+
+    // ---- Lỗi 6: hủy phiếu cấp (phiếu đảo) khi nơi đó đã nộp thành phẩm → đã nộp > đã cấp (tìm ra bằng ReconcileSimTests, hạt giống 133) ----
+    [Fact]
+    public void CancelIssue_AfterFinishedGoodsDelivered_IsBlocked_UntilReceiptCancelled()
+    {
+        var (f, o, gc, _, fg) = Setup();
+        var px1 = Convert.ToInt64(Db.Scalar(f.C, "SELECT id FROM stock_doc WHERE doc_no='PX1'"));
+        var ntp = fg.Receive(o, gc, new[] { new FgLineInput("AO", A, 70) }, "NTP1");
+        Assert.Contains("đã nộp", Assert.Throws<BusinessException>(() => f.Stock.Reverse(px1, "Nhầm nơi nhận", "HUY1")).Message);
+        Assert.Equal(200m, Issued(fg, o, gc));
+        fg.Cancel(ntp, "Nhập nhầm");
+        f.Stock.Reverse(px1, "Nhầm nơi nhận", "HUY1");                                            // hủy phiếu nhập TP trước thì hủy được
+        Assert.Equal(0m, Issued(fg, o, gc));
+    }
+
+    // ---- Lỗi 7: hủy phiếu thu hồi khi phần thu hồi đã cấp lại cho nơi khác → đã cấp vượt đơn không lý do (ReconcileSimTests, hạt giống 130) ----
+    [Fact]
+    public void CancelRecall_AfterReissue_IsBlocked()
+    {
+        var (f, o, gc, may, _) = Setup();
+        var th = f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 40) }, "TH1", "Chuyển chuyền nội bộ");
+        f.Stock.Confirm(th);
+        f.Iss.IssueNowCells(o, may, new[] { SX }, new[] { new IssueCell("AO", A, 30) }, null, "PX2");   // cấp lại 30 / 40
+        Assert.Contains("cấp lại", Assert.Throws<BusinessException>(() => f.Stock.Reverse(th, "Nhầm", "HUY1")).Message);
+        Assert.Empty(new IntegrityService(f.C).Run().Where(i => i.Level == "Lỗi"));
+    }
 }

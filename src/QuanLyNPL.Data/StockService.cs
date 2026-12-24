@@ -467,7 +467,12 @@ public sealed class StockService(SqliteConnection c)
                                         WHERE r.type='RETURN' AND r.order_id=$o AND r.issue_place_id=s.issue_place_id AND r.cancelled_by IS NULL AND r.reversal_of IS NULL",
                 r => r.GetString(0), null, ("$i", docId), ("$o", ord0));
             if (recalls.Count > 0) throw new BusinessException($"Nơi nhận của phiếu {d.no} đã có phiếu thu hồi việc {string.Join(", ", recalls)} – hủy phiếu thu hồi trước.");
+            // Nơi nhận đã nộp thành phẩm từ phần cấp của phiếu này: hủy phiếu làm đã nộp > đã cấp → hủy phiếu nhập thành phẩm trước.
+            if (new IssueService(c, new OrderService(c), this).CancelIssueFgErrors(docId) is { Count: > 0 } fgErrs)
+                throw new BusinessException($"Không hủy được phiếu {d.no}: nơi nhận đã nộp thành phẩm từ phần cấp này –\n" + string.Join("\n", fgErrs) + "\nHủy phiếu nhập thành phẩm liên quan trước (Kho thành phẩm).");
         }
+        if (d.type == "RETURN" && new IssueService(c, new OrderService(c), this).CancelRecallErrors(docId) is { Count: > 0 } recErrs)
+            throw new BusinessException($"Không hủy được phiếu thu hồi {d.no}:\n" + string.Join("\n", recErrs) + "\nHủy phiếu cấp lại (cho nơi khác) trước, hoặc giữ phiếu thu hồi.");
         var txns = Db.Query(c, "SELECT t.material_id,m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id WHERE t.doc_id=$d",
             r => (mid: r.GetInt64(0), code: r.GetString(1), q: Db.D(r.GetString(2))), null, ("$d", docId));
         // Đảo phiếu làm GIẢM tồn (hủy nhập / trả / điều chỉnh tăng): không được làm tồn khả dụng âm
