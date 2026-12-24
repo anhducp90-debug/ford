@@ -617,6 +617,21 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
     }
 
     /// <summary>
+    /// Việc thành phẩm còn dở của đơn: nơi nhận còn phải nộp thành phẩm (theo NPL đã cấp), hàng còn trong kho chưa xuất,
+    /// số đã khai báo chưa đóng. Trống = phần thành phẩm của đơn đã xong (đến lúc quyết toán, đóng đơn).
+    /// </summary>
+    public List<string> OpenWork(long orderId)
+    {
+        var res = Sources(orderId).Where(s => s.Remaining > 0).Select(s => $"{s.Place} còn {AuditLog.N(s.Remaining)} chiếc thành phẩm chưa nộp").ToList();
+        res.AddRange(StockLeft(orderId));
+        return res;
+    }
+
+    /// <summary>Đơn đã có chứng từ kho thành phẩm (nhập / xuất) hoặc thùng khai báo.</summary>
+    public bool HasActivity(long orderId) =>
+        Convert.ToInt64(Db.Scalar(c, "SELECT (SELECT COUNT(*) FROM fg_doc WHERE order_id=$o)+(SELECT COUNT(*) FROM fg_pack WHERE order_id=$o)", null, ("$o", orderId))) > 0;
+
+    /// <summary>
     /// Đóng đơn có kiểm tra kho thành phẩm: còn hàng chưa xuất thì vẫn đóng được nhưng phải có quản lý duyệt (lý do + PIN, ghi nhật ký).
     /// Kiểm tra NPL (dư / thiếu) như IssueService.CloseOrder.
     /// </summary>
@@ -823,8 +838,9 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
             var packed = sizes.Sum(s => s.PackedTotal);
             var shipped = sizes.Sum(s => s.Shipped);
             if (!Standalone && issuedSets == 0 && received == 0 && packs.Count == 0) continue;   // chưa có gì về thành phẩm (bản Lite: hiện mọi đơn đang mở)
-            var problems = new List<string>(); var sev = "ok";
-            void P(string t, string s) { problems.Add(t); sev = s == "bad" || sev == "bad" ? "bad" : "warn"; }
+            var problems = new List<string>(); var sev = "ok"; var nBad = 0;
+            // việc gấp (đỏ) đứng đầu danh sách: Việc cần làm lấy dòng đầu làm tiêu đề của việc
+            void P(string t, string s) { if (s == "bad") problems.Insert(nBad++, t); else problems.Add(t); sev = s == "bad" || sev == "bad" ? "bad" : "warn"; }
             if (Standalone)
             {
                 var ord = OrderedPieces(o.Id); var rec = Received(o.Id);

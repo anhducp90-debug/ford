@@ -400,6 +400,14 @@ Go("Cân đối tổ"); Shot(w, "901g_can_doi_to");
         $"thu hồi việc: xác nhận → đơn có lại 10 áo để cấp ({rem0} → {RemAo()}), NPL vào kho");
     Expect(x.Q.Docs("RETURN", dh0).Any(d => d.Id == th!.Id) && w.GetVisualDescendantsTexts().Any(t => t == "Thu hồi việc"), "danh sách phiếu ghi loại Thu hồi việc");
     Shot(w, "901j_thu_hoi_viec_xong");
+    // việc tiếp theo sau thu hồi: cấp lại phần vừa thu hồi cho nơi khác – một nút ngay trên thanh trạng thái, mở đúng đơn
+    Expect(All<Button>().Any(b => (b.Content as string) == "Cấp lại cho nơi khác"), "thu hồi việc: thanh trạng thái có nút Cấp lại cho nơi khác");
+    if (All<Button>().Any(b => (b.Content as string) == "Cấp lại cho nơi khác"))
+    {
+        Click("Cấp lại cho nơi khác");
+        Expect(w.CurrentScreen is QuanLyNPL.App.Screens.IssueScreen && All<ComboBox>().Any(cb => cb.SelectedItem?.ToString()?.StartsWith("DH-0412") == true),
+            "thu hồi việc: nút Cấp lại mở Cấp phát cho tổ đúng đơn");
+    }
     x.Stock.Reverse(th!.Id, "kiểm thử: trả lại như cũ", "HUY-TH");   // hoàn nguyên để các bước sau giữ số liệu cũ
     Expect(RemAo() == rem0 && x.Stock.OnHand("CHI") == chi0, "hủy phiếu thu hồi: số đã cấp và tồn trở lại như cũ");
 }
@@ -863,6 +871,25 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
         $"Việc cần làm: nhóm cần làm ngay {items.Count(i => i.Bucket == "Cần làm ngay")}, đang dở dang {items.Count(i => i.Bucket == "Đang dở dang")}, cần lưu ý {items.Count(i => i.Bucket == "Cần lưu ý")}");
     Expect(items.Any(i => i.Item.Target is "fgpack" or "fgship"), "Việc cần làm: có việc kho thành phẩm (thùng chưa đóng / chờ xuất)");
     RShot(Num() + "_viec_can_lam");
+    // đơn còn 2 ngày đến hạn giao mà chưa cấp đủ NPL: Cần làm ngay, nút Cấp phát mở đúng đơn (trước đây không báo)
+    {
+        var late = x.Q.Orders(status: "OPEN").FirstOrDefault(o => x.Issue.Progress(o.Id) is { Count: > 0 } pg && pg.Any(p => p.P.Ordered > p.P.Issued));
+        Expect(late is not null, "Việc cần làm: có đơn chưa cấp đủ để thử hạn giao");
+        if (late is not null)
+        {
+            var oldDue = Db.Scalar(x.C, "SELECT due_date FROM \"order\" WHERE id=$o", null, ("$o", late.Id));
+            Db.Exec(x.C, "UPDATE \"order\" SET due_date=$d WHERE id=$o", null, ("$d", Db.Date(DateTime.Today.AddDays(2))), ("$o", late.Id));
+            var due = QuanLyNPL.App.Screens.HomeScreen.Items().FirstOrDefault(i => i.Item.Group == WorkflowService.DueGroup && i.Item.OrderId == late.Id);
+            Expect(due.Bucket == QuanLyNPL.App.Screens.HomeScreen.Urgent, $"Việc cần làm: đơn {late.No} còn 2 ngày đến hạn giao, chưa cấp đủ → Cần làm ngay ({due.Item?.Title})");
+            if (due.Item is not null)
+            {
+                QuanLyNPL.App.Screens.HomeScreen.Open(due.Item); Pump();
+                Expect(w.CurrentScreen is QuanLyNPL.App.Screens.IssueScreen && All<ComboBox>().Any(cb => cb.SelectedItem?.ToString()?.StartsWith(late.No) == true), "Việc cần làm: nút Cấp phát mở màn Cấp phát đúng đơn sắp hạn");
+            }
+            Db.Exec(x.C, "UPDATE \"order\" SET due_date=$d WHERE id=$o", null, ("$d", oldDue), ("$o", late.Id));
+            Go("Việc cần làm");
+        }
+    }
     // phím tắt
     w.Shortcut(Avalonia.Input.Key.F1, Avalonia.Input.KeyModifiers.None); Pump();
     Expect(w.ModalOpen && w.ModalTitle == "Phím tắt", "phím tắt: F1 mở bảng phím tắt");

@@ -29,7 +29,7 @@ public sealed class HomeScreen : Screen
         foreach (var t in X.Flow.Safety()) list.Add((t.Severity == "bad" ? Urgent : Notice, t));
         if (!Edition.IsLite && Features.Has(Features.Npl))
             foreach (var t in X.Flow.Todos().Where(t => t.Group is not ("An toàn dữ liệu" or "Gói tính năng")))   // việc an toàn dữ liệu đã lấy ở trên
-                list.Add((t.Group == "Phiếu nháp chờ xác nhận" ? Pending : t.Severity == "bad" ? Urgent : Notice, t));
+                list.Add((t.Group == "Phiếu nháp chờ xác nhận" ? Pending : t.Severity == "bad" || t.Group == WorkflowService.DueGroup ? Urgent : Notice, t));
         if (Features.Has(Features.Tp))
         {
             var today = DateTime.Today;

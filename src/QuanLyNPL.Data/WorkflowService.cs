@@ -20,6 +20,28 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
 {
     int Count(string sql) => Convert.ToInt32(Db.Scalar(c, sql));
 
+    /// <summary>Nhóm việc "Hạn giao": đơn quá hạn / sắp đến hạn giao (≤ <see cref="DueSoonDays"/> ngày) mà chưa cấp đủ NPL.</summary>
+    public const string DueGroup = "Hạn giao";
+    public const int DueSoonDays = 3;
+
+    /// <summary>
+    /// Việc thành phẩm còn dở của đơn (còn phải nộp, còn trong kho chưa xuất) – chặn lời nhắc "sẵn sàng đóng đơn" khi xưởng dùng kho thành phẩm
+    /// (bản có gói Kho thành phẩm, hoặc đơn đã có chứng từ thành phẩm). Đóng đơn sớm thì không nhập / đóng thùng / xuất tiếp được.
+    /// </summary>
+    List<string> FgOpenWork(long orderId)
+    {
+        var fg = new FinishedGoodsService(c, orders, issue);
+        var inUse = (Features.Enforced && Features.Has(Features.Tp)) || fg.HasActivity(orderId);
+        return inUse ? fg.OpenWork(orderId) : new();
+    }
+
+    /// <summary>Tỉ lệ đã cấp (%) của đơn: Σ min(đã cấp, đơn) / Σ đơn theo loại BOM × chủng loại × size – như Tổng quan.</summary>
+    static decimal IssuedPct(List<(string Type, IssuableObject Obj, SizeProgress P)> prog)
+    {
+        var ordered = prog.Sum(p => p.P.Ordered);
+        return ordered == 0 ? 0m : Math.Round(prog.Sum(p => Math.Min(p.P.Issued, p.P.Ordered)) / ordered * 100, 1);
+    }
+
     public List<SetupStep> Setup() => MasterData.Locked ? new()
     {   // bản Khách hàng: dữ liệu khai báo đến từ gói cấu hình
         new("Khai báo nơi nhận (nhà cắt, tổ may, tổ hoàn thiện…) và kho", Count("SELECT COUNT(*) FROM place WHERE kind<>'XUAT'") > 0, "Nơi xuất / Nơi nhận", "Thiết lập › Nơi xuất / Nơi nhận"),
@@ -79,7 +101,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
         string Age(DateTime t) { var d = (int)(now - t).TotalDays; return d <= 0 ? "hôm nay" : $"{d} ngày trước"; }
         foreach (var d in new Queries(c).Docs(status: "DRAFT").Where(d => d.Kind != TransferService.Kind))
         {
-            var kind = d.Type switch { "IN" => d.SubKind == StockService.OpeningKind ? "Phiếu tồn đầu kỳ" : "Phiếu nhập", "RETURN" => "Phiếu trả", "OUT" => d.RefDocId is not null ? "Phiếu xuất bù" : d.Scope is not null ? "Phiếu cấp" : "Phiếu xuất khác", _ => "Phiếu" };
+            var kind = d.Type switch { "IN" => d.SubKind == StockService.OpeningKind ? "Phiếu tồn đầu kỳ" : "Phiếu nhập", "RETURN" => d.Note?.StartsWith("Thu hồi việc") == true ? "Phiếu thu hồi việc" : "Phiếu trả", "OUT" => d.RefDocId is not null ? "Phiếu xuất bù" : d.Scope is not null ? "Phiếu cấp" : "Phiếu xuất khác", _ => "Phiếu" };
             var target = d.Type == "IN" ? "receipt" : d.Type == "RETURN" || d.RefDocId is not null ? "return" : d.Type == "OUT" && d.Scope is null && d.OrderId is null ? "otherout" : "issue";
             items.Add(new("Phiếu nháp chờ xác nhận", (now - d.CreatedAt).TotalDays >= 2 ? "warn" : "info", $"{kind} {d.DocNo}",
                 string.Join(" · ", new[] { d.OrderNo, d.IssuePlace, d.CustomerCode, "lập " + Age(d.CreatedAt) }.Where(x => x.Length > 0)) +
@@ -106,6 +128,19 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
                     string.Join("; ", demand.Issues.Select(i => i.Message).Distinct().Take(3)) + (demand.Issues.Count > 3 ? " …" : ""), "Mở đơn", o.Id, Target: "order"));
                 continue;
             }
+            var prog = issue.Progress(o.Id);
+            if (o.DueDate is DateTime due && prog.Count > 0 && IssuedPct(prog) is var pct && pct < 100)
+            {   // đơn quá hạn / sắp đến hạn giao mà chưa cấp đủ NPL: phần còn lại chưa vào chuyền được
+                var days = (int)(due.Date - now.Date).TotalDays;
+                if (days <= DueSoonDays)
+                {
+                    var open = prog.Where(p => p.P.Ordered - p.P.Issued > 0).GroupBy(p => p.P.Size).ToList();
+                    items.Add(new(DueGroup, days < 0 ? "bad" : "warn",
+                        $"{label}: " + (days < 0 ? $"quá hạn giao {due:dd/MM} ({-days} ngày)" : days == 0 ? "hạn giao hôm nay" : $"còn {days} ngày đến hạn giao {due:dd/MM}") + $" – mới cấp {AuditLog.N(pct)}%",
+                        "Còn phải cấp: " + string.Join(", ", open.Take(6).Select(g => $"size {g.Key} {AuditLog.N(g.Max(p => p.P.Ordered - p.P.Issued))}")) + (open.Count > 6 ? " …" : ""),
+                        "Cấp phát", o.Id, Target: "issue"));
+                }
+            }
             var chk = stock.CheckOrder(o.Id, demand);
             var shortLines = chk.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList();
             if (shortLines.Count > 0)
@@ -118,8 +153,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             foreach (var g in settle.Where(s => s.Due > 0).GroupBy(s => (s.PlaceId, s.Place)))
                 items.Add(new("Nơi nhận đang thiếu / dư", "warn", $"{g.Key.Place} đang DƯ NPL – {o.No}",
                     string.Join(", ", g.Select(s => $"{s.Material} {AuditLog.N(s.Due)} {s.Unit}")), "Trả phần dư", o.Id, g.Key.PlaceId, Target: "return"));
-            var prog = issue.Progress(o.Id);
-            if (prog.Count > 0 && prog.All(p => p.P.Ordered - p.P.Issued <= 0 && p.P.Draft == 0) && settle.All(s => s.Due == 0))
+            if (prog.Count > 0 && prog.All(p => p.P.Ordered - p.P.Issued <= 0 && p.P.Draft == 0) && settle.All(s => s.Due == 0) && FgOpenWork(o.Id).Count == 0)
                 items.Add(new("Đơn sẵn sàng đóng", "ok", $"{label}: đã cấp đủ, cân đối xong", "Quyết toán rồi đóng đơn.", "Quyết toán", o.Id, Target: "settle"));
         }
         return items;
@@ -159,7 +193,11 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             : dư.Count + thiếu.Count == 0 ? new("Cân đối", "done", "Mọi nơi nhận cân đối")
             : new("Cân đối", thiếu.Count > 0 ? "bad" : "warn", $"{dư.Select(s => s.Place).Distinct().Count()} nơi dư · {thiếu.Select(s => s.Place).Distinct().Count()} nơi thiếu", "settle"));
         var ready = list.Take(5).All(s => s.State == "done");
-        list.Add(closed ? new("Quyết toán", "done", "Đã quyết toán") : ready ? new("Quyết toán", "active", "Sẵn sàng quyết toán", "settle") : new("Quyết toán", "todo", "Chờ cấp đủ và cân đối"));
+        var fgLeft = ready && !closed ? FgOpenWork(orderId) : new();
+        if (fgLeft.Count > 0) ready = false;   // thành phẩm còn đang làm / chưa xuất: chưa đến lúc đóng đơn
+        list.Add(closed ? new("Quyết toán", "done", "Đã quyết toán") : ready ? new("Quyết toán", "active", "Sẵn sàng quyết toán", "settle")
+            : fgLeft.Count > 0 ? new("Quyết toán", "todo", "Chờ kho thành phẩm: " + fgLeft[0] + (fgLeft.Count > 1 ? " …" : ""))
+            : new("Quyết toán", "todo", "Chờ cấp đủ và cân đối"));
         list.Add(closed ? new("Đóng đơn", "done", "Đã đóng") : new("Đóng đơn", ready ? "active" : "todo", ready ? "Có thể đóng đơn" : "", ready ? "close" : null));
         return list;
     }

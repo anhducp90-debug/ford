@@ -492,7 +492,15 @@ public sealed class ReturnScreen : Screen
                     {
                         if (!await Dialog.Confirm("Xác nhận phiếu", $"Xác nhận {DocText.Type(_sel)} {_sel.DocNo}? Không sửa được sau khi xác nhận.", "Xác nhận")) return;
                         if (isRecall) foreach (var (m, v) in _recNpl) X.Issue.SetActual(_sel.Id, m, Ui.Dec(v, "thực trả " + m));
-                        X.Stock.Confirm(_sel.Id); _recNpl.Clear(); App.Main.Status("Đã xác nhận phiếu.", "ok"); Reload();
+                        X.Stock.Confirm(_sel.Id); _recNpl.Clear();
+                        if (isRecall)
+                        {   // việc tiếp theo của thu hồi: cấp lại phần vừa thu hồi cho chuyền / nơi khác (đơn có lại phần đó để cấp)
+                            var (rNo, rText, rOrder) = (_sel.DocNo, X.Issue.RecallText(_sel.Id), o.Id);
+                            App.Main.StatusAction($"Đã xác nhận phiếu thu hồi {rNo} – đơn có lại {rText} để cấp.",
+                                ("Cấp lại cho nơi khác", () => { App.Main.Open("Cấp phát cho tổ", new IssueScreen(rOrder)); return Task.CompletedTask; }));
+                        }
+                        else App.Main.Status("Đã xác nhận phiếu.", "ok");
+                        Reload();
                     }, primary: true),
                     Ui.BtnAsync("Hủy phiếu nháp", async () =>
                     {
