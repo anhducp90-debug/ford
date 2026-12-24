@@ -69,6 +69,19 @@ public class BiReportTests
     }
 
     [Fact]
+    public void DailyReport_TransferBetweenCustomers_CountsOneOutOneIn()
+    {
+        using var f = new Fixture();
+        var kh2 = f.Cat.AddCustomer("KH2", "Khách 2"); f.Cat.AddMaterial("VAI2", "Vải KH2", "m", kh2);
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 100m) }));
+        var t = new TransferService(f.C, f.Stock); t.Confirm(t.Create("CH1", f.Cust, kh2, new[] { new TransferLine("VAI", "VAI2", 30m) }, "Mượn vải"));
+        var day = Rep(f).Daily(DateTime.Today);
+        // phía nhận là một lần nhập (giống cột Nhập của Nhập – xuất – tồn), phía chuyển là một lần xuất
+        Assert.StartsWith("NPL: 2 phiếu nhập, 1 phiếu xuất", day.Filters[0]);
+        Assert.Contains(day.Rows, r => ((string)day.Val(r, "Loại phiếu")!).StartsWith("Nhận NPL từ khách hàng khác"));
+    }
+
+    [Fact]
     public void Dashboard_WarehouseTiles_MatchTheReportsTheyOpen()
     {
         using var f = new Fixture(); var w = new WarehouseInfoService(f.C);
@@ -162,5 +175,22 @@ public class BiReportTests
         var o2 = f.Orders.CreateOrder(f.Prod, "DH2", new DateTime(2026, 2, 1), new[] { new OrderLine(A, 1) }, DateTime.Today.AddDays(10));
         var d2 = rep.Deliveries();
         Assert.Null(d2.Val(d2.Rows.Single(r => (string)d2.Val(r, "Đơn hàng")! == "DH2"), "Trễ hạn (ngày)"));   // chưa đến hạn
+    }
+}
+
+/// <summary>Tồn thành phẩm: cột ghi rõ chiếc hay bộ (không để người đọc đoán).</summary>
+public class BiFgUnitTests
+{
+    [Fact]
+    public void FgStockTables_HeadersSayPiecesOrSets()
+    {
+        using var f = new Fixture();
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 2) });
+        var fg = new FinishedGoodsService(f.C, f.Orders, f.Iss) { Standalone = true };
+        fg.Receive(o, f.Place("CH1"), new[] { new FgLineInput("AO", "110/56", 2), new FgLineInput("QUAN", "110/56", 1) }, "NTP1");
+        var v = fg.StockByVariant(o);
+        Assert.All(new[] { "Số lượng đơn (chiếc)", "Đã nhập (chiếc)", "Đã đóng thùng / xuất lẻ (chiếc)", "Tồn chưa đóng (chiếc)" }, h => Assert.Contains(h, v.Headers));
+        Assert.Equal(1m, v.Val(v.Rows.Single(r => (string)v.Val(r, "Chủng loại")! == "QUAN"), "Tồn chưa đóng (chiếc)"));
+        Assert.Contains("Đã đóng / xuất lẻ (bộ)", fg.StockSynced(o).Headers);
     }
 }

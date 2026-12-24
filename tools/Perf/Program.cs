@@ -139,6 +139,14 @@ if (Environment.GetEnvironmentVariable("PERF_PARTS") == "1")
     var t5 = Stopwatch.StartNew(); x.FgRep.Movements(); Console.WriteLine($"{t5.ElapsedMilliseconds,6} ms  FgRep.Movements");
     var t6 = Stopwatch.StartNew(); x.Reports.Daily(DateTime.Today); Console.WriteLine($"{t6.ElapsedMilliseconds,6} ms  Reports.Daily");
     var t7 = Stopwatch.StartNew(); x.Reports.CurrentStock(); Console.WriteLine($"{t7.ElapsedMilliseconds,6} ms  CurrentStock");
+    // báo cáo tổng hợp nhiều đơn / cả năm (chủ xưởng mở hằng tuần)
+    foreach (var (n, a) in new (string, Action)[] {
+        ("Reports.Fulfillment (mọi đơn mở)", () => x.Reports.Fulfillment()),
+        ("Reports.InOutStock (cả năm)", () => x.Reports.InOutStock(new ReportFilter())),
+        ("Reports.TransactionHistory (cả năm)", () => x.Reports.TransactionHistory(new ReportFilter())),
+        ("Reports.IssueReport (cả năm)", () => x.Reports.IssueReport(new ReportFilter())),
+        ("Reports.LossReport (cả năm)", () => x.Reports.LossReport(new ReportFilter())) })
+    { var tt = Stopwatch.StartNew(); a(); Console.WriteLine($"{tt.ElapsedMilliseconds,6} ms  {n}"); }
     return;
 }
 var w = new MainWindow { Width = 1440, Height = 900 }; App.Main = w; w.Show(); Pump();

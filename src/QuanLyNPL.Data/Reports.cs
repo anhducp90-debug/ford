@@ -156,7 +156,7 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     {
         var q = new Queries(c);
         var rows = new List<(DateTime at, object?[] r)>();
-        string BaseType(DocRow d) => d.Kind == TransferService.Kind ? "Chuyển NPL" : d.Type switch
+        string BaseType(DocRow d) => d.Kind == TransferService.Kind ? (d.Type == "IN" ? "Nhận NPL từ khách hàng khác" : "Chuyển NPL sang khách hàng khác") : d.Type switch
         {
             "IN" => "Nhập NPL", "RETURN" => d.Note?.StartsWith("Thu hồi việc") == true ? "Thu hồi việc về kho" : "Trả về kho", "ADJUST_UP" or "ADJUST_DOWN" => "Điều chỉnh tồn",
             _ => d.Scope is not null && d.RefDocId is null ? "Cấp phát" : d.RefDocId is not null ? "Cấp bổ sung" : "Xuất khác"
@@ -194,12 +194,14 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         var list = rows.OrderBy(x => x.at).Select(x => x.r).ToList();
         // Đếm phiếu còn hiệu lực: đã xác nhận, chưa bị hủy, không phải phiếu đảo; phiếu hủy đếm riêng
         bool Live(object?[] r) => (string)r[4]! == "Đã xác nhận" && !((string)r[2]!).StartsWith("Hủy phiếu");
-        int N(string kho, string loai) => list.Count(r => (string)r[0]! == kho && Live(r) && ((string)r[2]!).StartsWith(loai));
+        // nhận NPL chuyển từ khách hàng khác là một lần nhập (như cột Nhập của Nhập – xuất – tồn)
+        bool IsIn(object?[] r) => ((string)r[2]!).StartsWith("Nhập") || ((string)r[2]!).StartsWith("Nhận");
+        int N(string kho, string loai) => list.Count(r => (string)r[0]! == kho && Live(r) && (loai == "Nhập" ? IsIn(r) : ((string)r[2]!).StartsWith(loai)));
         var drafts = list.Count(r => (string)r[4]! == "Nháp – chưa xác nhận");
         // hủy trong ngày: phiếu đảo NPL lập hôm nay + phiếu thành phẩm đã hủy (thành phẩm hủy không có phiếu đảo)
         var cancelled = list.Count(r => (string)r[0]! == "NPL" ? ((string)r[2]!).StartsWith("Hủy phiếu") : (string)r[4]! == "Đã hủy");
         return new ReportTable($"Báo cáo ngày {day:dd/MM/yyyy}",
-            new[] { $"NPL: {N("NPL", "Nhập")} phiếu nhập, {list.Count(r => (string)r[0]! == "NPL" && Live(r) && !((string)r[2]!).StartsWith("Nhập"))} phiếu xuất / trả / điều chỉnh · " +
+            new[] { $"NPL: {N("NPL", "Nhập")} phiếu nhập, {list.Count(r => (string)r[0]! == "NPL" && Live(r) && !IsIn(r))} phiếu xuất / trả / điều chỉnh · " +
                     $"Thành phẩm: {N("Thành phẩm", "Nhập")} phiếu nhập, {N("Thành phẩm", "Xuất")} phiếu xuất · {drafts} phiếu NPL nháp còn treo" + (cancelled > 0 ? $" · {cancelled} phiếu hủy trong ngày" : "") },
             new[] { "Kho", "Giờ", "Loại phiếu", "Số phiếu", "Trạng thái", "Khách hàng", "Đơn hàng", "Nội dung" }, list) with { Signers = Signatures.Report };
     }

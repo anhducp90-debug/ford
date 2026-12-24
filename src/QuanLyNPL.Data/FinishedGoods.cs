@@ -734,7 +734,7 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
                 }
         }
         return Form(new("Tồn thành phẩm theo chủng loại", new[] { "Đã đóng thùng / xuất lẻ = số bộ đã đóng × SL trong 1 bộ" },
-            OrderHeads.Concat(new[] { "Chủng loại", "Tên", "Size", "Số lượng đơn", "Đã nhập", "Đã đóng thùng / xuất lẻ", "Tồn chưa đóng" }).ToArray(), rows), orderId);
+            OrderHeads.Concat(new[] { "Chủng loại", "Tên", "Size", "Số lượng đơn (chiếc)", "Đã nhập (chiếc)", "Đã đóng thùng / xuất lẻ (chiếc)", "Tồn chưa đóng (chiếc)" }).ToArray(), rows), orderId);
     }
 
     /// <summary>Tồn đồng bộ theo size: số bộ ghép được từ các chủng loại (min), chủng loại đang thiếu.</summary>
@@ -746,7 +746,7 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
                 rows.Add(OrderCols(o).Concat(new object?[] { s.Size, s.OrderedSets, s.ReceivedSynced, s.PackedTotal, s.Synced,
                     s.Limiting.Length > 0 ? "Lệch – chờ " + s.Limiting : "Đồng bộ" }).ToArray());
         return Form(new("Tồn đồng bộ", new[] { "Tồn đồng bộ = min(tồn chưa đóng của từng chủng loại ÷ SL trong 1 bộ)" },
-            OrderHeads.Concat(new[] { "Size", "Số bộ đơn", "Đã nhập (đồng bộ)", "Đã đóng / xuất lẻ", "Tồn đồng bộ", "Tình trạng" }).ToArray(), rows), orderId);
+            OrderHeads.Concat(new[] { "Size", "Số bộ đơn", "Đã nhập (đồng bộ)", "Đã đóng / xuất lẻ (bộ)", "Tồn đồng bộ", "Tình trạng" }).ToArray(), rows), orderId);
     }
 
     /// <summary>Tồn đóng gói: theo đơn × loại – số thùng / kiện trong kho, số thứ tự, số bộ theo size; đã xuất; chưa đóng.</summary>

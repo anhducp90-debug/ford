@@ -37,21 +37,22 @@ public static class ReportExporter
     static bool IsSummaryRow(object?[] r) => r.Any(x => x is string s && (s.StartsWith("Cộng", StringComparison.Ordinal) || s == "Tồn đầu kỳ"));
     static IEnumerable<string> Keys(ReportTable t) => t.TotalKeys ?? new[] { "ĐVT" };
     /// <summary>Cột khóa đầu tiên có nhiều giá trị khác nhau (null = cộng được).</summary>
-    static (string Key, int Count)? Mixed(ReportTable t)
+    static (string Key, List<string> Values)? Mixed(ReportTable t)
     {
         foreach (var k in Keys(t))
         {
             var u = t.Headers.ToList().IndexOf(k);
             if (u < 0) continue;
-            var n = DataRows(t).Select(r => u < r.Length ? r[u] as string : null).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().Count();
-            if (n > 1) return (k, n);
+            var vals = DataRows(t).Select(r => u < r.Length ? r[u] as string : null).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).Distinct().ToList();
+            if (vals.Count > 1) return (k, vals);
         }
         return null;
     }
+    static string Few(List<string> v) => string.Join(", ", v.Take(4)) + (v.Count > 4 ? "…" : "");
     internal static bool MixedUnits(ReportTable t) => Mixed(t) is not null;
-    static string MixedNote(ReportTable t) => Mixed(t) is not (string k, _) || k == "ĐVT"
-        ? "Không có dòng Cộng: báo cáo gồm nhiều đơn vị tính (m, cái, cuộn…) – lọc theo ĐVT hoặc một mã NPL để có tổng."
-        : $"Không có dòng Cộng: các dòng gồm nhiều {k} khác nhau – lọc cột {k} để có tổng.";
+    static string MixedNote(ReportTable t) => Mixed(t) is not (string k, List<string> v) ? ""
+        : k == "ĐVT" ? $"Không có dòng Cộng: báo cáo gồm nhiều đơn vị tính ({Few(v)}) – lọc theo ĐVT để có tổng."
+        : $"Không có dòng Cộng: các dòng gồm nhiều {k} khác nhau ({Few(v)}) – lọc cột {k} để có tổng.";
 
     /// <summary>
     /// Dòng tổng dưới bảng trên màn hình – cùng quy tắc với dòng Cộng của tệp xuất. Trả về "" khi không có gì để cộng.
@@ -62,9 +63,9 @@ public static class ReportExporter
         var sum = Summable(t);
         var mixed = Mixed(t);
         if (data.Count < 2) return "";
-        if (mixed is (string k, int n))
-            return k == "ĐVT" ? $"Tổng: các dòng đang hiện có {n} ĐVT khác nhau – lọc cột ĐVT (hoặc một mã NPL) để xem tổng."
-                              : $"Tổng: các dòng đang hiện gồm {n} {k} khác nhau – lọc cột {k} để xem tổng.";
+        if (mixed is (string k, List<string> v))
+            return k == "ĐVT" ? $"Tổng: các dòng đang hiện có {v.Count} ĐVT khác nhau ({Few(v)}) – lọc cột ĐVT để xem tổng."
+                              : $"Tổng: các dòng đang hiện gồm {v.Count} {k} khác nhau ({Few(v)}) – lọc cột {k} để xem tổng.";
         if (!sum.Any(x => x)) return "";
         var u = t.Headers.ToList().IndexOf("ĐVT");
         var unit = u < 0 ? null : data.Select(r => u < r.Length ? r[u] as string : null).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
