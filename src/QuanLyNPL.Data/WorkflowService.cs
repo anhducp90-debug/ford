@@ -148,7 +148,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             : new("Nhập kho", "active", "Cần nhập: " + string.Join(", ", shortLines.Take(3).Select(l => $"{l.MaterialCode} {AuditLog.N(l.Shortage)}")) + (shortLines.Count > 3 ? " …" : ""), "receipt-short"));
         var prog = issue.Progress(orderId);
         var ordered = prog.Sum(p => p.P.Ordered); var issued = prog.Sum(p => Math.Min(p.P.Issued, p.P.Ordered)); var drafts = prog.Sum(p => p.P.Draft);
-        var pct = ordered == 0 ? 0 : Math.Round(issued * 100m / ordered, 0);
+        var pct = Num.PctDone(issued, ordered, 0);   // chưa cấp đủ thì không hiện 100% / không "xong"
         var draftDocs = Count($"SELECT COUNT(*) FROM stock_doc WHERE order_id={orderId} AND status='DRAFT'");
         list.Add(ordered == 0 ? new("Cấp phát", "todo", "")
             : pct >= 100 && draftDocs == 0 ? new("Cấp phát", "done", "Đã cấp 100% số lượng")

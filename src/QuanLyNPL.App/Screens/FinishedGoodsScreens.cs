@@ -36,7 +36,7 @@ static class Fg
         g.ColumnDefinitions.Add(new ColumnDefinition(230, GridUnitType.Pixel));
         g.Children.Add(new TextBlock { Text = label, Foreground = Ui.Muted, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
         track.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(track, 1); g.Children.Add(track);
-        var t = new TextBlock { Text = $"{Ui.N(value)} / {Ui.N(total)} bộ · {Ui.N(Math.Round(pct * 100, 0))}%" + (note is null ? "" : " · " + note),
+        var t = new TextBlock { Text = $"{Ui.N(value)} / {Ui.N(total)} bộ · {Ui.N(Num.PctDone(value, total, 0))}%" + (note is null ? "" : " · " + note),
             FontSize = 12.5, Foreground = Ui.Ink, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         ToolTip.SetTip(t, t.Text);
         Grid.SetColumn(t, 2); g.Children.Add(t);

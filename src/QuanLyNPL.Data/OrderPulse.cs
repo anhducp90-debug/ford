@@ -115,7 +115,7 @@ public sealed class OrderPulseService(SqliteConnection c, OrderService orders, S
             // Tiến độ cấp theo size (như Tiến độ cấp phát theo size)
             var prog = issue.Progress(o.Id);
             var ordered = prog.Sum(p => p.P.Ordered); var issued = prog.Sum(p => Math.Min(p.P.Issued, p.P.Ordered));
-            var pct = ordered == 0 ? 0m : Math.Round(issued / ordered * 100, 1);
+            var pct = Num.PctDone(issued, ordered);   // còn thiếu thì < 100 (cảnh báo quá hạn / sắp đến hạn chưa cấp đủ)
             var open = prog.Where(p => p.P.Ordered - p.P.Issued > 0).ToList();
             var sizesText = string.Join(", ", open.GroupBy(p => p.P.Size).Take(6).Select(g => $"{g.Key} còn {AuditLog.N(g.Max(p => p.P.Ordered - p.P.Issued))}"))
                             + (open.Select(p => p.P.Size).Distinct().Count() > 6 ? " …" : "");

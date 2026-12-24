@@ -177,4 +177,24 @@ public class AuditLogicTests
         Assert.Equal(15m, f.Iss.Objects(o, SX).Single(x => x.Code == "AO").Sizes.Single(p => p.Size == B).Remaining);         // đơn 20 − (10 − 5)
         Assert.Equal(20m, f.Iss.Objects(o, IssueScopes.ToCat).Single(x => x.Code == "AO").Sizes.Single(p => p.Size == B).Remaining);
     }
+
+    // ---- Lỗi 11: % đã cấp làm tròn lên 100 khi còn thiếu (299 / 300 → 99,7 → 100; 1999 / 2000 → 99,95 → 100,0)
+    //      → chặng Cấp phát báo "Đã cấp 100%" (xong), Tổng quan không báo đơn quá hạn chưa cấp đủ ----
+    [Fact]
+    public void IssuedPercent_NeverShows100_WhileSomethingIsLeft()
+    {
+        var (f, o, gc, _, _) = Setup();                                                            // đơn 150 bộ × 2 chủng loại = 300 SP; đã cấp 200
+        f.Iss.IssueNowCells(o, gc, new[] { SX }, new[] { new IssueCell("AO", B, 50), new IssueCell("QUAN", B, 49) }, null, "PX2");   // 299 / 300
+        var st = new WorkflowService(f.C, f.Orders, f.Stock, f.Iss).Stages(o).Single(s => s.Name == "Cấp phát");
+        Assert.NotEqual("done", st.State);
+        Assert.DoesNotContain("100%", st.Detail);
+
+        using var g = new Fixture(); var d0 = new DateTime(2026, 1, 1);
+        g.Bom.AddVersion(g.Bom.CreateBom(g.VAo, BomType.SanXuat), d0, new[] { new BomLineInput("VAI", "*", 1m) });
+        var o2 = g.Orders.CreateOrder(g.Prod, "DH2", d0, new[] { new OrderLine(A, 2000) }, DateTime.Today.AddDays(-1));   // đã quá hạn
+        g.Stock.Confirm(g.Stock.CreateDraft("IN", "NK1", new[] { ("VAI", 5000m) }));
+        g.Iss.IssueNowCells(o2, g.Place("T1"), new[] { SX }, new[] { new IssueCell("AO", A, 1999) }, null, "PX1");
+        var row = new OrderPulseService(g.C, g.Orders, g.Stock, g.Iss, new ReportService(g.C, g.Orders, g.Stock)).Load(null, d0, DateTime.Today).Orders.Single(x => x.Id == o2);
+        Assert.True(row.IssuedPct < 100, $"đã cấp {row.IssuedPct}%");
+    }
 }

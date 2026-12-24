@@ -581,7 +581,7 @@ public sealed class OrderDetailScreen : Screen
                     src.Select(sx => new object?[] { sx.Place, sx.Issued, sx.Received, Math.Max(0, sx.Issued - sx.Received) }).ToList()), maxHeight: 220);
         }
         return Ui.Section("Tiến độ theo chủng loại × size", toggles,
-            Ui.Text($"{views.First(v => v.Key == _prog).Label}: {Ui.N(did)} / {Ui.N(total)} sản phẩm ({(total == 0 ? 0 : Math.Round(did * 100 / total))}%)" +
+            Ui.Text($"{views.First(v => v.Key == _prog).Label}: {Ui.N(did)} / {Ui.N(total)} sản phẩm ({Ui.N(Num.PctDone(did, total, 0))}%)" +
                 (vars.Sum(v => sizes.Sum(sz => draft(v.Code, sz))) is var dr && dr > 0 ? $" · đang ở phiếu nháp: {Ui.N(dr)}" : ""), Ui.Navy, true),
             view, places is null ? null : Ui.Text("Theo nơi nhận (khâu ra thành phẩm):", Ui.Muted), places);
     }
