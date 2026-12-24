@@ -155,4 +155,26 @@ public class AuditLogicTests
         Assert.Equal(40m, f.Stock.CarryClosing(o, f.Cat.MaterialId("VAI"), IssueScopes.Place, gc));
         Assert.Throws<BusinessException>(() => f.Iss.TransferSurplus("DC1", o, gc, o, may, new[] { new SurplusLine("VAI", 30m), new SurplusLine("VAI", 30m) }));
     }
+
+    // ---- Lỗi 10: nơi nhận nhận Tổ cắt + Sản xuất ở size A nhưng chỉ Sản xuất ở size B → màn hình báo thu hồi được size B,
+    //      lập phiếu lại báo "Tổ cắt vượt số đã cấp (0)" (phiếu thu hồi dựng mọi loại BOM cho mọi ô) ----
+    [Fact]
+    public void Recall_OnlyTypesThePlaceReceivedForThatCell()
+    {
+        using var f = new Fixture(); var d0 = new DateTime(2026, 1, 1);
+        f.Bom.AddVersion(f.Bom.CreateBom(f.VAo, BomType.ToCat), d0, new[] { new BomLineInput("VAI", "*", 1m) });
+        f.Bom.AddVersion(f.Bom.CreateBom(f.VAo, BomType.SanXuat), d0, new[] { new BomLineInput("KHOA", "*", 1m) });
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", new DateTime(2026, 2, 1), new[] { new OrderLine(A, 20), new OrderLine(B, 20) });
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK1", new[] { ("VAI", 100m), ("KHOA", 100m) }));
+        var gc = f.Place("GIACONG");
+        f.Iss.IssueNowCells(o, gc, new[] { IssueScopes.ToCat, SX }, new[] { new IssueCell("AO", A, 10) }, null, "PX1");   // cắt + may size A
+        f.Iss.IssueNowCells(o, gc, new[] { SX }, new[] { new IssueCell("AO", B, 10) }, null, "PX2");                      // chỉ may size B (đã cắt ở nơi khác)
+        var (types, cells) = f.Iss.RecallCapacity(o, gc);
+        Assert.Equal(10m, cells[("AO", B)]);
+        var th = f.Iss.CreateRecall(o, gc, types, new[] { new IssueCell("AO", B, 5) }, "TH1", "Thu hồi");
+        Assert.Equal(new[] { ("KHOA", 5m) }, new Queries(f.C).DocLines(th).Select(l => (l.Material, l.Qty)).ToArray());   // chỉ NPL Sản xuất
+        f.Stock.Confirm(th);
+        Assert.Equal(15m, f.Iss.Objects(o, SX).Single(x => x.Code == "AO").Sizes.Single(p => p.Size == B).Remaining);         // đơn 20 − (10 − 5)
+        Assert.Equal(20m, f.Iss.Objects(o, IssueScopes.ToCat).Single(x => x.Code == "AO").Sizes.Single(p => p.Size == B).Remaining);
+    }
 }

@@ -845,6 +845,18 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var (rows, variants, _, errs) = FromCells(orderId, types, cells, null);
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
         rows = rows.Where(r => r.Qty > 0).ToList();
+        // Mỗi ô chỉ thu hồi các loại BOM nơi đó đã nhận cho ô đó (vd. size B chỉ nhận Sản xuất, đã cắt ở nơi khác) – như số "thu hồi được" trên màn hình.
+        // Ô không có loại nào đã nhận thì giữ nguyên để báo "vượt số đã cấp".
+        var held = Db.Query(c, @"SELECT q.bom_type,q.object,q.size_code,q.qty FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
+                                 WHERE d.order_id=$o AND d.issue_place_id=$p AND d.ref_doc_id IS NULL AND d.cancelled_by IS NULL AND d.reversal_of IS NULL
+                                   AND ((d.type='OUT' AND d.status='CONFIRMED') OR d.type='RETURN')",
+                r => (k: (r.GetString(0), r.GetString(1), r.GetString(2)), q: Db.D(r.GetString(3))), null, ("$o", orderId), ("$p", placeId))
+            .GroupBy(x => x.k).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+        rows = rows.GroupBy(r => (r.Object, r.Size)).SelectMany(g =>
+        {
+            var got = g.Where(r => held.GetValueOrDefault((r.Type, r.Object, r.Size)) > 0).ToList();
+            return got.Count > 0 ? got : g.ToList();
+        }).ToList();
         errs.AddRange(RecallErrors(orderId, placeId, rows, null));
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
         var raw = new Dictionary<string, decimal>();
