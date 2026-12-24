@@ -101,6 +101,7 @@ public sealed class Ctx
             var today = Path.Combine(BackupDir, $"TuDong_{DateTime.Now:yyyy-MM-dd}.db");
             if (!File.Exists(today)) Backup.Backup(today);
             foreach (var old in Directory.GetFiles(BackupDir, "TuDong_*.db").OrderByDescending(f => f).Skip(14)) File.Delete(old);
+            DeleteJunk(BackupDir);
         }
         catch (Exception ex) { Log.Error("AutoBackup", ex); }
         TryExternalBackup();
@@ -119,7 +120,15 @@ public sealed class Ctx
         Backup.Backup(path);
         Company.ExternalBackupAt = DateTime.Now;
         foreach (var old in Directory.GetFiles(dir, "QuanLyNPL_*.db").OrderByDescending(f => f).Skip(30)) File.Delete(old);
+        DeleteJunk(dir);
         return path;
+    }
+
+    /// <summary>Xóa tệp phụ (-wal / -shm của tệp tạm) các bản trước 2.22 để lại sau mỗi lần sao lưu.</summary>
+    static void DeleteJunk(string dir)
+    {
+        foreach (var f in Directory.GetFiles(dir, "*.db.tmp-*"))
+            try { File.Delete(f); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Sao lưu ra ngoài khi mở / đóng phần mềm (bỏ qua lặng lẽ nếu chưa chọn thư mục hoặc USB không cắm).</summary>

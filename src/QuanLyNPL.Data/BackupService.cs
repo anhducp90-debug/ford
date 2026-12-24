@@ -17,12 +17,28 @@ public sealed class BackupService(SqliteConnection c)
         try
         {
             using (var dest = Db.Connect(tmp, Db.KeyOf(c)))   // bản sao lưu mã hóa cùng khóa với dữ liệu
+            {
                 c.BackupDatabase(dest);
+                SingleFile(dest);
+            }
             SqliteConnection.ClearAllPools();
             Validate(tmp, Db.KeyOf(c));
             File.Move(tmp, destinationPath, overwrite: true);
         }
         catch { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } throw; }
+        finally { DeleteSideFiles(tmp); }
+    }
+
+    /// <summary>
+    /// Bản sao chép từ dữ liệu đang mở mang chế độ WAL: đổi sang một tệp độc lập (journal DELETE) – mở kiểm tra / phục hồi từ USB,
+    /// thư mục chỉ đọc không cần (và không để lại) tệp phụ -wal / -shm, chép một tệp là đủ.
+    /// </summary>
+    internal static void SingleFile(SqliteConnection dest) => Db.Exec(dest, "PRAGMA journal_mode=DELETE;");
+
+    static void DeleteSideFiles(string path)
+    {
+        foreach (var ext in new[] { "-wal", "-shm", "-journal" })
+            try { if (File.Exists(path + ext)) File.Delete(path + ext); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Kiểm tra tệp có phải dữ liệu QuanLyNPL không (có bảng chính và phiên bản cấu trúc hợp lệ).</summary>

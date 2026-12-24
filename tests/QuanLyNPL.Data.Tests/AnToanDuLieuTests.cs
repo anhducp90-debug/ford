@@ -178,6 +178,27 @@ public class AnToanDuLieuTests : IDisposable
         Assert.Contains(IntegrityService.LastResult!, i => i.Level == "Lỗi" && i.Message.Contains("PNB"));   // Việc cần làm báo đúng dữ liệu đang dùng
     }
 
+    // ---------- Sao lưu: một tệp duy nhất, không để tệp phụ -wal / -shm ----------
+
+    [Fact]
+    public void SaoLuu_MotTepDocLap_KhongDeTepPhu()
+    {
+        Directory.CreateDirectory(_root);
+        using var live = Db.Open(Path.Combine(_root, "data.db"));   // dữ liệu đang mở ở chế độ WAL
+        new CatalogRepository(live).AddCustomer("KH1", "Khách 1");
+        var usb = Path.Combine(_root, "usb"); Directory.CreateDirectory(usb);
+        var bs = new BackupService(live);
+        bs.Backup(Path.Combine(usb, "QuanLyNPL_1.db"));
+        bs.Backup(Path.Combine(usb, "QuanLyNPL_2.db"));
+        SqliteConnection.ClearAllPools();
+        Assert.Equal(new[] { "QuanLyNPL_1.db", "QuanLyNPL_2.db" }, Directory.GetFiles(usb).Select(Path.GetFileName).OrderBy(x => x));   // trước: mỗi lần sao lưu để lại .tmp-wal + .tmp-shm
+        var header = new byte[20];
+        using (var fs = File.OpenRead(Path.Combine(usb, "QuanLyNPL_1.db"))) fs.ReadExactly(header);
+        Assert.Equal(1, header[18]);   // tệp sao lưu không ở chế độ WAL: mở được từ USB / thư mục chỉ đọc, chép một tệp là đủ
+        BackupService.Validate(Path.Combine(usb, "QuanLyNPL_1.db"));
+        Assert.Single(Directory.GetFiles(usb, "QuanLyNPL_1.db*"));
+    }
+
     // ---------- PIN: đổi PIN lỗi giữa chừng không làm mất PIN cũ ----------
 
     [Fact]
