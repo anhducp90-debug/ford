@@ -12,7 +12,7 @@ namespace QuanLyNPL.App.Screens;
 public sealed class BalanceScreen : Screen
 {
     public override string Title => "Cân đối tổ";
-    public override string Subtitle => "Mọi nơi nhận đang dư hoặc thiếu NPL so với định mức × số bộ đã cấp, trên tất cả đơn đang mở. Một nút để trả hết phần dư về kho hoặc bù đủ phần thiếu (lập + xác nhận phiếu luôn).";
+    public override string Subtitle => "Mọi nơi nhận đang dư hoặc thiếu NPL so với định mức × số sản phẩm đã cấp, trên tất cả đơn đang mở. Một nút để trả hết phần dư về kho hoặc bù đủ phần thiếu (lập + xác nhận phiếu luôn).";
 
     protected override Control Build()
     {

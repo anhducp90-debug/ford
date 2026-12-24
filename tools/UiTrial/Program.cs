@@ -43,6 +43,7 @@ void FillVariant(string code)
 void Note(string s) { log.Add("- " + s); Console.WriteLine("   " + s); }
 int fails = 0;
 void Ok(bool c, string what) { if (!c) fails++; Note((c ? "ĐẠT: " : "KHÔNG ĐẠT: ") + what + (c ? "" : $" | trạng thái: {w.StatusText} | hộp thoại: {Dialog.LastMessage}")); }
+void ShotAt(Control c, string name) { c.BringIntoView(); Pump(); Shot(name); }
 void Shot(string name) { var f = w.CaptureRenderedFrame(); var p = $"{++shot:00}_{name}.png"; f?.Save(Path.Combine(outDir, p)); log.Add($"- Ảnh: {p}"); }
 IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<T>();
 void Go(string title) { actions++; for (var m = 0; m < MainWindow.Modules.Length; m++) for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++) if (MainWindow.Modules[m].Items[i].Title == title) { w.Navigate(m, i); Pump(); return; } throw new Exception("Không có màn " + title); }
@@ -55,6 +56,7 @@ ComboBox ComboWith(string item, int nth = 0) => All<ComboBox>().Where(cb => cb.I
 void Pick(ComboBox cb, string startsWith) { actions++; cb.SelectedItem = cb.Items.Cast<object>().First(o => o.ToString()!.StartsWith(startsWith)); Pump(); }
 void Check(string content, bool on) { actions++; var cb = All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == content || (c.Content as string) == content); cb.IsChecked = on; Pump(); }
 void Radio(string content) { actions++; All<RadioButton>().First(r => (r.Content as string) == content).IsChecked = true; Pump(); }
+bool GridHas(string s) => All<DataGrid>().Any(g => g.ItemsSource is System.Collections.IEnumerable e && e.OfType<GridRow>().Any(r => r.C.Any(c => (c ?? "").Contains(s))));
 bool Shows(string s) => w.GetTexts().Any(t => t.Contains(s));
 TextBox? QtyBox(string mat) => All<TextBox>().FirstOrDefault(t => t.Classes.Contains("rc-qty") && t.Tag as string == mat);
 int Row(string mat) => All<TextBox>().Where(t => t.Classes.Contains("rc-qty")).ToList().FindIndex(t => t.Tag as string == mat);
@@ -388,6 +390,172 @@ Type("Lý do (vd. chốt số liệu tháng 11/2026)", "Chốt số liệu kỳ 
 Click("Khóa sổ…");
 Ok(new PeriodLockService(x.C).LockedUntil() is DateTime lkd && lkd < DateTime.Today, "khóa sổ đến cuối kỳ trước (PIN quản lý)");
 Shot("khoa_so_kiem_tra");
+// ---------------- T. Tình huống xưởng may thực tế (đơn thứ ba) ----------------
+// cấp lẻ size theo đợt cắt, cấp vượt có lý do, giao gia công rồi thu hồi việc về kho cho chuyền nội bộ, trả NPL thiếu,
+// nộp thành phẩm lệch (thiếu / vượt), giao hàng theo thùng từng đợt, quyết toán.
+TextBox CellBox(string v, string s) => All<TextBox>().First(t => t.Classes.Contains("cell-input") && t.Tag as string == $"{v}|{s}");
+decimal CellRemain(long o, string type, string v, string s) => x.Issue.CellCapacity(o, new[] { type }).Cells.First(c => c.Variant == v && c.Size == s).Remaining;
+Step("T1. Thiết lập tình huống: xưởng gia công, đơn 100 bộ chia 2 đợt giao, nhập NPL");
+Go("Nơi xuất / Nơi nhận");
+Type("Mã", "GC"); Type("Tên", "Xưởng gia công Minh Anh"); Pick(ComboWith("Nơi xuất và nơi nhận"), "Nơi xuất và nơi nhận"); Click("Lưu");
+Ok(x.Q.Places().Any(p => p.Code == "GC"), "khai báo nơi nhận gia công bên ngoài");
+Go("Đơn hàng");
+sb = All<TextBox>().Where(t => t.Watermark == "0").ToList();
+TypeBox(sb[0], "20"); TypeBox(sb[1], "30"); TypeBox(sb[2], "30"); TypeBox(sb[3], "20");
+Click("Lưu đơn");
+var o3 = x.Q.Orders().Single(o => o.Status == "OPEN");
+Ok(o3.TotalSets == 100, "đơn thứ ba 100 bộ (S 20 · M 30 · L 30 · XL 20)");
+OrderScreen.OpenDetail(o3.Id); Pump();
+actions++; All<CalendarDatePicker>().First(d => d.Classes.Contains("dlv-date")).SelectedDate = DateTime.Today.AddDays(7); Pump();
+TypeBox(All<TextBox>().First(t => t.Classes.Contains("dlv-q") && t.Tag as string == "S"), "20");
+TypeBox(All<TextBox>().First(t => t.Classes.Contains("dlv-q") && t.Tag as string == "M"), "30");
+Click("Thêm đợt giao");
+Ok(x.Dlv.Status(o3.Id).Count == 2 && x.Dlv.Status(o3.Id)[0].Plan.Total == 50, "lịch giao 2 đợt: đợt 1 (S, M) 50 bộ, đợt cuối phần còn lại 50 bộ");
+Go("Phiếu nhập");
+Qty(("AP-VC", "300"), ("AP-VL", "60"), ("AP-CHI", "8"), ("AP-NUT", "800"), ("AP-NHAN", "250"), ("AP-TUI", "120"));
+Click("Xác nhận nhập");
+Ok(x.Stock.OnHand("AP-NUT") == 800, "nhập NPL cho đơn thứ ba");
+
+Step("T2. Cắt theo đợt: đợt 1 chỉ size S, M; đợt 2 size L, XL (cắt dư 2 áo L có lý do + PIN)");
+Go("Cấp phát cho tổ");
+Pick(Place("CAT"), "CAT");
+Click("Xóa số lượng");
+Pick(ComboWith("Điền phần còn lại của size"), "Điền phần còn lại của size S");
+Pick(ComboWith("Điền phần còn lại của size"), "Điền phần còn lại của size M");
+Ok(CellBox("AO", "S").Text == "20" && CellBox("QUAN", "M").Text == "30" && string.IsNullOrWhiteSpace(CellBox("AO", "L").Text), "điền nhanh theo size: chỉ ô S, M có số; ô L, XL trống");
+Shot("t_cap_le_size");
+Click("Cấp ngay");
+var cut1 = x.Q.Docs("OUT", o3.Id).FirstOrDefault(d => d.IssuePlace == "Nhà cắt" && d.Status == "CONFIRMED");
+Ok(cut1 is not null && CellRemain(o3.Id, IssueScopes.ToCat, "AO", "S") == 0 && CellRemain(o3.Id, IssueScopes.ToCat, "AO", "L") == 30, "đợt cắt 1 (S, M): ô S, M hết phần còn lại, ô L còn 30");
+var vcCut1 = x.Q.DocLines(cut1!.Id).First(l => l.Material == "AP-VC").Qty;
+Ok(vcCut1 == 1.35m * 50 + 1.1m * 50, $"NPL đợt 1 chỉ theo size S, M: vải chính {Ui.N(vcCut1)} m (= 1,35 × 50 + 1,1 × 50)");
+Pick(Place("CAT"), "CAT");
+Ok(string.IsNullOrWhiteSpace(CellBox("AO", "S").Text) && CellBox("AO", "L").Text == "30" && CellBox("QUAN", "XL").Text == "20", "chọn lại nhà cắt: lưới tự điền đúng phần còn lại (L, XL), không điền lại S, M đã cấp");
+TypeBox(CellBox("AO", "L"), "32");
+Ok(w.GetTexts().Any(t => t.Contains("vượt +2")), "gõ 32 áo L (còn 30): ô báo \"vượt +2\"");
+Shot("t_cap_vuot_o");
+Click("Cấp ngay");
+var cut2 = x.Q.Docs("OUT", o3.Id).Where(d => d.IssuePlace == "Nhà cắt" && d.Status == "CONFIRMED").OrderBy(d => d.Id).Last();
+Ok(cut2.Id != cut1.Id && x.Q.Audit().Any(a => a.Action == "Cấp vượt đơn" && a.Ref == cut2.DocNo && a.Reason == "Kiểm thử tự động"),
+   "cấp vượt ô: hỏi lý do + PIN quản lý, ghi nhật ký lý do");
+Ok(CellRemain(o3.Id, IssueScopes.ToCat, "AO", "L") == -2, "lũy kế cắt áo L = 32 / đơn 30 (vượt 2, có duyệt)");
+
+Step("T3. Giao gia công quần, chuyền nội bộ làm áo");
+Go("Cấp phát cho tổ");
+Pick(Place("GC"), "GC"); Check("BOM Tổ cắt", false); Check("BOM Sản xuất", true);
+FillVariant("QUAN");
+Click("Cấp ngay");
+var gcDoc = x.Q.Docs("OUT", o3.Id).FirstOrDefault(d => d.IssuePlace == "Xưởng gia công Minh Anh" && d.Status == "CONFIRMED");
+Ok(gcDoc is not null && CellRemain(o3.Id, IssueScopes.SanXuat, "QUAN", "L") == 0, "cấp BOM Sản xuất 100 quần cho xưởng gia công");
+Pick(Place("MAY1"), "MAY1");
+Click("Cấp ngay");
+Ok(x.Q.Docs("OUT", o3.Id).Count(d => d.IssuePlace == "Tổ may 1" && d.Status == "CONFIRMED") == 1, "tổ may 1: chọn tổ → Cấp ngay (hồ sơ: BOM Sản xuất, áo)");
+
+Step("T4. Gia công chậm: thu hồi 30 quần size L về kho, trả thiếu 2 nút, cấp lại cho tổ may 2");
+Go(ReturnScreen.ScreenTitle);
+var gcId = gcDoc!.IssuePlaceId!.Value;
+var recCb = All<ComboBox>().Last(cb => cb.Items.Cast<object>().Any(o => o.ToString() == "Xưởng gia công Minh Anh"));
+Pick(recCb, "Xưởng gia công Minh Anh");
+Ok(x.Issue.RecallCapacity(o3.Id, gcId).Cells.GetValueOrDefault(("QUAN", "L")) == 30, "ô quần L hiện còn thu hồi được 30");
+TypeBox(All<TextBox>().Last(t => t.Classes.Contains("cell-input") && t.Tag as string == "QUAN|L"), "30");
+TypeBox(Box("vd. Gia công chậm, chuyển chuyền nội bộ"), "Gia công chậm tiến độ, chuyển chuyền nội bộ");
+ShotAt(All<TextBox>().Last(t => t.Classes.Contains("cell-input")), "t_thu_hoi_viec");
+Click("Tạo phiếu thu hồi nháp");
+Shot("t_thu_hoi_nhap");
+var rec = x.Q.Docs(null, o3.Id).FirstOrDefault(d => d.Type == "RETURN" && d.Status == "DRAFT");
+Ok(rec is not null && x.Q.DocLines(rec.Id).First(l => l.Material == "AP-NUT").Qty == 30, "phiếu thu hồi nháp: NPL điền sẵn theo định mức (30 quần × 1 nút = 30 nút)");
+Ok(CellRemain(o3.Id, IssueScopes.SanXuat, "QUAN", "L") == 0, "phiếu thu hồi còn NHÁP: đơn chưa có lại phần thu hồi (chưa cấp lại được)");
+TypeBox(All<TextBox>().Where(t => t.Classes.Contains("recall-actual")).ElementAt(x.Q.DocLines(rec!.Id).FindIndex(l => l.Material == "AP-NUT")), "28");
+Click("Xác nhận");
+var gcNut = x.Issue.Settlement(o3.Id).First(s => s.PlaceId == gcId && s.Material == "AP-NUT");
+Ok(x.Q.Docs(null, o3.Id).First(d => d.Id == rec.Id).Status == "CONFIRMED" && gcNut.Due == 2, $"xác nhận thu hồi, trả thiếu 2 nút → xưởng gia công còn DƯ {Ui.N(gcNut.Due)} nút phải trả tiếp");
+Ok(CellRemain(o3.Id, IssueScopes.SanXuat, "QUAN", "L") == 30, "sau thu hồi: đơn có lại 30 quần L để cấp");
+using (var fs = File.Create(Path.Combine(outDir, "phieu_thu_hoi_viec.pdf"))) VoucherPdf.Generate(x.C, rec.Id, fs); log.Add("- In phiếu: phieu_thu_hoi_viec.pdf");
+Shot("t_sau_thu_hoi");
+Go("Cấp phát cho tổ");
+Pick(Place("MAY2"), "MAY2");
+Ok(CellBox("QUAN", "L").Text == "30" && string.IsNullOrWhiteSpace(CellBox("QUAN", "S").Text), "chọn tổ may 2: lưới tự điền đúng 30 quần L vừa thu hồi");
+Click("Cấp ngay");
+Ok(CellRemain(o3.Id, IssueScopes.SanXuat, "QUAN", "L") == 0 && x.Q.Docs("OUT", o3.Id).Any(d => d.IssuePlace == "Tổ may 2" && d.Status == "CONFIRMED"), "cấp lại 30 quần L cho tổ may 2 (qua kho, không chuyển thẳng)");
+w.Open(ReturnScreen.ScreenTitle, new ReturnScreen(o3.Id, docId: rec.Id)); Pump();
+Click("Hủy phiếu đã xác nhận…"); actions--;
+Ok(x.Q.Docs(null, o3.Id).First(d => d.Id == rec.Id).CancelledBy is null && ((Dialog.LastMessage ?? "") + w.StatusText).Contains("đã được cấp lại"),
+   "thủ kho bấm hủy phiếu thu hồi sau khi đã cấp lại cho tổ may 2: bị chặn, báo rõ phải hủy phiếu cấp lại trước");
+OrderScreen.OpenDetail(o3.Id); Pump(); actions++; Shot("t_chi_tiet_don_sau_thu_hoi");
+Click("Đã cấp Sản xuất"); actions--;
+ShotAt(All<Button>().Last(b => (b.Content as string) == "Đã xuất"), "t_chi_tiet_don_tien_do_o");
+Go("Cân đối tổ");
+Ok(Shows("Xưởng gia công Minh Anh"), "cân đối tổ hiện xưởng gia công còn dư nút");
+Shot("t_can_doi_gc_du");
+Click("Trả hết phần dư", NthFor("Xưởng gia công Minh Anh", "Trả hết phần dư"));
+Ok(x.Issue.Settlement(o3.Id).Where(s => s.PlaceId == gcId).All(s => s.Due == 0), "xưởng gia công trả nốt phần dư: cân đối");
+
+Step("T5. Nộp thành phẩm lệch: tổ may 1 nộp thiếu 2 áo M, xưởng gia công nộp vượt 1 quần S (lý do + PIN)");
+Go("Nhập thành phẩm");
+var fgPlace = ComboWith("Tổ may 1");
+Pick(fgPlace, "Tổ may 1");
+Click("Điền đủ phần còn lại");
+var fgCells = All<TextBox>().Where(t => t.Watermark == "0" && t.Width == 84).ToList();
+Ok(fgCells.Count == 4, "tổ may 1: chỉ ô áo S/M/L/XL nhập được (theo NPL đã cấp)");
+TypeBox(fgCells[1], "28");
+Click("Nhập kho");
+var may1Id = x.Q.Places().First(p => p.Code == "MAY1").Id;
+Ok(x.Fg.ReceiptCells(o3.Id, may1Id).First(c => c.Variant == "AO" && c.Size == "M").Remaining == 2, "nộp thiếu 2 áo M: còn phải nộp 2 (hiện ở ô)");
+Pick(ComboWith("Xưởng gia công Minh Anh"), "Xưởng gia công Minh Anh");
+Ok(x.Fg.ReceiptCells(o3.Id, gcId).Where(c => c.Variant == "QUAN").Sum(c => c.Issued) == 70, "xưởng gia công: số phải nộp giảm còn 70 quần sau thu hồi");
+Click("Điền đủ phần còn lại");
+fgCells = All<TextBox>().Where(t => t.Watermark == "0" && t.Width == 84).ToList();
+TypeBox(fgCells[0], "21");
+Click("Nhập kho");
+Ok(x.Fg.Docs(o3.Id, "IN").Any(d => d.Place == "Xưởng gia công Minh Anh") && (Dialog.LastMessage ?? "").Contains("Vẫn nhập"), "nộp vượt 1 quần S: hỏi lý do + PIN, nhập được");
+Ok(GridHas("Nhập vượt số NPL đã cấp: Kiểm thử tự động"), "danh sách phiếu nhập thành phẩm hiện lý do nhập vượt của phiếu");
+Ok(Ui.Sel<long?>(ComboWith("Tổ may 2")) is long nowAt && nowAt != gcId && x.Fg.ReceiptCells(o3.Id, nowAt).Any(c => c.Remaining > 0), "nơi giao vừa nộp đủ: ô nơi xuất tự chuyển sang nơi còn phải nộp");
+Pick(ComboWith("Tổ may 2"), "Tổ may 2"); Click("Điền đủ phần còn lại"); Click("Nhập kho");
+var st3 = x.Fg.SizeStock(o3.Id);
+Ok(st3.First(z => z.Size == "S").Synced == 20 && st3.First(z => z.Size == "M").Synced == 28 && st3.First(z => z.Size == "L").Synced == 30,
+   "tồn đồng bộ: S 20 (quần dư 1 không thành bộ), M 28 (thiếu 2 áo), L 30 – " + string.Join(", ", st3.Select(z => $"{z.Size}: {Ui.N(z.Synced)}")));
+Shot("t_nhap_tp_lech");
+
+Step("T6. Đóng thùng 10 bộ/thùng, xuất đợt 1 rồi đợt 2");
+Go("Đóng thùng / kiện");
+foreach (var (sz, n) in new[] { ("S", "2"), ("M", "2") })
+{
+    TypeBox(All<TextBox>().First(t => t.Classes.Contains("plan-pp") && (string?)t.Tag == sz), "10");
+    TypeBox(All<TextBox>().First(t => t.Classes.Contains("plan-count") && (string?)t.Tag == sz), n);
+}
+Click("Đóng thùng");
+var packs3 = x.Fg.Packs(o3.Id);
+Ok(packs3.Count(p => p.PackedAt is not null) == 4, "đóng 4 thùng (S 2 × 10, M 2 × 10) – " + string.Join("; ", packs3.Select(p => $"{p.No}:{p.SizesText}")));
+Shot("t_dong_thung");
+Go("Xuất thành phẩm");
+Ok(Shows("Đợt 1"), "phiếu xuất tự chọn đợt giao sớm nhất còn thiếu (Đợt 1)");
+TypeBox(All<TextBox>().First(t => t.Classes.Contains("fg-nums")), "1-4");
+Click("Xuất kho");
+var dl1 = x.Dlv.Status(o3.Id);
+Ok(dl1[0].ShippedTotal == 40 && dl1[0].Left == 10, $"xuất thùng 1-4 (40 bộ) trừ vào đợt 1: còn {Ui.N(dl1[0].Left)} bộ");
+Shot("t_xuat_dot_1");
+Go("Đóng thùng / kiện");
+foreach (var (sz, n) in new[] { ("L", "3"), ("XL", "2") })
+{
+    TypeBox(All<TextBox>().First(t => t.Classes.Contains("plan-pp") && (string?)t.Tag == sz), "10");
+    TypeBox(All<TextBox>().First(t => t.Classes.Contains("plan-count") && (string?)t.Tag == sz), n);
+}
+Click("Đóng thùng");
+Go("Xuất thành phẩm");
+TypeBox(All<TextBox>().First(t => t.Classes.Contains("fg-nums")), "5-9");
+Click("Xuất kho");
+var dl2 = x.Dlv.Status(o3.Id);
+Ok(x.Fg.Docs(o3.Id, "OUT").Count == 2 && dl2.Sum(s => s.ShippedTotal) == 90, $"xuất đợt 2 thùng 5-9 (50 bộ): cả đơn đã giao {Ui.N(dl2.Sum(s => s.ShippedTotal))} / 100 bộ – " + string.Join("; ", dl2.Select(s => $"{s.Plan.Label}: {Ui.N(s.ShippedTotal)}/{Ui.N(s.Plan.Total)}")));
+Go("Tiến độ đóng gói"); Shot("t_tien_do_dong_goi");
+
+Step("T7. Quyết toán đơn thứ ba");
+Go("Quyết toán & đóng đơn"); Shot("t_quyet_toan");
+var set3 = x.Issue.Settlement(o3.Id);
+Note("Quyết toán: " + string.Join("; ", set3.Where(s => s.Due != 0).Select(s => $"{s.Place}/{s.Material} {s.Conclusion} {Ui.N(s.Due)}")));
+Ok(set3.Where(s => s.PlaceId == gcId).All(s => s.Due == 0), "quyết toán: xưởng gia công cân đối sau thu hồi + trả dư");
+Go("Việc cần làm"); Shot("t_viec_can_lam");
+Go("Quyết toán & đóng đơn"); Click("Đóng đơn");
+Ok(x.Q.Orders(status: null).First(o => o.Id == o3.Id).Status == "CLOSED", "đóng đơn thứ ba (còn 8 bộ M + quần lẻ trong kho TP, chưa cấp NPL đóng gói: hỏi xác nhận / lý do + PIN)" + (x.Q.Orders(status: null).First(o => o.Id == o3.Id).Status == "CLOSED" ? "" : " – " + (Dialog.LastMessage ?? w.StatusText)));
 // ---------------- 17. Dọn dữ liệu chạy thử ----------------
 Step("17. Xóa đơn hàng và dọn toàn bộ dữ liệu chạy thử");
 var o2del = x.Q.Orders(status: null).First(o => o.Id != oid);

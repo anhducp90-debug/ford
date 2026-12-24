@@ -529,7 +529,10 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         // Nhiều dòng thì chỉ tóm tắt (chi tiết ở Tiến độ cấp theo size), không liệt kê thành khối chữ dài.
         static string Brief(List<string> xs) => xs.Count <= 6 ? string.Join(" · ", xs) : $"{xs.Count} dòng size/chủng loại – xem chi tiết ở Tiến độ cấp theo size";
         if (notIssued.Count > 0) filters.Add("Chưa cấp – " + Brief(notIssued));
-        if (over.Count > 0) filters.Add("Cấp vượt đơn – " + Brief(over) + ". NPL của phần vượt (không có lý do cấp vượt) đã tính là dư của nơi nhận");
+        if (over.Count > 0)   // phần vượt có lý do + PIN là hợp lệ (tính vào nhu cầu); chỉ phần vượt không lý do (giảm đơn sau khi cấp) mới tính là dư
+            filters.Add("Cấp vượt đơn – " + Brief(over) + (iss.OverOrderDemand(orderId).Values.Any(v => v != 0)
+                ? ". NPL của phần vượt không có lý do cấp vượt (thường do giảm đơn sau khi cấp) đã tính là dư của nơi nhận"
+                : " (đã duyệt: lý do + PIN quản lý) – NPL của phần vượt tính vào nhu cầu của nơi nhận"));
         // Khách đã giao bao nhiêu (NPL nhập theo khách hàng, không theo đơn nên ghi tổng của cả khách hàng) và kho còn bao nhiêu – đủ để quyết toán với khách
         var mats = settle.Select(s => s.Material).Distinct().OrderBy(m => m, StringComparer.Ordinal).ToList();
         if (mats.Count > 0)

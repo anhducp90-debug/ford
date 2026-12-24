@@ -103,7 +103,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     /// khâu Sản xuất nếu chủng loại có BOM Sản xuất, không có thì khâu Cắt. Là số thành phẩm nơi đó phải nhập về kho thành phẩm.
     /// Dòng "(Bộ)" (BOM theo bộ) quy ra từng chủng loại = số bộ × SL/bộ; một phiếu vừa có dòng chủng loại vừa có dòng bộ thì lấy số lớn (không cộng trùng).
     /// </summary>
-    public List<(long PlaceId, string Place, string Variant, string Size, decimal Qty)> ProductionIssued(long orderId)
+    public List<(long PlaceId, string Place, string Variant, string Size, decimal Qty)> ProductionIssued(long orderId, long? excludeDoc = null)
     {
         var snap = orders.LoadSnapshot(orderId); var bt = BomTypes(snap);
         string? Stage(string variant) => new[] { IssueScopes.SanXuat, IssueScopes.ToCat }.FirstOrDefault(t =>
@@ -111,8 +111,8 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var rows = Db.Query(c, @"SELECT d.id,d.issue_place_id,COALESCE(p.name,''),q.bom_type,q.object,q.size_code,q.qty FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
                                  LEFT JOIN place p ON p.id=d.issue_place_id
                                  WHERE d.order_id=$o AND d.type IN ('OUT','RETURN') AND d.status='CONFIRMED' AND d.ref_doc_id IS NULL AND d.cancelled_by IS NULL AND d.reversal_of IS NULL
-                                   AND d.issue_place_id IS NOT NULL",   // RETURN có issue_qty = phiếu thu hồi việc (số âm)
-            r => (doc: r.GetInt64(0), place: r.GetInt64(1), name: r.GetString(2), type: r.GetString(3), obj: r.GetString(4), size: r.GetString(5), q: Db.D(r.GetString(6))), null, ("$o", orderId));
+                                   AND d.issue_place_id IS NOT NULL AND d.id<>$x",   // RETURN có issue_qty = phiếu thu hồi việc (số âm)
+            r => (doc: r.GetInt64(0), place: r.GetInt64(1), name: r.GetString(2), type: r.GetString(3), obj: r.GetString(4), size: r.GetString(5), q: Db.D(r.GetString(6))), null, ("$o", orderId), ("$x", excludeDoc ?? -1L));
         var res = new Dictionary<(long, string, string, string), decimal>();
         foreach (var v in snap.Variants)
         {
@@ -127,6 +127,50 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             }
         }
         return res.Where(kv => kv.Value > 0).Select(kv => (kv.Key.Item1, kv.Key.Item2, kv.Key.Item3, kv.Key.Item4, kv.Value)).ToList();
+    }
+
+    /// <summary>
+    /// Hủy (đảo) phiếu đã xác nhận không được làm lệch việc giữa kho NPL và kho thành phẩm:
+    /// phiếu cấp – nơi nhận đã nộp thành phẩm nhiều hơn số còn lại sau khi hủy (hủy phiếu nhập thành phẩm trước);
+    /// phiếu thu hồi việc – phần thu hồi đã cấp lại cho nơi khác, hủy thì đơn bị cấp vượt (hủy phiếu cấp lại trước).
+    /// </summary>
+    public List<string> ReverseBlocks(long docId)
+    {
+        var d = Db.Query(c, "SELECT type,order_id,issue_place_id,doc_no,COALESCE(note,''),scope,ref_doc_id FROM stock_doc WHERE id=$i",
+            r => (type: r.GetString(0), o: r.IsDBNull(1) ? (long?)null : r.GetInt64(1), p: r.IsDBNull(2) ? (long?)null : r.GetInt64(2), no: r.GetString(3),
+                  note: r.GetString(4), scope: r.IsDBNull(5) ? null : r.GetString(5), refDoc: !r.IsDBNull(6)), null, ("$i", docId)).SingleOrDefault();
+        var res = new List<string>();
+        if (d == default || d.o is not long o || d.p is not long p) return res;
+        if (d.type == "OUT" && d.scope is not null && !d.refDoc)
+        {
+            var recv = Db.Query(c, @"SELECT l.variant_code,l.size_code,l.qty,d.doc_no FROM fg_line l JOIN fg_doc d ON d.id=l.doc_id
+                                     WHERE d.order_id=$o AND d.place_id=$p AND d.type='IN' AND d.cancelled_at IS NULL",
+                    r => (v: r.GetString(0), s: r.GetString(1), q: Db.D(r.GetString(2)), no: r.GetString(3)), null, ("$o", o), ("$p", p));
+            if (recv.Count == 0) return res;
+            var before = ProductionIssued(o).Where(x => x.PlaceId == p).ToDictionary(x => (x.Variant, x.Size), x => x.Qty);
+            var after = ProductionIssued(o, docId).Where(x => x.PlaceId == p).ToDictionary(x => (x.Variant, x.Size), x => x.Qty);
+            foreach (var g in recv.GroupBy(x => (x.v, x.s)))
+            {
+                var got = g.Sum(x => x.q); var left = after.GetValueOrDefault(g.Key);
+                if (got > left && left < before.GetValueOrDefault(g.Key))
+                    res.Add($"{g.Key.v} size {g.Key.s}: nơi nhận đã nộp {AuditLog.N(got)} thành phẩm (phiếu {string.Join(", ", g.Select(x => x.no).Distinct())}), hủy phiếu {d.no} thì chỉ còn {AuditLog.N(left)} đã cấp – hủy phiếu nhập thành phẩm trước.");
+            }
+        }
+        else if (d.type == "RETURN" && IsRecall(c, docId))
+        {
+            foreach (var r in DocQuantities(docId).Where(r => r.Qty < 0))
+            {
+                var rem = Objects(o, r.Type).FirstOrDefault(x => x.Code == r.Object)?.Sizes.FirstOrDefault(z => z.Size == r.Size)?.Remaining ?? 0m;
+                if (rem + r.Qty >= 0) continue;   // hủy thu hồi vẫn trong số lượng đơn
+                var later = Db.Query(c, @"SELECT DISTINCT d.doc_no FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
+                                          WHERE d.order_id=$o AND d.type='OUT' AND d.id>$i AND d.ref_doc_id IS NULL AND d.cancelled_by IS NULL AND d.reversal_of IS NULL
+                                            AND q.bom_type=$t AND q.object=$b AND q.size_code=$s AND CAST(q.qty AS REAL)>0",
+                    x => x.GetString(0), null, ("$o", o), ("$i", docId), ("$t", r.Type), ("$b", r.Object), ("$s", r.Size));
+                if (later.Count > 0)
+                    res.Add($"{IssueScopes.Label(r.Type)} – {(r.Object == IssueScopes.SetObject ? "bộ" : r.Object)} size {r.Size}: phần thu hồi đã được cấp lại ở phiếu {string.Join(", ", later)} – hủy phiếu cấp lại trước (hủy thu hồi lúc này làm đơn bị cấp vượt).");
+            }
+        }
+        return res;
     }
 
     /// <summary>Số bộ đã cấp NPL Đóng gói theo size (null: mã hàng không có BOM Đóng gói – không kiểm tra).</summary>

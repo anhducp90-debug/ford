@@ -463,6 +463,8 @@ public sealed class StockService(SqliteConnection c)
                 r => r.GetString(0), null, ("$i", docId), ("$o", ord0));
             if (recalls.Count > 0) throw new BusinessException($"Nơi nhận của phiếu {d.no} đã có phiếu thu hồi việc {string.Join(", ", recalls)} – hủy phiếu thu hồi trước.");
         }
+        if (d.order is not null && new IssueService(c, new OrderService(c), this).ReverseBlocks(docId) is { Count: > 0 } blocks)
+            throw new BusinessException($"Không hủy được phiếu {d.no}:\n" + string.Join("\n", blocks));
         var txns = Db.Query(c, "SELECT t.material_id,m.code,t.qty_signed FROM stock_txn t JOIN material m ON m.id=t.material_id WHERE t.doc_id=$d",
             r => (mid: r.GetInt64(0), code: r.GetString(1), q: Db.D(r.GetString(2))), null, ("$d", docId));
         // Đảo phiếu làm GIẢM tồn (hủy nhập / trả / điều chỉnh tăng): không được làm tồn khả dụng âm

@@ -59,7 +59,23 @@ public class AdjustmentTests
         Assert.True(p.CanApply);                                                       // giảm đơn được, chỉ cảnh báo
         adj.Apply(o, new[] { new OrderLine("110/56", 5) }, "Giảm đơn");
         Assert.Throws<BusinessException>(() => f.IssueDraft(o, "X2"));                 // không còn số lượng để cấp
-        Assert.Contains(new ReportService(f.C, f.Orders, f.Stock).SettlementReport(o).Filters, x => x.StartsWith("Cấp vượt đơn"));
+        Assert.Contains(new ReportService(f.C, f.Orders, f.Stock).SettlementReport(o).Filters, x => x.StartsWith("Cấp vượt đơn") && x.Contains("tính là dư"));   // vượt không lý do (giảm đơn)
+    }
+
+    /// <summary>
+    /// Chạy thử 12/2026: cấp vượt ô CÓ lý do + PIN (cắt dư 2 áo) – quyết toán vẫn ghi "NPL của phần vượt (không có lý do cấp vượt) đã tính là dư",
+    /// trong khi nơi nhận "Đủ". Phần vượt có duyệt phải ghi là đã duyệt; câu "tính là dư" chỉ khi có phần vượt không lý do (giảm đơn sau khi cấp).
+    /// </summary>
+    [Fact]
+    public void Settlement_ApprovedOverIssue_NotDescribedAsSurplus()
+    {
+        var (f, iss, adj, o, _) = Setup();
+        var cat = f.Place("CAT");
+        iss.IssueNowCells(o, cat, new[] { IssueScopes.ToCat }, new[] { new IssueCell("AO", "110/56", 12), new IssueCell("QUAN", "110/56", 10) }, null, "X1", "Cắt dư 2 áo");
+        var line = new ReportService(f.C, f.Orders, f.Stock).SettlementReport(o).Filters.Single(x => x.StartsWith("Cấp vượt đơn"));
+        Assert.DoesNotContain("tính là dư", line);
+        Assert.Contains("đã duyệt", line);
+        Assert.All(iss.Settlement(o), s => Assert.Equal(0m, s.Balance));
     }
 
     [Fact]

@@ -299,7 +299,7 @@ public sealed class DashboardScreen : Screen
     {
         var list = p.Places.Where(x => x.Short == isShort).ToList();
         MasterDetail(isShort ? "Tổ đang thiếu NPL" : "Tổ đang dư NPL",
-            isShort ? "So với định mức × số bộ đã cấp cho tổ. Bù một lần cho cả tổ ở màn Cân đối tổ." : "Tổ nhận nhiều hơn định mức × số bộ đã cấp. Thu hồi về kho hoặc chuyển sang đơn khác.",
+            isShort ? "So với định mức × số sản phẩm đã cấp cho tổ. Bù một lần cho cả tổ ở màn Cân đối tổ." : "Tổ nhận nhiều hơn định mức × số sản phẩm đã cấp. Trả về kho hoặc chuyển sang đơn khác.",
             list.Select(x => new Item(x.Place, $"Đơn {x.Order}", $"{(isShort ? "thiếu" : "dư")} {x.Materials} mã", isShort ? "bad" : "warn", () =>
             {
                 var lines = X.Issue.Settlement(x.OrderId).Where(s => s.PlaceId == x.PlaceId && (isShort ? s.Due < 0 : s.Due > 0)).ToList();

@@ -75,6 +75,42 @@ public class FinishedGoodsTests
         Assert.Throws<BusinessException>(() => fg.Receive(o, other, new[] { L("QUAN", A, 1.5m) }, "NTP3", null, "x"));      // số chiếc nguyên
     }
 
+    /// <summary>Chạy thử 12/2026: lý do nhập vượt / nguồn khác lưu ở phiếu nhưng phiếu in không ghi – "lý do ghi trên phiếu" (mục 68).</summary>
+    [Fact]
+    public void ReceiptVoucher_PrintsOverReason()
+    {
+        var (f, o, fg, iss) = Setup();
+        Give(f, iss, o, "X2", "CHUYEN1", new[] { SX, DG }, null, (A, 6));
+        var normal = fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 2) }, "NTP0");
+        var over = fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 6) }, "NTP1", null, "Tổ tiết kiệm vải, may thêm 2");
+        var other = fg.Receive(o, f.Place("GIACONG"), new[] { L("QUAN", A, 3) }, "NTP2", null, "Xưởng gia công làm hộ");
+        FgDocRow Doc(long id) => fg.Docs(o).Single(d => d.Id == id);
+        Assert.Null(FgVoucherPdf.ReasonLine(Doc(normal), false, FgVoucherPdf.Vi));
+        var a = FgVoucherPdf.ReasonLine(Doc(over), false, FgVoucherPdf.Vi);
+        Assert.Equal("Lý do:", a?.Label); Assert.Contains("Nhập vượt số NPL đã cấp: Tổ tiết kiệm vải", a?.Text);
+        Assert.Contains("Xưởng gia công làm hộ", FgVoucherPdf.ReasonLine(Doc(other), false, FgVoucherPdf.Ru)?.Text);
+        foreach (var id in new[] { over, other }) { using var ms = new MemoryStream(); FgVoucherPdf.Generate(f.C, fg, id, FgVoucherPdf.Vi, ms); Assert.True(ms.Length > 1000); }
+    }
+
+    /// <summary>
+    /// Chạy thử 12/2026: tổ đã nộp thành phẩm theo NPL của phiếu cấp, hủy phiếu cấp đó vẫn được → thành phẩm trong kho không còn nguồn NPL
+    /// (giống thu hồi: không thu hồi phần đã nộp). Phải hủy phiếu nhập thành phẩm trước; phần chưa nộp vẫn hủy được.
+    /// </summary>
+    [Fact]
+    public void CancelIssue_AfterFinishedGoodsReceived_IsBlocked()
+    {
+        var (f, o, fg, iss) = Setup();
+        var p1 = Give(f, iss, o, "X1", "CHUYEN1", new[] { SX }, null, (A, 6));
+        var p2 = Give(f, iss, o, "X2", "CHUYEN1", new[] { SX }, null, (A, 4));
+        var r = fg.Receive(o, f.Place("CHUYEN1"), new[] { L("AO", A, 5), L("QUAN", A, 3) }, "NTP1");
+        Assert.Contains("NTP1", Assert.Throws<BusinessException>(() => f.Stock.Reverse(p1, "Nhầm", "H1")).Message);   // hủy p1 còn 4 áo đã cấp < 5 đã nộp
+        Assert.Equal(10m, fg.ReceiptCells(o, f.Place("CHUYEN1")).Single(x => x.Variant == "AO").Issued);
+        f.Stock.Reverse(p2, "Cấp nhầm đợt 2", "H2");                                                                   // còn 6 ≥ 5 đã nộp: hủy được
+        fg.Cancel(r, "Nhập nhầm");
+        f.Stock.Reverse(p1, "Nhầm", "H3");                                                                             // hủy phiếu nhập TP trước → hủy được
+        Assert.Empty(fg.Sources(o));
+    }
+
     [Fact]
     public void NoProductionBom_CutStageIsTheSource_SetBomCountsEachVariant()
     {
