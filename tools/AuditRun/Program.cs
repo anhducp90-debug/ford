@@ -303,8 +303,8 @@ var fgs = new FinishedGoodsService(x.C, x.Orders, x.Issue);
 fgs.Receive(o3, gcp, new[] { new FgLineInput("AO", "S", 8) }, "NTP-GC1");
 var th = Try(() => x.Issue.CreateRecall(o3, gcp, SX, new[] { new IssueCell("AO", "S", 12), new IssueCell("QUAN", "S", 20) }, "TH-GC1", "Gia công chậm, chuyển chuyền nội bộ"), out var eTh);
 var thLines = eTh is null ? x.Q.DocLines(th) : new();
-Ok(eTh is null && Eq(thLines.FirstOrDefault(l => l.Material == "NUT")?.Qty ?? -1, 80m) && Eq(thLines.FirstOrDefault(l => l.Material == "CHI")?.Qty ?? -1, 2.2m),
-    "phiếu thu hồi 12 áo + 20 quần: NPL điền sẵn NUT 12×5 + 20 = 80, CHI 12×0,1 + 20×0,05 = 2,2", eTh ?? string.Join("; ", thLines.Select(l => $"{l.Material} {l.Qty}")));
+Ok(eTh is null && Eq(thLines.FirstOrDefault(l => l.Material == "NUT")?.Qty ?? -1, 80m) && Eq(thLines.FirstOrDefault(l => l.Material == "CHI")?.Qty ?? -1, 2m),
+    "phiếu thu hồi 12 áo + 20 quần: NPL điền sẵn NUT 12×5 + 20 = 80, CHI 12×0,1 + 20×0,05 = 2,2 → 2 cuộn (đếm được: làm tròn xuống)", eTh ?? string.Join("; ", thLines.Select(l => $"{l.Material} {l.Qty}")));
 Ok(Throws(() => x.Issue.CreateRecall(o3, gcp, SX, new[] { new IssueCell("AO", "S", 1) }, "TH-GC2", "thử"), out var mTh2), "không thu hồi thêm áo: 8 đã nộp + 12 đang thu hồi = 20 đã cấp", mTh2);
 if (eTh is null)
 {

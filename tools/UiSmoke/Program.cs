@@ -404,8 +404,8 @@ Go("Cân đối tổ"); Shot(w, "901g_can_doi_to");
         "thu hồi việc: phiếu nháp điền sẵn NPL theo định mức, sửa được NPL thực trả");
     Shot(w, "901i_thu_hoi_viec_nhap");
     Click("Xác nhận");
-    Expect(x.Q.Docs("RETURN", dh0).Any(d => d.Id == th!.Id && d.Status == "CONFIRMED") && RemAo() == rem0 + 10 && x.Stock.OnHand("CHI") > chi0,
-        $"thu hồi việc: xác nhận → đơn có lại 10 áo để cấp ({rem0} → {RemAo()}), NPL vào kho");
+    Expect(x.Q.Docs("RETURN", dh0).Any(d => d.Id == th!.Id && d.Status == "CONFIRMED") && RemAo() == rem0 + 10 && x.Stock.OnHand("CHI") == chi0,
+        $"thu hồi việc: xác nhận → đơn có lại 10 áo để cấp ({rem0} → {RemAo()}); CHI đếm được 0,2 cuộn làm tròn xuống 0 (không nhập số lẻ vào kho)");
     Expect(x.Q.Docs("RETURN", dh0).Any(d => d.Id == th!.Id) && w.GetVisualDescendantsTexts().Any(t => t == "Thu hồi việc"), "danh sách phiếu ghi loại Thu hồi việc");
     Shot(w, "901j_thu_hoi_viec_xong");
     // việc tiếp theo sau thu hồi: cấp lại phần vừa thu hồi cho nơi khác – một nút ngay trên thanh trạng thái, mở đúng đơn

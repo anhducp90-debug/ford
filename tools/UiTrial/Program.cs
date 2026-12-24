@@ -346,7 +346,13 @@ File.WriteAllBytes(Path.Combine(extDir, "QuanLyNPL_2026-01-01_0800.db.tmp-shm"),
 Go("Sao lưu / Phục hồi"); Click("Sao lưu ra ngoài ngay");
 Ok(Directory.GetFiles(extDir).All(f => f.EndsWith(".db")), "sao lưu ra ngoài: chỉ có tệp .db, không còn tệp phụ -wal / -shm");
 Ok(Directory.GetFiles(extDir, "QuanLyNPL_*.db").Length == 1 && x.Company.ExternalBackupAt is not null, "sao lưu ra ngoài (USB) một nút bấm");
-Ok(x.Flow.Todos().Count == 0, "không còn việc tồn đọng");
+{
+    var left = x.Flow.Todos();
+    var rest = left.Where(t => t.Group != WorkflowService.IdleGroup).ToList();
+    Ok(rest.Count == 0, "không còn việc tồn đọng" + (rest.Count > 0 ? ": " + string.Join(" | ", rest.Select(t => t.Title)) : ""));
+    // đơn đã đóng, kho còn NPL thừa của khách → nhắc trả khách / giữ cho đơn sau (bước 16b trả hết)
+    Ok(left.Any(t => t.Group == WorkflowService.IdleGroup && t.Target == "stock"), "nhắc NPL tồn vượt nhu cầu đơn đang mở (đơn đã đóng, kho còn NPL thừa của khách)");
+}
 
 // ---------------- 14. Báo cáo ----------------
 Step("14. Báo cáo cuối kỳ");
@@ -394,6 +400,7 @@ var xk = x.Q.Docs("OUT").FirstOrDefault(d => d.SubKind == "TRA_KH" && d.Status =
 Ok(leftBefore > 0 && xk is not null && x.Q.Materials(apId).Where(m => m.CustomerId == apId).All(m => x.Stock.OnHand(m.Code) == 0),
     $"trả khách toàn bộ tồn còn lại ({Ui.N(leftBefore)}) bằng một phiếu xuất khác");
 var nxt = x.Reports.InOutStock(new ReportFilter(DateTime.Today, DateTime.Today, CustomerId: apId));
+Ok(!x.Flow.Todos().Any(t => t.Group == WorkflowService.IdleGroup && t.Title.StartsWith(x.Q.Customers().First(k => k.Id == apId).Code + ":")), "trả hết NPL thừa cho khách → hết nhắc tồn vượt nhu cầu");
 Ok(nxt.Headers[8] == "Xuất khác" && nxt.Rows.Sum(r => (decimal)r[8]!) == leftBefore, "báo cáo Nhập – xuất – tồn: cột Xuất khác tách khỏi xuất cấp phát");
 // ---------------- 16c. Khóa sổ & kiểm tra dữ liệu ----------------
 Step("16c. Kiểm tra toàn vẹn dữ liệu và khóa sổ kỳ trước");
