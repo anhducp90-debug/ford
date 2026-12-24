@@ -1,0 +1,88 @@
+using QuanLyNPL.Core;
+using QuanLyNPL.Data;
+using Xunit;
+
+/// <summary>
+/// Đợt audit logic nghiệp vụ & số liệu (12/2026): mỗi bài tái hiện một lỗi tìm ra (mã cũ không đạt), giữ lại để chống thụt lùi.
+/// Nguyên tắc: một con số giống nhau ở mọi nơi; kiểm tra lúc lập phiếu nháp phải còn đúng lúc xác nhận.
+/// </summary>
+public class AuditLogicTests
+{
+    const string A = "110/56", B = "110/60";
+    const string SX = IssueScopes.SanXuat;
+
+    /// <summary>Như RecallTests: áo 1 m vải, quần 2 m vải; đơn 100 bộ size A + 50 bộ size B; gia công nhận 100 áo + 100 quần size A.</summary>
+    static (Fixture f, long o, long gc, long may, FinishedGoodsService fg) Setup()
+    {
+        var f = new Fixture(); var d0 = new DateTime(2026, 1, 1);
+        f.Bom.AddVersion(f.Bom.CreateBom(f.VAo, BomType.SanXuat), d0, new[] { new BomLineInput("VAI", "*", 1m) });
+        f.Bom.AddVersion(f.Bom.CreateBom(f.VQuan, BomType.SanXuat), d0, new[] { new BomLineInput("VAI", "*", 2m) });
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", new DateTime(2026, 2, 1), new[] { new OrderLine(A, 100), new OrderLine(B, 50) });
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK1", new[] { ("VAI", 1000m) }));
+        var gc = f.Place("GIACONG"); var may = f.Place("CHUYEN1");
+        f.Iss.IssueNowCells(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 100), new IssueCell("QUAN", A, 100) }, null, "PX1");
+        return (f, o, gc, may, new FinishedGoodsService(f.C, f.Orders, f.Iss));
+    }
+
+    static decimal Fg(FinishedGoodsService fg, long o, long place) => fg.Sources(o).Single(s => s.PlaceId == place).Received;
+    static decimal Issued(FinishedGoodsService fg, long o, long place) => fg.Sources(o).SingleOrDefault(s => s.PlaceId == place)?.Issued ?? 0m;
+
+    // ---- Lỗi 1: hai phiếu thu hồi nháp cùng ô – phiếu thứ hai không trừ phần đang thu hồi khi đối chiếu số đã nộp thành phẩm ----
+    [Fact]
+    public void Recall_TwoDrafts_CannotTogetherRecallWhatWasAlreadyDelivered()
+    {
+        var (f, o, gc, _, fg) = Setup();
+        fg.Receive(o, gc, new[] { new FgLineInput("AO", A, 60) }, "NTP1");                      // đã nộp 60 áo → còn 40 áo chưa làm
+        f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 40) }, "TH1", "Thu hồi");
+        Assert.Throws<BusinessException>(() =>                                                     // thu hồi thêm 40 nữa: vượt phần chưa nộp
+            f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 40) }, "TH2", "Thu hồi lần 2"));
+    }
+
+    // ---- Lỗi 2: phiếu thu hồi lập khi chưa nộp thành phẩm, sau đó nơi đó nộp thành phẩm → xác nhận thu hồi làm đã nộp > đã cấp ----
+    [Fact]
+    public void Recall_ConfirmRechecks_DeliveredAfterDraft()
+    {
+        var (f, o, gc, _, fg) = Setup();
+        var th = f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 40) }, "TH1", "Thu hồi");
+        fg.Receive(o, gc, new[] { new FgLineInput("AO", A, 80) }, "NTP1");                      // trong lúc phiếu thu hồi còn nháp, gia công nộp 80 áo
+        Assert.Contains("đã nộp", Assert.Throws<BusinessException>(() => f.Stock.Confirm(th)).Message);
+        Assert.Equal(200m, Issued(fg, o, gc));                                                     // không ghi gì
+        Assert.Equal(1000m - 300m, f.Stock.OnHand("VAI"));
+    }
+
+    // ---- Lỗi 3: thu hồi rồi cấp lại cho nơi khác, sau đó giảm đơn → phần vượt đơn bị tính hai lần (cả nơi đã thu hồi lẫn nơi cấp sau) ----
+    [Fact]
+    public void OverOrder_AfterRecallAndReissue_CountsExcessOnce()
+    {
+        var (f, o, gc, may, _) = Setup();
+        f.Stock.Confirm(f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 40) }, "TH1", "Chuyển chuyền nội bộ"));
+        f.Iss.IssueNowCells(o, may, new[] { SX }, new[] { new IssueCell("AO", A, 40) }, null, "PX2");
+        new OrderAdjustmentService(f.C, f.Orders, f.Stock).Apply(o, new[] { new OrderLine(A, 80), new OrderLine(B, 50) }, "Khách giảm đơn");
+        // áo size A: đã cấp 60 (gia công) + 40 (chuyền) = 100, đơn 80 → vượt 20 áo = 20 m, tính cho phiếu cấp sau cùng (chuyền)
+        // quần size A: gia công 100, đơn 80 → vượt 20 quần = 40 m
+        var dư = f.Iss.Settlement(o).ToDictionary(s => s.PlaceId!.Value, s => s.Balance);
+        Assert.Equal(40m, dư[gc]);
+        Assert.Equal(20m, dư[may]);
+    }
+
+    // ---- Lỗi 4: giảm đơn trước, thu hồi sau → xác nhận thu hồi không ghi lại phần vượt đơn (số dư nơi nhận sai cho tới khi đóng đơn) ----
+    [Fact]
+    public void OverOrder_RecallAfterReduction_ReconcilesOnConfirm()
+    {
+        var (f, o, gc, _, _) = Setup();
+        new OrderAdjustmentService(f.C, f.Orders, f.Stock).Apply(o, new[] { new OrderLine(A, 80), new OrderLine(B, 50) }, "Khách giảm đơn");
+        Assert.Equal(20m + 40m, f.Iss.Settlement(o).Single().Balance);                             // vượt 20 áo + 20 quần → dư 60 m
+        f.Stock.Confirm(f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 20) }, "TH1", "Thu hồi phần vượt"));
+        Assert.Equal(40m, f.Iss.Settlement(o).Single().Balance);                                   // áo hết vượt, còn dư 40 m của quần
+        Assert.Equal(40m, f.Stock.CarryClosing(o, f.Cat.MaterialId("VAI"), IssueScopes.Place, gc)); // sổ cân đối = quyết toán
+    }
+
+    // ---- Lỗi 5: sửa dòng phiếu thu hồi nháp bằng đường sửa phiếu thường làm mất nhu cầu âm → nơi nhận bị báo thiếu ----
+    [Fact]
+    public void RecallDraft_CannotBeEditedAsPlainDraft()
+    {
+        var (f, o, gc, _, _) = Setup();
+        var th = f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 40) }, "TH1", "Thu hồi");
+        Assert.Throws<BusinessException>(() => f.Stock.ReplaceDraftLines(th, new[] { ("VAI", 40m) }));
+    }
+}

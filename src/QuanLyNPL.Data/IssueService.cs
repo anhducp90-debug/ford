@@ -106,27 +106,42 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     public List<(long PlaceId, string Place, string Variant, string Size, decimal Qty)> ProductionIssued(long orderId)
     {
         var snap = orders.LoadSnapshot(orderId); var bt = BomTypes(snap);
-        string? Stage(string variant) => new[] { IssueScopes.SanXuat, IssueScopes.ToCat }.FirstOrDefault(t =>
-            TypeBoms(snap, bt, t).Any(b => b.PerSet || b.ScopeVariant is null || b.ScopeVariant == variant));
         var rows = Db.Query(c, @"SELECT d.id,d.issue_place_id,COALESCE(p.name,''),q.bom_type,q.object,q.size_code,q.qty FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
                                  LEFT JOIN place p ON p.id=d.issue_place_id
                                  WHERE d.order_id=$o AND d.type IN ('OUT','RETURN') AND d.status='CONFIRMED' AND d.ref_doc_id IS NULL AND d.cancelled_by IS NULL AND d.reversal_of IS NULL
                                    AND d.issue_place_id IS NOT NULL",   // RETURN có issue_qty = phiếu thu hồi việc (số âm)
             r => (doc: r.GetInt64(0), place: r.GetInt64(1), name: r.GetString(2), type: r.GetString(3), obj: r.GetString(4), size: r.GetString(5), q: Db.D(r.GetString(6))), null, ("$o", orderId));
         var res = new Dictionary<(long, string, string, string), decimal>();
-        foreach (var v in snap.Variants)
-        {
-            var t = Stage(v.Code);
-            if (t is null) continue;
-            foreach (var g in rows.Where(r => r.type == t && (r.obj == v.Code || r.obj == IssueScopes.SetObject)).GroupBy(r => (r.doc, r.place, r.name, r.size)))
+        foreach (var d in rows.GroupBy(r => (r.doc, r.place, r.name)))
+            foreach (var (v, size, qty) in StagePieces(snap, bt, d.Select(r => (r.type, r.obj, r.size, r.q)).ToList()))
             {
-                decimal a = g.Where(r => r.obj == v.Code).Sum(r => r.q), b = g.Where(r => r.obj == IssueScopes.SetObject).Sum(r => r.q) * v.QtyPerSet;
-                var qty = Math.Abs(a) >= Math.Abs(b) ? a : b;   // cùng phiếu có dòng chủng loại và dòng bộ: lấy số lớn (thu hồi: số âm lớn)
-                var k = (g.Key.place, g.Key.name, v.Code, g.Key.size);
+                var k = (d.Key.place, d.Key.name, v, size);
                 res[k] = res.GetValueOrDefault(k) + qty;
             }
-        }
         return res.Where(kv => kv.Value > 0).Select(kv => (kv.Key.Item1, kv.Key.Item2, kv.Key.Item3, kv.Key.Item4, kv.Value)).ToList();
+    }
+
+    /// <summary>Khâu ra thành phẩm của chủng loại: Sản xuất nếu có BOM Sản xuất cho chủng loại, không có thì Cắt; null = không có cả hai.</summary>
+    static string? OutputStage(OrderSnapshot snap, Dictionary<string, string?> bt, string variant) => new[] { IssueScopes.SanXuat, IssueScopes.ToCat }.FirstOrDefault(t =>
+        TypeBoms(snap, bt, t).Any(b => b.PerSet || b.ScopeVariant is null || b.ScopeVariant == variant));
+
+    /// <summary>
+    /// Số sản phẩm chủng loại × size ở khâu ra thành phẩm của các dòng số lượng MỘT phiếu (cấp: số dương, thu hồi: số âm).
+    /// Dòng "(Bộ)" quy ra chủng loại = số bộ × SL/bộ; phiếu vừa có dòng chủng loại vừa có dòng bộ thì lấy số lớn (không cộng trùng).
+    /// </summary>
+    static IEnumerable<(string Variant, string Size, decimal Qty)> StagePieces(OrderSnapshot snap, Dictionary<string, string?> bt,
+        IReadOnlyCollection<(string type, string obj, string size, decimal q)> rows)
+    {
+        foreach (var v in snap.Variants)
+        {
+            var t = OutputStage(snap, bt, v.Code);
+            if (t is null) continue;
+            foreach (var g in rows.Where(r => r.type == t && (r.obj == v.Code || r.obj == IssueScopes.SetObject)).GroupBy(r => r.size))
+            {
+                decimal a = g.Where(r => r.obj == v.Code).Sum(r => r.q), b = g.Where(r => r.obj == IssueScopes.SetObject).Sum(r => r.q) * v.QtyPerSet;
+                yield return (v.Code, g.Key, Math.Abs(a) >= Math.Abs(b) ? a : b);   // thu hồi: số âm lớn
+            }
+        }
     }
 
     /// <summary>Số bộ đã cấp NPL Đóng gói theo size (null: mã hàng không có BOM Đóng gói – không kiểm tra).</summary>
@@ -830,36 +845,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var (rows, variants, _, errs) = FromCells(orderId, types, cells, null);
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
         rows = rows.Where(r => r.Qty > 0).ToList();
-        // đã cấp (thực) cho nơi này, trừ phần đã / đang thu hồi
-        var have = Db.Query(c, @"SELECT q.bom_type,q.object,q.size_code,q.qty FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
-                                 WHERE d.order_id=$o AND d.issue_place_id=$p AND d.ref_doc_id IS NULL AND d.cancelled_by IS NULL AND d.reversal_of IS NULL
-                                   AND ((d.type='OUT' AND d.status='CONFIRMED') OR d.type='RETURN')",
-                r => (k: (r.GetString(0), r.GetString(1), r.GetString(2)), q: Db.D(r.GetString(3))), null, ("$o", orderId), ("$p", placeId))
-            .GroupBy(x => x.k).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
-        var place = Db.Scalar(c, "SELECT name FROM place WHERE id=$p", null, ("$p", placeId)) as string ?? "";
-        foreach (var r in rows)
-        {
-            var h = have.GetValueOrDefault((r.Type, r.Object, r.Size));
-            if (r.Qty > h) errs.Add($"{IssueScopes.Label(r.Type)} – {(r.Object == IssueScopes.SetObject ? "bộ" : r.Object)} size {r.Size}: thu hồi {AuditLog.N(r.Qty)} vượt số đã cấp cho {place} ({AuditLog.N(Math.Max(0, h))}).");
-        }
-        // không thu hồi phần đã nộp thành phẩm (khâu ra thành phẩm của chủng loại)
-        var snap = orders.LoadSnapshot(orderId); var bt = BomTypes(snap);
-        var prod = ProductionIssued(orderId).Where(x => x.PlaceId == placeId).GroupBy(x => (x.Variant, x.Size)).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
-        var recv = Db.Query(c, @"SELECT l.variant_code,l.size_code,l.qty FROM fg_line l JOIN fg_doc d ON d.id=l.doc_id
-                                 WHERE d.order_id=$o AND d.place_id=$p AND d.type='IN' AND d.cancelled_at IS NULL",
-                r => (k: (r.GetString(0), r.GetString(1)), q: Db.D(r.GetString(2))), null, ("$o", orderId), ("$p", placeId))
-            .GroupBy(x => x.k).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
-        foreach (var v in snap.Variants)
-        {
-            var stage = new[] { IssueScopes.SanXuat, IssueScopes.ToCat }.FirstOrDefault(t => TypeBoms(snap, bt, t).Any(b => b.PerSet || b.ScopeVariant is null || b.ScopeVariant == v.Code));
-            if (stage is null || !types.Contains(stage)) continue;
-            foreach (var g in rows.Where(r => r.Type == stage && (r.Object == v.Code || r.Object == IssueScopes.SetObject)).GroupBy(r => r.Size))
-            {
-                var q = Math.Max(g.Where(r => r.Object == v.Code).Sum(r => r.Qty), g.Where(r => r.Object == IssueScopes.SetObject).Sum(r => r.Qty) * v.QtyPerSet);
-                var left = prod.GetValueOrDefault((v.Code, g.Key)) - recv.GetValueOrDefault((v.Code, g.Key));
-                if (q > left) errs.Add($"{v.Code} size {g.Key}: {place} đã nộp {AuditLog.N(recv.GetValueOrDefault((v.Code, g.Key)))} thành phẩm, chỉ thu hồi được {AuditLog.N(Math.Max(0, left))}.");
-            }
-        }
+        errs.AddRange(RecallErrors(orderId, placeId, rows, null));
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
         var raw = new Dictionary<string, decimal>();
         foreach (var g in rows.GroupBy(r => r.Type))
@@ -883,9 +869,56 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
                 ("$d", Db.D(-d)), ("$q", Db.D(d)), ("$i", id), ("$m", code));
         foreach (var r in rows)
             Db.Exec(c, "INSERT INTO issue_qty(doc_id,bom_type,object,size_code,qty) VALUES($d,$t,$o,$s,$q)", tx, ("$d", id), ("$t", r.Type), ("$o", r.Object), ("$s", r.Size), ("$q", Db.D(-r.Qty)));
-        AuditLog.Write(c, "stock_doc", "Thu hồi việc", docNo, null, $"{place} · {CellsText(rows)}", reason.Trim(), id, tx);
+        AuditLog.Write(c, "stock_doc", "Thu hồi việc", docNo, null, $"{Db.Scalar(c, "SELECT name FROM place WHERE id=$p", tx, ("$p", placeId))} · {CellsText(rows)}", reason.Trim(), id, tx);
         tx.Commit();
         return id;
+    }
+
+    /// <summary>
+    /// Kiểm tra số sản phẩm thu hồi (số dương) của một nơi nhận theo số liệu HIỆN TẠI: không vượt số đã cấp cho nơi đó
+    /// (trừ phần đã / đang thu hồi ở phiếu khác), không thu hồi phần đã nộp thành phẩm (trừ cả phần đang ở phiếu thu hồi nháp khác).
+    /// Gọi khi lập phiếu và lại khi xác nhận (giữa hai lúc đó nơi đó có thể đã nộp thêm thành phẩm, hoặc có phiếu thu hồi khác).
+    /// </summary>
+    List<string> RecallErrors(long orderId, long placeId, IReadOnlyList<IssueQtyRow> rows, long? self)
+    {
+        var errs = new List<string>();
+        var others = Db.Query(c, @"SELECT d.id,d.type,d.status,q.bom_type,q.object,q.size_code,q.qty FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
+                                   WHERE d.order_id=$o AND d.issue_place_id=$p AND d.ref_doc_id IS NULL AND d.cancelled_by IS NULL AND d.reversal_of IS NULL
+                                     AND ((d.type='OUT' AND d.status='CONFIRMED') OR d.type='RETURN') AND d.id<>$self",
+                r => (doc: r.GetInt64(0), draftRecall: r.GetString(1) == "RETURN" && r.GetString(2) == "DRAFT", t: r.GetString(3), obj: r.GetString(4), size: r.GetString(5), q: Db.D(r.GetString(6))),
+                null, ("$o", orderId), ("$p", placeId), ("$self", self ?? -1));
+        // đã cấp (thực) cho nơi này, trừ phần đã / đang thu hồi
+        var have = others.GroupBy(x => (x.t, x.obj, x.size)).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+        var place = Db.Scalar(c, "SELECT name FROM place WHERE id=$p", null, ("$p", placeId)) as string ?? "";
+        foreach (var r in rows)
+        {
+            var h = have.GetValueOrDefault((r.Type, r.Object, r.Size));
+            if (r.Qty > h) errs.Add($"{IssueScopes.Label(r.Type)} – {(r.Object == IssueScopes.SetObject ? "bộ" : r.Object)} size {r.Size}: thu hồi {AuditLog.N(r.Qty)} vượt số đã cấp cho {place} ({AuditLog.N(Math.Max(0, h))}).");
+        }
+        // không thu hồi phần đã nộp thành phẩm (khâu ra thành phẩm của chủng loại); phần đang ở phiếu thu hồi nháp khác coi như đã thu hồi
+        var snap = orders.LoadSnapshot(orderId); var bt = BomTypes(snap);
+        var left = ProductionIssued(orderId).Where(x => x.PlaceId == placeId).GroupBy(x => (x.Variant, x.Size)).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
+        foreach (var d in others.Where(x => x.draftRecall).GroupBy(x => x.doc))
+            foreach (var (v, size, q) in StagePieces(snap, bt, d.Select(x => (x.t, x.obj, x.size, x.q)).ToList()))
+                left[(v, size)] = left.GetValueOrDefault((v, size)) + q;
+        var recv = Db.Query(c, @"SELECT l.variant_code,l.size_code,l.qty FROM fg_line l JOIN fg_doc d ON d.id=l.doc_id
+                                 WHERE d.order_id=$o AND d.place_id=$p AND d.type='IN' AND d.cancelled_at IS NULL",
+                r => (k: (r.GetString(0), r.GetString(1)), q: Db.D(r.GetString(2))), null, ("$o", orderId), ("$p", placeId))
+            .GroupBy(x => x.k).ToDictionary(g => g.Key, g => g.Sum(x => x.q));
+        foreach (var (v, size, q) in StagePieces(snap, bt, rows.Select(r => (r.Type, r.Object, r.Size, r.Qty)).ToList()))
+        {
+            var l = left.GetValueOrDefault((v, size)) - recv.GetValueOrDefault((v, size));
+            if (q > l) errs.Add($"{v} size {size}: {place} đã nộp {AuditLog.N(recv.GetValueOrDefault((v, size)))} thành phẩm, chỉ thu hồi được {AuditLog.N(Math.Max(0, l))}.");
+        }
+        return errs;
+    }
+
+    /// <summary>Kiểm tra lại phiếu thu hồi việc (nháp) ngay lúc xác nhận – xem <see cref="RecallErrors"/>. Rỗng = hợp lệ.</summary>
+    public List<string> RecallErrorsOnConfirm(long docId)
+    {
+        var d = Db.Query(c, "SELECT order_id,issue_place_id FROM stock_doc WHERE id=$i AND type='RETURN'", r => (o: r.GetInt64(0), p: r.GetInt64(1)), null, ("$i", docId)).SingleOrDefault();
+        if (d == default) return new();
+        return RecallErrors(d.o, d.p, DocQuantities(docId).Select(r => r with { Qty = -r.Qty }).ToList(), docId);
     }
 
     /// <summary>
@@ -1050,13 +1083,28 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             {
                 var ord = ordered.GetValueOrDefault(g.Key);
                 decimal cum = 0;
+                // Các phần vượt theo thứ tự phiếu; luôn giữ tổng phần vượt = max(0, lũy kế − đơn).
+                var parts = new List<(long? place, bool reasoned, decimal q)>();
                 foreach (var r in g)
                 {
                     var before = cum; cum += r.q;
+                    if (r.q < 0)
+                    {   // phiếu thu hồi việc: số thu hồi trừ trước vào phần vượt của chính nơi đó, rồi bớt phần vượt (phiếu sau trước) cho khớp lũy kế mới
+                        var back = -r.q;
+                        for (var i = parts.Count - 1; i >= 0 && back > 0; i--)
+                            if (parts[i].place == r.place) { var take = Math.Min(back, parts[i].q); parts[i] = parts[i] with { q = parts[i].q - take }; back -= take; }
+                        var extra = parts.Sum(x => x.q) - Math.Max(0m, cum - ord);
+                        for (var i = parts.Count - 1; i >= 0 && extra > 0; i--) { var take = Math.Min(extra, parts[i].q); parts[i] = parts[i] with { q = parts[i].q - take }; extra -= take; }
+                        continue;
+                    }
                     var excess = cum - Math.Max(ord, before);
-                    if (excess <= 0 || r.reasoned || r.place is not long p) continue;
+                    if (excess > 0) parts.Add((r.place, r.reasoned, excess));
+                }
+                foreach (var x in parts.Where(x => x.q > 0 && !x.reasoned && x.place is not null))
+                {
+                    var p = x.place!.Value;
                     if (!perPlace.TryGetValue(p, out var list)) perPlace[p] = list = new();
-                    list.Add(new IssueQty(r.obj, r.size, excess));
+                    list.Add(new IssueQty(g.Key.obj, g.Key.size, x.q));
                 }
             }
             foreach (var (p, qs) in perPlace)

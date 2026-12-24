@@ -71,6 +71,8 @@ public sealed class StockService(SqliteConnection c)
         var isReturn = doc.type == "RETURN" && doc.order is not null && doc.scope is not null;
         var isRecall = isReturn && IssueService.IsRecall(c, docId);   // thu hồi việc: giảm cả nhu cầu (dòng demand âm)
         if (lines.Count == 0) throw new BusinessException("Phiếu rỗng, không thể xác nhận.");
+        if (isRecall && new IssueService(c, new OrderService(c), this).RecallErrorsOnConfirm(docId) is { Count: > 0 } recallErrs)   // số liệu có thể đã đổi từ lúc lập nháp
+            throw new BusinessException("Không xác nhận được phiếu thu hồi việc " + doc.no + ":\n" + string.Join("\n", recallErrs) + "\nHủy phiếu nháp và lập lại theo số còn thu hồi được.");
         if (isIssue)
         {
             var missing = lines.Where(l => !l.entered).Select(l => l.code).ToList();
@@ -146,6 +148,8 @@ public sealed class StockService(SqliteConnection c)
             doc.type switch { "IN" => doc.sub == OpeningKind ? "Tồn đầu kỳ" : "Nhập kho", "OUT" when OtherOutKinds.Any(k => k.Code == doc.sub) => "Xuất khác – " + OtherOutLabel(doc.sub), "RETURN" => "Trả NPL", "OUT" => isIssue ? "Xuất cấp phát" : isSupplement ? (doc.sub == "BU_HAO_HUT" ? "Cấp thêm ngoài định mức" : "Xuất bù thiếu") : "Xuất kho", "ADJUST_UP" => "Điều chỉnh tăng", _ => "Điều chỉnh giảm" },
             docId, tx);
         tx.Commit();
+        // Thu hồi việc đổi lũy kế đã cấp: phần cấp vượt đơn (đơn đã giảm) thay đổi → ghi lại dư của nơi nhận cho khớp (như hủy phiếu)
+        if (isRecall) new IssueService(c, new OrderService(c), this).ReconcileOverOrder(doc.order!.Value);
     }
 
     // ---------------- Ngày chứng từ, tồn đầu kỳ, xuất khác ----------------
@@ -274,6 +278,7 @@ public sealed class StockService(SqliteConnection c)
         if (d.st != "DRAFT") throw new BusinessException("Phiếu đã xác nhận, không sửa.");
         if (d.kind == TransferService.Kind) throw new BusinessException("Phiếu chuyển NPL sửa ở chức năng Chuyển NPL.");
         if (d.type == "OUT" && d.scope is not null && !d.refDoc) throw new BusinessException("Phiếu cấp theo nhu cầu: nhập thực cấp từng dòng.");
+        if (IssueService.IsRecall(c, docId)) throw new BusinessException("Phiếu thu hồi việc: nhập thực trả từng dòng (dòng NPL theo định mức của phần thu hồi).");
         if (lines.Any(l => l.qty < 0)) throw new BusinessException("Số lượng không được âm.");
         var cat = new CatalogRepository(c);
         var cust = cat.ResolveDocCustomer(lines.Select(l => l.material), d.cust);
