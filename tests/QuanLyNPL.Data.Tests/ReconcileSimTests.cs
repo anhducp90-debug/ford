@@ -36,6 +36,8 @@ public class ReconcileSimTests(ITestOutputHelper log)
         var d0 = new DateTime(2026, 1, 1);
         f.Cat.AddMaterial("THE", "Thẻ bài", "cái", f.Cust); f.Cat.AddMaterial("KHOA2", "Khóa thay thế", "cái", f.Cust);
         var kh2 = f.Cat.AddCustomer("KH2", "Khách 2"); f.Cat.AddMaterial("VAIB", "Vải KH2", "m", kh2);
+        var vTui = f.Cat.AddVariant(f.Prod, "TUI", "Túi", "Phụ", 2);   // 2 chiếc / bộ
+        f.Bom.AddVersion(f.Bom.CreateBom(vTui, BomType.SanXuat), d0, new[] { new BomLineInput("THE", "*", 0.5m) });
         f.Bom.AddVersion(f.Bom.CreateBom(f.VAo, BomType.ToCat), d0, new[] { new BomLineInput("VAI", "*", 1.25m, 3m) });
         f.Bom.AddVersion(f.Bom.CreateBom(f.VQuan, BomType.ToCat), d0, new[] { new BomLineInput("VAI", "*", 0.83m), new BomLineInput("VAI", "V:120", 0.91m) });
         f.Bom.AddVersion(f.Bom.CreateBom(f.VAo, BomType.SanXuat), d0, new[] { new BomLineInput("KHOA", "*", 1m), new BomLineInput("CHI", "*", 0.07m) });
@@ -44,7 +46,7 @@ public class ReconcileSimTests(ITestOutputHelper log)
         // đơn lệch: size A áo 40 / quần 41; size C không đặt
         var o = f.Orders.CreateOrder(f.Prod, "DH1", new DateTime(2026, 2, 1), new[]
         {
-            new OrderLine(A, 40, new Dictionary<string, decimal> { ["AO"] = 40, ["QUAN"] = 41 }), new OrderLine(B, 25), new OrderLine(C, 0)
+            new OrderLine(A, 40, new Dictionary<string, decimal> { ["AO"] = 40, ["QUAN"] = 41, ["TUI"] = 80 }), new OrderLine(B, 25), new OrderLine(C, 0)
         });
         var o2 = f.Orders.CreateOrder(f.Prod, "DH2", new DateTime(2026, 2, 2), new[] { new OrderLine(A, 10), new OrderLine(B, 10) });
         var places = new[] { f.Place("CAT"), f.Place("GIACONG"), f.Place("CHUYEN") };
@@ -217,6 +219,7 @@ public class ReconcileSimTests(ITestOutputHelper log)
                 Assert.Fail($"Hạt giống {seed}, bước {step}: " + string.Join(" | ", bad));
             }
         }
+        if (Environment.GetEnvironmentVariable("SIM_LOG") == "1") foreach (var s in steps) log.WriteLine(s);
     }
 
     static List<string> Check(Fixture f, long o, FinishedGoodsService fg, ReportService rep, string[] mats)
