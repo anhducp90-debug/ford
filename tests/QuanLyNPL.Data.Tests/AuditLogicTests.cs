@@ -111,4 +111,28 @@ public class AuditLogicTests
         Assert.Contains("cấp lại", Assert.Throws<BusinessException>(() => f.Stock.Reverse(th, "Nhầm", "HUY1")).Message);
         Assert.Empty(new IntegrityService(f.C).Run().Where(i => i.Level == "Lỗi"));
     }
+
+    // ---- Lỗi 8: xóa hẳn (bản Quản trị) một phiếu đã hủy bằng phiếu đảo – phiếu đảo ở lại, tồn bị trừ hai lần ----
+    [Fact]
+    public void DeleteDoc_WithReversal_RemovesThePair()
+    {
+        using var f = new Fixture();
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK1", new[] { ("VAI", 100m) }));
+        var nk2 = f.Stock.CreateDraft("IN", "NK2", new[] { ("VAI", 50m) }); f.Stock.Confirm(nk2);
+        f.Stock.Reverse(nk2, "Nhập nhầm", "HUY1");
+        Assert.Equal(100m, f.Stock.OnHand("VAI"));
+        new DeleteService(f.C).DeleteDoc(nk2, "dọn dữ liệu chạy thử");
+        Assert.Equal(100m, f.Stock.OnHand("VAI"));                                                  // bỏ cả cặp phiếu gốc + phiếu đảo
+        Assert.Empty(new IntegrityService(f.C).Run().Where(i => i.Level == "Lỗi"));
+    }
+
+    // ---- Lỗi 9: hủy phiếu kiểm kê nháp ghi nhật ký không có số phiếu (đọc số phiếu sau khi đã xóa) ----
+    [Fact]
+    public void DeleteCountDraft_LogsDocNo()
+    {
+        using var f = new Fixture();
+        var cnt = new StockCountService(f.C, f.Stock);
+        cnt.DeleteDraft(cnt.Create("KK1", new[] { ("VAI", 5m) }, "đếm", f.Cust), "lập nhầm");
+        Assert.Equal("KK1", Db.Scalar(f.C, "SELECT ref_text FROM audit_log WHERE action='Hủy phiếu nháp' ORDER BY id DESC LIMIT 1") as string);
+    }
 }

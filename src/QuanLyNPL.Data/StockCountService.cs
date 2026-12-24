@@ -37,9 +37,10 @@ public sealed class StockCountService(SqliteConnection c, StockService stock)
         using var tx = Db.Begin(c);
         var st = Db.Scalar(c, "SELECT status FROM stock_count WHERE id=$i", tx, ("$i", countId)) as string ?? throw new BusinessException("Phiếu kiểm kê không tồn tại.");
         if (st != "DRAFT") throw new BusinessException("Phiếu kiểm kê đã chốt, không xóa.");
+        var no = Db.Scalar(c, "SELECT doc_no FROM stock_count WHERE id=$i", tx, ("$i", countId)) as string;   // đọc trước khi xóa để nhật ký có số phiếu
         Db.Exec(c, "DELETE FROM stock_count_line WHERE count_id=$i", tx, ("$i", countId));
         Db.Exec(c, "DELETE FROM stock_count WHERE id=$i", tx, ("$i", countId));
-        AuditLog.Write(c, "stock_count", "Hủy phiếu nháp", (string?)Db.Scalar(c, "SELECT doc_no FROM stock_count WHERE id=$i", tx, ("$i", countId)), reason: reason, entityId: countId, tx: tx);
+        AuditLog.Write(c, "stock_count", "Hủy phiếu nháp", no, reason: reason, entityId: countId, tx: tx);
         tx.Commit();
     }
 

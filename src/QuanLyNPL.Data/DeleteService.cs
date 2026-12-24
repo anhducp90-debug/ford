@@ -347,6 +347,8 @@ public sealed class DeleteService(SqliteConnection c)
         var docs = new List<long> { docId };
         var transfer = Db.Query(c, "SELECT id, out_doc_id, in_doc_id FROM material_transfer WHERE out_doc_id=$i OR in_doc_id=$i", r => (id: r.GetInt64(0), o: r.GetInt64(1), i: r.GetInt64(2)), null, ("$i", docId)).SingleOrDefault();
         if (transfer != default) docs = new() { transfer.o, transfer.i };
+        // Phiếu đã hủy bằng phiếu đảo: xóa cả cặp (chỉ xóa phiếu gốc thì giao dịch đảo ở lại, tồn bị trừ hai lần)
+        docs.AddRange(Db.Query(c, $"SELECT cancelled_by FROM stock_doc WHERE id IN ({string.Join(",", docs)}) AND cancelled_by IS NOT NULL", r => r.GetInt64(0)).Where(x => !docs.Contains(x)).ToList());
         var refs = Db.Query(c, $"SELECT doc_no FROM stock_doc WHERE ref_doc_id IN ({string.Join(",", docs)}) AND id NOT IN ({string.Join(",", docs)})", r => r.GetString(0));
         if (refs.Count > 0) throw InUse($"phiếu {d.no}", new[] { $"phiếu {string.Join(", ", refs)} gắn với phiếu này" });
         var neg = NegativeAfterRemoving(docs);
