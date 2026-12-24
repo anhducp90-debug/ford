@@ -978,6 +978,14 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
 x.Pin.IdleMinutes = 1; w.ResetIdle();
 Expect(!w.IsLocked, "đang mở khóa");
 foreach (var o in LockAudit(w)) errors.Add("SAI: " + o);
+// Máy kho để phần mềm chạy qua đêm: sang ngày mới tự sao lưu (trước chỉ sao lưu khi mở phần mềm)
+{
+    var tomorrow = DateTime.Now.AddDays(1);
+    var f = Path.Combine(x.BackupDir, $"TuDong_{tomorrow:yyyy-MM-dd}.db");
+    Expect(!x.DailyBackup(DateTime.Now) && x.DailyBackup(tomorrow) && File.Exists(f) && !x.DailyBackup(tomorrow.AddMinutes(5)),
+        "chạy qua đêm: sang ngày mới tự sao lưu một lần (TuDong_<ngày mới>)");
+    File.Delete(f);
+}
 
 var logDir = Path.Combine(dataDir, "logs");
 if (Directory.Exists(logDir)) foreach (var f in Directory.GetFiles(logDir)) errors.Add(File.ReadAllText(f));

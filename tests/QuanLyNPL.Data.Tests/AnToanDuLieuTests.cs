@@ -217,6 +217,29 @@ public class AnToanDuLieuTests : IDisposable
         Assert.True(pin.VerifyManager("9999"));
     }
 
+    [Fact]
+    public void NhapSaiPin_TatMoLaiPhanMem_VanDangKhoa()
+    {
+        using var f = new Fixture();
+        var now = new DateTime(2026, 1, 1, 8, 0, 0);
+        var p = new PinService(f.C) { Now = () => now };
+        p.SetPin("1234");
+        for (var i = 0; i < 5; i++) Assert.False(p.Verify("0000"));
+        Assert.Equal(30, p.BlockedSeconds);
+        var restarted = new PinService(f.C) { Now = () => now };   // tắt phần mềm mở lại: không được xóa bộ đếm (thử PIN không giới hạn)
+        Assert.Equal(30, restarted.BlockedSeconds);
+        now = now.AddSeconds(31);
+        for (var i = 0; i < 5; i++) Assert.False(restarted.Verify("0000"));
+        Assert.Equal(60, new PinService(f.C) { Now = () => now }.BlockedSeconds);   // lần 10: tăng dần như cũ
+        now = now.AddSeconds(61);
+        Assert.True(new PinService(f.C) { Now = () => now }.Verify("1234"));
+        Assert.Equal(0, new PinService(f.C) { Now = () => now }.BlockedSeconds);
+        // đồng hồ máy bị chỉnh lùi: không khóa quá 15 phút
+        for (var i = 0; i < 5; i++) Assert.False(p.Verify("0000"));
+        now = now.AddDays(-2);
+        Assert.InRange(new PinService(f.C) { Now = () => now }.BlockedSeconds, 0, 900);
+    }
+
     // ---------- Nhật ký: ghi đúng tên thiết lập đã đổi ----------
 
     [Fact]

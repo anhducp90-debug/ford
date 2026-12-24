@@ -274,7 +274,11 @@ public sealed class MainWindow : Window
             var hits = App.X.Q.Search(t);
             if (hits.Count == 1) Ui.Try(() => SearchScreen.Go(hits[0])); else Open("Tra cứu nhanh", new SearchScreen(t));
         };
-        _timer.Tick += (_, _) => { if (!_lockLayer.IsVisible && _autoLock.Tick()) ShowLock(); };
+        _timer.Tick += (_, _) =>
+        {
+            if (!_lockLayer.IsVisible && _autoLock.Tick()) ShowLock();
+            try { App.X.DailyBackup(); } catch (Exception ex) { Log.Error("DailyBackup", ex); }   // chạy qua đêm: sang ngày mới tự sao lưu
+        };
         _timer.Start();
 
         Status("Sẵn sàng.", "muted");
