@@ -477,6 +477,10 @@ Pick(Place("MAY2"), "MAY2");
 Ok(CellBox("QUAN", "L").Text == "30" && string.IsNullOrWhiteSpace(CellBox("QUAN", "S").Text), "chọn tổ may 2: lưới tự điền đúng 30 quần L vừa thu hồi");
 Click("Cấp ngay");
 Ok(CellRemain(o3.Id, IssueScopes.SanXuat, "QUAN", "L") == 0 && x.Q.Docs("OUT", o3.Id).Any(d => d.IssuePlace == "Tổ may 2" && d.Status == "CONFIRMED"), "cấp lại 30 quần L cho tổ may 2 (qua kho, không chuyển thẳng)");
+w.Open(ReturnScreen.ScreenTitle, new ReturnScreen(o3.Id, docId: rec.Id)); Pump();
+Click("Hủy phiếu đã xác nhận…"); actions--;
+Ok(x.Q.Docs(null, o3.Id).First(d => d.Id == rec.Id).CancelledBy is null && ((Dialog.LastMessage ?? "") + w.StatusText).Contains("đã được cấp lại"),
+   "thủ kho bấm hủy phiếu thu hồi sau khi đã cấp lại cho tổ may 2: bị chặn, báo rõ phải hủy phiếu cấp lại trước");
 OrderScreen.OpenDetail(o3.Id); Pump(); actions++; Shot("t_chi_tiet_don_sau_thu_hoi");
 Click("Đã cấp Sản xuất"); actions--;
 ShotAt(All<Button>().Last(b => (b.Content as string) == "Đã xuất"), "t_chi_tiet_don_tien_do_o");
