@@ -445,7 +445,7 @@ public class AuditAndHistoryTests
         var p = new PlaceService(f.C); var ncc = p.Add("NCC", "Nhà cung cấp", PlaceKind.Xuat); var kho = p.Add("KHO", "Kho", PlaceKind.CaHai);
         var d = f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 10m) }, note: "HĐ 01"); p.SetDocPlaces(d, ncc, kho); f.Stock.Confirm(d);
         var row = new ReportService(f.C, f.Orders, f.Stock).TransactionHistory(new ReportFilter()).Rows.Single();
-        Assert.Equal(new object?[] { "Nhập", "KH1", "VAI", 10m, "", "", "Nhà cung cấp", "Kho", "HĐ 01" }, row.Skip(2).ToArray());
+        Assert.Equal(new object?[] { "Nhập", "KH1", "VAI", 10m, "m", "", "", "Nhà cung cấp", "Kho", "HĐ 01" }, row.Skip(2).ToArray());
     }
 
     [Fact]

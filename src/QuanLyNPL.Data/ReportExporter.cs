@@ -18,30 +18,62 @@ public static class ReportExporter
     // ---------- Mẫu báo cáo đầy đủ: đơn vị, bộ phận, ngày lập, tên báo cáo, phạm vi, STT, dòng Cộng, chữ ký ----------
     public static IReadOnlyList<string> DefaultSigners => Signatures.Report;
 
-    /// <summary>Cột cộng được: toàn số, không phải tỷ lệ % / số thứ tự.</summary>
     /// <summary>
-    /// Cột cộng được (giống dòng tổng trên màn hình): toàn số; không cộng tỷ lệ %, cột tồn lũy kế "Tồn", cột "tối đa", số thứ tự thùng.
-    /// Bảng có cột ĐVT với nhiều đơn vị khác nhau thì không cộng (không cộng lẫn m / cái / cuộn).
+    /// Cột cộng được (màn hình và tệp xuất dùng chung): toàn số; không cộng tỷ lệ %, cột tồn lũy kế "Tồn", cột "tối đa", số ngày, số thứ tự thùng.
+    /// Các dòng lẫn nhiều giá trị ở cột khóa (ĐVT, hoặc <see cref="ReportTable.TotalKeys"/>) thì không cộng.
     /// </summary>
     internal static bool[] Summable(ReportTable t)
     {
         if (MixedUnits(t)) return t.Headers.Select(_ => false).ToArray();
         var data = DataRows(t).ToList();
-        return t.Headers.Select((h, i) => !h.Contains('%') && h != "Tồn" && !h.Contains("tối đa", StringComparison.OrdinalIgnoreCase) && !h.StartsWith("Số thứ tự") && h != "Số"
-            && data.Any(r => i < r.Length && r[i] is decimal) && data.All(r => i >= r.Length || r[i] is decimal or null)).ToArray();
+        return t.Headers.Select((h, i) => !h.Contains('%') && h != "Tồn" && !h.Contains("tối đa", StringComparison.OrdinalIgnoreCase) && !h.Contains("ngày", StringComparison.OrdinalIgnoreCase)
+            && !h.StartsWith("Số thứ tự") && h != "Số"
+            && data.Any(r => i < r.Length && IsNum(r[i])) && data.All(r => i >= r.Length || r[i] is null || IsNum(r[i]))).ToArray();
     }
+    static bool IsNum(object? v) => v is decimal or int or long or double;
+    static decimal Dec(object? v) => v switch { decimal d => d, int n => n, long n => n, double d => (decimal)d, _ => 0m };
     /// <summary>Dòng dữ liệu (bỏ dòng tổng hợp sẵn của báo cáo: "Cộng…", "Tồn đầu kỳ").</summary>
     static IEnumerable<object?[]> DataRows(ReportTable t) => t.Rows.Where(r => !IsSummaryRow(r));
     static bool IsSummaryRow(object?[] r) => r.Any(x => x is string s && (s.StartsWith("Cộng", StringComparison.Ordinal) || s == "Tồn đầu kỳ"));
-    internal static bool MixedUnits(ReportTable t)
+    static IEnumerable<string> Keys(ReportTable t) => t.TotalKeys ?? new[] { "ĐVT" };
+    /// <summary>Cột khóa đầu tiên có nhiều giá trị khác nhau (null = cộng được).</summary>
+    static (string Key, int Count)? Mixed(ReportTable t)
     {
-        var u = t.Headers.ToList().IndexOf("ĐVT");
-        return u >= 0 && DataRows(t).Select(r => u < r.Length ? r[u] as string : null).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().Count() > 1;
+        foreach (var k in Keys(t))
+        {
+            var u = t.Headers.ToList().IndexOf(k);
+            if (u < 0) continue;
+            var n = DataRows(t).Select(r => u < r.Length ? r[u] as string : null).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().Count();
+            if (n > 1) return (k, n);
+        }
+        return null;
     }
-    static string MixedNote => "Không có dòng Cộng: báo cáo gồm nhiều đơn vị tính (m, cái, cuộn…) – lọc theo ĐVT hoặc một mã NPL để có tổng.";
+    internal static bool MixedUnits(ReportTable t) => Mixed(t) is not null;
+    static string MixedNote(ReportTable t) => Mixed(t) is not (string k, _) || k == "ĐVT"
+        ? "Không có dòng Cộng: báo cáo gồm nhiều đơn vị tính (m, cái, cuộn…) – lọc theo ĐVT hoặc một mã NPL để có tổng."
+        : $"Không có dòng Cộng: các dòng gồm nhiều {k} khác nhau – lọc cột {k} để có tổng.";
+
+    /// <summary>
+    /// Dòng tổng dưới bảng trên màn hình – cùng quy tắc với dòng Cộng của tệp xuất. Trả về "" khi không có gì để cộng.
+    /// </summary>
+    public static string TotalText(ReportTable t)
+    {
+        var data = DataRows(t).ToList();
+        var sum = Summable(t);
+        var mixed = Mixed(t);
+        if (data.Count < 2) return "";
+        if (mixed is (string k, int n))
+            return k == "ĐVT" ? $"Tổng: các dòng đang hiện có {n} ĐVT khác nhau – lọc cột ĐVT (hoặc một mã NPL) để xem tổng."
+                              : $"Tổng: các dòng đang hiện gồm {n} {k} khác nhau – lọc cột {k} để xem tổng.";
+        if (!sum.Any(x => x)) return "";
+        var u = t.Headers.ToList().IndexOf("ĐVT");
+        var unit = u < 0 ? null : data.Select(r => u < r.Length ? r[u] as string : null).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        return $"Tổng {data.Count} dòng đang hiện{(unit is null ? "" : $" ({unit})")} – " +
+            string.Join(" · ", t.Headers.Select((h, i) => (h, i)).Where(x => sum[x.i]).Select(x => $"{x.h}: {AuditLog.N(Sum(t, x.i))}"));
+    }
 
     static string Text(object? v) => v switch { decimal d => AuditLog.N(d), double db => AuditLog.N((decimal)db), DateTime dt => dt.ToString("dd/MM/yyyy"), _ => v?.ToString() ?? "" };
-    static decimal Sum(ReportTable t, int i) => DataRows(t).Sum(r => i < r.Length && r[i] is decimal d ? d : 0);
+    static decimal Sum(ReportTable t, int i) => DataRows(t).Sum(r => i < r.Length ? Dec(r[i]) : 0);
     static string Created(DateTime now) => $"Ngày lập: {now:dd/MM/yyyy HH:mm}";
     static string SignDate(DateTime now) => $"......., ngày {now:dd} tháng {now:MM} năm {now:yyyy}";
 
@@ -116,7 +148,7 @@ public static class ReportExporter
                     }
                 });
                 if (t.Rows.Count == 0) body.Item().PaddingTop(6).AlignCenter().Text("Không có dữ liệu trong phạm vi đã chọn.").Italic();
-                else if (MixedUnits(t)) body.Item().PaddingTop(4).Text(MixedNote).Italic().FontSize(8.5f);
+                else if (MixedUnits(t)) body.Item().PaddingTop(4).Text(MixedNote(t)).Italic().FontSize(8.5f);
                 body.Item().PaddingTop(16).ShowEntire().Column(sg =>
                 {
                     sg.Item().AlignRight().PaddingRight(20).Text(SignDate(now)).Italic();
@@ -182,6 +214,8 @@ public static class ReportExporter
                 switch (row[i])
                 {
                     case decimal d: cell.SetValue(d); cell.Style.NumberFormat.Format = d == Math.Floor(d) ? "#,##0" : "#,##0.####"; break;
+                    case int or long: cell.SetValue(Dec(row[i])); cell.Style.NumberFormat.Format = "#,##0"; break;   // số đếm: vẫn là số, Excel cộng được
+                    case double db: cell.SetValue(db); cell.Style.NumberFormat.Format = "#,##0.####"; break;
                     case DateTime dt: cell.SetValue(dt); cell.Style.DateFormat.Format = "dd/MM/yyyy"; break;
                     case null: break;
                     default: cell.SetValue(row[i]!.ToString()); break;
@@ -206,7 +240,7 @@ public static class ReportExporter
         var tbl = ws.Range(head, 1, r, cols);
         tbl.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin).Border.SetInsideBorder(XLBorderStyleValues.Thin);
         if (t.Rows.Count == 0) { r++; ws.Cell(r, 1).SetValue("Không có dữ liệu trong phạm vi đã chọn.").Style.Font.SetItalic(); }
-        else if (MixedUnits(t)) { r++; ws.Cell(r, 1).SetValue(MixedNote).Style.Font.SetItalic(); }
+        else if (MixedUnits(t)) { r++; ws.Cell(r, 1).SetValue(MixedNote(t)).Style.Font.SetItalic(); }
         ws.Columns(2, cols).AdjustToContents(head + 1, Math.Max(head + 1, lastData + 1)); ws.Column(1).Width = 6;   // chỉ theo bảng (không theo dòng tên đơn vị)
         foreach (var c in ws.Columns(2, cols)) { var hw = c.Cell(head).GetString().Split(' ').Max(w => w.Length) + 2; if (c.Width < hw) c.Width = hw; if (c.Width > 45) c.Width = 45; }
         ws.Row(head).Height = 15 * Math.Max(1, ws.Columns(1, cols).Max(c => (int)Math.Ceiling(c.Cell(head).GetString().Length / Math.Max(1, c.Width - 1))));   // đủ dòng cho tiêu đề cột xuống dòng

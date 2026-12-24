@@ -44,11 +44,13 @@ public sealed partial class ReportService
                 r => (at: Db.Date(r.GetString(0)), row: new object?[]
                 {
                     Db.Date(r.GetString(0)).ToString("dd/MM/yyyy"), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
-                    r.GetString(6) == StockService.OpeningKind ? "Tồn đầu kỳ" : r.GetString(5).Length > 0 ? r.GetString(5) : "Nhập kho",
+                    r.GetString(6) == StockService.OpeningKind ? OpeningText : r.GetString(5).Length > 0 ? r.GetString(5) : "Nhập kho",
                     r.GetString(7), r.GetString(8), r.GetString(9), Db.D(r.GetString(10)), DocStatus(r.GetString(11), r.GetInt64(12) == 1)
                 }), null, ("$k", f.CustomerId), ("$m", f.MaterialCode), ("$s", f.SupplierId), ("$g", f.Group))
             .Where(x => x.at >= from && x.at < toEx).Select(x => x.row).ToList();
-        return new("Báo cáo nhập kho", Describe(f), new[] { "Ngày CT", "Số phiếu", "Khách hàng", "Bên giao", "Bên nhận", "Lý do nhập", "Mã NPL", "Tên", "ĐVT", "SL thực nhập", "Trạng thái" }, rows);
+        // Không cộng lẫn phiếu nháp / đã hủy vào số đã nhập: dòng Cộng chỉ có khi lọc một trạng thái (và một ĐVT)
+        return new ReportTable("Báo cáo nhập kho", Describe(f), new[] { "Ngày CT", "Số phiếu", "Khách hàng", "Bên giao", "Bên nhận", "Lý do nhập", "Mã NPL", "Tên", "ĐVT", "SL thực nhập", "Trạng thái" }, rows)
+            with { TotalKeys = new[] { "ĐVT", "Trạng thái" } };
     }
 
     /// <summary>
@@ -79,8 +81,8 @@ public sealed partial class ReportService
                     });
                 }, null, ("$rev", StockService.ReversalKind), ("$k", f.CustomerId), ("$m", f.MaterialCode), ("$o", f.OrderId), ("$g", f.Group))
             .Where(x => x.at >= from && x.at < toEx).Select(x => x.row).ToList();
-        return new("Báo cáo xuất kho", Describe(f), new[] { "Ngày CT", "Số phiếu", "Loại xuất", "Đơn hàng", "Mã hàng", "Nơi nhận", "Mã NPL", "Tên", "Nhóm", "ĐVT",
-            "Đề xuất theo định mức", "Thực xuất", "Vượt đề xuất", "Trạng thái" }, rows);
+        return new ReportTable("Báo cáo xuất kho", Describe(f), new[] { "Ngày CT", "Số phiếu", "Loại xuất", "Đơn hàng", "Mã hàng", "Nơi nhận", "Mã NPL", "Tên", "Nhóm", "ĐVT",
+            "Đề xuất theo định mức", "Thực xuất", "Vượt đề xuất", "Trạng thái" }, rows) with { TotalKeys = new[] { "ĐVT", "Trạng thái" } };
     }
 
     /// <summary>Tồn theo nhóm NPL (tách theo ĐVT – không cộng lẫn m / cái / cuộn).</summary>

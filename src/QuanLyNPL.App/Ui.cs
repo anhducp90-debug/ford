@@ -42,7 +42,7 @@ public static class Ui
     public static string DT(DateTime d) => d.ToString("dd/MM/yyyy HH:mm");
     public static string Cell(object? v) => v switch
     {
-        null => "", decimal d => N(d), DateTime t => D(t), bool b => b ? "Có" : "", _ => v.ToString() ?? ""
+        null => "", decimal d => N(d), int n => N(n), long n => N(n), DateTime t => D(t), bool b => b ? "Có" : "", _ => v.ToString() ?? ""
     };
 
     /// <summary>Đọc số kiểu Việt Nam, khớp cách hiển thị: "1,5", "1.5", "1.234,5", "1.000" (= 1000). Xem Num.TryDec.</summary>
@@ -419,7 +419,7 @@ public static class Ui
     public static Control Table(ReportTable t, Action<object?[]?>? onSelect = null, double maxHeight = 460)
     {
         var numeric = new HashSet<int>();
-        for (var i = 0; i < t.Headers.Count; i++) if (t.Rows.Count > 0 && t.Rows.All(r => r[i] is decimal or null) && t.Rows.Any(r => r[i] is decimal)) numeric.Add(i);
+        for (var i = 0; i < t.Headers.Count; i++) if (t.Rows.Count > 0 && t.Rows.All(r => r[i] is decimal or int or long or null) && t.Rows.Any(r => r[i] is decimal or int or long)) numeric.Add(i);   // số đếm (int) cũng là cột số: căn phải, lọc khoảng
         return Table(t.Headers, t.Rows.Select(r => new GridRow(r.Select(Cell).ToArray(), r)), numeric, maxHeight,
             onSelect is null ? null : o => onSelect(o as object?[]), key: "r|" + t.Title + "|" + string.Join("|", t.Headers),
             export: vis => { var ft = t; return ft with { Filters = ft.Filters.Concat(vis.Count == t.Rows.Count ? Array.Empty<string>() : new[] { $"Đang lọc: {vis.Count}/{t.Rows.Count} dòng" }).ToList(),
