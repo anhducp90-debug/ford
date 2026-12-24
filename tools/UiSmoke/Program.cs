@@ -1553,7 +1553,7 @@ void Crawl(string edition)
 // thông báo cho người dùng phải là tiếng Việt dễ hiểu (không lộ thông báo kỹ thuật). Nút không phản hồi gì ghi ra bam_nut.txt để xem tay.
 void ClickCrawl(string edition)
 {
-    var bad = new List<string>(); var silent = new List<string>(); var clicks = 0; var logAt = logErrors.Count;
+    var bad = new List<string>(); var silent = new List<string>(); var clicks = 0; var logAt = logErrors.Count; var locks = 0;
     string[] skip = { "Khóa", "Phục hồi", "Dọn", "PIN", "Xóa", "Ngừng", "Đóng đơn", "Mở tệp", "Mở thư mục", "Thoát", "Mở lại màn hình", "Cài", "Chọn", "Nhập từ Excel", "Nhập Excel", "Đổi thư mục", "Sao lưu ra" };
     var tech = new System.Text.RegularExpressions.Regex(@"Lỗi không mong muốn|Exception|Object reference|Sequence contains|SQLite|constraint|Value cannot|Input string|Index was|null\b|NaN|∞", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     static string Lbl(Button b) => (b.Content as string ?? (b.Content as TextBlock)?.Text ?? "").Trim();
@@ -1564,7 +1564,7 @@ void ClickCrawl(string edition)
         for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++)
         {
             var title = MainWindow.Modules[m].Items[i].Title;
-            void Open() { if (w.ModalOpen) w.CloseModal(); w.Navigate(m, i); Pump(); }
+            void Open() { if (w.ModalOpen) w.CloseModal(); if (w.IsLocked) { locks++; w.TryUnlock("1234"); } w.Navigate(m, i); Pump(); }
             try { Open(); } catch (Exception ex) { bad.Add($"{title}: mở màn văng {ex.GetType().Name} {ex.Message}"); continue; }
             // phím tắt trên mọi màn: F5 tải lại, Ctrl+E xuất Excel, Ctrl+P in – không văng lỗi, không ghi nhật ký lỗi
             foreach (var (key, mods, kn) in new[] { (Avalonia.Input.Key.F5, Avalonia.Input.KeyModifiers.None, "F5"), (Avalonia.Input.Key.E, Avalonia.Input.KeyModifiers.Control, "Ctrl+E"), (Avalonia.Input.Key.P, Avalonia.Input.KeyModifiers.Control, "Ctrl+P") })
@@ -1600,7 +1600,9 @@ void ClickCrawl(string edition)
         }
     if (w.ModalOpen) w.CloseModal();
     File.AppendAllLines(Path.Combine(outDir, "bam_nut.txt"), silent.Select(s => "không phản hồi: " + s));
-    Console.WriteLine($"BẤM NÚT bản {edition}: {clicks} lần bấm, {silent.Count} nút không thấy phản hồi (xem bam_nut.txt)");
+    Console.WriteLine($"BẤM NÚT bản {edition}: {clicks} lần bấm, {silent.Count} nút không thấy phản hồi (xem bam_nut.txt), tự khóa giữa chừng {locks} lần");
+    // độ phủ: máy tự khóa (khung làm việc bị tắt) hoặc màn không dựng được thì bước này bấm được rất ít mà vẫn "đạt" → coi là lỗi
+    Expect(clicks >= 80, $"bấm mọi nút bản {edition}: đủ độ phủ ({clicks} lần bấm, cần ≥ 80)");
     // nút "…" mở hộp chọn tệp (kiểm thử: hủy chọn), lọc / về hôm nay khi không đổi điều kiện: không phản hồi là đúng; nút khác bấm phải thấy kết quả hoặc lời báo
     var mute = silent.Where(s => !s.EndsWith("…\"") && !s.EndsWith("\"Lọc\"") && !s.EndsWith("\"Hôm nay\"")).ToList();
     Expect(mute.Count == 0, $"bấm mọi nút bản {edition}: nút nào cũng có phản hồi (kết quả hoặc lời báo)" + (mute.Count > 0 ? ":\n  " + string.Join("\n  ", mute) : ""));
