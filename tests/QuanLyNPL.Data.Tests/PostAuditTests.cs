@@ -176,3 +176,24 @@ public class PostAuditTests
         Assert.Contains(rep.Filters, x => x.StartsWith("Hao hụt thực tế theo nơi nhận") && x.Contains("Tổ C1") && x.Contains("VAI 2 m"));
     }
 }
+
+/// <summary>Đề xuất 8: không mở 2 phần mềm cùng lúc trên một dữ liệu.</summary>
+public class InstanceLockTests
+{
+    [Fact]
+    public void SecondInstance_OnSameDataDir_IsRefused_UntilFirstCloses()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gs_lock_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var first = InstanceLock.TryAcquire(dir);
+            Assert.NotNull(first);
+            Assert.Null(InstanceLock.TryAcquire(dir));
+            using (var other = InstanceLock.TryAcquire(dir + "_khac")) Assert.NotNull(other);   // thư mục dữ liệu khác: được
+            first!.Dispose();
+            using var again = InstanceLock.TryAcquire(dir);
+            Assert.NotNull(again);
+        }
+        finally { try { Directory.Delete(dir, true); Directory.Delete(dir + "_khac", true); } catch { } }
+    }
+}

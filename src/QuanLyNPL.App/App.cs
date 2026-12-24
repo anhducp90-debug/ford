@@ -45,6 +45,17 @@ public sealed class App : Application
             {
                 Edition.Apply();
                 var dir = Ctx.DefaultDataDir();
+                // một dữ liệu chỉ mở ở một cửa sổ (mở 2 cửa sổ cùng lúc ghi chồng nhau dễ lệch số liệu)
+                if ((_instance = QuanLyNPL.Data.InstanceLock.TryAcquire(dir)) is null)
+                {
+                    desktop.MainWindow = new Window
+                    {
+                        Title = "GarmentStock", Width = 560, Height = 200, WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                        Content = new TextBlock { Text = QuanLyNPL.Data.InstanceLock.Message, Margin = new Thickness(24), TextWrapping = Avalonia.Media.TextWrapping.Wrap }
+                    };
+                    base.OnFrameworkInitializationCompleted();
+                    return;
+                }
                 if (!Ctx.EncryptData) Start(desktop, dir, null);
                 else
                     try { Start(desktop, dir, QuanLyNPL.Data.DataVault.Prepare(dir, QuanLyNPL.Data.MachineIdentity.Current)); }
@@ -57,6 +68,8 @@ public sealed class App : Application
         }
         base.OnFrameworkInitializationCompleted();
     }
+
+    static QuanLyNPL.Data.InstanceLock? _instance;   // giữ suốt phiên làm việc
 
     static void Start(IClassicDesktopStyleApplicationLifetime desktop, string dir, QuanLyNPL.Data.DataVault? vault, bool show = false)
     {

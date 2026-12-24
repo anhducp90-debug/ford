@@ -960,3 +960,19 @@ Chủ dự án yêu cầu audit bằng nhiều tác nhân (chạy thử, logic &
 - **An toàn**: màn khóa PIN chặn Tab / hộp thoại phía sau; đếm nhập sai PIN lưu trong dữ liệu; đổi PIN trong một giao dịch; nhập Excel (mã hàng một file, NPL) cả tệp trong một giao dịch; tệp sai / rỗng / .csv báo lỗi tiếng Việt; số "1,234.5" / "1.234,5" đọc theo dấu đứng sau cùng là thập phân, sai nhóm nghìn thì từ chối; tệp khóa hỏng cho mở bằng mã khôi phục; phục hồi xong tự kiểm tra lại; bản sao lưu là một tệp độc lập (không để .tmp-wal/.tmp-shm); **chạy qua đêm tự sao lưu ngày mới** (trước chỉ sao lưu khi mở); nhật ký ghi đúng tên thiết lập.
 - **Giao diện**: phiếu thu hồi nháp giữ số "Thực trả" riêng từng phiếu; Ctrl+S ở phiếu cấp không bấm nhầm "Lưu nơi xuất/nhận"; cửa sổ 1024×700 không chồng thanh trên, dải quy trình đủ 5 bước; nút "Điền…" luôn báo kết quả; Nhập TP cột "Cộng (chiếc)" + dòng Tổng sản phẩm.
 - **Kiểm thử thêm**: mô phỏng ngẫu nhiên 17 loại thao tác đối chiếu chéo (`ReconcileSimTests`), bấm mọi nút mọi màn, khóa PIN, kịch bản xưởng thật T1–T7 trong UiTrial, AuditRun 142 mục.
+
+## 71. Chốt sau audit: 3 xác nhận + 8 đề xuất (24/12/2026)
+
+Chủ dự án: "1. Đúng 2. Sắp hết chỉ cảnh báo với NPL đang được sử dụng trong BOM của đơn hàng đang active. 3. Đúng. Các đề xuất: 1. Đây là quyết toán theo tổ khi đóng đơn 2. Phải giữ cho phiếu nháp. 3. Đúng 4, 5 6 7 8 làm như đề xuất".
+
+- Giữ: chạy qua đêm tự sao lưu ngày mới; dòng "Tổng sản phẩm" ở Nhập thành phẩm.
+- **Sắp hết / Hết hàng** (`ReportService.InUseMaterials`): chỉ cảnh báo NPL có trong BOM (bản chụp) của đơn đang mở – ô Tổng quan, báo cáo Hàng sắp hết, cột Mức tồn ở Tồn hiện tại, Tồn theo nhóm. Mã khác có ngưỡng thì ghi "Bình thường".
+- **Quyết toán theo tổ khi đóng đơn**: báo cáo Quyết toán NPL (màn Quyết toán & đóng đơn) thêm cột "Định mức × TP đã nộp" và "Hao hụt thực tế" = đã nhận (kể cả cấp thêm ngoài ĐM) − trả − định mức × thành phẩm nơi đó đã nộp (`IssueService.FinishedGoodsNorm`; BOM theo bộ tính theo số bộ đồng bộ đã nộp); dòng tóm tắt theo nơi nhận kèm %. Nơi không nộp thành phẩm (tổ cắt) để trống.
+- **Phiếu nháp giữ hàng** (R2): xác nhận phiếu xuất / cấp / chuyển khách trừ phần phiếu xuất nháp của **đơn khác** (hoặc không theo đơn) **lập trước** nó đang giữ (`StockService.ReservedForOthers` + `DraftHolders`); thiếu thì báo rõ phiếu nào đang giữ. Phiếu nháp cùng đơn không chặn nhau; phiếu lập sau không chặn phiếu lập trước.
+- **NPL không đơn mở nào cần**: Tồn hiện tại thêm "Đơn mở còn cần" (Σ nhu cầu − đã cấp của đơn đang mở) và "Dư so với đơn mở" (để trống khi đơn liên quan chưa đủ dữ liệu); Việc cần làm › Cần lưu ý mỗi khách một dòng "n mã NPL tồn vượt nhu cầu các đơn đang mở" → Xem tồn.
+- **Đơn thiếu NPL** vào Cần làm ngay khi thiếu NPL khâu Cắt hoặc còn ≤ 7 ngày đến hạn giao (ghi lý do trong tiêu đề).
+- **Điều chỉnh đơn**: cảnh báo khi số mới thấp hơn thành phẩm đã nhập (theo chủng loại × size) hoặc số bộ đã khai báo vào thùng / kiện.
+- **Thu hồi việc**: NPL đếm được (cuộn, cái…) điền sẵn làm tròn xuống.
+- **Việc định kỳ** (Cần lưu ý): chưa khóa sổ tháng trước (khi tháng đó có phát sinh); quá 30 ngày chưa kiểm kê (hoặc chưa kiểm kê lần nào, khi kho có hàng).
+- **Một dữ liệu, một cửa sổ** (`InstanceLock`, tệp `dang_mo.lock` trong thư mục dữ liệu): mở cửa sổ thứ hai thì báo "GarmentStock đang mở ở một cửa sổ khác" và không mở dữ liệu.
+- Test: `PostAuditTests` (10 bài, viết trước – mã cũ không đạt).
