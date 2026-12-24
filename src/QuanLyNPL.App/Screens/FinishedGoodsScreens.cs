@@ -126,7 +126,7 @@ static class Fg
         var dmap = type == "OUT" && App.X.Dlv.HasSchedule(orderId) ? App.X.Dlv.DocMap(orderId) : new();
         var cols = type == "IN"
             ? new (string, Func<FgDocRow, string>, bool)[] { ("Số phiếu", d => d.DocNo, false), ("Ngày", d => Ui.DT(d.CreatedAt), false), ("Nơi xuất", d => d.Place, false),
-                ("Số chiếc", d => Ui.N(d.Qty), true), ("Trạng thái", d => d.Cancelled ? "Đã hủy" : "Đã xác nhận", false), ("Đã in (lần)", d => PrintLog.Count(App.X.C, "TP", d.Id) is int k && k > 0 ? k.ToString() : "", true), ("Ghi chú / lý do hủy", d => d.CancelReason ?? d.Note ?? "", false) }
+                ("Số chiếc", d => Ui.N(d.Qty), true), ("Trạng thái", d => d.Cancelled ? "Đã hủy" : "Đã xác nhận", false), ("Đã in (lần)", d => PrintLog.Count(App.X.C, "TP", d.Id) is int k && k > 0 ? k.ToString() : "", true), ("Lý do / ghi chú", d => d.CancelReason ?? d.Reason ?? d.Note ?? "", false) }
             : new (string, Func<FgDocRow, string>, bool)[] { ("Số phiếu", d => d.DocNo, false), ("Ngày", d => Ui.DT(d.CreatedAt), false), ("Nơi nhận", d => d.Place, false), ("Số thùng / kiện", d => Ui.N(d.Packs), true),
                 ("Bộ xuất lẻ", d => d.Qty == 0 ? "" : Ui.N(d.Qty), true), ("Đợt giao", d => d.Cancelled ? "" : string.Join(", ", dmap.GetValueOrDefault(d.Id)?.Select(p => $"Đợt {p.No}") ?? Array.Empty<string>()), false),
                 ("Trạng thái", d => d.Cancelled ? "Đã hủy" : "Đã xác nhận", false), ("Đã in (lần)", d => PrintLog.Count(App.X.C, "TP", d.Id) is int k && k > 0 ? k.ToString() : "", true),
@@ -315,7 +315,9 @@ public sealed class FgReceiptScreen : Screen
                         rid = Fg.S.Receive(o, placeArg, lines, _no, _note, r);
                     }
                     var rno = _no;
-                    _q.Clear(); _no = ""; _note = ""; Reload();
+                    _q.Clear(); _no = ""; _note = "";
+                    if (!lite && !otherSrc && Fg.S.ReceiptCells(o, placeArg).All(c => c.Remaining <= 0)) _place = null;   // nơi này đã nộp đủ → chuyển sang nơi còn phải nộp
+                    Reload();
                     App.Main.StatusAction($"Đã nhập thành phẩm phiếu {rno}.", ("In phiếu vừa nhập", () => Fg.Pdf(Fg.S.Docs(o, "IN").First(d => d.Id == rid), FgVoucherPdf.Vi)));
                 }, primary: true));
         var form = Ui.Form($"Phiếu nhập thành phẩm · {_no}", "Đang lập", "muted", actions,

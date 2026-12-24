@@ -25,6 +25,7 @@ public static class FgVoucherPdf
         ["addr"] = ("Địa chỉ:", "Адрес:"),
         ["phone"] = ("Điện thoại:", "Телефон:"),
         ["reason"] = ("Lý do xuất lẻ:", "Причина отгрузки поштучно:"),
+        ["inreason"] = ("Lý do:", "Причина:"),
         ["stt"] = ("STT", "№ п/п"),
         ["kind"] = ("Loại", "Тара"),
         ["nums"] = ("Số thùng / kiện", "Номера мест"),
@@ -155,6 +156,14 @@ public static class FgVoucherPdf
         })).GeneratePdf(output);
     }
 
+    /// <summary>Dòng lý do trên phiếu: xuất lẻ bộ chưa đóng thùng (phiếu xuất); nhập vượt số NPL đã cấp / từ nguồn khác (phiếu nhập).</summary>
+    internal static (string Label, string Text)? ReasonLine(FgDocRow d, bool loose, string lang)
+    {
+        if (string.IsNullOrWhiteSpace(d.Reason) || (d.Type == "OUT" && !loose)) return null;
+        var k = d.Type == "OUT" ? "reason" : "inreason";
+        return (lang == Ru ? T[k].ru : T[k].vi, d.Reason);
+    }
+
     public static void Generate(SqliteConnection c, FinishedGoodsService fg, long docId, string lang, Stream output)
     {
         string L(string k) => lang == Ru ? T[k].ru : T[k].vi;
@@ -216,7 +225,7 @@ public static class FgVoucherPdf
                                 ? $"Партия {pl.No}" + (pl.Due is DateTime pd ? $" – {pd:dd.MM.yyyy}" : "") + (pl.Remainder ? " (остаток)" : "")
                                 : pl.Label)));
                     }
-                    if (looseL.Count > 0) Pair(L("reason"), d.Reason);
+                    if (ReasonLine(d, looseL.Count > 0, lang) is { } why) Pair(why.Label, why.Text);
                 });
                 IContainer Cell(TableDescriptor t) => t.Cell().Border(0.5f).BorderColor(Colors.Grey.Darken1).PaddingVertical(3).PaddingHorizontal(4).AlignMiddle();
                 void Head(TableCellDescriptor h, string x) => h.Cell().Background(Colors.Grey.Lighten3).Border(0.5f).BorderColor(Colors.Grey.Darken1).Padding(3).AlignCenter().AlignMiddle().Text(x).Bold().FontSize(9);

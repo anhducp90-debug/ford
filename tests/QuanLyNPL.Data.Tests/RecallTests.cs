@@ -47,6 +47,26 @@ public class RecallTests
         Assert.Contains("Thu hồi việc", Db.Scalar(f.C, "SELECT note FROM stock_doc WHERE id=$i", null, ("$i", doc)) as string);
     }
 
+    /// <summary>
+    /// Chạy thử 12/2026: phiếu thu hồi in ra là "PHIẾU NHẬP KHO (TRẢ NPL)", không có số sản phẩm thu hồi – gia công ký nhận
+    /// mà không thấy trả lại bao nhiêu sản phẩm, size nào. Phiếu phải ghi rõ là thu hồi việc và có khung chủng loại × size.
+    /// </summary>
+    [Fact]
+    public void RecallVoucher_ShowsTitleAndProductMatrix()
+    {
+        var (f, o, gc, _, _) = Setup();
+        var doc = f.Iss.CreateRecall(o, gc, new[] { SX }, new[] { new IssueCell("AO", A, 40), new IssueCell("QUAN", A, 15) }, "TH1", "Gia công chậm");
+        var row = new Queries(f.C).Docs().Single(d => d.Id == doc);
+        Assert.Equal("PHIẾU NHẬP KHO (THU HỒI VIỆC)", VoucherPdf.Title(row));
+        var cells = VoucherPdf.QtyCells(f.C, row);
+        Assert.Equal(new[] { ("AO", A, 40m), ("QUAN", A, 15m) }, cells.Select(c => (c.Variant, c.Size, c.Qty)).OrderBy(x => x.Variant).ToArray());
+        var ret = f.Iss.CreateReturn(o, gc, "TR1", new[] { ("VAI", 1m) });                          // phiếu trả NPL thường: không đổi
+        var rr = new Queries(f.C).Docs().Single(d => d.Id == ret);
+        Assert.Equal("PHIẾU NHẬP KHO (TRẢ NPL)", VoucherPdf.Title(rr));
+        Assert.Empty(VoucherPdf.QtyCells(f.C, rr));
+        using var ms = new MemoryStream(); VoucherPdf.Generate(f.C, doc, ms); Assert.True(ms.Length > 1000);
+    }
+
     [Fact]
     public void Recall_ReturnsLessNpl_PlaceStillHoldsSurplus()
     {
