@@ -384,7 +384,7 @@ public sealed class FgPackScreen : Screen
                 _plan[z.Size] = r;
             }
         if (info.Count == 0) return Ui.Card("1. Đóng thùng theo size", Ui.Row(Ui.Label("Đơn hàng", true), orderBox),
-            Ui.Banner(Edition.IsLite ? "Đơn chưa có số lượng ở size nào." : "Đơn chưa được cấp NPL cho size nào – chưa đóng thùng được.", "info"));
+            Ui.Banner(Edition.IsLite ? "Đơn chưa có số lượng ở size nào." : "Đơn chưa cấp NPL Sản xuất (hoặc Cắt) và chưa nhập thành phẩm ở size nào – chưa đóng thùng được.", "info"));
 
         static decimal D(string t) => Num.TryDec(t, out var d) ? d : 0;
         static int I(string t) => int.TryParse(t.Trim(), out var n) ? n : 0;
@@ -511,7 +511,7 @@ public sealed class FgPackScreen : Screen
         var declRows = Fg.Rows(_decl, active, "Số bộ / thùng", DeclPreview, Reload);
         DeclPreview();
         var declare = new Expander { Header = "Khai báo nâng cao: dòng tự do (thùng nhiều size quy cách riêng, dãy số bất kỳ)", HorizontalAlignment = HorizontalAlignment.Stretch, IsExpanded = _adv || _decl.Any(r => r.Nums.Length > 0), Content = Ui.Col(
-            active.Count == 0 ? Ui.Banner(Edition.IsLite ? "Đơn chưa có số lượng ở size nào – chưa khai báo thùng được." : "Đơn chưa được cấp NPL cho size nào – chưa khai báo thùng được.", "info") : null,
+            active.Count == 0 ? Ui.Banner(Edition.IsLite ? "Đơn chưa có số lượng ở size nào – chưa khai báo thùng được." : "Đơn chưa cấp NPL Sản xuất (hoặc Cắt) và chưa nhập thành phẩm ở size nào – chưa khai báo thùng được.", "info") : null,
             active.Count == 0 ? null : declRows,
             declPreview,
             active.Count == 0 ? null : Ui.Row(Ui.Btn("Khai báo", () => Ui.Try(() =>

@@ -86,7 +86,7 @@ public sealed class HomeScreen : Screen
         if (items.Count == 0 && setup.All(s => s.Done)) parts.Add(Ui.Banner("Không có việc tồn đọng: mọi phiếu đã xác nhận, không có đơn quá hạn hay thiếu hàng.", "ok"));
         foreach (var (bucket, hint) in new[] { (Urgent, "Lỗi số liệu, thiếu hàng, quá hạn giao, sắp đến hạn giao (≤ 3 ngày) – xử lý trước."),
                                                 (Pending, "Việc đã bắt đầu nhưng chưa xong: phiếu nháp chưa xác nhận, thùng khai báo chưa đóng, hàng đã đóng chờ xuất."),
-                                                (Notice, "Nên xem trong ngày: nơi nhận dư NPL, đơn sẵn sàng đóng, sao lưu, gói tính năng…") })
+                                                (Notice, Edition.IsLite ? "Nên xem trong ngày: nhập vượt đơn, đơn sẵn sàng đóng, sao lưu…" : "Nên xem trong ngày: nơi nhận dư NPL, đơn sẵn sàng đóng, sao lưu, gói tính năng…") })
         {
             var g = items.Where(x => x.Bucket == bucket).Select(x => x.Item)
                 .OrderBy(t => t.Severity switch { "bad" => 0, "warn" => 1, "info" => 2, _ => 3 }).ToList();

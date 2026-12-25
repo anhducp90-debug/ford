@@ -521,7 +521,7 @@ public sealed class CheckScreen : Screen
         var maxLine = max.Complete
             ? Ui.Banner(max.Stages is { Count: > 0 }
                 ? $"Theo cơ cấu size của đơn: {max.StageText}" + (max.ShortStagesText.Length > 0 ? $" – thiếu NPL {max.ShortStagesText}." : " – đủ NPL mọi khâu.")
-                : $"Có thể sản xuất tối đa {Ui.N(max.MaxSets)} / {Ui.N(max.OrderedSets)} bộ theo cơ cấu size của đơn ({Ui.N(Math.Round(max.Ratio * 100, 1))}%)" +
+                : $"Có thể sản xuất tối đa {Ui.N(max.MaxSets)} / {Ui.N(max.OrderedSets)} bộ theo cơ cấu size của đơn ({Ui.N(Num.PctDone(max.Ratio, 1m))}%)" +
                   (max.MaxSets < max.OrderedSets ? $" – giới hạn bởi {string.Join(", ", max.Limiting)}." : "."), max.MaxSets < max.OrderedSets ? "muted" : "ok")
             : null;
         var res = X.Q.Reservations(o);

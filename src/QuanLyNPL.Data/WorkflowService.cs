@@ -39,7 +39,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
     static decimal IssuedPct(List<(string Type, IssuableObject Obj, SizeProgress P)> prog)
     {
         var ordered = prog.Sum(p => p.P.Ordered);
-        return ordered == 0 ? 0m : Math.Round(prog.Sum(p => Math.Min(p.P.Issued, p.P.Ordered)) / ordered * 100, 1);
+        return Num.PctDone(prog.Sum(p => Math.Min(p.P.Issued, p.P.Ordered)), ordered, 1);   // làm tròn xuống: còn thiếu thì không thành 100%
     }
 
     public List<SetupStep> Setup() => MasterData.Locked ? new()

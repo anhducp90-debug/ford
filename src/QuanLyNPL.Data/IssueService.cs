@@ -1313,7 +1313,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             ("$k", ToleratedKey(orderId)), ("$v", string.Join("\n", tolerated.Select(x => ToleratedLine(x) + "\t" + x.Due.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
         if (tolerated.Count > 0)
             AuditLog.Write(c, "order", "Đóng đơn – dư coi là hao hụt", Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$o", null, ("$o", orderId)) as string ?? "", null,
-                string.Join("; ", tolerated.Select(x => $"{Where(x)}{x.Material}: {AuditLog.N(x.Due)} {x.Unit}")), $"Dung sai {tolPct}% nhu cầu", orderId);
+                string.Join("; ", tolerated.Select(x => $"{Where(x)}{x.Material}: {AuditLog.N(x.Due)} {x.Unit}")), $"Dung sai {AuditLog.N(tolPct)}% nhu cầu", orderId);
     }
 
     // ---------------- Thao tác nhanh ----------------

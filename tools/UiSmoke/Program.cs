@@ -795,6 +795,12 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
 
     Go("Tồn thành phẩm"); RShot(Num() + "_tp_ton_dong_bo");
     Click("Theo chủng loại"); RShot(Num() + "_tp_ton_theo_chung_loai");
+    {   // cột kết quả "Tồn chưa đóng" phải thấy ngay (không bị cột thông tin đơn lặp lại đẩy ra ngoài, phải cuộn ngang)
+        var dg = All<DataGrid>().First(g => g.Columns.Count >= 10);
+        var h = All<DataGridColumnHeader>().FirstOrDefault(h => h.GetVisualDescendantsTexts().Contains("Tồn chưa đóng (chiếc)"));
+        var right = h?.TranslatePoint(new Point(h.Bounds.Width, 0), dg)?.X ?? 9999;
+        Expect(right <= dg.Bounds.Width + 1, $"tồn thành phẩm theo chủng loại: cột Tồn chưa đóng thấy ngay ở {size[0]} px (mép phải {Math.Round(right)} / {Math.Round(dg.Bounds.Width)})");
+    }
     Pick(ComboWith("Tất cả đơn"), "DH-0412"); Click("Đóng gói"); RShot(Num() + "_tp_ton_dong_goi");
     Expect(x.Fg.StockPacked(o).Rows.Count > 0, "thành phẩm: tồn đóng gói còn thùng 2");
 
@@ -1396,6 +1402,9 @@ ClickCrawl("Quản trị");
             if (texts.Any(t => t.StartsWith("Không hiển thị được màn hình"))) errors.Add("Lite " + name + ": " + texts.First(t => t.StartsWith("Không hiển thị")));
             foreach (var o2 in LayoutAudit(w)) layout.Add($"Lite {name}: {o2}");
             if (TopbarAudit(w, MainWindow.Modules[m].Items[i].Title) is string tb2) errors.Add($"Lite {name}: {tb2}");
+            // bản Lite không có kho NPL: chữ trên màn không được nhắc NPL (người dùng Lite không biết NPL ở đâu)
+            foreach (var t in texts.Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"\bNPL\b")).Distinct().Take(3)) errors.Add($"Lite {name}: nhắc NPL – \"{t}\"");
+            foreach (var o2 in HeaderAudit(w)) errors.Add($"Lite {name}: {o2}");
         }
     Crawl("Lite");
     ClickCrawl("Lite");

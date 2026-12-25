@@ -89,7 +89,7 @@ public static class OrderStages
 
     /// <summary>% số bộ khâu làm được so với tổng đơn (Cắt: cắt được; Sản xuất: đồng bộ). null khi chưa tính được.</summary>
     public static decimal? Pct(string? type, MaxSetsSummary? m) =>
-        m is { Complete: true, OrderedSets: > 0 } && m.Stage(type) is StageMax s ? Math.Round(s.Done / m.OrderedSets * 100, 1) : null;
+        m is { Complete: true, OrderedSets: > 0 } && m.Stage(type) is StageMax s ? Num.PctDone(s.Done, m.OrderedSets) : null;   // thiếu thì không thành 100%
 
     /// <summary>"cắt được 94%" / "đồng bộ 67%" / "" (Đóng gói hoặc chưa tính được).</summary>
     public static string PctText(string? type, MaxSetsSummary? m) =>
@@ -152,7 +152,7 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     /// <summary>
     /// Báo cáo ngày (in / xuất khi cần): phiếu NPL và thành phẩm trong ngày (đã xác nhận / đã hủy) + mọi phiếu NPL nháp còn treo.
     /// </summary>
-    public ReportTable Daily(DateTime day)
+    public ReportTable Daily(DateTime day, bool npl = true)
     {
         var q = new Queries(c);
         var rows = new List<(DateTime at, object?[] r)>();
@@ -203,8 +203,8 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         // hủy trong ngày: phiếu đảo NPL lập hôm nay + phiếu thành phẩm đã hủy (thành phẩm hủy không có phiếu đảo)
         var cancelled = list.Count(r => (string)r[0]! == "NPL" ? ((string)r[2]!).StartsWith("Hủy phiếu") : (string)r[4]! == "Đã hủy");
         return new ReportTable($"Báo cáo ngày {day:dd/MM/yyyy}",
-            new[] { $"NPL: {N("NPL", "Nhập")} phiếu nhập, {list.Count(r => (string)r[0]! == "NPL" && Live(r) && !IsIn(r))} phiếu xuất / trả / điều chỉnh · " +
-                    $"Thành phẩm: {N("Thành phẩm", "Nhập")} phiếu nhập, {N("Thành phẩm", "Xuất")} phiếu xuất · {drafts} phiếu NPL nháp còn treo" + (cancelled > 0 ? $" · {cancelled} phiếu hủy trong ngày" : "") },
+            new[] { (npl ? $"NPL: {N("NPL", "Nhập")} phiếu nhập, {list.Count(r => (string)r[0]! == "NPL" && Live(r) && !IsIn(r))} phiếu xuất / trả / điều chỉnh · " : "") +   // bản Lite: không có kho NPL
+                    $"Thành phẩm: {N("Thành phẩm", "Nhập")} phiếu nhập, {N("Thành phẩm", "Xuất")} phiếu xuất" + (npl ? $" · {drafts} phiếu NPL nháp còn treo" : "") + (cancelled > 0 ? $" · {cancelled} phiếu hủy trong ngày" : "") },
             new[] { "Kho", "Giờ", "Loại phiếu", "Số phiếu", "Trạng thái", "Khách hàng", "Đơn hàng", "Nội dung" }, list) with { Signers = Signatures.Report };
     }
 
@@ -351,14 +351,14 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         if (incomplete) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()) + " – không kết luận số bộ tối đa.");
         else
         {
-            filters.Add($"Theo cơ cấu size của đơn: tối đa {maxMix:#,##0} / {total:#,##0} bộ ({k * 100:0.#}%), giới hạn bởi: {string.Join(", ", limiting)}");
+            filters.Add($"Theo cơ cấu size của đơn: tối đa {AuditLog.N(maxMix)} / {AuditLog.N(total)} bộ ({AuditLog.N(Num.PctDone(k, 1m))}%), giới hạn bởi: {string.Join(", ", limiting)}");
             var sum = new MaxSetsSummary(true, total, maxMix, k, limiting, stages);
             if (stages.Count > 0) filters.Add("Theo khâu: " + sum.StageText + (sum.ShortStagesText.Length > 0 ? " – thiếu NPL " + sum.ShortStagesText : " – đủ NPL mọi khâu"));
         }
 
         var byMix = new ReportTable("Số bộ tối đa – theo cơ cấu size của đơn", filters,
             new[] { "Mã NPL", "Tên", "ĐVT", "Khâu", "Nhu cầu cả đơn", "Đã cấp + tồn khả dụng", "Đáp ứng %", "Số bộ tối đa theo mã" },
-            mixRows.Select(x => new object?[] { x.mat, MatName(x.mat), MatUnit(x.mat), OrderStages.Text(byMat, x.mat), Math.Round(x.need, 2), x.avail, Math.Round(Math.Min(x.ratio, 9.99m) * 100, 1), Math.Floor(Math.Min(x.ratio, 1m) * total) }).ToList());
+            mixRows.Select(x => new object?[] { x.mat, MatName(x.mat), MatUnit(x.mat), OrderStages.Text(byMat, x.mat), Math.Round(x.need, 2), x.avail, x.ratio < 1 ? Num.PctDone(x.ratio, 1m) : Math.Round(Math.Min(x.ratio, 9.99m) * 100, 1), Math.Floor(Math.Min(x.ratio, 1m) * total) }).ToList());
 
         var sizeRows = new List<object?[]>();
         foreach (var l in lines)
@@ -535,9 +535,13 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
             s.Demand, s.Issued, s.Loss, s.Returned, s.Balance, s.Conclusion, Norm(s), Lost(s), s.MaterialName }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId));
         var lossLines = settle.Where(s => Lost(s) is decimal l && l != 0).Select(s => (s, l: Lost(s)!.Value)).ToList();
-        if (lossLines.Count > 0)
-            filters.Add("Hao hụt thực tế theo nơi nhận (đã nhận − trả − định mức × thành phẩm đã nộp): " + string.Join("; ", lossLines.Take(8).Select(x =>
-                $"{x.s.Place} {x.s.Material} {AuditLog.N(x.l)} {x.s.Unit}" + (Norm(x.s) is decimal n && n > 0 ? $" ({AuditLog.N(Math.Round(x.l * 100 / n, 1))}%)" : ""))) + (lossLines.Count > 8 ? " …" : ""));
+        string Lines(IEnumerable<(SettlementLine s, decimal l)> xs) { var l = xs.ToList(); return string.Join("; ", l.Take(8).Select(x =>
+            $"{x.s.Place} {x.s.Material} {AuditLog.N(Math.Abs(x.l))} {x.s.Unit}" + (Norm(x.s) is decimal n && n > 0 ? $" ({AuditLog.N(Math.Round(Math.Abs(x.l) * 100 / n, 1))}%)" : ""))) + (l.Count > 8 ? " …" : ""); }
+        if (lossLines.Any(x => x.l > 0))
+            filters.Add("Hao hụt thực tế theo nơi nhận (đã nhận − trả − định mức × thành phẩm đã nộp): " + Lines(lossLines.Where(x => x.l > 0)));
+        // âm: thành phẩm nộp nhiều hơn NPL nhận theo định mức – không phải hao hụt, cần xem lại định mức / số nhận
+        if (lossLines.Any(x => x.l < 0))
+            filters.Add("Dùng ít hơn định mức (thành phẩm nộp nhiều hơn NPL đã nhận theo định mức – xem lại định mức / số nhận): " + Lines(lossLines.Where(x => x.l < 0)));
         // Số lượng chưa cấp / cấp vượt đơn theo loại BOM, đối tượng, size
         var prog = iss.Progress(orderId);
         var notIssued = prog.Where(p => p.P.Ordered - p.P.Issued > 0).Select(p => $"{IssueScopes.Label(p.Type)} {p.Obj.Label} {p.P.Size}: {AuditLog.N(p.P.Ordered - p.P.Issued)}").ToList();

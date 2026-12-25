@@ -98,7 +98,8 @@ public static class VariantQty
             for (var j = 0; j < used.Count; j++) Put(colTot[used[j]], vars.Count + 1, j + 1);
             Put(grandTot, vars.Count + 1, used.Count + 1);
             ColSums();
-            host.Child = new StackPanel { Spacing = 4, Children = { Ui.Hint("Số chiếc từng chủng loại. Ô trống = số bộ × SL/bộ. Số bộ vẫn dùng cho NPL theo bộ (túi, thẻ bài bộ…) và đóng thùng / kiện."), g } };
+            host.Child = new StackPanel { Spacing = 4, Children = { Ui.Hint(Edition.IsLite ? "Số chiếc từng chủng loại. Ô trống = số bộ × SL/bộ. Số bộ vẫn dùng cho đóng thùng / kiện."
+                : "Số chiếc từng chủng loại. Ô trống = số bộ × SL/bộ. Số bộ vẫn dùng cho NPL theo bộ (túi, thẻ bài bộ…) và đóng thùng / kiện."), g } };
         }
         cb.IsCheckedChanged += (_, _) => { setOn(cb.IsChecked == true); Render(); };
         Render();

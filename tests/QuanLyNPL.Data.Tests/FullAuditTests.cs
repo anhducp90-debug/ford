@@ -66,4 +66,63 @@ public class FullAuditTests
         Assert.Equal("Tổ cắt", t.Val(row, "Loại BOM"));
         Assert.Equal((20m, 2m), ((decimal)row[6]!, (decimal)row[7]!));
     }
+
+    /// <summary>
+    /// Quyết toán theo tổ: hao hụt thực tế âm (thành phẩm nộp nhiều hơn NPL nhận theo định mức) không phải "hao hụt" – ghi riêng dòng
+    /// "Dùng ít hơn định mức" để thủ kho kiểm tra định mức / số nhận, không lẫn vào dòng hao hụt báo khách.
+    /// </summary>
+    [Fact]
+    public void Settlement_NegativeActualLoss_ListedSeparately()
+    {
+        var (f, o) = OneOrder();
+        var c1 = f.Place("CHUYEN1");
+        f.Iss.IssueNowCells(o, c1, new[] { SX }, new[] { new IssueCell("AO", "110/56", 10), new IssueCell("QUAN", "110/56", 10) }, null, "PX1");   // 20 m
+        var fg = new FinishedGoodsService(f.C, f.Orders, f.Iss);
+        fg.Receive(o, c1, new[] { new FgLineInput("AO", "110/56", 12), new FgLineInput("QUAN", "110/56", 10) }, "NTP1", null, "Tổ tiết kiệm vải");   // định mức 22 m
+        var rep = new ReportService(f.C, f.Orders, f.Stock).SettlementReport(o);
+        Assert.Equal(-2m, rep.Val(rep.Rows.Single(), "Hao hụt thực tế"));
+        Assert.DoesNotContain(rep.Filters, x => x.StartsWith("Hao hụt thực tế"));
+        Assert.Contains(rep.Filters, x => x.StartsWith("Dùng ít hơn định mức") && x.Contains("VAI 2 m"));
+    }
+
+    /// <summary>
+    /// Việc cần làm › Hạn giao: đơn sắp đến hạn còn thiếu 1 / 2.000 chiếc (99,95%) – trước làm tròn thành "100%" nên không nhắc
+    /// (trái mục 70: còn thiếu thì không bao giờ hiện 100%).
+    /// </summary>
+    [Fact]
+    public void DueSoon_AlmostFullyIssued_StillWarned_NotShown100()
+    {
+        var f = new Fixture(); var d0 = new DateTime(2026, 1, 1);
+        foreach (var v in new[] { f.VAo, f.VQuan }) f.Bom.AddVersion(f.Bom.CreateBom(v, BomType.SanXuat), d0, new[] { new BomLineInput("VAI", "*", 0.1m) });
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", d0, new[] { new OrderLine("110/56", 1000) }, DateTime.Today.AddDays(2));
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK1", new[] { ("VAI", 1000m) }));
+        f.Iss.IssueNowCells(o, f.Place("CHUYEN1"), new[] { SX }, new[] { new IssueCell("AO", "110/56", 999), new IssueCell("QUAN", "110/56", 1000) }, null, "PX1");
+        var due = new WorkflowService(f.C, f.Orders, f.Stock, f.Iss).Todos().SingleOrDefault(t => t.Group == WorkflowService.DueGroup && t.OrderId == o);
+        Assert.NotNull(due);
+        Assert.DoesNotContain("100%", due!.Title);
+        Assert.Contains("99,9%", due.Title);
+    }
+
+    /// <summary>"cắt được …%" ở Kiểm tra đáp ứng / Việc cần làm: thiếu 1 / 2.000 bộ không được hiện 100% (làm tròn xuống như mục 70).</summary>
+    [Fact]
+    public void StagePct_ShortByOneSet_NotShown100()
+    {
+        var m = new MaxSetsSummary(true, 2000, 1999, 0.9995m, new[] { "VAI" }, new List<StageMax> { new(IssueScopes.ToCat, 1999, 1999, new[] { "VAI" }) });
+        Assert.Equal(99.9m, OrderStages.Pct(IssueScopes.ToCat, m));
+        Assert.DoesNotContain("100", OrderStages.PctText(IssueScopes.ToCat, m));
+    }
+
+    /// <summary>Số bộ tối đa: dòng tóm tắt viết số theo kiểu Việt Nam như mọi màn khác (66,7% · 1.200 bộ), không "66.7%" / "1,200".</summary>
+    [Fact]
+    public void MaxSets_Summary_UsesVietnameseNumberFormat()
+    {
+        var f = new Fixture(); var d0 = new DateTime(2026, 1, 1);
+        foreach (var v in new[] { f.VAo, f.VQuan }) f.Bom.AddVersion(f.Bom.CreateBom(v, BomType.SanXuat), d0, new[] { new BomLineInput("VAI", "*", 1m) });
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", d0, new[] { new OrderLine("110/56", 1500) });
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK1", new[] { ("VAI", 2000m) }));   // 2000 / 3000 m → 1.000 bộ (66,6%)
+        var t = new ReportService(f.C, f.Orders, f.Stock).MaxSets(o).ByOrderMix;
+        var line = t.Filters.Single(x => x.StartsWith("Theo cơ cấu size của đơn"));
+        Assert.Contains("1.000 / 1.500 bộ", line);
+        Assert.Contains("(66,6%)", line);
+    }
 }

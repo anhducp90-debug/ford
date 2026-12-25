@@ -382,7 +382,7 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
         var all = Sizes(orderId).Select(s => s.Size).ToHashSet();
         if (specs.Values.SelectMany(l => l).FirstOrDefault(l => !active.Contains(l.Size)) is { } bad)
             throw new BusinessException(!all.Contains(bad.Size) ? $"Size {bad.Size} không có trong đơn." :
-                Standalone ? $"Size {bad.Size} không có số lượng trong đơn." : $"Size {bad.Size} chưa được cấp NPL cho đơn – chưa khai báo thùng được.");
+                Standalone ? $"Size {bad.Size} không có số lượng trong đơn." : $"Size {bad.Size} chưa cấp NPL Sản xuất (hoặc Cắt) và chưa nhập thành phẩm – chưa khai báo thùng được.");
         var exist = Packs(orderId).Select(p => (p.Kind, p.No)).ToHashSet();
         var dup = specs.Keys.Where(exist.Contains).ToList();
         if (dup.Count > 0) throw new BusinessException("Đã khai báo: " + string.Join("; ", dup.GroupBy(k => k.kind).Select(g => $"{KindLabel(g.Key)} số {Ranges(g.Select(k => k.no))}")));

@@ -272,7 +272,7 @@ public class FinishedGoodsTests
         var (f, o, fg, iss) = Setup();
         Give(f, iss, o, "X1", "CHUYEN1", new[] { SX, DG }, null, (A, 10));   // chỉ size 110/56 được cấp
         Assert.Equal(new[] { A }, fg.ActiveSizes(o));
-        Assert.Contains("chưa được cấp NPL", Assert.Throws<BusinessException>(() => fg.DeclareRows(o, new[] { R("THUNG", "1", B, 2) })).Message);
+        Assert.Contains("chưa cấp NPL Sản xuất (hoặc Cắt) và chưa nhập thành phẩm", Assert.Throws<BusinessException>(() => fg.DeclareRows(o, new[] { R("THUNG", "1", B, 2) })).Message);
         Give(f, iss, o, "X2", "CHUYEN2", new[] { SX, DG }, null, (B, 6));
         // thùng 1-2: một size; thùng 3: hai size (cùng số ở hai dòng); kiện 1,4: dãy rời
         Assert.Equal(5, fg.DeclareRows(o, new[] { R("THUNG", "1-2", A, 3), R("THUNG", "3", A, 2), R("THUNG", "3", B, 2), R("KIEN", "1,4", B, 1) }));

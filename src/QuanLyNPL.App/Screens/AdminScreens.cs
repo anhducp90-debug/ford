@@ -18,7 +18,7 @@ public sealed class BackupScreen : Screen
         // Không hiện đường dẫn tệp dữ liệu / thư mục sao lưu trong máy
         return Ui.Col(
             Ui.Card("Thông tin dữ liệu",
-                Ui.Text($"Phiên bản cấu trúc: {ver} · Dung lượng: {size / 1024.0:#,##0} KB · Bản sao lưu tự động trong máy: {autos.Count}"),
+                Ui.Text($"Phiên bản cấu trúc: {ver} · Dung lượng: {Ui.N(Math.Round((decimal)size / 1024))} KB · Bản sao lưu tự động trong máy: {autos.Count}"),
                 X.Vault is not null ? Ui.Text("Mã hóa: AES-256 theo máy này (mở trên máy khác cần mã khôi phục – xem ở Hệ thống › Bảo mật & khóa PIN).", Ui.Ok) : null),
             Ui.Card("Sao lưu",
                 Ui.Hint("Chọn nơi lưu bản sao (ví dụ ổ USB). Có thể sao lưu khi đang làm việc."),
@@ -67,7 +67,7 @@ public sealed class BackupScreen : Screen
                     App.Main.Go("Sao lưu / Phục hồi");
                 }, danger: true))),
             Ui.Card("Các bản sao lưu tự động",
-                Ui.List(autos, new (string, Func<string, string>, bool)[] { ("Tệp", f => Path.GetFileName(f), false), ("Thời gian", f => Ui.DT(File.GetLastWriteTime(f)), false), ("KB", f => (new FileInfo(f).Length / 1024).ToString("#,##0"), true) }, maxHeight: 240)));
+                Ui.List(autos, new (string, Func<string, string>, bool)[] { ("Tệp", f => Path.GetFileName(f), false), ("Thời gian", f => Ui.DT(File.GetLastWriteTime(f)), false), ("KB", f => Ui.N(new FileInfo(f).Length / 1024), true) }, maxHeight: 240)));
     }
 }
 
@@ -140,7 +140,9 @@ public sealed class SecurityScreen : Screen
 public sealed class AuditScreen : Screen
 {
     public override string Title => "Nhật ký thay đổi";
-    public override string Subtitle => "Mọi thao tác ghi dữ liệu: thêm/sửa/ngừng danh mục, BOM, lập/điều chỉnh/đóng đơn, lập/sửa/xác nhận/hủy phiếu, giữ kho, kiểm kê, chuyển NPL, nơi xuất/nhận, cài đặt, mã PIN, sao lưu/phục hồi. Không ghi giá trị mã PIN.";
+    public override string Subtitle => Edition.IsLite
+        ? "Mọi thao tác ghi dữ liệu: thêm/sửa/ngừng danh mục, lập/điều chỉnh/đóng đơn, nhập / đóng thùng / xuất / hủy phiếu thành phẩm, nơi xuất/nhận, cài đặt, mã PIN, sao lưu/phục hồi. Không ghi giá trị mã PIN."
+        : "Mọi thao tác ghi dữ liệu: thêm/sửa/ngừng danh mục, BOM, lập/điều chỉnh/đóng đơn, lập/sửa/xác nhận/hủy phiếu, giữ kho, kiểm kê, chuyển NPL, nơi xuất/nhận, cài đặt, mã PIN, sao lưu/phục hồi. Không ghi giá trị mã PIN.";
     DateTime? _from = DateTime.Today.AddDays(-30), _to = DateTime.Today; string? _group; string _kw = "";
 
     protected override Control Build()
@@ -149,7 +151,7 @@ public sealed class AuditScreen : Screen
         var to = Ui.DateBox(_to); to.SelectedDateChanged += (_, _) => { if (to.SelectedDate?.Date != _to?.Date) { _to = to.SelectedDate?.Date; Reload(); } };
         var groups = new List<Opt<string>> { new("Tất cả nhóm", "") };
         groups.AddRange(AuditLog.Groups.Where(g => !g.Key.EndsWith("_draft")).Select(g => new Opt<string>(g.Value, g.Key)));
-        var kw = Ui.Input(260, "Từ khóa: số phiếu, mã NPL, lý do…", _kw);
+        var kw = Ui.Input(260, Edition.IsLite ? "Từ khóa: số phiếu, số đơn, lý do…" : "Từ khóa: số phiếu, mã NPL, lý do…", _kw);
         kw.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { _kw = kw.Text ?? ""; Reload(); } };
         var f = new AuditFilter(_from, _to, _group, _kw);
         var t = Ui.Form(X.Reports.AuditReport(f), dept: "Quản trị hệ thống");
@@ -213,7 +215,8 @@ public sealed class PlaceScreen : Screen
                 }, "Đã lưu thông tin đơn vị."), primary: true)),
                 Ui.Row(Ui.Label("Thư mục lưu tài liệu"), Ui.Text(Ui.ExportRoot, X.Company.ExportRoot.Length == 0 ? Ui.Warn : null),
                     Ui.BtnAsync("Chọn thư mục…", async () => { if (await Ui.FolderPath("Chọn thư mục lưu tài liệu (phiếu, báo cáo)") is string d) { X.Company.ExportRoot = d; Reload(); } })),
-                Ui.Hint("Phiếu, báo cáo, packing list, checklist, mẫu Excel xuất ra được lưu tự động vào thư mục này, chia theo Khách hàng › Mã hàng › Đơn hàng › loại tài liệu (Phiếu nhập NPL, Phiếu xuất NPL, Phiếu xuất thành phẩm, Báo cáo…).")));
+                Ui.Hint("Phiếu, báo cáo, packing list, checklist, mẫu Excel xuất ra được lưu tự động vào thư mục này, chia theo Khách hàng › Mã hàng › Đơn hàng › loại tài liệu (" +
+                    (Edition.IsLite ? "Phiếu nhập thành phẩm, Phiếu xuất thành phẩm, Báo cáo…" : "Phiếu nhập NPL, Phiếu xuất NPL, Phiếu xuất thành phẩm, Báo cáo…") + ").")));
     }
 }
 
@@ -234,7 +237,10 @@ public sealed class PurgeScreen : Screen
     }
 
     static Control Summary(DeleteService.PurgeInfo i, bool customer) => Ui.Col(
-        Ui.Text(customer
+        Ui.Text(Edition.IsLite   // bản Lite: không có NPL, BOM, phiếu cấp
+            ? customer ? $"Sẽ xóa: {i.Orders} đơn hàng (kèm phiếu nhập / xuất thành phẩm, thùng / kiện), {i.Products} mã hàng (kèm chủng loại) và khách hàng."
+                       : $"Sẽ xóa: {i.Orders} đơn hàng (kèm phiếu nhập / xuất thành phẩm, thùng / kiện), mã hàng cùng chủng loại. Lưới size giữ nguyên."
+            : customer
             ? $"Sẽ xóa: {i.Orders} đơn hàng (kèm {i.OrderDocs} phiếu cấp / bù / trả), {i.OtherDocs} phiếu nhập / điều chỉnh / chuyển, {i.Counts} phiếu kiểm kê, {i.Products} mã hàng (kèm chủng loại, BOM), {i.Materials} NPL và khách hàng."
             : $"Sẽ xóa: {i.Orders} đơn hàng (kèm {i.OrderDocs} phiếu cấp / bù / trả; tồn kho hoàn lại), mã hàng cùng chủng loại và mọi BOM. Phiếu nhập, NPL, lưới size giữ nguyên."),
         i.Blocks.Count == 0 ? null : Ui.Banner("Chưa xóa được vì:\n" + string.Join("\n", i.Blocks.Select(b => "• " + b)), "bad"));

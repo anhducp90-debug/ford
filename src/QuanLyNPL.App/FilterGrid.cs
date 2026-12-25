@@ -66,6 +66,8 @@ public sealed class FilterGrid
 
     /// <summary>Cột phụ ẩn sẵn ở bảng nhiều cột (bật lại ở "Cột ▾", vẫn có trong Excel / PDF) để cột kết quả không bị đẩy ra ngoài, không phải cuộn ngang.</summary>
     static readonly HashSet<string> DefaultHiddenHeaders = new(StringComparer.Ordinal) { "Giữ cho đơn", "Chờ nhập", "Chờ xuất", "Vị trí" };
+    /// <summary>Cột thông tin đầu báo cáo (kho thành phẩm…): ẩn sẵn khi mọi dòng cùng một giá trị (bật lại ở "Cột ▾", vẫn có trong Excel / PDF).</summary>
+    static readonly HashSet<string> SameEverywhere = new(StringComparer.Ordinal) { "Khách hàng", "Mã hàng", "Ngày đặt", "Hạn giao" };
 
     public FilterGrid(string key, IReadOnlyList<string> headers, IEnumerable<GridRow> rows, ISet<int>? numeric = null, double maxHeight = 460,
         Action<object?>? onSelect = null, Func<object?, bool>? isSelected = null, Func<List<GridRow>, ReportTable>? export = null, bool totals = false,
@@ -79,7 +81,9 @@ public sealed class FilterGrid
             // Bảng nhiều cột: cột trống hoàn toàn (vd. Nhóm, Vị trí chưa khai báo) ẩn sẵn để cột kết quả không bị đẩy ra ngoài; bật lại ở "Cột ▾"
             if (headers.Count > 6 && _all.Count > 0)
                 for (var i = 1; i < headers.Count; i++)
-                    if (_all.All(r => i >= r.C.Length || string.IsNullOrWhiteSpace(r.C[i])) || DefaultHiddenHeaders.Contains(headers[i])) st.Hidden.Add(i);
+                    if (_all.All(r => i >= r.C.Length || string.IsNullOrWhiteSpace(r.C[i])) || DefaultHiddenHeaders.Contains(headers[i])
+                        // cột thông tin đơn lặp lại cùng một giá trị ở mọi dòng (một khách, một mã hàng…): ẩn sẵn – đã có ở bộ lọc / khung thông tin
+                        || headers.Count > 8 && SameEverywhere.Contains(headers[i]) && _all.Select(r => i < r.C.Length ? r.C[i] : "").Distinct().Count() == 1) st.Hidden.Add(i);
         }
         _st = st;
         _dg = new DataGrid
@@ -113,7 +117,7 @@ public sealed class FilterGrid
                 // Cột số: rộng vừa số dài nhất (tiêu đề đã xuống dòng) – bảng nhiều cột (NXT) vừa màn hình 1366 px
                 Width = right ? new DataGridLength(NumWidth(idx)) : DataGridLength.Auto,
                 // Cột tên / diễn giải dài không chiếm hết bề ngang (kéo rộng được); chữ dài xem ở tooltip / xuất Excel
-                MaxWidth = IsLongText(headers[idx]) ? 240 : IsPlace(headers[idx]) ? 170 : double.PositiveInfinity
+                MaxWidth = IsLongText(headers[idx]) ? 240 : IsPlace(headers[idx]) && headers.Count >= 10 ? 170 : double.PositiveInfinity
             });
         }
         _pageSize = Ui.Combo(new[] { 25, 50, 100, 200, 0 }.Select(n => new Opt<int>(n == 0 ? "Tất cả" : $"{n} dòng / trang", n)).ToList(), _st.PageSize, 150, v => { _st.PageSize = v; _st.Page = 0; Apply(); });
@@ -147,7 +151,7 @@ public sealed class FilterGrid
         return Math.Max(76, Math.Max(26 + 8.0 * cell, 38 + 7.2 * line));
     }
 
-    /// <summary>Cột nơi nhận / nơi xuất: tên xưởng gia công dài không đẩy cột kết quả ra ngoài màn 1366 px (đủ tên ở chú thích khi rê chuột).</summary>
+    /// <summary>Cột nơi nhận / nơi xuất của bảng nhiều cột: tên xưởng gia công dài không đẩy cột kết quả ra ngoài màn 1366 px (đủ tên ở chú thích khi rê chuột).</summary>
     static bool IsPlace(string h) => h is "Nơi nhận" or "Nơi xuất" or "Tổ / nơi nhận" or "Nơi giao";
     static bool IsLongText(string h) => h is "Tên" or "Tên NPL" or "Ghi chú" or "Nội dung" or "Diễn giải" or "Lý do" or "Lý do / ghi chú" or "Mã NPL thiếu" or "Trước" or "Sau";
 
