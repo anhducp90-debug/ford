@@ -77,9 +77,10 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
    - Thùng nhiều size quy cách riêng / dãy số tự do: "Khai báo nâng cao".
 
 10. Nhập đơn hàng loạt từ Excel (Đơn hàng > Đơn hàng > "Nhập đơn hàng loạt từ Excel"):
-   - "Tải file mẫu (mã hàng)" hoặc "(mọi mã hàng của khách)": mỗi mã hàng một sheet, cột size đúng lưới size.
-   - Mỗi dòng: Số đơn | Ngày đặt | Ngày giao | Chủng loại | số lượng từng size.
-     Chủng loại trống = số bộ; ghi mã chủng loại (vd. AO) = số chiếc riêng của chủng loại đó (thêm dòng cùng Số đơn).
+   - "Tải file mẫu (mã hàng)" hoặc "(mọi mã hàng của khách)": mỗi mã hàng một sheet.
+   - Mỗi SIZE của đơn một dòng: Số đơn | Ngày đặt | Ngày giao | Size | Số bộ | <chủng loại> (chiếc).
+     Chỉ ghi size có trong đơn; ô Size chọn từ danh sách size của lưới. Cột chủng loại để trống = số bộ x SL/bộ,
+     chỉ ghi khi chủng loại đó đặt số chiếc riêng. File kiểu cũ (size dàn ngang) vẫn đọc được.
    - "Chọn file Excel...": phần mềm đọc, kiểm tra toàn bộ và hiện danh sách đơn để xem trước; bấm "Tạo N đơn".
    - Có lỗi (size không có trong lưới, số không nguyên, trùng số đơn, chủng loại lạ, ngày sai...) thì báo theo
      sheet / dòng / cột và KHÔNG tạo đơn nào.

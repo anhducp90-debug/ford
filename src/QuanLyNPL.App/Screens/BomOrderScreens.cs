@@ -483,7 +483,7 @@ public sealed class OrderScreen : Screen
                     Ui.Btn("Bỏ file này", () => { _imp = null; Reload(); })));
         }
         return Ui.Card("Nhập đơn hàng loạt từ Excel",
-            Ui.Hint("Tải file mẫu: mỗi mã hàng một sheet, cột size đúng lưới size. Mỗi dòng một đơn (số bộ theo size); thêm dòng cùng Số đơn, ghi mã chủng loại để đặt số chiếc riêng của chủng loại đó. Có lỗi thì không tạo đơn nào."),
+            Ui.Hint("Tải file mẫu: mỗi mã hàng một sheet. Mỗi size của đơn một dòng (Số đơn | Ngày đặt | Ngày giao | Size | Số bộ) – chỉ ghi size có trong đơn, ô Size chọn từ danh sách. Cột chủng loại (chiếc) để trống = số bộ × SL/bộ, chỉ ghi khi đặt số chiếc riêng. File kiểu cũ (size dàn ngang) vẫn đọc được. Có lỗi thì không tạo đơn nào."),
             Ui.Row(
                 p is null ? null : Ui.BtnAsync($"Tải file mẫu ({p.Code})", () => Tpl(new[] { p.Id }, $"Mau don hang {p.Code}")),
                 p is null ? null : Ui.BtnAsync($"Tải file mẫu (mọi mã hàng của {p.CustomerCode})", () => Tpl(X.Q.Products(p.CustomerId).Where(x => x.Active).Select(x => x.Id), $"Mau don hang {p.CustomerCode}")),

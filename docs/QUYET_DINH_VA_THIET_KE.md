@@ -663,7 +663,7 @@ Chủ dự án duyệt đề xuất. Chốt các điểm: giữ cả hai cách (
 7. Khai báo dòng tự do (thùng nhiều size quy cách riêng) chuyển vào mục "Khai báo nâng cao".
 
 ### 52b. Nhập đơn hàng loạt từ Excel (`OrderExcel`)
-1. **File mẫu:** mỗi mã hàng một sheet (B1 = mã hàng). Dòng 3 là tiêu đề: Số đơn | Ngày đặt | Ngày giao | Chủng loại | các size của lưới. Kèm sheet Hướng dẫn liệt kê chủng loại và SL / bộ.
+1. **File mẫu:** mỗi mã hàng một sheet (B1 = mã hàng). Từ mục 75: dạng dọc, mỗi size một dòng (xem mục 75). File kiểu cũ dưới đây vẫn đọc được: dòng 3 là tiêu đề Số đơn | Ngày đặt | Ngày giao | Chủng loại | các size của lưới. Kèm sheet Hướng dẫn liệt kê chủng loại và SL / bộ.
 2. **Dòng dữ liệu:**
    - Chủng loại trống = số bộ theo size; ghi mã chủng loại = số chiếc riêng của chủng loại đó.
    - Nhiều dòng cùng Số đơn trong một sheet = một đơn.
@@ -1015,3 +1015,14 @@ Chủ dự án: "Trong phiếu nháp của cấp phát NPL cho tổ thì thực 
 - **Dòng NPL của phiếu** = NPL theo BOM của các loại BOM trên phiếu. NPL nơi nhận đang thiếu từ phiếu trước chỉ được kéo vào để cấp bù khi NPL đó thuộc BOM của phiếu (trước: kéo mọi NPL đang thiếu, vd. phiếu BOM Sản xuất có cả vải của BOM Tổ cắt). Phiếu để trống số lượng (chỉ cấp bù) giữ nguyên.
 - **Phiếu in**: trang 1 phiếu xuất kho (mọi NPL của phiếu) · trang **Phiếu cắt NPL** (chỉ dòng BOM có cắt dài: vị trí, cắt dài, SL / SP, SL cần cắt, size) · trang **Phiếu cấp theo vị trí** (NPL không cắt: vị trí, SL / SP, SL cần cấp, size). Trang không có dòng nào thì không in. Màn cấp phát hiện hai khung tương ứng.
 - Kiểm thử: `DraftIssuePrintTests` (2 bài, mã cũ không đạt); UiTrial kiểm phiếu nháp nhà cắt để trống thực cấp.
+
+## 75. File mẫu nhập đơn dạng dọc – mỗi size một dòng (25/12/2026)
+
+Chủ dự án: "File mẫu đang dàn size hàng ngang, và dán tất cả size trong lưới size dù một số size sẽ ko có trong đơn. Việc này khiến cho khai báo đơn hàng trở nên phức tạp hơn." Duyệt phương án dạng dọc.
+
+- **File mẫu** (mỗi mã hàng một sheet, B1 = mã hàng): tiêu đề dòng 3 `Số đơn | Ngày đặt | Ngày giao | Size | Số bộ | <mã chủng loại> (chiếc)…`. Mỗi size của đơn một dòng; **chỉ ghi size có trong đơn**. Ô Size có danh sách thả xuống = size của lưới (danh sách nằm ở sheet Hướng dẫn, cột C trở đi, mỗi mã hàng một cột), ô định dạng chữ để "110/56" không thành ngày.
+- **Cột chủng loại (chiếc)**: để trống = số bộ × SL / bộ; ghi số khi chủng loại đó đặt số chiếc riêng (bằng số bộ × SL / bộ thì không lưu riêng – như cũ). Thay cho cách cũ "thêm dòng cùng Số đơn, ghi mã chủng loại".
+- Số đơn ghi ở mọi dòng của đơn; Ngày đặt / Ngày giao ghi ở một dòng bất kỳ của đơn.
+- **Kiểm tra** (báo sheet / dòng / cột, có lỗi thì không tạo đơn nào): thiếu Số đơn, thiếu Size, size không có trong lưới (liệt kê size của lưới), một đơn hai dòng cùng size, số không nguyên ≥ 0, ngày sai, cột lạ (không phải cột chủng loại của mã hàng), số đơn đã có / trùng giữa các sheet, đơn không có số lượng.
+- **File kiểu cũ** (size dàn ngang) vẫn đọc được – nhận biết theo có cột "Size" hay không.
+- Kiểm thử: `OrderExcelTests` – 3 bài dạng dọc (mã cũ không đạt), 3 bài file kiểu cũ giữ nguyên.
