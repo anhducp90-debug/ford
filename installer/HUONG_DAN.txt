@@ -544,3 +544,8 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Việc cần làm nhắc khóa sổ tháng trước và kiểm kê khi quá 30 ngày.
    - Không mở được 2 cửa sổ GarmentStock cùng lúc trên một dữ liệu.
 
+
+43. Thay đổi sau đợt audit toàn bộ (12/2026):
+   - Bảng nhiều cột: cột Mã hàng / Ngày đặt / Hạn giao giống nhau ở mọi dòng được ẩn sẵn – bấm "Cột ▾" để hiện lại (file Excel / PDF vẫn đủ cột).
+   - Quyết toán & đóng đơn: cột Tên NPL nằm cuối bảng; Số dư, Kết luận, Định mức × TP đã nộp, Hao hụt thực tế thấy ngay không phải kéo ngang.
+   - Thành phẩm nhập từ nguồn khác (làm hộ, gia công) ở size kho NPL chưa cấp vẫn đóng thùng và xuất được.

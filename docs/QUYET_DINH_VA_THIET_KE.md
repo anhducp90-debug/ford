@@ -976,3 +976,20 @@ Chủ dự án: "1. Đúng 2. Sắp hết chỉ cảnh báo với NPL đang đư
 - **Việc định kỳ** (Cần lưu ý): chưa khóa sổ tháng trước (khi tháng đó có phát sinh); quá 30 ngày chưa kiểm kê (hoặc chưa kiểm kê lần nào, khi kho có hàng).
 - **Một dữ liệu, một cửa sổ** (`InstanceLock`, tệp `dang_mo.lock` trong thư mục dữ liệu): mở cửa sổ thứ hai thì báo "GarmentStock đang mở ở một cửa sổ khác" và không mở dữ liệu.
 - Test: `PostAuditTests` (10 bài, viết trước – mã cũ không đạt).
+
+## 72. Audit toàn bộ nghiệp vụ (12/2026)
+
+Chủ dự án: "chạy audit toàn bộ nghiệp vụ… kiểm tra từng màn hình, nút bấm, hiển thị và số liệu… chưa khớp, chưa đúng nghiệp vụ, chưa khoa học, hiển thị chưa ngay ngắn thì fix ngay". Không thêm màn hình / báo cáo / trường; mọi bản sửa có bài kiểm tra tái hiện (mã cũ không đạt). Thay đổi người dùng thấy:
+
+- **Bảng (mọi báo cáo, danh sách)**:
+  - Tiêu đề cột chữ căn trái sát mép ô. Trước: căn giữa, cột rộng (Nội dung, Ghi chú, Lý do, BOM áp dụng…) mất tiêu đề vì chữ trôi ra ngoài vùng nhìn.
+  - Bảng nhiều cột (> 8): cột Mã hàng / Ngày đặt / Hạn giao (và Khách hàng khi không đứng đầu) giống nhau ở mọi dòng thì ẩn sẵn – bật lại ở "Cột ▾", vẫn có trong Excel / PDF. Bảng ≥ 10 cột: cột Nơi nhận / Nơi xuất rộng tối đa 170 px (tên đủ khi rê chuột). Cột "Nội dung" có chú thích khi rê chuột.
+- **Đầu màn**: câu mô tả dài xuống tối đa 2 dòng, không cắt "…". **Dải quy trình** ở Việc cần làm: mô tả bước gọn ("Khách giao NPL vào kho", "Cấp NPL cho tổ, chuyền", "Hàng may xong vào kho", "Đóng theo size") – đủ 5 bước trong khung ở 1366 px (trước "Xuất hàng" bị cắt khi máy trống).
+- **Quyết toán & đóng đơn**: cột "Tên NPL" chuyển xuống cuối để Số dư, Kết luận, Định mức × TP đã nộp, Hao hụt thực tế thấy ngay ở 1366 px; còn dòng "Chưa cấp" thì thông báo vàng (trước dấu ✓ xanh). Phiếu / Excel: hao hụt thực tế âm (thành phẩm nộp nhiều hơn NPL nhận theo định mức) ghi riêng dòng "Dùng ít hơn định mức … xem lại định mức / số nhận", không lẫn vào dòng hao hụt.
+- **Hao hụt vượt định mức**: cột "Loại BOM" ghi khâu của phiếu cấp gốc (Tổ cắt / Sản xuất / Đóng gói); trước luôn ghi "Theo nơi nhận".
+- **% không làm tròn lên 100 khi còn thiếu** (cùng nguyên tắc mục 70): Việc cần làm › Hạn giao (1.999 / 2.000 chiếc trước thành "100%" và không nhắc), "cắt được / đồng bộ …%", cột "Đáp ứng %" của Số bộ tối đa, câu "Có thể sản xuất tối đa …".
+- **Số viết kiểu Việt Nam** trong câu tóm tắt Số bộ tối đa ("1.000 / 1.500 bộ (66,6%)"), dung lượng dữ liệu, KB bản sao lưu – trước theo cài đặt máy ("1,000", "66.7").
+- **Báo cáo ngày**: phiếu xuất / cấp nháp chưa nhập thực cấp ghi số đề xuất đang giữ ở cột Nội dung (trước để trống).
+- **Kho thành phẩm**: size có thành phẩm nhập từ nguồn khác (mục 68) đóng thùng / xuất được dù kho NPL chưa cấp size đó (trước hàng kẹt trong kho: "chưa được cấp NPL"). Tiến độ đóng gói: "3/4 thùng đã đóng" thay cho "3/4 số".
+- **Bản Lite**: Việc cần làm, Báo cáo ngày, Điều chỉnh đơn, thư mục lưu tài liệu, Nhật ký, Dọn dữ liệu không nhắc NPL / BOM / phiếu cấp.
+- Kiểm thử thêm: `FullAuditTests` (8 bài); UiSmoke kiểm tiêu đề cột căn trái và mô tả đầu màn không bị cắt ở mọi màn, bản Lite không có chữ "NPL", cột Tồn chưa đóng thấy ngay; UiTrial kiểm dải quy trình máy trống và cột kết quả quyết toán ở 1366 px. `QLNPL_SMOKE_WALK_ONLY=1` chạy nhanh chỉ lượt mở mọi màn (cổng phát hành vẫn chạy đủ).
