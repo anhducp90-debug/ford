@@ -205,7 +205,7 @@ Dừng lại · đối chiếu tài liệu này · tìm nguyên nhân gốc · n
 
 Thước đo là để phát hiện thụt lùi, không phải trần cứng: luôn chọn **giải pháp hợp lý nhất cho vận hành thực tế của xưởng may**; một tình huống thật cần thêm một bước thì được thêm, miễn nói rõ và việc hằng ngày không chậm đi.
 
-| Thước đo | Hiện tại (2.22.0) | Mục tiêu |
+| Thước đo | Hiện tại (2.23.0) | Mục tiêu |
 |---|---|---|
 | Đơn thường ngày (lập đơn, nhập NPL, cấp 4 tổ, đóng đơn) | 25 thao tác | ≤ 25, không tăng |
 | Cấp cho một tổ đã có hồ sơ | 2 thao tác (chọn tổ → Cấp ngay) | 2 |
