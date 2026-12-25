@@ -134,7 +134,7 @@ public sealed class DashboardScreen : Screen
     {
         var g = new Grid();
         for (var c = 0; c < h.Length; c++)
-            g.ColumnDefinitions.Add(new ColumnDefinition(num.Contains(c) || h[c] is "ĐVT" or "Size" or "Lập" or "Khâu" ? GridLength.Auto : new GridLength(c == 1 ? 2 : 1, GridUnitType.Star)) { MinWidth = num.Contains(c) ? 84 : 60 });
+            g.ColumnDefinitions.Add(new ColumnDefinition(num.Contains(c) || h[c] is "ĐVT" or "Size" or "Lập" or "Khâu" or "Mã NPL" ? GridLength.Auto : new GridLength(c == 1 ? 2 : 1, GridUnitType.Star)) { MinWidth = num.Contains(c) ? 84 : 60 });
         var r = 0;
         void Row(string[] cells, bool head)
         {
@@ -197,7 +197,7 @@ public sealed class DashboardScreen : Screen
                             Right(Ui.Chip(it.Badge, it.Kind)),
                             new StackPanel { Spacing = 2, Children = {
                                 new TextBlock { Text = it.Primary, FontWeight = FontWeight.SemiBold, Foreground = Ui.Ink, TextTrimming = TextTrimming.CharacterEllipsis },
-                                new TextBlock { Text = it.Secondary, FontSize = 12, Foreground = Ui.Muted, TextTrimming = TextTrimming.CharacterEllipsis } } } } }
+                                new TextBlock { Text = it.Secondary, FontSize = 12, Foreground = Ui.Muted, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis } } } } }
                     }
                 };
                 b.Click += (_, _) => { idx = me; Render(); };
@@ -303,9 +303,15 @@ public sealed class DashboardScreen : Screen
             list.Select(x => new Item(x.Place, $"Đơn {x.Order}", $"{(isShort ? "thiếu" : "dư")} {x.Materials} mã", isShort ? "bad" : "warn", () =>
             {
                 var lines = X.Issue.Settlement(x.OrderId).Where(s => s.PlaceId == x.PlaceId && (isShort ? s.Due < 0 : s.Due > 0)).ToList();
-                var body = Plain(new[] { "Mã NPL", "Tên", "ĐVT", "Định mức × đã cấp", "Đã nhận", isShort ? "Thiếu" : "Dư" },
-                    lines.Select(s => new[] { s.Material, s.MaterialName, s.Unit, Ui.N(s.Demand), Ui.N(s.Issued + s.Loss - s.Returned), Ui.N(Math.Abs(s.Due)) }),
-                    new HashSet<int> { 3, 4, 5 }, 5, isShort ? Ui.Bad : Ui.Warn);
+                // Đã nhận gồm cả cấp thêm ngoài định mức (hỏng, mất – đã dùng, không tính vào dư / thiếu): hiện cột đó để Đã nhận − Cấp thêm − Định mức = Dư
+                var loss = lines.Any(s => s.Loss != 0);
+                var body = loss
+                    ? Plain(new[] { "Mã NPL", "Tên", "ĐVT", "Định mức × đã cấp", "Đã nhận", "Cấp thêm ngoài ĐM", isShort ? "Thiếu" : "Dư" },
+                        lines.Select(s => new[] { s.Material, s.MaterialName, s.Unit, Ui.N(s.Demand), Ui.N(s.Issued + s.Loss - s.Returned), Ui.N(s.Loss), Ui.N(Math.Abs(s.Due)) }),
+                        new HashSet<int> { 3, 4, 5, 6 }, 6, isShort ? Ui.Bad : Ui.Warn)
+                    : Plain(new[] { "Mã NPL", "Tên", "ĐVT", "Định mức × đã cấp", "Đã nhận", isShort ? "Thiếu" : "Dư" },
+                        lines.Select(s => new[] { s.Material, s.MaterialName, s.Unit, Ui.N(s.Demand), Ui.N(s.Issued + s.Loss - s.Returned), Ui.N(Math.Abs(s.Due)) }),
+                        new HashSet<int> { 3, 4, 5 }, 5, isShort ? Ui.Bad : Ui.Warn);
                 return new Detail(x.Place, $"Đơn {x.Order}", body,
                     isShort ? null : Act("Chuyển sang đơn khác", () => App.Main.Go("Điều chuyển NPL dư")),
                     Act(isShort ? "Xuất bù phần thiếu" : "Trả phần dư về kho", () => App.Main.Go("Cân đối tổ"), true));

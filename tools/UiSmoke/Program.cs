@@ -664,6 +664,13 @@ Expect(x.Q.Docs().First(d => d.DocNo == "PX-0001").ToPlace == "Chuyền may 1", 
         Expect(w.ModalOpen && w.ModalTitle == t && !All<DataGrid>().Any() && All<TextBlock>().Count(b => b.Text is "Mã NPL" or "Phiếu" or "Loại BOM" or "Nơi nhận" or "Tổ / nơi nhận") + (HasTextAny("•  ") ? 1 : 0) > 0,
             $"cảnh báo \"{t}\": mở modal danh sách – chi tiết, bảng gọn");
         RShot(Num() + "_modal_" + Slug(t));
+        {   // bảng gọn trong modal: cột mã (Mã NPL, Đơn…) đứng đầu không được cắt "…" (cột số rộng cố định chiếm hết chỗ)
+            var cut = All<TextBlock>().Where(b => b.Parent is Grid && Grid.GetColumn(b) == 0 && b.TextTrimming != Avalonia.Media.TextTrimming.None && b.IsEffectivelyVisible
+                && b.TextLayout.TextLines.Any(l => l.HasCollapsed)).Select(b => b.Text).Take(3).ToList();
+            Expect(cut.Count == 0, $"cảnh báo \"{t}\": cột đầu bảng modal không bị cắt chữ" + (cut.Count > 0 ? " – " + string.Join(", ", cut) : ""));
+            if (t == "Tổ đang dư NPL")   // Tổ cắt 1 có VAI_XANH cấp thêm ngoài ĐM 3 m: Đã nhận 90, định mức 86,52, dư 0,48 – phải thấy cột cấp thêm để số cộng trừ khớp
+                Expect(HasTextAny("Cấp thêm ngoài ĐM"), "cảnh báo Tổ đang dư NPL: có cột Cấp thêm ngoài ĐM (Đã nhận − cấp thêm − định mức = dư)");
+        }
         if (All<Button>().FirstOrDefault(b => (b.Content as string ?? "").StartsWith("Theo mã NPL")) is { } alt)
         { alt.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); RShot(Num() + "_modal_theo_ma_npl"); }
         w.CloseModal(); Pump();

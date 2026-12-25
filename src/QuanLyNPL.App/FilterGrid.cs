@@ -27,6 +27,8 @@ public sealed class FilterState
     /// <summary>Phân trang (0 = tất cả) và cột đang ẩn – giữ theo bảng.</summary>
     public int PageSize = 100, Page;
     public readonly HashSet<int> Hidden = new();
+    /// <summary>Cột người dùng đã tự bật / tắt ở "Cột ▾" – không tự ẩn / hiện lại theo dữ liệu nữa.</summary>
+    public readonly HashSet<int> UserSet = new();
 
     public bool ColumnActive(int c) => Excluded.ContainsKey(c) || Range.ContainsKey(c) || Contains.ContainsKey(c) || DateRange.ContainsKey(c);
     public bool Any => Search.Trim().Length > 0 || Excluded.Count + Range.Count + Contains.Count + DateRange.Count > 0;
@@ -81,10 +83,18 @@ public sealed class FilterGrid
             // Bảng nhiều cột: cột trống hoàn toàn (vd. Nhóm, Vị trí chưa khai báo) ẩn sẵn để cột kết quả không bị đẩy ra ngoài; bật lại ở "Cột ▾"
             if (headers.Count > 6 && _all.Count > 0)
                 for (var i = 1; i < headers.Count; i++)
-                    if (_all.All(r => i >= r.C.Length || string.IsNullOrWhiteSpace(r.C[i])) || DefaultHiddenHeaders.Contains(headers[i])
-                        // cột thông tin đơn lặp lại cùng một giá trị ở mọi dòng (một khách, một mã hàng…): ẩn sẵn – đã có ở bộ lọc / khung thông tin
-                        || headers.Count > 8 && SameEverywhere.Contains(headers[i]) && _all.Select(r => i < r.C.Length ? r.C[i] : "").Distinct().Count() == 1) st.Hidden.Add(i);
+                    if (_all.All(r => i >= r.C.Length || string.IsNullOrWhiteSpace(r.C[i])) || DefaultHiddenHeaders.Contains(headers[i])) st.Hidden.Add(i);
         }
+        // Cột thông tin đơn lặp lại cùng một giá trị ở mọi dòng (một khách, một mã hàng…): ẩn sẵn – đã có ở bộ lọc / khung thông tin.
+        // Tính lại mỗi lần dựng (dữ liệu có thêm đơn khác thì cột hiện lại), trừ khi người dùng đã tự bật / tắt cột đó.
+        if (headers.Count > 8 && _all.Count > 0)
+            for (var i = 1; i < headers.Count; i++)
+                if (SameEverywhere.Contains(headers[i]) && !st.UserSet.Contains(i))
+                {
+                    var same = _all.Select(r => i < r.C.Length ? r.C[i] : "").Distinct().Count() == 1;
+                    var empty = _all.All(r => i >= r.C.Length || string.IsNullOrWhiteSpace(r.C[i]));
+                    if (same || empty) st.Hidden.Add(i); else st.Hidden.Remove(i);
+                }
         _st = st;
         _dg = new DataGrid
         {
@@ -335,11 +345,12 @@ public sealed class FilterGrid
             cb.IsCheckedChanged += (_, _) =>
             {
                 if (cb.IsChecked == true) _st.Hidden.Remove(idx); else _st.Hidden.Add(idx);
+                _st.UserSet.Add(idx);
                 _dg.Columns[idx].IsVisible = cb.IsChecked == true;
             };
             list.Children.Add(cb);
         }
-        var reset = Ui.Btn("Hiện tất cả cột", () => { _st.Hidden.Clear(); for (var c = 0; c < _dg.Columns.Count; c++) _dg.Columns[c].IsVisible = true; foreach (var cb in list.Children.OfType<CheckBox>()) cb.IsChecked = true; });
+        var reset = Ui.Btn("Hiện tất cả cột", () => { _st.Hidden.Clear(); for (var c = 0; c < _headers.Count; c++) _st.UserSet.Add(c); for (var c = 0; c < _dg.Columns.Count; c++) _dg.Columns[c].IsVisible = true; foreach (var cb in list.Children.OfType<CheckBox>()) cb.IsChecked = true; });
         var fl = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft, Content = new StackPanel { Spacing = 8, Width = 260, Children = {
             Ui.Text("Ẩn / hiện cột", null, true), new ScrollViewer { MaxHeight = 360, Content = list }, reset } } };
         fl.ShowAt(anchor);
