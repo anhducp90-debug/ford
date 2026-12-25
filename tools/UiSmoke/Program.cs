@@ -1246,10 +1246,14 @@ Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains
     Expect(File.Exists(tpl), "nhập đơn Excel: tải file mẫu theo lưới size của mã hàng");
     using (var wb = new ClosedXML.Excel.XLWorkbook(tpl))
     {
+        // file mẫu dạng dọc (mục 75): mỗi size một dòng; size lấy từ danh sách thả xuống của ô Size; cột "AO_DO (chiếc)" = số chiếc riêng
         var ws = wb.Worksheet("MH-2204");
-        ws.Cell(4, 1).Value = "DH-XL1"; ws.Cell(4, 5).Value = 12; ws.Cell(4, 6).Value = 8;
-        ws.Cell(5, 1).Value = "DH-XL2"; ws.Cell(5, 3).Value = "20/01/2027"; ws.Cell(5, 5).Value = 5;
-        ws.Cell(6, 1).Value = "DH-XL2"; ws.Cell(6, 4).Value = "AO_DO"; ws.Cell(6, 5).Value = 7;
+        var sz = wb.Range("SIZE_1").Cells().Select(c => c.GetString()).ToList();
+        var aoCol = Enumerable.Range(1, 12).First(cc => ws.Cell(3, cc).GetString() == "AO_DO (chiếc)");
+        Expect(ws.Cell(3, 4).GetString() == "Size" && ws.Cell(3, 5).GetString() == "Số bộ" && sz.Count > 2, "nhập đơn Excel: file mẫu dạng dọc (Size | Số bộ | chủng loại), ô Size có danh sách size của lưới");
+        ws.Cell(4, 1).Value = "DH-XL1"; ws.Cell(4, 4).Value = sz[0]; ws.Cell(4, 5).Value = 12;
+        ws.Cell(5, 1).Value = "DH-XL1"; ws.Cell(5, 4).Value = sz[1]; ws.Cell(5, 5).Value = 8;
+        ws.Cell(6, 1).Value = "DH-XL2"; ws.Cell(6, 3).Value = "20/01/2027"; ws.Cell(6, 4).Value = sz[0]; ws.Cell(6, 5).Value = 5; ws.Cell(6, aoCol).Value = 7;
         wb.SaveAs(Path.Combine(outDir, "don_hang_loat.xlsx"));
     }
     Ui.NextPath = Path.Combine(outDir, "don_hang_loat.xlsx"); Click("Chọn file Excel…");
