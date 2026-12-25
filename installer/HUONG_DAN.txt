@@ -549,3 +549,9 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Bảng nhiều cột: cột Mã hàng / Ngày đặt / Hạn giao giống nhau ở mọi dòng được ẩn sẵn – bấm "Cột ▾" để hiện lại (file Excel / PDF vẫn đủ cột).
    - Quyết toán & đóng đơn: cột Tên NPL nằm cuối bảng; Số dư, Kết luận, Định mức × TP đã nộp, Hao hụt thực tế thấy ngay không phải kéo ngang.
    - Thành phẩm nhập từ nguồn khác (làm hộ, gia công) ở size kho NPL chưa cấp vẫn đóng thùng và xuất được.
+
+44. Thay đổi sau khi chốt đề xuất audit (12/2026):
+   - Xuất khác › Trả khách hàng: để Nơi nhận là "Khách hàng của phiếu" – phiếu in ghi tên, địa chỉ, điện thoại của khách.
+   - Kiểm tra đáp ứng: cột Tồn khả dụng nằm ngay sau Cân đối / Trạng thái.
+   - Báo cáo thành phẩm › Giao hàng theo khách: Đợt kế tiếp nằm cạnh Tình trạng; lịch sử các đợt giao ở cột cuối.
+   - Tiến độ đóng gói: đơn mới nhập lẻ (có áo, chưa có quần) cũng hiện, kèm cảnh báo lệch đồng bộ.

@@ -21,7 +21,7 @@ Environment.SetEnvironmentVariable("QLNPL_UITEST", "1");   // bật hook kiểm 
 Dialog.AutoAnswer = true;
 x.Pin.SetPin("2468"); w.TryUnlock("2468"); Pump();
 var shot = 0;
-void Shot(string name) { var f = w.CaptureRenderedFrame(); f?.Save(Path.Combine(outDir, $"{++shot:00}_{name}.png")); }
+void Shot(string name) { using var f = w.CaptureRenderedFrame(); f?.Save(Path.Combine(outDir, $"{++shot:00}_{name}.png")); }
 IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<T>();
 void Go(string title) { for (var m = 0; m < MainWindow.Modules.Length; m++) for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++) if (MainWindow.Modules[m].Items[i].Title == title) { w.Navigate(m, i); Pump(); return; } throw new Exception(title); }
 long Timed(string what, Action a) { var sw = Stopwatch.StartNew(); a(); Pump(); sw.Stop(); Console.WriteLine($"{what}: {sw.ElapsedMilliseconds} ms · {All<Control>().Count()} điều khiển · thông báo: {w.StatusText}"); return sw.ElapsedMilliseconds; }

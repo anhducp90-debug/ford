@@ -418,10 +418,10 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         // Mỗi dòng cân: Tồn thực tế = Đã nhập − Đã cấp cho đơn − Bù hao hụt − Xuất khác / điều chỉnh.
         // Cân đối = Đã cấp + Tồn thực tế − Giữ cho đơn khác − Nhu cầu (dương = thừa, âm = thiếu). Tồn khả dụng không âm; âm = phiếu nháp vượt tồn.
         var rows = r.Lines.Where(l => !onlyShortage || l.Shortage > 0)
-            // Thứ tự đọc: Nhu cầu → Đã nhập → Cân đối → Trạng thái, rồi tới các cột cấu thành (đã cấp, bù, xuất khác, tồn, giữ, khả dụng)
+            // Thứ tự đọc: Nhu cầu → Đã nhập → Cân đối → Trạng thái → Tồn khả dụng (thấy ở khổ 1366), rồi tới các cột cấu thành (đã cấp, bù, xuất khác, tồn, giữ)
             .Select(l => new object?[] { l.MaterialCode, MatName(l.MaterialCode), MatUnit(l.MaterialCode), OrderStages.Text(byMat, l.MaterialCode), l.Demand, l.Received, l.Balance,
                 l.Incomplete ? "CHƯA ĐỦ DỮ LIỆU" : (l.Balance < 0 ? "THIẾU" : l.Balance > 0 ? "THỪA" : "ĐỦ") + (l.OverCommitted ? $" · nháp vượt tồn {AuditLog.N(-l.Available)}" : ""),
-                l.Issued, l.LossIssued, l.OtherOut, l.OnHand, l.Held, l.Reserved, Math.Max(0m, l.Available) }).ToList();
+                Math.Max(0m, l.Available), l.Issued, l.LossIssued, l.OtherOut, l.OnHand, l.Held, l.Reserved }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId, OnlyShortage: onlyShortage));
         filters.Insert(0, "Trạng thái đơn: " + StatusText(r.Status));
         var shortByStage = StageShortText(byMat, r.Lines.Where(l => !l.Incomplete && l.Shortage > 0).Select(l => l.MaterialCode));
@@ -429,7 +429,7 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         var d = orders.CalculateDemand(orderId);
         if (d.Issues.Count > 0) filters.Add("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()) +
             (d.OrderComplete ? " – nhu cầu các dòng này chỉ tạm tính phần size đã có định mức." : ""));
-        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Khâu", "Nhu cầu", "Đã nhập", "Cân đối (+ thừa / − thiếu)", "Trạng thái", "Đã cấp cho đơn", "Cấp thêm ngoài ĐM", "Xuất khác / điều chỉnh", "Tồn thực tế", "Giữ cho đơn", "Giữ cho đơn khác", "Tồn khả dụng" }, rows);
+        return new("Cảnh báo thiếu NPL", filters, new[] { "Mã NPL", "Tên", "ĐVT", "Khâu", "Nhu cầu", "Đã nhập", "Cân đối (+ thừa / − thiếu)", "Trạng thái", "Tồn khả dụng", "Đã cấp cho đơn", "Cấp thêm ngoài ĐM", "Xuất khác / điều chỉnh", "Tồn thực tế", "Giữ cho đơn", "Giữ cho đơn khác" }, rows);
     }
 
     /// <summary>Các khâu (Cắt / Sản xuất / Đóng gói) dùng từng mã NPL của đơn, theo cấu hình BOM đã chụp của đơn.</summary>
@@ -620,7 +620,7 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
 
     List<Txn> Txns(string? material, long? orderId, long? customerId) =>
         Db.Query(c, @"SELECT t.created_at,d.doc_no,d.type,COALESCE(d.kind,''),d.ref_doc_id,d.scope,COALESCE(k.code,''),m.code,t.qty_signed,COALESCE(o.order_no,''),
-                             COALESCE(pf.name,''),COALESCE(pt.name,''),d.note,COALESCE(d.sub_kind,''),m.unit
+                             COALESCE(pf.name,''),COALESCE(pt.name,CASE WHEN d.type='OUT' AND d.sub_kind='TRA_KH' THEN k.name END,''),d.note,COALESCE(d.sub_kind,''),m.unit
                       FROM stock_txn t JOIN stock_doc d ON d.id=t.doc_id JOIN material m ON m.id=t.material_id
                       LEFT JOIN ""order"" o ON o.id=d.order_id LEFT JOIN customer k ON k.id=d.customer_id
                       LEFT JOIN place pf ON pf.id=d.from_place_id LEFT JOIN place pt ON pt.id=d.to_place_id

@@ -51,7 +51,7 @@ public sealed class OtherOutScreen : Screen
             Ui.Sheet(editing ? $"Phiếu nháp {_sel!.DocNo}" : "Phiếu xuất khác mới", editing ? "Nháp – chưa ghi sổ" : "Đang lập", editing ? "warn" : "muted",
                 Ui.Row(Ui.Label("Loại xuất", true), kind, Ui.Label("Khách hàng", true), custCb, Ui.Label("Số phiếu", true), no, Ui.Label("Ngày chứng từ", true), date),
                 Ui.Row(Ui.Label(NeedsReason(_kind) ? "Lý do" : "Ghi chú", NeedsReason(_kind)), note,
-                    Ui.Label("Nơi nhận"), Ui.Combo(DocText.PlaceOpts(false), _toPlace, 240, v => _toPlace = v)),
+                    Ui.Label("Nơi nhận"), Ui.Combo(ToOpts(), _toPlace, 240, v => _toPlace = v)),
                 Ui.Row(Ui.Btn("Nạp toàn bộ tồn khả dụng của khách hàng", () =>
                 {
                     _lines.Clear();
@@ -106,6 +106,14 @@ public sealed class OtherOutScreen : Screen
         tx.Commit();
         _sel = X.Q.Docs("OUT").First(x => x.Id == id);
         return id;
+    }
+
+    /// <summary>Trả khách hàng: để trống nơi nhận = khách hàng của phiếu (phiếu in, sổ kho ghi tên khách) – không hiện "(chưa chọn)".</summary>
+    List<Opt<long?>> ToOpts()
+    {
+        var opts = DocText.PlaceOpts(false);
+        if (_kind == "TRA_KH") opts[0] = new Opt<long?>("Khách hàng của phiếu" + (X.Q.Customers().FirstOrDefault(c => c.Id == _cust) is { } k ? $" – {k.Name}" : ""), null);
+        return opts;
     }
 
     void New() { _sel = null; _lines.Clear(); _no = ""; _note = ""; _date = null; _toPlace = null; }

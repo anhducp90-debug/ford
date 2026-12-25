@@ -44,7 +44,10 @@ public class MachineBindingTests
     {
         using var v = Vendor();
         var pkg = new ConfigService(v.C).Export(v.Prod, "", null, Key.priv, machineCode: A.Code);
-        Assert.DoesNotContain("VAI", Encoding.UTF8.GetString(pkg));                                     // nội dung đã mã hóa
+        // nội dung đã mã hóa: mã NPL không còn dạng chữ trong JSON ("VAI" có dấu nháy). Không dò chuỗi VAI trần – phần mã hóa viết base64
+        // (A–Z a–z 0–9 + /) nên ~2% số lần tự có 3 chữ V-A-I liền nhau, làm bài kiểm tra hỏng ngẫu nhiên (đo: 9/400 gói)
+        Assert.DoesNotMatch("[\"\\\\]VAI[\"\\\\]", Encoding.UTF8.GetString(pkg));
+        Assert.DoesNotContain("Vải chính", Encoding.UTF8.GetString(pkg));
         As(B, () =>
         {
             using var c = Db.Open(":memory:");

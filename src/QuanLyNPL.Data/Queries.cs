@@ -117,7 +117,7 @@ public sealed class Queries(SqliteConnection c)
 
     public List<DocRow> Docs(string? type = null, long? orderId = null, string? status = null) =>
         Db.Query(c, @"SELECT d.id,d.type,d.doc_no,d.status,d.order_id,COALESCE(o.order_no,''),COALESCE(k.code,''),d.scope,d.kind,d.ref_doc_id,d.created_at,d.confirmed_at,d.note,
-                        d.from_place_id,COALESCE(pf.name,''),d.to_place_id,COALESCE(pt.name,''),d.issue_place_id,COALESCE(pi.name,''),d.sub_kind,d.invoice_no,d.cancelled_by,d.reversal_of,d.doc_date,COALESCE(sp.code||' – '||sp.name,''),d.deliverer,d.receiver
+                        d.from_place_id,COALESCE(pf.name,''),d.to_place_id,COALESCE(pt.name,CASE WHEN d.type='OUT' AND d.sub_kind='TRA_KH' THEN k.name END,''),d.issue_place_id,COALESCE(pi.name,''),d.sub_kind,d.invoice_no,d.cancelled_by,d.reversal_of,d.doc_date,COALESCE(sp.code||' – '||sp.name,''),d.deliverer,d.receiver
                       FROM stock_doc d LEFT JOIN ""order"" o ON o.id=d.order_id LEFT JOIN customer k ON k.id=d.customer_id LEFT JOIN supplier sp ON sp.id=d.supplier_id
                       LEFT JOIN place pf ON pf.id=d.from_place_id LEFT JOIN place pt ON pt.id=d.to_place_id LEFT JOIN place pi ON pi.id=d.issue_place_id
                       WHERE ($t IS NULL OR d.type=$t) AND ($o IS NULL OR d.order_id=$o) AND ($s IS NULL OR d.status=$s) ORDER BY d.id DESC",

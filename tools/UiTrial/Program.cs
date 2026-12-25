@@ -44,7 +44,7 @@ void Note(string s) { log.Add("- " + s); Console.WriteLine("   " + s); }
 int fails = 0;
 void Ok(bool c, string what) { if (!c) fails++; Note((c ? "ĐẠT: " : "KHÔNG ĐẠT: ") + what + (c ? "" : $" | trạng thái: {w.StatusText} | hộp thoại: {Dialog.LastMessage}")); }
 void ShotAt(Control c, string name) { c.BringIntoView(); Pump(); Shot(name); }
-void Shot(string name) { var f = w.CaptureRenderedFrame(); var p = $"{++shot:00}_{name}.png"; f?.Save(Path.Combine(outDir, p)); log.Add($"- Ảnh: {p}"); }
+void Shot(string name) { using var f = w.CaptureRenderedFrame(); var p = $"{++shot:00}_{name}.png"; f?.Save(Path.Combine(outDir, p)); log.Add($"- Ảnh: {p}"); }
 IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<T>();
 void Go(string title) { actions++; for (var m = 0; m < MainWindow.Modules.Length; m++) for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++) if (MainWindow.Modules[m].Items[i].Title == title) { w.Navigate(m, i); Pump(); return; } throw new Exception("Không có màn " + title); }
 void Click(string text, int nth = 0) { actions++; var b = All<Button>().Where(b => (b.Content as string) == text).ElementAtOrDefault(nth) ?? throw new Exception("Không thấy nút: " + text); b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); }

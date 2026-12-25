@@ -420,7 +420,7 @@ Ba loại BOM ứng với ba khâu: **Cắt** (BOM Tổ cắt), **Sản xuất**
 ## 40. Sửa theo audit độc lập (12/2026)
 
 Đã sửa (đều có test):
-- **Kiểm tra khả năng đáp ứng:** thứ tự cột đọc từ trái sang phải: Nhu cầu → Đã nhập → Cân đối → Trạng thái → các cột cấu thành (Đã cấp cho đơn, Bù hao hụt, Xuất khác / điều chỉnh, Tồn thực tế, Giữ cho đơn, Giữ cho đơn khác, Tồn khả dụng). Cột "Thực nhập" đổi tên "Đã nhập".
+- **Kiểm tra khả năng đáp ứng:** thứ tự cột đọc từ trái sang phải: Nhu cầu → Đã nhập → Cân đối → Trạng thái → Tồn khả dụng (mục 73) → các cột cấu thành (Đã cấp cho đơn, Bù hao hụt, Xuất khác / điều chỉnh, Tồn thực tế, Giữ cho đơn, Giữ cho đơn khác). Cột "Thực nhập" đổi tên "Đã nhập".
 - **NT-01:** không hủy được phiếu cấp khi phần dư của nơi nhận đã điều chuyển sang đơn / nơi nhận khác (số dư sau hủy sẽ âm). Phải điều chuyển ngược phần dư về rồi mới hủy.
 - **C-03:** mở tệp dữ liệu cũ cần nâng cấp cấu trúc thì tự chép bản gốc sang `backups/TruocNangCap_v<phiên bản cũ>_<ngày giờ>.db` (giữ 5 bản). Không sao lưu được thì không nâng cấp.
 - **C-04:** Nhập – xuất – tồn tính phiếu chuyển sang khách hàng khác vào "Xuất khác" (như Kiểm tra đáp ứng); phía nhận vẫn là "Nhập" (= "Đã nhập"). Chưa thêm cột mới.
@@ -994,3 +994,15 @@ Chủ dự án: "chạy audit toàn bộ nghiệp vụ… kiểm tra từng màn
 - **Kho thành phẩm**: size có thành phẩm nhập từ nguồn khác (mục 68) đóng thùng / xuất được dù kho NPL chưa cấp size đó (trước hàng kẹt trong kho: "chưa được cấp NPL"). Tiến độ đóng gói: "3/4 thùng đã đóng" thay cho "3/4 số".
 - **Bản Lite**: Việc cần làm, Báo cáo ngày, Điều chỉnh đơn, thư mục lưu tài liệu, Nhật ký, Dọn dữ liệu không nhắc NPL / BOM / phiếu cấp.
 - Kiểm thử thêm: `FullAuditTests` (8 bài); UiSmoke kiểm tiêu đề cột căn trái và mô tả đầu màn không bị cắt ở mọi màn, bản Lite không có chữ "NPL", cột Tồn chưa đóng thấy ngay; UiTrial kiểm dải quy trình máy trống và cột kết quả quyết toán ở 1366 px. `QLNPL_SMOKE_WALK_ONLY=1` chạy nhanh chỉ lượt mở mọi màn (cổng phát hành vẫn chạy đủ).
+
+## 73. Chốt 5 đề xuất sau audit toàn bộ (25/12/2026)
+
+Chủ dự án: "Duyệt tất cả". Mỗi việc có bài kiểm tra tái hiện (`AfterFullAuditTests`, mã cũ không đạt):
+
+1. **Xuất khác › Trả khách hàng**: để trống Nơi nhận nghĩa là nơi nhận là **khách hàng của phiếu** – ô chọn ghi "Khách hàng của phiếu – <tên>" thay cho "(chưa chọn)"; danh sách phiếu, thẻ kho, lịch sử giao dịch ghi tên khách ở cột Nơi nhận; phiếu in ghi tên + địa chỉ / ĐT của khách. Chọn một nơi nhận cụ thể thì theo nơi đã chọn. Loại xuất khác (trả NCC, thanh lý, xuất mẫu, khác) không đổi.
+2. **Kiểm tra đáp ứng / Cảnh báo thiếu NPL**: cột "Tồn khả dụng" đứng ngay sau Cân đối và Trạng thái (Trạng thái giữ liền Cân đối vì là kết luận của Cân đối) – thấy ở 1366 px không cần kéo ngang. Các cột cấu thành (đã cấp, cấp thêm, xuất khác, tồn thực tế, giữ) giữ thứ tự cũ phía sau. Cập nhật thứ tự đã chốt ở mục 40.
+3. **Giao hàng theo khách**: bỏ cột "Lần giao gần nhất" (trùng với đợt cuối trong "Các đợt giao"); "Đợt kế tiếp (lịch giao)" đứng ngay sau Tình trạng ("Quá hạn đợt" đọc liền đợt nào); "Các đợt giao" (lịch sử dài) để cuối.
+4. **Tiến độ đóng gói**: đơn mới nhập chiếc lẻ chưa ghép đủ bộ (vd. có áo, chưa có quần) vẫn hiện, kèm cảnh báo "Lệch đồng bộ: size … chờ …" – trước bị ẩn vì đã nhập (đồng bộ) = 0.
+5. **Kiểm thử chập chờn**:
+   - `MachineBindingTests` / `FeatureBundleTests` dò chữ "VAI" / "CORE" trần trong gói đã mã hóa; phần mã hóa viết base64 nên tự chứa 3–4 chữ đó một cách ngẫu nhiên (đo: 9/400 gói có "VAI"). Nay dò mã có dấu nháy (`"VAI"`) và tên tiếng Việt – không thể xuất hiện trong base64. Phần mềm không có lỗi.
+   - Công cụ chụp màn (UiSmoke, UiTrial, BomScreenCheck, IssueDemo): ảnh chụp giải phóng ngay sau khi lưu (`using`), không để bộ dọn rác giải phóng bộ nhớ Skia trên luồng khác trong lúc đang vẽ – nghi là nguyên nhân văng mã 139 khi chạy không màn hình. Cổng phát hành vẫn tự chạy lại 1 lần nếu văng.

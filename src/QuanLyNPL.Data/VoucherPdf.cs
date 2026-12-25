@@ -40,7 +40,8 @@ public static class VoucherPdf
         var custId = Db.Scalar(c, "SELECT customer_id FROM stock_doc WHERE id=$i", null, ("$i", docId)) as long?;
         var custContact = Contacts.OfCustomer(c, custId);
         var fromContact = Contacts.OfPlace(c, d.FromPlaceId);
-        var toContact = Contacts.OfPlace(c, d.ToPlaceId);
+        // Trả khách hàng chưa chọn nơi nhận: nơi nhận là khách hàng của phiếu (tên lấy ở Queries.Docs) – in địa chỉ / ĐT của khách
+        var toContact = d.ToPlaceId is null && d.Type == "OUT" && d.SubKind == "TRA_KH" ? Contacts.OfCustomer(c, Db.Scalar(c, "SELECT customer_id FROM stock_doc WHERE id=$i", null, ("$i", docId)) as long?) : Contacts.OfPlace(c, d.ToPlaceId);
         var product = d.OrderId is long oid ? Db.Query(c, "SELECT p.code||' – '||p.name FROM \"order\" o JOIN product p ON p.id=o.product_id WHERE o.id=$o", r => r.GetString(0), null, ("$o", oid)).FirstOrDefault() : null;
         var refNo = d.RefDocId is long rid ? q.Docs().FirstOrDefault(x => x.Id == rid)?.DocNo : null;
         var isIssue = IsIssue(d);

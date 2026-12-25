@@ -34,7 +34,7 @@ public class FeatureBundleTests
         var tpEnd = DateTime.Today.AddDays(10);
         var pkg1 = Features.Export(v.C, A.Code, new[] { new FeatureGrant(Features.Core, null), new FeatureGrant(Features.Tp, tpEnd) }, "Gói thử", null, Key.priv);
         var pkg2 = Features.Export(v.C, A.Code, new[] { new FeatureGrant(Features.Core, null), new FeatureGrant(Features.Npl, null), new FeatureGrant(Features.Tp, null) }, "", null, Key.priv);
-        Assert.DoesNotContain("CORE", Encoding.UTF8.GetString(pkg1));                                     // nội dung mã hóa theo máy
+        Assert.DoesNotMatch("[\"\\\\]CORE[\"\\\\]", Encoding.UTF8.GetString(pkg1));                     // nội dung mã hóa theo máy (dò mã có dấu nháy: base64 có thể tự chứa chữ CORE)
 
         As(B, () =>
         {

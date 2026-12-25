@@ -839,7 +839,8 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
             var packs = Packs(o.Id);
             var packed = sizes.Sum(s => s.PackedTotal);
             var shipped = sizes.Sum(s => s.Shipped);
-            if (!Standalone && issuedSets == 0 && received == 0 && packs.Count == 0) continue;   // chưa có gì về thành phẩm (bản Lite: hiện mọi đơn đang mở)
+            var loose = sizes.Any(s => s.Pieces.Values.Any(p => p > 0));   // đã nhập chiếc lẻ chưa ghép đủ bộ (vd. mới có áo, chưa có quần) – vẫn phải hiện
+            if (!Standalone && issuedSets == 0 && received == 0 && !loose && packs.Count == 0) continue;   // chưa có gì về thành phẩm (bản Lite: hiện mọi đơn đang mở)
             var problems = new List<string>(); var sev = "ok"; var nBad = 0;
             // việc gấp (đỏ) đứng đầu danh sách: Việc cần làm lấy dòng đầu làm tiêu đề của việc
             void P(string t, string s) { if (s == "bad") problems.Insert(nBad++, t); else problems.Add(t); sev = s == "bad" || sev == "bad" ? "bad" : "warn"; }

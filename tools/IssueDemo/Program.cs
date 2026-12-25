@@ -21,7 +21,7 @@ Environment.SetEnvironmentVariable("QLNPL_UITEST", "1");   // bật hook kiểm 
 Dialog.AutoAnswer = true;
 x.Pin.SetPin("2468"); w.TryUnlock("2468"); Pump();
 var shot = 0;
-void Shot(string name) { var f = w.CaptureRenderedFrame(); f?.Save(Path.Combine(outDir, $"{++shot:00}_{name}.png")); }
+void Shot(string name) { using var f = w.CaptureRenderedFrame(); f?.Save(Path.Combine(outDir, $"{++shot:00}_{name}.png")); }
 IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<T>();
 void Go(string title) { for (var m = 0; m < MainWindow.Modules.Length; m++) for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++) if (MainWindow.Modules[m].Items[i].Title == title) { w.Navigate(m, i); Pump(); return; } throw new Exception(title); }
 void Click(string text) { var b = All<Button>().First(b => (b.Content as string) == text); b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); }

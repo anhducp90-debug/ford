@@ -530,7 +530,7 @@ Go("Lịch sử giao dịch"); Shot(w, "906_lich_su");
 // ---------- Mẫu báo cáo chụp từ ứng dụng ----------
 var repDir = Path.Combine(outDir, "mau_bao_cao"); Directory.CreateDirectory(repDir);
 w.Height = 1000; Pump();
-void RShot(string name) { var f = w.CaptureRenderedFrame(); f?.Save(Path.Combine(repDir, name + ".png")); Console.WriteLine("mẫu " + name); }
+void RShot(string name) { using var f = w.CaptureRenderedFrame(); f?.Save(Path.Combine(repDir, name + ".png")); Console.WriteLine("mẫu " + name); }
 void Toggle(string content) { var cb = All<CheckBox>().First(c => (c.Content as string) == content); cb.IsChecked = true; Pump(); }
 var n = 1;
 string Num() => (n++).ToString("00");
@@ -909,7 +909,7 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     RShot(Num() + "_lich_giao_phieu_xuat");
     w.Open(QuanLyNPL.App.Screens.OrderDetailScreen.ScreenTitle, new QuanLyNPL.App.Screens.OrderDetailScreen(o)); Pump();
     RShot(Num() + "_lich_giao_tinh_trang");
-    { var (w0, h0) = (w.Width, w.Height); w.Width = 1366; w.Height = 1900; Pump(); w.CaptureRenderedFrame()?.Save(Path.Combine(repDir, Num() + "_lich_giao_form_day_du.png")); w.Width = w0; w.Height = h0; Pump(); }
+    { var (w0, h0) = (w.Width, w.Height); w.Width = 1366; w.Height = 1900; Pump(); using (var fr = w.CaptureRenderedFrame()) fr?.Save(Path.Combine(repDir, Num() + "_lich_giao_form_day_du.png")); w.Width = w0; w.Height = h0; Pump(); }
 }
 
 // ---- Cải tiến cho thủ kho: mở máy biết việc, phím tắt, số hóa đơn KH, người vận hành, số lần in, checklist, phiếu kiểm kê, báo cáo ngày, thư mục tài liệu ----
@@ -1137,22 +1137,22 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
         ("Tồn thành phẩm", "tp-ton"), ("Báo cáo thành phẩm", "tp-bao-cao") })
     {
         Go(screen); Pump();
-        w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + ".png"));
+        using (var fr = w.CaptureRenderedFrame()) fr?.Save(Path.Combine(webDir, file + ".png"));
         if (screen == "Đơn hàng")
         {   // minh hoạ nhập số bộ theo ma trận size (không lưu)
             var cells = All<TextBox>().Where(t => t.Watermark as string == "0").ToList();
             foreach (var (t, v) in cells.Zip(new[] { "40", "30", "30", "20" })) t.Text = v;
-            Pump(); w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + "-ma-tran.png"));
+            Pump(); using (var fr = w.CaptureRenderedFrame()) fr?.Save(Path.Combine(webDir, file + "-ma-tran.png"));
         }
         // Bản chụp thêm với đơn đã cấp một phần (DH-0412) để thấy tiến độ, dư/thiếu thật
         if (screen != "Phiếu nhập" && All<ComboBox>().FirstOrDefault(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))) is { } ocb)
         {
             Pick(ocb, "DH-0412");
-            w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + "-0412.png"));
+            using (var fr = w.CaptureRenderedFrame()) fr?.Save(Path.Combine(webDir, file + "-0412.png"));
             if (screen == "Kiểm tra đáp ứng")
             {   // bảng nhiều cột: chụp thêm khung rộng để thấy đủ cột Thiếu / Trạng thái
                 var (w0, h0) = (w.Width, w.Height); w.Width = 2600; w.Height = 1200; Pump();
-                w.CaptureRenderedFrame()?.Save(Path.Combine(webDir, file + "-0412-rong.png"));
+                using (var fr = w.CaptureRenderedFrame()) fr?.Save(Path.Combine(webDir, file + "-0412-rong.png"));
                 w.Width = w0; w.Height = h0; Pump();
             }
         }
@@ -1165,8 +1165,9 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     {   // mỗi dòng phải cân: Tồn = Đã nhập − Đã cấp − Bù hao hụt − Xuất khác; Cân đối = Đã cấp + Tồn − Giữ đơn khác − Nhu cầu
         var av = x.Reports.OrderAvailability(x.Q.Orders().First(o => o.No == "DH-0412").Id);
         Expect(av.Headers[3] == "Khâu" && av.Headers[4] == "Nhu cầu" && av.Headers[5] == "Đã nhập" && av.Headers[6].StartsWith("Cân đối") && av.Headers[7] == "Trạng thái"
-            && av.Rows.All(r => (decimal)r[5]! - (decimal)r[8]! - (decimal)r[9]! - (decimal)r[10]! == (decimal)r[11]!
-            && (decimal)r[8]! + (decimal)r[11]! - (decimal)r[13]! - (decimal)r[4]! == (decimal)r[6]!), "kiểm tra đáp ứng: thứ tự cột Nhu cầu → Đã nhập → Cân đối → Trạng thái; mọi dòng tự cân");
+            && av.Headers[8] == "Tồn khả dụng"
+            && av.Rows.All(r => (decimal)r[5]! - (decimal)r[9]! - (decimal)r[10]! - (decimal)r[11]! == (decimal)r[12]!
+            && (decimal)r[9]! + (decimal)r[12]! - (decimal)r[14]! - (decimal)r[4]! == (decimal)r[6]!), "kiểm tra đáp ứng: thứ tự cột Nhu cầu → Đã nhập → Cân đối → Trạng thái → Tồn khả dụng; mọi dòng tự cân");
         foreach (var r in av.Rows) Console.WriteLine("  ĐÁP ỨNG " + string.Join(" | ", r));
     }
     Go("Số bộ tối đa sản xuất được"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))), "DH-0412");
@@ -1345,7 +1346,7 @@ ClickCrawl("Quản trị");
     Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(liteDir) || t.Contains("data.db")), "ẩn đường dẫn: màn Sao lưu không hiện đường dẫn dữ liệu");
     foreach (var (win, file) in new (Window, string)[] { (Recovery.CodeWindow(x.Vault, true), "L10_ma_khoi_phuc_lan_dau"),
         (new VaultWindow(liteDir, "Dữ liệu này được tạo trên máy khác (hoặc Windows đã cài lại). Nhập mã khôi phục của dữ liệu để mở.", _ => { }), "L11_nhap_ma_khoi_phuc") })
-    { win.Show(); Pump(); win.CaptureRenderedFrame()?.Save(Path.Combine(outDir, file + ".png")); win.Close(); Pump(); }
+    { win.Show(); Pump(); using (var fr = win.CaptureRenderedFrame()) fr?.Save(Path.Combine(outDir, file + ".png")); win.Close(); Pump(); }
     x.Backup.Backup(Path.Combine(x.BackupDir, "kiem_thu.db"));
     Expect(!Db.IsPlain(Path.Combine(x.BackupDir, "kiem_thu.db")) && Db.CanOpen(Path.Combine(x.BackupDir, "kiem_thu.db"), x.Vault.Key), "mã hóa: bản sao lưu cũng mã hóa");
     Expect(MainWindow.Modules.Select(m => m.Title).SequenceEqual(new[] { "Tổng quan", "Đơn hàng", "Kho thành phẩm", "Thiết lập", "Hệ thống" }), "bản Lite: menu 5 nhóm (Tổng quan, Đơn hàng, Kho thành phẩm, Thiết lập, Hệ thống)");
@@ -1690,7 +1691,7 @@ static void Pump() { for (var k = 0; k < 5; k++) { Dispatcher.UIThread.RunJobs()
 static string Slug(string s) => new string(s.Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray());
 void Shot(Window win, string name)
 {
-    var frame = win.CaptureRenderedFrame();
+    using var frame = win.CaptureRenderedFrame();
     frame?.Save(Path.Combine(outDir, name + ".png"));
 }
 

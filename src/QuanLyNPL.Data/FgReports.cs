@@ -118,13 +118,14 @@ public sealed class FgReportService(SqliteConnection c, FinishedGoodsService fg)
             decimal? lateDays = left > 0
                 ? (late?.Plan.Due ?? (st is null ? o.DueDate : null)) is DateTime ld && ld.Date < today ? (today - ld.Date).Days : null
                 : o.TotalSets > 0 && sh.Count > 0 && o.DueDate is DateTime fd ? Math.Max(0, (sh[^1].At.Date - fd.Date).Days) : null;
-            rows.Add(FinishedGoodsService.OrderCols(o).Concat(new object?[] { status, lateDays, o.TotalSets, done, left,
+            // Đợt kế tiếp đứng cạnh Tình trạng ("Quá hạn đợt" đọc liền đợt nào); Các đợt giao (đã gồm lần giao gần nhất) để cuối – thấy ở khổ 1366
+            rows.Add(FinishedGoodsService.OrderCols(o).Concat(new object?[] { status,
+                next is null ? (st is null ? "" : "Đã giao đủ mọi đợt") : $"{next.Plan.Label}: còn {AuditLog.N(next.Left)} / {AuditLog.N(next.Plan.Total)} bộ",
+                lateDays, o.TotalSets, done, left,
                 o.TotalSets == 0 ? null : Num.PctDone(done, o.TotalSets), (decimal)sh.Count, inPeriod.Sum(s => s.Total),
-                sh.Count == 0 ? null : sh[^1].At.Date,
-                string.Join("; ", sh.Select(s => $"{s.At:dd/MM}: {AuditLog.N(s.Total)} bộ ({s.DocNo})")),
-                next is null ? (st is null ? "" : "Đã giao đủ mọi đợt") : $"{next.Plan.Label}: còn {AuditLog.N(next.Left)} / {AuditLog.N(next.Plan.Total)} bộ" }).ToArray());
+                string.Join("; ", sh.Select(s => $"{s.At:dd/MM}: {AuditLog.N(s.Total)} bộ ({s.DocNo})")) }).ToArray());
         }
         return new ReportTable("Giao hàng theo khách", Filters(from, to, customerId, orderId).Append("Đã giao, còn lại tính lũy kế; \"Giao trong kỳ\" theo khoảng ngày đã chọn; Trễ hạn: chưa giao đủ tính đến hôm nay, đã giao đủ tính đến lần giao cuối (0 = đúng hạn)").ToList(),
-            FinishedGoodsService.OrderHeads.Concat(new[] { "Tình trạng", "Trễ hạn (ngày)", "Số bộ đơn", "Đã giao (bộ)", "Còn lại (bộ)", "Đã giao %", "Số đợt", "Giao trong kỳ (bộ)", "Lần giao gần nhất", "Các đợt giao", "Đợt kế tiếp (lịch giao)" }).ToArray(), rows) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners, Info = FinishedGoodsService.ReportInfo(c, customerId, orderId), OrderId = orderId, CustomerId = customerId };
+            FinishedGoodsService.OrderHeads.Concat(new[] { "Tình trạng", "Đợt kế tiếp (lịch giao)", "Trễ hạn (ngày)", "Số bộ đơn", "Đã giao (bộ)", "Còn lại (bộ)", "Đã giao %", "Số đợt", "Giao trong kỳ (bộ)", "Các đợt giao" }).ToArray(), rows) with { Dept = FinishedGoodsService.ReportDept, Signers = FinishedGoodsService.ReportSigners, Info = FinishedGoodsService.ReportInfo(c, customerId, orderId), OrderId = orderId, CustomerId = customerId };
     }
 }
