@@ -39,7 +39,7 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
      Tổng số lượng cấp của mọi nơi nhận không được vượt số lượng đơn ở từng size.
      "Cấp ngay": tính NPL theo BOM (đề xuất = nhu cầu - số dư của nơi nhận đó), thực cấp = đề xuất,
      xác nhận xuất luôn. "Lập phiếu nháp": khi cần cấp khác đề xuất (vd. cấp tròn cây vải) - thực cấp
-     đã điền sẵn, sửa dòng cần sửa rồi Xác nhận xuất. Các nơi nhận lập phiếu song song được.
+     để trống, nhập số cấp thật (hoặc bấm "Thực cấp = đề xuất") rồi Xác nhận xuất. Các nơi nhận lập phiếu song song được.
    - Kho NPL > Tiến độ cấp phát theo size: số lượng đơn / đã cấp / đang nháp / còn lại.
    - Cân đối cấp phát tính riêng từng nơi nhận: số dư của tổ này KHÔNG dùng cho tổ khác.
      Muốn dùng NPL dư của tổ này cho tổ/đơn khác: Kho NPL > Cân đối tổ (hoặc Điều chuyển NPL dư).
@@ -555,3 +555,8 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Kiểm tra đáp ứng: cột Tồn khả dụng nằm ngay sau Cân đối / Trạng thái.
    - Báo cáo thành phẩm › Giao hàng theo khách: Đợt kế tiếp nằm cạnh Tình trạng; lịch sử các đợt giao ở cột cuối.
    - Tiến độ đóng gói: đơn mới nhập lẻ (có áo, chưa có quần) cũng hiện, kèm cảnh báo lệch đồng bộ.
+
+45. Phiếu cấp nháp và phiếu cắt (12/2026):
+   - Lập phiếu nháp: cột Thực cấp để trống – nhập số cấp thật (hoặc bấm "Thực cấp = đề xuất") rồi Xác nhận xuất.
+   - Phiếu chỉ có NPL thuộc BOM của phiếu (phiếu BOM Sản xuất không có vải của BOM Tổ cắt).
+   - Phiếu in: trang Phiếu cắt NPL chỉ có NPL có cắt dài (khóa, thun, dây viền…); NPL không cắt (chỉ, nút, nhãn…) in trang riêng Phiếu cấp theo vị trí.

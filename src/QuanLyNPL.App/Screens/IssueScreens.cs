@@ -52,20 +52,26 @@ public sealed class IssueScreen : Screen
     }
 
     /// <summary>Chi tiết cắt / cấp theo vị trí của phiếu (cũng in ở trang 2 của phiếu PDF).</summary>
+    /// <summary>Chi tiết kèm phiếu, tách như phiếu in (mục 74): Phiếu cắt NPL (dòng BOM có cắt dài) và Phiếu cấp theo vị trí (NPL không cắt).</summary>
     static Control? CutBox(long docId)
     {
-        var cuts = App.X.Issue.CutList(docId);
-        if (cuts.Count == 0) return null;
-        var multi = cuts.Select(x => x.Variant).Distinct().Count() > 1;
-        var rows = cuts.Select(r => new object?[] { r.Material, r.MaterialName, (multi ? r.Variant + " · " : "") + (r.Part.Length > 0 ? r.Part : "(chung)"), r.Spec, r.Products,
-            r.PerQty is null ? "" : Ui.N(r.Pieces) + (r.Dim is decimal d ? $" × {Ui.N(d)} {r.DimUnit}" : ""), $"{Ui.N(r.Usage)} {r.Unit}", r.Sizes }).ToList();
-        return new Expander
+        var pages = VoucherPdf.DetailPages(App.X.C, docId);
+        if (pages.Count == 0) return null;
+        Control One(VoucherPdf.DetailPage pg)
         {
-            Header = $"Chi tiết cắt / cấp theo vị trí ({cuts.Count} dòng) – tổ cần cắt gì, bao nhiêu đoạn, dài bao nhiêu",
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Content = Ui.Col(Ui.Table(new ReportTable("", Array.Empty<string>(), new[] { "Mã NPL", "Tên", "Vị trí", "Quy cách / SP", "Số SP", "Số đoạn / chiếc", "Tổng", "Theo size (số SP)" }, rows), maxHeight: 420),
-                Ui.Hint("Theo định mức × số sản phẩm của phiếu, chưa gồm hao hụt. In phiếu (PDF) có trang 2 là bảng này để giao cho tổ."))
-        };
+            var cuts = pg.Rows;
+            var multi = cuts.Select(x => x.Variant).Distinct().Count() > 1;
+            var rows = cuts.Select(r => new object?[] { r.Material, r.MaterialName, (multi ? r.Variant + " · " : "") + (r.Part.Length > 0 ? r.Part : "(chung)"), r.Spec, r.Products,
+                r.PerQty is null ? "" : Ui.N(r.Pieces) + (r.Dim is decimal d ? $" × {Ui.N(d)} {r.DimUnit}" : ""), $"{Ui.N(r.Usage)} {r.Unit}", r.Sizes }).ToList();
+            return new Expander
+            {
+                Header = pg.Cutting ? $"Phiếu cắt NPL ({cuts.Count} dòng) – NPL có cắt dài: cắt bao nhiêu đoạn, dài bao nhiêu" : $"Phiếu cấp theo vị trí ({cuts.Count} dòng) – NPL không cắt: cấp cho vị trí nào, bao nhiêu",
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Content = Ui.Col(Ui.Table(new ReportTable("", Array.Empty<string>(), new[] { "Mã NPL", "Tên", "Vị trí", "Quy cách / SP", "Số SP", pg.Cutting ? "Số đoạn" : "Số chiếc", "Tổng", "Theo size (số SP)" }, rows), maxHeight: 420),
+                    Ui.Hint("Theo định mức × số sản phẩm của phiếu, chưa gồm hao hụt. Phiếu in (PDF) có trang riêng cho bảng này để giao cho tổ."))
+            };
+        }
+        return Ui.Col(pages.Select(One).ToArray());
     }
 
     /// <summary>Phạm vi cấp của phiếu (cả bộ / lẻ / gộp chủng loại).</summary>
@@ -221,11 +227,10 @@ public sealed class IssueScreen : Screen
                     var cs = Cells(); var st = ReadSets(_setVals);
                     string? over; try { over = await OverReason(); } catch (OperationCanceledException) { return; }
                     var id = X.Issue.CreateIssueDraftCells(o, place, types, cs, st, X.Q.NextNo("PX"), over);
-                    X.Issue.SaveProfile(place, types, cs.Select(c => c.Variant).Distinct());
-                    X.Issue.FillActualFromSuggested(id);
+                    X.Issue.SaveProfile(place, types, cs.Select(c => c.Variant).Distinct());   // thực cấp để trống: kho nhập số cấp thật (mục 74)
                     X.Places.SetDocPlaces(id, X.Places.DefaultOutFrom == place ? null : X.Places.DefaultOutFrom, place);
                     _sel = X.Q.Docs("OUT", o).First(d => d.Id == id); _actual.Clear(); _lastKey = null; Reload();
-                    App.Main.Status("Đã lập phiếu nháp, thực cấp đã điền = đề xuất – sửa dòng cấp khác rồi Xác nhận xuất.", "ok");
+                    App.Main.Status("Đã lập phiếu nháp – nhập thực cấp (hoặc bấm \"Thực cấp = đề xuất\") rồi Xác nhận xuất.", "ok");
                 }),
                 Ui.Btn("Xóa số lượng", () => { _cells.Clear(); _setVals.Clear(); Reload(); }));
         var missing = rows.Where(r => r.Missing is not null).Select(r => r.Missing!).ToList();
@@ -289,16 +294,15 @@ public sealed class IssueScreen : Screen
                 over = await Dialog.ReasonAndPin("Cấp vượt số lượng đơn", "Có ô vượt số lượng còn lại của đơn. Nhập lý do và PIN quản lý.");
                 if (over is null) return;
             }
-            X.Issue.UpdateIssueDraftCells(d.Id, cs, st, over);
-            X.Issue.FillActualFromSuggested(d.Id);
+            X.Issue.UpdateIssueDraftCells(d.Id, cs, st, over);   // dòng NPL tính lại, thực cấp để trống (mục 74)
             _actual.Clear(); _editFor = null; Reload();
-            App.Main.Status($"Đã sửa số lượng phiếu {d.DocNo}: NPL tính lại, thực cấp = đề xuất mới.", "ok");
+            App.Main.Status($"Đã sửa số lượng phiếu {d.DocNo}: NPL tính lại – nhập lại thực cấp.", "ok");
         }, primary: true);
         save.Classes.Add("draft-save-qty");
         return new Expander
         {
             Header = "Sửa số lượng phiếu nháp (chủng loại × size)…", HorizontalAlignment = HorizontalAlignment.Stretch,
-            Content = Ui.Col(grid, Ui.Row(save), Ui.Hint("Lưu: NPL theo định mức tính lại, thực cấp đặt lại bằng đề xuất mới (dòng NPL thay thế giữ nguyên)."))
+            Content = Ui.Col(grid, Ui.Row(save), Ui.Hint("Lưu: NPL theo định mức tính lại, thực cấp để trống để nhập lại (dòng NPL thay thế giữ nguyên)."))
         };
     }
 

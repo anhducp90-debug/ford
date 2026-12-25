@@ -188,7 +188,7 @@ Quy trình thực tế: một đơn hàng do nhiều tổ cùng làm, mỗi tổ
 Mục tiêu: việc hằng ngày ≤ 3 thao tác; ngoại lệ được phép nhưng phải có lý do + PIN quản lý và để lại dấu vết.
 
 - **Menu theo công việc**: Trang chủ (Việc cần làm, Tra cứu nhanh) · Đơn hàng (Đơn, Kiểm tra đáp ứng, Điều chỉnh, Quyết toán & đóng đơn) · Kho (Phiếu nhập, Cấp phát cho tổ, Cân đối tổ, Kiểm kê, Chuyển NPL giữa KH) · Báo cáo · Danh mục · Quản trị (gồm các màn chi tiết Trả NPL & xuất bù, Điều chuyển NPL dư, Cân đối cấp phát).
-- **Cấp phát cho tổ**: hồ sơ nơi nhận (`app_setting place_profile:{id}` = loại BOM | chủng loại, lưu khi lập phiếu) tự tích lại lựa chọn; số bộ tự điền = phần còn lại; **Cấp ngay** = lập + thực cấp = đề xuất + xác nhận (`IssueService.IssueNow`); không xác nhận được (thiếu tồn) thì giữ phiếu nháp, mở ra để sửa. **Lập phiếu nháp** điền sẵn thực cấp = đề xuất (`FillActualFromSuggested`).
+- **Cấp phát cho tổ**: hồ sơ nơi nhận (`app_setting place_profile:{id}` = loại BOM | chủng loại, lưu khi lập phiếu) tự tích lại lựa chọn; số bộ tự điền = phần còn lại; **Cấp ngay** = lập + thực cấp = đề xuất + xác nhận (`IssueService.IssueNow`); không xác nhận được (thiếu tồn) thì giữ phiếu nháp, mở ra để sửa. **Lập phiếu nháp** để trống thực cấp (mục 74; trước điền sẵn = đề xuất).
 - **Cân đối tổ** (`BalanceScreen`): mọi nơi nhận dư/thiếu trên mọi đơn đang mở; `ReturnSurplus` / `SupplementShortage` lập + xác nhận một bước (bù gắn phiếu cấp gần nhất còn hiệu lực của nơi đó).
 - **Tra cứu nhanh** (`Queries.Search`, ô tìm trên đầu + Ctrl+K): đơn, NPL, phiếu/số hóa đơn, mã hàng, nơi nhận, khách hàng → mở đúng màn hình.
 - **Khai báo mã hàng từ một file Excel** (`ProductExcel`): sheet Chủng loại + BOM (phạm vi size `*`, `V:`, `C:`, mã size), kiểm tra toàn bộ trước khi ghi.
@@ -922,7 +922,7 @@ Chủ dự án: "Làm tiếp bố cục các màn còn lại. File excel mẫu p
 Chủ dự án dùng thử đơn đặt lệch 166 / 167 chiếc giữa chủng loại: không cấp được 500 SP size 128 (= 166 + 167 + 167), không cấp được "100 SP size 92 của 1275 và 166 SP size 128 của 1374" trên một phiếu; số liệu đơn chưa rõ. Chốt (xem `docs/KE_HOACH_CAP_PHAT_LINH_HOAT.md`):
 - **Cấp phát nhập theo lưới chủng loại × size (chiếc)** thay cho "tích chủng loại + số bộ theo size". Mỗi ô hiện "còn X" (tích nhiều loại BOM: số còn ít nhất); điền nhanh theo bộ (bộ × SL/bộ), điền phần còn lại tất cả / theo chủng loại / theo size; ô gõ vượt đỏ "vượt +n", khi cấp hỏi lý do + PIN quản lý. Chọn nơi nhận: tự tích loại BOM và tự điền phần còn lại cho các chủng loại nơi đó nhận lần trước.
 - **BOM khai theo bộ** (Đóng gói…): dòng "Bộ" theo size, để trống = số bộ đồng bộ của các ô (min chiếc ÷ SL/bộ). Chủng loại thiếu BOM loại bắt buộc: dòng ⚠, không nhập được (không bỏ qua âm thầm).
-- **Phiếu nháp sửa được số lượng** (lưới); NPL tính lại, thực cấp đặt lại = đề xuất mới, dòng NPL thay thế giữ nguyên.
+- **Phiếu nháp sửa được số lượng** (lưới); NPL tính lại, thực cấp để trống (mục 74), dòng NPL thay thế giữ nguyên.
 - Lưu trữ không đổi: `issue_qty` (loại BOM × chủng loại / "(Bộ)" × size); `issue_set` = số bộ đồng bộ của phiếu; nhu cầu NPL, sổ cân đối, quyết toán, nguồn nhập thành phẩm như cũ. Cách nhập cũ (`CreateIssueDraft` theo bộ) giữ cho tương thích, cho ra kết quả giống hệt.
 - **Phiếu in, màn hình**: khung "Số lượng cấp – chủng loại × size" có cột Tổng, dòng Tổng sản phẩm, dòng bộ; trang chi tiết cắt ghi tổng sản phẩm.
 - **Chi tiết đơn**: bảng chủng loại × size (chiếc) có tổng theo size / chủng loại / cả đơn, dòng số bộ đồng bộ, xuất Excel / PDF; **tiến độ theo ô** từng khâu (đã cấp Tổ cắt / Sản xuất / Đóng gói, đã nhập TP, đã xuất; ghi phần đang ở phiếu nháp); bảng theo nơi nhận (đã cấp, đã nộp TP, còn phải nộp). Lập / điều chỉnh đơn: bảng số chiếc theo chủng loại có dòng Tổng sản phẩm; lưới số bộ ghi "Cộng (bộ)".
@@ -1006,3 +1006,12 @@ Chủ dự án: "Duyệt tất cả". Mỗi việc có bài kiểm tra tái hi�
 5. **Kiểm thử chập chờn**:
    - `MachineBindingTests` / `FeatureBundleTests` dò chữ "VAI" / "CORE" trần trong gói đã mã hóa; phần mã hóa viết base64 nên tự chứa 3–4 chữ đó một cách ngẫu nhiên (đo: 9/400 gói có "VAI"). Nay dò mã có dấu nháy (`"VAI"`) và tên tiếng Việt – không thể xuất hiện trong base64. Phần mềm không có lỗi.
    - Công cụ chụp màn (UiSmoke, UiTrial, BomScreenCheck, IssueDemo): ảnh chụp giải phóng ngay sau khi lưu (`using`), không để bộ dọn rác giải phóng bộ nhớ Skia trên luồng khác trong lúc đang vẽ – nghi là nguyên nhân văng mã 139 khi chạy không màn hình. Cổng phát hành vẫn tự chạy lại 1 lần nếu văng.
+
+## 74. Phiếu cấp nháp: thực cấp để trống, chỉ NPL của BOM phiếu; tách Phiếu cắt NPL (25/12/2026)
+
+Chủ dự án: "Trong phiếu nháp của cấp phát NPL cho tổ thì thực cấp để trống. Chỉ hiện NPL theo BOM của phiếu đó. Phiếu cắt NPL thì chỉ hiện NPL phải cắt. Và tách hẳn loại NPL phải cắt này sang 1 trang riêng, ko gộp chung với trang của NPL ko cần cắt." Chốt thêm: NPL phải cắt = dòng BOM có **cắt dài**; NPL không cắt in trang riêng **Phiếu cấp theo vị trí**.
+
+- **Lập phiếu nháp** (và sửa số lượng phiếu nháp): thực cấp **để trống** – kho nhập số cấp thật; nút "Thực cấp = đề xuất" vẫn có để điền nhanh. Xác nhận khi còn dòng trống thì báo "Kho chưa nhập thực cấp cho: …" (nhập 0 nếu không cấp). Phiếu in nháp để trống cột Thực cấp để ghi tay. **Cấp ngay** không đổi (lập + thực cấp = đề xuất + xác nhận một bước).
+- **Dòng NPL của phiếu** = NPL theo BOM của các loại BOM trên phiếu. NPL nơi nhận đang thiếu từ phiếu trước chỉ được kéo vào để cấp bù khi NPL đó thuộc BOM của phiếu (trước: kéo mọi NPL đang thiếu, vd. phiếu BOM Sản xuất có cả vải của BOM Tổ cắt). Phiếu để trống số lượng (chỉ cấp bù) giữ nguyên.
+- **Phiếu in**: trang 1 phiếu xuất kho (mọi NPL của phiếu) · trang **Phiếu cắt NPL** (chỉ dòng BOM có cắt dài: vị trí, cắt dài, SL / SP, SL cần cắt, size) · trang **Phiếu cấp theo vị trí** (NPL không cắt: vị trí, SL / SP, SL cần cấp, size). Trang không có dòng nào thì không in. Màn cấp phát hiện hai khung tương ứng.
+- Kiểm thử: `DraftIssuePrintTests` (2 bài, mã cũ không đạt); UiTrial kiểm phiếu nháp nhà cắt để trống thực cấp.

@@ -189,20 +189,36 @@ public static class VoucherPdf
         });
         var products = issueCells.Where(x => x.Variant != IssueScopes.SetObject).Sum(x => x.Qty);
         var cutHead = products > 0 ? $"{issueScope} · {AuditLog.N(products)} sản phẩm" : issueSets.Count > 0 ? $"{issueScope} · {AuditLog.N(issueSets.Sum(x => x.Item2))} bộ" : qtyText;   // đầu trang 2: gọn
-        if (cuts.Count > 0) doc.Page(p => CutPage(p, d, company, cutHead, cuts, lines, orderSizes.Count > 0 ? orderSizes : issueSets.Select(x => x.Item1).ToList()));
+        foreach (var page in Split(cuts))   // NPL có cắt dài: trang Phiếu cắt NPL; NPL không cắt: trang riêng Phiếu cấp theo vị trí (mục 74)
+            doc.Page(p => CutPage(p, d, company, cutHead, page, lines, orderSizes.Count > 0 ? orderSizes : issueSets.Select(x => x.Item1).ToList()));
         }).GeneratePdf(output);
     }
 
-    /// <summary>Trang chi tiết cắt / cấp theo vị trí: tổ biết NPL nào cắt bao nhiêu đoạn, dài bao nhiêu, cho vị trí nào, size nào.</summary>
+    public const string CutTitle = "PHIẾU CẮT NPL", PlaceTitle = "PHIẾU CẤP THEO VỊ TRÍ";
+    /// <summary>Một trang chi tiết kèm phiếu cấp: Phiếu cắt NPL (dòng BOM có cắt dài) hoặc Phiếu cấp theo vị trí (NPL không cắt).</summary>
+    public sealed record DetailPage(string Title, List<CutRow> Rows) { public bool Cutting => Title == CutTitle; }
+
+    /// <summary>Các trang chi tiết in kèm phiếu cấp (trang không có dòng nào thì không in).</summary>
+    public static List<DetailPage> DetailPages(SqliteConnection c, long docId)
+    {
+        var d = new Queries(c).Docs().FirstOrDefault(x => x.Id == docId);
+        return d is null || !IsIssue(d) ? new() : Split(new IssueService(c, new OrderService(c), new StockService(c)).CutList(docId));
+    }
+
+    static List<DetailPage> Split(List<CutRow> cuts) =>
+        new[] { new DetailPage(CutTitle, cuts.Where(r => r.Dim is not null).ToList()), new DetailPage(PlaceTitle, cuts.Where(r => r.Dim is null).ToList()) }
+            .Where(p => p.Rows.Count > 0).ToList();
+
     /// <summary>
-    /// Trang "Phiếu cắt / cấp theo vị trí" (khổ ngang) giao cho tổ: mỗi NPL một khối; mỗi dòng = vị trí · cắt dài · SL / SP ·
-    /// SL cần cắt / cấp · size dùng. Size trùng toàn bộ size của phiếu thì ghi "Mọi size của phiếu" cho gọn.
+    /// Trang chi tiết (khổ ngang) giao cho tổ: mỗi NPL một khối; mỗi dòng = vị trí · (cắt dài – chỉ Phiếu cắt) · SL / SP · SL cần cắt / cấp · size dùng.
+    /// Size trùng toàn bộ size của phiếu thì ghi "Mọi size của phiếu" cho gọn.
     /// </summary>
     /// <summary>Phiếu có tối đa bấy nhiêu size thì trang chi tiết cắt dùng mỗi size một cột (số SP); nhiều hơn thì một cột chữ "Dùng cho size".</summary>
     public const int CutSizeColumnsMax = 8;
 
-    static void CutPage(PageDescriptor p, DocRow d, CompanyInfo company, string qtyText, List<CutRow> cuts, List<DocLineRow> lines, List<string> sizeOrder)
+    static void CutPage(PageDescriptor p, DocRow d, CompanyInfo company, string qtyText, DetailPage page, List<DocLineRow> lines, List<string> sizeOrder)
     {
+        var cuts = page.Rows; var cutting = page.Cutting;
         // các size có trong chi tiết cắt, theo thứ tự size của phiếu (lưới size); size lạ (nếu có) xếp sau
         static Dictionary<string, string> SizeQty(string s) => s.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Select(x => x.Split(':')).Where(a => a.Length == 2).GroupBy(a => a[0].Trim()).ToDictionary(g => g.Key, g => g.First()[1].Trim());
@@ -227,13 +243,13 @@ public static class VoucherPdf
         });
         p.Content().Column(col =>
         {
-            col.Item().AlignCenter().Text("PHIẾU CẮT / CẤP THEO VỊ TRÍ").FontSize(14).Bold();
+            col.Item().AlignCenter().Text(page.Title).FontSize(14).Bold();
             col.Item().AlignCenter().Text($"Đơn {d.OrderNo} · BOM {IssueScopes.Label(d.Scope)} · {qtyText}").FontSize(9);
             col.Item().PaddingTop(6).Table(t =>
             {
                 t.ColumnsDefinition(cd =>
                 {
-                    cd.ConstantColumn(24); cd.RelativeColumn(2.3f); cd.RelativeColumn(2.2f); cd.ConstantColumn(62); cd.ConstantColumn(56); cd.ConstantColumn(96);
+                    cd.ConstantColumn(24); cd.RelativeColumn(2.3f); cd.RelativeColumn(2.2f); if (cutting) cd.ConstantColumn(62); cd.ConstantColumn(56); cd.ConstantColumn(96);
                     if (byColumn) foreach (var _ in sizeCols) cd.ConstantColumn(46); else cd.RelativeColumn(2.6f);
                 });
                 t.Header(h =>
@@ -243,7 +259,7 @@ public static class VoucherPdf
                         var c = h.Cell().Background(Colors.Grey.Lighten2).Border(0.6f).BorderColor(Colors.Grey.Darken2).PaddingVertical(4).PaddingHorizontal(size ? 2 : 5);
                         (size ? c.AlignCenter() : right ? c.AlignRight() : c.AlignLeft()).Text(x).Bold().FontSize(size ? 8.5f : 9);
                     }
-                    H("#"); H("Nguyên phụ liệu"); H(multiVariant ? "Chủng loại · vị trí" : "Vị trí"); H("Cắt dài", true); H("SL / SP", true); H("SL cần cắt / cấp", true);
+                    H("#"); H("Nguyên phụ liệu"); H(multiVariant ? "Chủng loại · vị trí" : "Vị trí"); if (cutting) H("Cắt dài", true); H("SL / SP", true); H(cutting ? "SL cần cắt" : "SL cần cấp", true);
                     if (byColumn) foreach (var z in sizeCols) H(z, size: true); else H("Dùng cho size (số SP)");
                 });
                 var i = 0;
@@ -264,7 +280,7 @@ public static class VoucherPdf
                     foreach (var r in rows)
                     {
                         Cell().Text((multiVariant ? r.Variant + " · " : "") + (r.Part.Length > 0 ? r.Part : "(chung)"));
-                        Cell().AlignRight().Text(r.Dim is decimal dm ? $"{N(dm)} {r.DimUnit}" : "—");
+                        if (cutting) Cell().AlignRight().Text(r.Dim is decimal dm ? $"{N(dm)} {r.DimUnit}" : "—");
                         Cell().AlignRight().Text(PerSp(r));
                         Cell().AlignRight().Text(Need(r)).Bold().FontSize(10);
                         if (byColumn) { var q = SizeQty(r.Sizes); foreach (var z in sizeCols) Cell().AlignRight().Text(q.TryGetValue(z, out var v) ? v : "").FontSize(9); }   // ô trống = không dùng ở size đó
@@ -272,7 +288,8 @@ public static class VoucherPdf
                     }
                 }
             });
-            col.Item().PaddingTop(4).Text("SL cần cắt / cấp = SL / SP × số sản phẩm của phiếu, theo định mức (chưa gồm hao hụt). Thực cấp (đã gồm hao hụt) ghi dưới tên NPL.").Italic().FontSize(8).FontColor(Colors.Grey.Darken2);
+            col.Item().PaddingTop(4).Text((cutting ? "SL cần cắt" : "SL cần cấp") + " = SL / SP × số sản phẩm của phiếu, theo định mức (chưa gồm hao hụt). Thực cấp (đã gồm hao hụt) ghi dưới tên NPL." +
+                (cutting ? " NPL không cắt: xem Phiếu cấp theo vị trí." : "")).Italic().FontSize(8).FontColor(Colors.Grey.Darken2);
             PdfForm.Signs(col.Item().PaddingTop(16), Signatures.Handover, company.Operator, space: 36);
         });
         PdfForm.Footer(p, d.DocNo);

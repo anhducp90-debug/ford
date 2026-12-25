@@ -515,10 +515,13 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var demand = raw.ToDictionary(kv => kv.Key, kv => DemandCalculator.Round(kv.Value));
         var cat = new CatalogRepository(c);
         const string L = IssueScopes.Place;
-        // NPL nơi nhận đang thiếu từ lần cấp trước (số dư âm) cũng được đưa vào để cấp bù
+        // NPL nơi nhận đang thiếu từ lần cấp trước (số dư âm) cũng được đưa vào để cấp bù – chỉ NPL thuộc BOM của các loại BOM trên phiếu (mục 74):
+        // phiếu BOM Sản xuất không kéo vải của BOM Tổ cắt vào
+        var snap = orders.LoadSnapshot(orderId);
+        var inBom = MaterialOrder(snap, types, BomTypes(snap)).ToHashSet();
         var owed = Db.Query(c, "SELECT DISTINCT m.code FROM carry_ledger l JOIN material m ON m.id=l.material_id WHERE l.order_id=$o AND l.place_id=$p AND l.scope=$s",
                 r => r.GetString(0), null, ("$o", orderId), ("$p", placeId), ("$s", L))
-            .Where(m => !demand.ContainsKey(m) && stock.CarryClosing(orderId, cat.MaterialId(m), L, placeId) < 0).ToList();
+            .Where(m => !demand.ContainsKey(m) && inBom.Contains(m) && stock.CarryClosing(orderId, cat.MaterialId(m), L, placeId) < 0).ToList();
         var codes = demand.Keys.Union(owed).OrderBy(x => x, StringComparer.Ordinal).ToList();
         if (rows.Count == 0 && owed.Count == 0) throw new BusinessException("Chưa nhập số lượng cấp.");
         var mats = codes.ToDictionary(k => k, cat.MaterialId);

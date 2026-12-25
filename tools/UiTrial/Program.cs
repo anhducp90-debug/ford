@@ -188,8 +188,8 @@ Click("Lập phiếu nháp");
 var catDoc = x.Q.Docs("OUT", oid).First(d => d.IssuePlace == "Nhà cắt");
 var catLines = x.Q.DocLines(catDoc.Id);
 Note("Đề xuất: " + string.Join(", ", catLines.Select(l => $"{l.Material} {Ui.N(l.Suggested ?? 0)}")));
-Ok(catLines.All(l => l.Entered), "phiếu nháp đã điền sẵn thực cấp = đề xuất");
 var act = All<TextBox>().Where(t => t.Classes.Contains("issue-actual")).ToList();
+Ok(catLines.All(l => !l.Entered) && act.All(t => string.IsNullOrEmpty(t.Text)), "phiếu nháp: thực cấp để trống – kho tự nhập số cấp thật (mục 74)");
 TypeBox(act[0], "550"); TypeBox(act[1], "90");   // cấp tròn cây vải
 Shot("nhap_thuc_cap_nha_cat");
 Click("Xác nhận xuất");
