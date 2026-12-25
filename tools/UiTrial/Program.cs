@@ -71,6 +71,13 @@ var extDir = Path.Combine(outDir, "saoluu_ngoai"); Directory.CreateDirectory(ext
 Shot("man_hinh_dau_tien");
 Note($"Màn hình mở ra đầu tiên: {All<TextBlock>().First(t => t.FontSize >= 20).Text}");
 Ok(Shows("Thiết lập ban đầu"), "trang chủ hiện các bước thiết lập ban đầu");
+{   // máy trống: dải quy trình bản lớn hiện mô tả của cả 5 bước – phải nằm gọn trong khung ở 1366 px (không cắt "Xuất hàng")
+    var rib = All<Grid>().First(g => g.Classes.Contains("flow-ribbon"));
+    var steps = All<Button>().Where(b => b.Classes.Contains("flow-step")).ToList();
+    var over = steps.Select(b => b.TranslatePoint(new Point(b.Bounds.Width, 0), rib)!.Value.X - rib.Bounds.Width).Max();
+    var cut = All<TextBlock>().Any(t => Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(t).Contains(rib) && t.TextLayout?.TextLines.Any(l => l.HasCollapsed) == true);
+    Ok(steps.Count == 5 && over <= 2 && !cut, $"dải quy trình 5 bước nằm gọn trong khung, không chữ bị cắt (tràn {Math.Round(over)} px, cắt chữ: {cut})");
+}
 
 // ---------------- 1. Quản trị ----------------
 Step("1. Quản trị – nơi xuất / nơi nhận, thông tin đơn vị");
@@ -571,6 +578,17 @@ Go("Tiến độ đóng gói"); Shot("t_tien_do_dong_goi");
 
 Step("T7. Quyết toán đơn thứ ba");
 Go("Quyết toán & đóng đơn"); Shot("t_quyet_toan");
+{   // quyết toán theo tổ: cột Kết luận, Định mức × TP đã nộp, Hao hụt thực tế phải thấy ngay ở 1366 px (không phải cuộn ngang)
+    var dg = All<DataGrid>().First(g => g.Columns.Count >= 10);
+    var hdrs = All<DataGridColumnHeader>().Where(h => Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(h).Contains(dg)).ToList();
+    var hidden = new[] { "Kết luận", "Định mức × TP đã nộp", "Hao hụt thực tế", "Số dư" }.Where(n =>
+        hdrs.FirstOrDefault(h => h.GetTexts().Contains(n)) is not { } h || h.TranslatePoint(new Point(h.Bounds.Width, 0), dg)!.Value.X > dg.Bounds.Width + 1).ToList();
+    Ok(hidden.Count == 0, "quyết toán: cột kết quả hiện đủ trong màn 1366 px, không cuộn ngang" + (hidden.Count > 0 ? " – khuất: " + string.Join(", ", hidden) : ""));
+    // banner còn dòng "Chưa cấp" thì không được là thông báo xanh "đã xong"
+    var ban = All<TextBlock>().FirstOrDefault(t => (t.Text ?? "").StartsWith("Chưa cấp") && t.Parent is DockPanel)?.Parent as DockPanel;
+    var mark = (ban?.Children.OfType<Border>().FirstOrDefault()?.Child as TextBlock)?.Text;
+    Ok(mark is not null && mark != "✓", $"quyết toán: còn phần chưa cấp → thông báo cảnh báo, không phải dấu ✓ xanh (dấu: {mark})");
+}
 var set3 = x.Issue.Settlement(o3.Id);
 Note("Quyết toán: " + string.Join("; ", set3.Where(s => s.Due != 0).Select(s => $"{s.Place}/{s.Material} {s.Conclusion} {Ui.N(s.Due)}")));
 Ok(set3.Where(s => s.PlaceId == gcId).All(s => s.Due == 0), "quyết toán: xưởng gia công cân đối sau thu hồi + trả dư");

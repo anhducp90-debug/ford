@@ -167,8 +167,10 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         {
             var draft = d.Status == "DRAFT";
             if (!draft && d.Date.Date != day.Date) continue;
-            var lines = q.DocLines(d.Id).Where(l => l.Qty != 0).ToList();
-            var content = string.Join(", ", lines.Take(4).Select(l => $"{l.Material} {AuditLog.N(l.Qty)} {l.Unit}")) + (lines.Count > 4 ? $" (+{lines.Count - 4} NPL)" : "");
+            // phiếu xuất nháp chưa nhập thực cấp đang giữ số đề xuất (như Tồn hiện tại › Đã giữ): ghi số đang giữ
+            decimal Shown(DocLineRow l) => draft && d.Type == "OUT" && !l.Entered ? l.Suggested ?? l.Qty : l.Qty;
+            var lines = q.DocLines(d.Id).Where(l => Shown(l) != 0).ToList();
+            var content = string.Join(", ", lines.Take(4).Select(l => $"{l.Material} {AuditLog.N(Shown(l))} {l.Unit}")) + (lines.Count > 4 ? $" (+{lines.Count - 4} NPL)" : "");
             rows.Add((draft ? d.CreatedAt : d.Date, new object?[] { "NPL", (draft ? d.CreatedAt : d.Date).ToString("dd/MM HH:mm"), NplType(d), d.DocNo,
                 draft ? "Nháp – chưa xác nhận" : d.CancelledBy is not null ? "Đã hủy" : "Đã xác nhận", d.CustomerCode, d.OrderNo, content }));
         }
@@ -528,8 +530,9 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         var norm = iss.FinishedGoodsNorm(orderId);
         decimal? Norm(SettlementLine s) => s.PlaceId is long p && s.Scope == IssueScopes.Place && norm.TryGetValue((p, s.Material), out var n) ? n : null;
         decimal? Lost(SettlementLine s) => Norm(s) is decimal n ? s.Issued + s.Loss - s.Returned - n : null;
-        var rows = settle.Select(s => new object?[] { s.Scope == IssueScopes.Place ? s.Place : $"{s.Place} ({IssueScopes.Label(s.Scope)})", s.Material, s.MaterialName, s.Unit,
-            s.Demand, s.Issued, s.Loss, s.Returned, s.Balance, s.Conclusion, Norm(s), Lost(s) }).ToList();
+        // Cột kết quả (Số dư, Kết luận, Định mức × TP, Hao hụt thực tế) đứng trước Tên NPL: thấy ngay ở màn 1366 px, không phải cuộn ngang
+        var rows = settle.Select(s => new object?[] { s.Scope == IssueScopes.Place ? s.Place : $"{s.Place} ({IssueScopes.Label(s.Scope)})", s.Material, s.Unit,
+            s.Demand, s.Issued, s.Loss, s.Returned, s.Balance, s.Conclusion, Norm(s), Lost(s), s.MaterialName }).ToList();
         var filters = Describe(new ReportFilter(OrderId: orderId));
         var lossLines = settle.Where(s => Lost(s) is decimal l && l != 0).Select(s => (s, l: Lost(s)!.Value)).ToList();
         if (lossLines.Count > 0)
@@ -556,8 +559,8 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         var dư = settle.Count(s => s.Due > 0); var thiếu = settle.Count(s => s.Due < 0);   // theo số dư, không đọc lại chữ trong cột Kết luận
         filters.Add(dư == 0 && thiếu == 0 ? (notIssued.Count > 0 ? "Kết luận: NPL các nơi nhận đã cân đối; đơn còn chưa cấp hết số lượng (xem dòng \"Chưa cấp\")" : "Kết luận: đã cân đối đủ") : $"Kết luận: {dư} dòng dư (phải trả kho / điều chuyển trước khi đóng), {thiếu} dòng thiếu");
         return new("Quyết toán NPL theo đơn", filters,
-            new[] { "Nơi nhận", "Mã NPL", "Tên", "ĐVT", "Nhu cầu phần đã cấp", "Đã cấp", "Cấp thêm ngoài ĐM", "Trả / chuyển đi", "Số dư", "Kết luận",
-                "Định mức × TP đã nộp", "Hao hụt thực tế" }, rows);
+            new[] { "Nơi nhận", "Mã NPL", "ĐVT", "Nhu cầu phần đã cấp", "Đã cấp", "Cấp thêm ngoài ĐM", "Trả / chuyển đi", "Số dư", "Kết luận",
+                "Định mức × TP đã nộp", "Hao hụt thực tế", "Tên NPL" }, rows);
     }
 
     /// <summary>Tiến độ cấp phát theo size: số lượng đơn hàng / đã cấp / đang nháp / còn lại cho từng loại BOM và chủng loại (hoặc bộ).</summary>
@@ -577,17 +580,24 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     public ReportTable LossReport(ReportFilter f)
     {
         var from = f.From ?? DateTime.MinValue; var toEx = EndOfDay(f.To) ?? DateTime.MaxValue;
-        var data = Db.Query(c, @"SELECT o.order_no,COALESCE(p.name,''),l.scope,m.code,m.name,m.unit,l.demand,l.loss,l.created_at,d.extra_reason
+        // Loại BOM = khâu của phiếu cấp (phiếu bù: phiếu cấp gốc) – sổ cân đối theo nơi nhận chỉ ghi phạm vi "Theo nơi nhận", vô nghĩa với thủ kho
+        var data = Db.Query(c, @"SELECT o.order_no,COALESCE(p.name,''),l.scope,m.code,m.name,m.unit,l.demand,l.loss,l.created_at,d.extra_reason,COALESCE(g.scope,d.scope)
                                  FROM carry_ledger l JOIN ""order"" o ON o.id=l.order_id JOIN material m ON m.id=l.material_id LEFT JOIN place p ON p.id=l.place_id
-                                 LEFT JOIN stock_doc d ON d.id=l.doc_id
+                                 LEFT JOIN stock_doc d ON d.id=l.doc_id LEFT JOIN stock_doc g ON g.id=d.ref_doc_id
                                  WHERE ($o IS NULL OR l.order_id=$o) AND ($k IS NULL OR o.customer_id=$k)",
             r => (order: r.GetString(0), place: r.GetString(1), scope: r.GetString(2), mat: r.GetString(3), name: r.GetString(4), unit: r.GetString(5),
-                  demand: Db.D(r.GetString(6)), loss: Db.D(r.GetString(7)), at: Db.Date(r.GetString(8)), why: r.IsDBNull(9) ? null : r.GetString(9)), null, ("$o", f.OrderId), ("$k", f.CustomerId));
-        var rows = data.GroupBy(x => (x.order, x.place, x.scope, x.mat, x.name, x.unit))
-            .Select(g => (g.Key, demand: g.Sum(x => x.demand), loss: g.Where(x => x.at >= from && x.at < toEx).Sum(x => x.loss),
+                  demand: Db.D(r.GetString(6)), loss: Db.D(r.GetString(7)), at: Db.Date(r.GetString(8)), why: r.IsDBNull(9) ? null : r.GetString(9),
+                  types: r.IsDBNull(10) ? Array.Empty<string>() : IssueScopes.Split(r.GetString(10)).Where(IssueScopes.Types.Contains).ToArray()), null, ("$o", f.OrderId), ("$k", f.CustomerId));
+        string Kind(IEnumerable<(string scope, string[] types)> g)
+        {
+            var t = g.SelectMany(x => x.types).Distinct().ToList();
+            return t.Count > 0 ? IssueScopes.Label(IssueScopes.Join(t)) : string.Join(" + ", g.Select(x => x.scope).Where(x => x != IssueScopes.Place).Distinct().Select(IssueScopes.Label));
+        }
+        var rows = data.GroupBy(x => (x.order, x.place, ledger: IssueScopes.Ledger(x.scope) == IssueScopes.Place ? IssueScopes.Place : x.scope, x.mat, x.name, x.unit))
+            .Select(g => (g.Key, kind: Kind(g.Select(x => (x.scope, x.types))), demand: g.Sum(x => x.demand), loss: g.Where(x => x.at >= from && x.at < toEx).Sum(x => x.loss),
                 why: string.Join("; ", g.Where(x => x.at >= from && x.at < toEx && x.loss > 0 && x.why is not null).Select(x => x.why).Distinct())))
             .Where(x => x.loss > 0).OrderByDescending(x => x.demand == 0 ? 0 : x.loss / x.demand)
-            .Select(x => new object?[] { x.Key.order, x.Key.place, IssueScopes.Label(x.Key.scope), x.Key.mat, x.Key.name, x.Key.unit, x.demand, x.loss,
+            .Select(x => new object?[] { x.Key.order, x.Key.place, x.kind, x.Key.mat, x.Key.name, x.Key.unit, x.demand, x.loss,
                 x.demand == 0 ? null : Math.Round(x.loss / x.demand * 100, 2), x.why }).ToList();
         return new("Hao hụt vượt định mức", Describe(f), new[] { "Đơn", "Nơi nhận", "Loại BOM", "Mã NPL", "Tên", "ĐVT", "Nhu cầu theo định mức", "Cấp thêm ngoài ĐM", "Hao hụt vượt %", "Lý do" }, rows);
     }

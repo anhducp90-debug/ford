@@ -340,6 +340,8 @@ public sealed class FinishedGoodsService(SqliteConnection c, OrderService orders
             return Sizes(orderId).Where(s => s.Sets > 0 || ord.Any(kv => kv.Key.s == s.Size && kv.Value > 0)).Select(s => s.Size).ToList();
         }
         var issued = issue.ProductionIssued(orderId).Where(x => x.Qty > 0).Select(x => x.Size).ToHashSet();
+        // thành phẩm đã vào kho (kể cả nhập từ nguồn khác có lý do – mục 68) thì size đó đóng thùng / xuất được dù kho NPL chưa cấp
+        issued.UnionWith(Received(orderId).Where(kv => kv.Value > 0).Select(kv => kv.Key.s));
         return Sizes(orderId).Where(s => s.Sets > 0 && issued.Contains(s.Size)).Select(s => s.Size).ToList();
     }
 

@@ -105,7 +105,7 @@ public sealed class FilterGrid
                         HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
                         VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 2), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis
                     };
-                    if (IsLongText(headers[idx])) tb[!ToolTip.TipProperty] = new Binding($"C[{idx}]");
+                    if (IsLongText(headers[idx]) || IsPlace(headers[idx])) tb[!ToolTip.TipProperty] = new Binding($"C[{idx}]");
                     if (right) tb[!TextBlock.ForegroundProperty] = new Binding($"C[{idx}]") { Converter = NegConv };   // số âm (thiếu, khả dụng âm) tô đỏ
                     return tb;
                 }),
@@ -113,7 +113,7 @@ public sealed class FilterGrid
                 // Cột số: rộng vừa số dài nhất (tiêu đề đã xuống dòng) – bảng nhiều cột (NXT) vừa màn hình 1366 px
                 Width = right ? new DataGridLength(NumWidth(idx)) : DataGridLength.Auto,
                 // Cột tên / diễn giải dài không chiếm hết bề ngang (kéo rộng được); chữ dài xem ở tooltip / xuất Excel
-                MaxWidth = IsLongText(headers[idx]) ? 240 : double.PositiveInfinity
+                MaxWidth = IsLongText(headers[idx]) ? 240 : IsPlace(headers[idx]) ? 170 : double.PositiveInfinity
             });
         }
         _pageSize = Ui.Combo(new[] { 25, 50, 100, 200, 0 }.Select(n => new Opt<int>(n == 0 ? "Tất cả" : $"{n} dòng / trang", n)).ToList(), _st.PageSize, 150, v => { _st.PageSize = v; _st.Page = 0; Apply(); });
@@ -147,7 +147,9 @@ public sealed class FilterGrid
         return Math.Max(76, Math.Max(26 + 8.0 * cell, 38 + 7.2 * line));
     }
 
-    static bool IsLongText(string h) => h is "Tên" or "Tên NPL" or "Ghi chú" or "Diễn giải" or "Lý do" or "Lý do / ghi chú" or "Mã NPL thiếu" or "Trước" or "Sau";
+    /// <summary>Cột nơi nhận / nơi xuất: tên xưởng gia công dài không đẩy cột kết quả ra ngoài màn 1366 px (đủ tên ở chú thích khi rê chuột).</summary>
+    static bool IsPlace(string h) => h is "Nơi nhận" or "Nơi xuất" or "Tổ / nơi nhận" or "Nơi giao";
+    static bool IsLongText(string h) => h is "Tên" or "Tên NPL" or "Ghi chú" or "Nội dung" or "Diễn giải" or "Lý do" or "Lý do / ghi chú" or "Mã NPL thiếu" or "Trước" or "Sau";
 
     List<GridRow> _visible = new();
     List<GridRow> Visible() => _visible;
@@ -189,6 +191,7 @@ public sealed class FilterGrid
         var num = _numeric.Contains(c);
         DockPanel.SetDock(btn, num ? Dock.Left : Dock.Right);
         if (num) { btn.Margin = new Thickness(0, 0, 2, 0); text.HorizontalAlignment = HorizontalAlignment.Right; text.TextAlignment = TextAlignment.Right; text.Margin = new Thickness(0, 0, 6, 0); }
+        else text.HorizontalAlignment = HorizontalAlignment.Left;   // cột chữ rộng: tiêu đề sát mép trái (căn giữa thì trôi khỏi vùng nhìn)
         panel.Children.Add(btn); panel.Children.Add(text);
         text.PointerPressed += (_, e) =>
         {

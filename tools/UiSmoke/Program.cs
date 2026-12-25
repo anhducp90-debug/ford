@@ -53,8 +53,16 @@ for (var m = 0; m < MainWindow.Modules.Length; m++)
         foreach (var o in LayoutAudit(w)) layout.Add($"{name}: {o}");
         foreach (var o in AlignAudit(w)) align.Add($"{name}: {o}");
         if (TopbarAudit(w, MainWindow.Modules[m].Items[i].Title) is string tb) errors.Add($"{name}: {tb}");
+        foreach (var o in HeaderAudit(w)) errors.Add($"{name}: {o}");
+        if (All<TextBlock>().FirstOrDefault(t => t.Classes.Contains("screen-sub")) is { } sub && sub.TextLayout.TextLines.Any(l => l.HasCollapsed))
+            errors.Add($"{name}: dòng mô tả đầu màn bị cắt \"…\" ({sub.Text})");
         Console.WriteLine("ok " + name);
     }
+if (Environment.GetEnvironmentVariable("QLNPL_SMOKE_WALK_ONLY") == "1")
+{   // chạy nhanh khi sửa giao diện: chỉ lượt mở mọi màn (cổng phát hành luôn chạy đủ)
+    Console.WriteLine(errors.Count == 0 ? "KHÔNG CÓ LỖI (chỉ lượt mở mọi màn)" : "LỖI:\n" + string.Join("\n", errors));
+    return errors.Count == 0 ? 0 : 1;
+}
 // ---------- Thao tác thật trên giao diện ----------
 Environment.SetEnvironmentVariable("QLNPL_UITEST", "1");   // bật hook kiểm thử (bản chạy thật không có)
 Dialog.AutoAnswer = true;
@@ -793,6 +801,11 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     Go("Tiến độ đóng gói"); RShot(Num() + "_tp_tien_do_dong_goi");
     var pr = x.Fg.Progress().First(r => r.OrderId == o);
     Expect(pr.Packed == per * 3 && pr.Shipped == per * 2, $"thành phẩm: tiến độ DH-0412 nhập {pr.Received} / đóng {pr.Packed} / xuất {pr.Shipped} bộ");
+    {   // thanh Đã đóng thùng ghi rõ "x/y thùng đã đóng" (không phải "x/y số" khó hiểu), không bị cắt chữ
+        var bar = All<TextBlock>().FirstOrDefault(t => (t.Text ?? "").StartsWith($"{Ui.N(pr.Packed)} / ") && (t.Text ?? "").Contains("thùng"));
+        Expect(bar is not null && bar.Text!.Contains($"{Ui.N(pr.PacksPacked)}/{Ui.N(pr.PacksDeclared)} thùng đã đóng") && !bar.TextLayout.TextLines.Any(l => l.HasCollapsed),
+            $"tiến độ đóng gói: thanh Đã đóng thùng ghi rõ số thùng đã đóng / đã khai báo ({bar?.Text})");
+    }
     Click("Chi tiết theo size"); Expect(w.ModalOpen, "thành phẩm: mở chi tiết theo size"); RShot(Num() + "_tp_chi_tiet_size"); w.CloseModal(); Pump();
     Go("Báo cáo thành phẩm");
     All<CalendarDatePicker>().First().SelectedDate = null; Pump();
@@ -1443,6 +1456,17 @@ static string? TopbarAudit(Window w, string title)
     var sx = search.TranslatePoint(new Point(0, 0), w)!.Value.X;
     var right = crumb.p.X + crumb.t.Bounds.Width;
     return right > sx + 0.5 ? $"thanh trên: đường dẫn \"{title}\" chồng lên ô tra cứu {Math.Round(right - sx)}px" : null;
+}
+
+// Tiêu đề cột chữ của bảng phải căn trái sát mép ô (cột rộng thì tiêu đề căn giữa trôi ra khỏi vùng nhìn – "Nội dung", "Ghi chú" mất tiêu đề).
+static List<string> HeaderAudit(Window w)
+{
+    var res = new List<string>();
+    foreach (var h in Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<Avalonia.Controls.DataGridColumnHeader>())
+        foreach (var t in Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(h).OfType<TextBlock>())
+            if (t.Parent is DockPanel && t.TextAlignment != Avalonia.Media.TextAlignment.Right && t.IsEffectivelyVisible && t.Bounds.X > 2)
+                res.Add($"tiêu đề cột \"{t.Text}\" không căn trái (lệch {Math.Round(t.Bounds.X)}px)");
+    return res.Distinct().Take(10).ToList();
 }
 
 static List<string> LayoutAudit(Window w)

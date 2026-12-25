@@ -663,10 +663,11 @@ public sealed class SettleScreen : Screen
         if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Chưa có đơn hàng.", "warn"));
         var o = X.Q.Orders().First(x => x.Id == _order);
         var t = Ui.Form(X.Reports.SettlementReport(o.Id), o.Id);
-        var dư = t.Rows.Count(r => ((string)r[9]!).StartsWith("Dư")); var thiếu = t.Rows.Count(r => (string)r[9]! == "Thiếu");
+        var dư = t.Rows.Count(r => ((string)t.Val(r, "Kết luận")!).StartsWith("Dư")); var thiếu = t.Rows.Count(r => (string)t.Val(r, "Kết luận")! == "Thiếu");
+        var chưaCấp = t.Filters.Any(f => f.StartsWith("Chưa cấp"));
         return Ui.Col(
             Ui.Row(Ui.Label("Đơn hàng"), orderCb, Ui.Chip(o.Status == "OPEN" ? "Đang mở" : "Đã đóng", o.Status == "OPEN" ? "ok" : "muted")),
-            Ui.Banner(string.Join("\n", t.Filters.Where(f => f.StartsWith("Kết luận") || f.StartsWith("Chưa cấp") || f.StartsWith("Cấp vượt"))), dư > 0 ? "bad" : thiếu > 0 ? "warn" : "ok"),
+            Ui.Banner(string.Join("\n", t.Filters.Where(f => f.StartsWith("Kết luận") || f.StartsWith("Chưa cấp") || f.StartsWith("Cấp vượt"))), dư > 0 ? "bad" : thiếu > 0 || chưaCấp ? "warn" : "ok"),
             t.Rows.Count == 0 ? Ui.Hint("Đơn chưa cấp phát.") : Ui.Table(t, maxHeight: 520),
             Ui.Card("Tiến độ cấp theo size", Ui.Table(Ui.Form(X.Reports.IssueProgress(o.Id), o.Id), maxHeight: 360)),
             o.Status != "OPEN" ? null : Actions(o.Id),

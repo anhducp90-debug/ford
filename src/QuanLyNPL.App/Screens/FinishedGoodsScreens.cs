@@ -33,7 +33,7 @@ static class Fg
         var g = new Grid { Margin = new Thickness(0, 3) };
         g.ColumnDefinitions.Add(new ColumnDefinition(150, GridUnitType.Pixel));
         g.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
-        g.ColumnDefinitions.Add(new ColumnDefinition(230, GridUnitType.Pixel));
+        g.ColumnDefinitions.Add(new ColumnDefinition(280, GridUnitType.Pixel));
         g.Children.Add(new TextBlock { Text = label, Foreground = Ui.Muted, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
         track.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(track, 1); g.Children.Add(track);
         var t = new TextBlock { Text = $"{Ui.N(value)} / {Ui.N(total)} bộ · {Ui.N(Num.PctDone(value, total, 0))}%" + (note is null ? "" : " · " + note),
@@ -189,7 +189,7 @@ public sealed class FgDashboardScreen : Screen
         var bars = Ui.Col(
             Edition.IsLite ? null : Fg.Bar("Đã cấp NPL", r.Issued, r.Ordered, Brush.Parse("#8AA4C8")),
             Fg.Bar("Đã nhập (đồng bộ)", r.Received, r.Ordered, Ui.Accent),
-            Fg.Bar("Đã đóng thùng", r.Packed, r.Ordered, Ui.TealDark, $"{Ui.N(r.PacksPacked)}/{Ui.N(r.PacksDeclared)} số"),
+            Fg.Bar("Đã đóng thùng", r.Packed, r.Ordered, Ui.TealDark, $"{Ui.N(r.PacksPacked)}/{Ui.N(r.PacksDeclared)} thùng đã đóng"),
             Fg.Bar("Đã xuất", r.Shipped, r.Ordered, Ui.Ok, r.PacksShipped > 0 ? $"{Ui.N(r.PacksShipped)} thùng/kiện" : null));
         var problems = r.Problems.Count == 0 ? null : Ui.Col(r.Problems.Select(p => (Control)new TextBlock
         {

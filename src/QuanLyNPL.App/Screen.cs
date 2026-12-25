@@ -97,7 +97,8 @@ public abstract class Screen : UserControl
         if (Subtitle.Length > 0)
         {   // mô tả ngắn: câu đầu, một dòng; giải thích đầy đủ khi rê chuột (con trỏ dấu hỏi)
             var shortText = ShortSubtitle(Subtitle);
-            sub = Ui.Hint(shortText); sub.MaxLines = 1; sub.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis; sub.MaxWidth = 1100;
+            // câu đầu dài hơn một dòng thì xuống dòng (tối đa 2 dòng) – không cắt chữ "…"
+            sub = Ui.Hint(shortText); sub.TextWrapping = Avalonia.Media.TextWrapping.Wrap; sub.MaxLines = 2; sub.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis; sub.MaxWidth = 1100; sub.Classes.Add("screen-sub");
             sub.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
             if (shortText != Subtitle) { ToolTip.SetTip(sub, Subtitle); sub.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Help); sub.Classes.Add("subtitle-more"); }
         }

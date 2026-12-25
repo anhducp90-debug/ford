@@ -346,7 +346,7 @@ public sealed class DashboardScreen : Screen
             {
                 var t = Ui.Form(X.Reports.SettlementReport(o.Id), o.Id);
                 var body = Plain(new[] { "Nơi nhận", "Mã NPL", "ĐVT", "Nhu cầu", "Đã cấp", "Cấp thêm ngoài ĐM", "Trả" },
-                    t.Rows.Select(r => new[] { Ui.Cell(r[0]), Ui.Cell(r[1]), Ui.Cell(r[3]), Ui.Cell(r[4]), Ui.Cell(r[5]), Ui.Cell(r[6]), Ui.Cell(r[7]) }), new HashSet<int> { 3, 4, 5, 6 });
+                    t.Rows.Select(r => new[] { "Nơi nhận", "Mã NPL", "ĐVT", "Nhu cầu phần đã cấp", "Đã cấp", "Cấp thêm ngoài ĐM", "Trả / chuyển đi" }.Select(h => Ui.Cell(t.Val(r, h))).ToArray()), new HashSet<int> { 3, 4, 5, 6 });
                 return new Detail($"Đơn {o.No}", "Tóm tắt cấp – dùng – trả", body,
                     Act("Quyết toán & đóng đơn", () => App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(o.Id)), true));
             })).ToList());

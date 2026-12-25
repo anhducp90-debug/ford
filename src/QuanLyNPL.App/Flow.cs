@@ -19,10 +19,10 @@ public static class Flow
 
     public static readonly Step[] Steps =
     {
-        new(1, "Nhận NPL", "Phiếu nhập", Features.Npl, "Khách hàng giao nguyên phụ liệu"),
-        new(2, "Cấp phát", "Cấp phát cho tổ", Features.Npl, "Cấp NPL cho tổ cắt / chuyền may"),
-        new(3, "Nhập thành phẩm", "Nhập thành phẩm", Features.Tp, "Nhận hàng may xong vào kho"),
-        new(4, "Đóng thùng", "Đóng thùng / kiện", Features.Tp, "Đóng thùng / kiện theo size"),
+        new(1, "Nhận NPL", "Phiếu nhập", Features.Npl, "Khách giao NPL vào kho"),
+        new(2, "Cấp phát", "Cấp phát cho tổ", Features.Npl, "Cấp NPL cho tổ, chuyền"),
+        new(3, "Nhập thành phẩm", "Nhập thành phẩm", Features.Tp, "Hàng may xong vào kho"),
+        new(4, "Đóng thùng", "Đóng thùng / kiện", Features.Tp, "Đóng theo size"),
         new(5, "Xuất hàng", "Xuất thành phẩm", Features.Tp, "Giao hàng cho khách"),
     };
 
