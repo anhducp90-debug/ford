@@ -999,7 +999,7 @@ Chủ dự án: "chạy audit toàn bộ nghiệp vụ… kiểm tra từng màn
 
 Chủ dự án: "Duyệt tất cả". Mỗi việc có bài kiểm tra tái hiện (`AfterFullAuditTests`, mã cũ không đạt):
 
-1. **Xuất khác › Trả khách hàng**: để trống Nơi nhận nghĩa là nơi nhận là **khách hàng của phiếu** – ô chọn ghi "Khách hàng của phiếu – <tên>" thay cho "(chưa chọn)"; danh sách phiếu, thẻ kho, lịch sử giao dịch ghi tên khách ở cột Nơi nhận; phiếu in ghi tên + địa chỉ / ĐT của khách. Chọn một nơi nhận cụ thể thì theo nơi đã chọn. Loại xuất khác (trả NCC, thanh lý, xuất mẫu, khác) không đổi.
+1. **Xuất khác › Trả khách hàng**: để trống Nơi nhận nghĩa là nơi nhận là **khách hàng của phiếu** – ô chọn ghi "Khách hàng của phiếu (<mã khách>)" thay cho "(chưa chọn)"; danh sách phiếu, thẻ kho, lịch sử giao dịch ghi tên khách ở cột Nơi nhận; phiếu in ghi tên + địa chỉ / ĐT của khách. Chọn một nơi nhận cụ thể thì theo nơi đã chọn. Loại xuất khác (trả NCC, thanh lý, xuất mẫu, khác) không đổi.
 2. **Kiểm tra đáp ứng / Cảnh báo thiếu NPL**: cột "Tồn khả dụng" đứng ngay sau Cân đối và Trạng thái (Trạng thái giữ liền Cân đối vì là kết luận của Cân đối) – thấy ở 1366 px không cần kéo ngang. Các cột cấu thành (đã cấp, cấp thêm, xuất khác, tồn thực tế, giữ) giữ thứ tự cũ phía sau. Cập nhật thứ tự đã chốt ở mục 40.
 3. **Giao hàng theo khách**: bỏ cột "Lần giao gần nhất" (trùng với đợt cuối trong "Các đợt giao"); "Đợt kế tiếp (lịch giao)" đứng ngay sau Tình trạng ("Quá hạn đợt" đọc liền đợt nào); "Các đợt giao" (lịch sử dài) để cuối.
 4. **Tiến độ đóng gói**: đơn mới nhập chiếc lẻ chưa ghép đủ bộ (vd. có áo, chưa có quần) vẫn hiện, kèm cảnh báo "Lệch đồng bộ: size … chờ …" – trước bị ẩn vì đã nhập (đồng bộ) = 0.
