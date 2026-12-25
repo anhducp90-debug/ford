@@ -189,13 +189,13 @@ public static class VoucherPdf
         });
         var products = issueCells.Where(x => x.Variant != IssueScopes.SetObject).Sum(x => x.Qty);
         var cutHead = products > 0 ? $"{issueScope} · {AuditLog.N(products)} sản phẩm" : issueSets.Count > 0 ? $"{issueScope} · {AuditLog.N(issueSets.Sum(x => x.Item2))} bộ" : qtyText;   // đầu trang 2: gọn
-        foreach (var page in Split(cuts))   // NPL có cắt dài: trang Phiếu cắt NPL; NPL không cắt: trang riêng Phiếu cấp theo vị trí (mục 74)
+        foreach (var page in Split(cuts))   // NPL có cắt dài: trang Phiếu Cắt NPL; NPL không cắt: trang riêng Phiếu cấp NPL theo định mức (mục 74)
             doc.Page(p => CutPage(p, d, company, cutHead, page, lines, orderSizes.Count > 0 ? orderSizes : issueSets.Select(x => x.Item1).ToList()));
         }).GeneratePdf(output);
     }
 
-    public const string CutTitle = "PHIẾU CẮT NPL", PlaceTitle = "PHIẾU CẤP THEO VỊ TRÍ";
-    /// <summary>Một trang chi tiết kèm phiếu cấp: Phiếu cắt NPL (dòng BOM có cắt dài) hoặc Phiếu cấp theo vị trí (NPL không cắt).</summary>
+    public const string CutTitle = "PHIẾU CẮT NPL", PlaceTitle = "PHIẾU CẤP NPL THEO ĐỊNH MỨC";
+    /// <summary>Một trang chi tiết kèm phiếu cấp: Phiếu Cắt NPL (dòng BOM có cắt dài) hoặc Phiếu cấp NPL theo định mức (NPL không cắt).</summary>
     public sealed record DetailPage(string Title, List<CutRow> Rows) { public bool Cutting => Title == CutTitle; }
 
     /// <summary>Các trang chi tiết in kèm phiếu cấp (trang không có dòng nào thì không in).</summary>
@@ -289,7 +289,7 @@ public static class VoucherPdf
                 }
             });
             col.Item().PaddingTop(4).Text((cutting ? "SL cần cắt" : "SL cần cấp") + " = SL / SP × số sản phẩm của phiếu, theo định mức (chưa gồm hao hụt). Thực cấp (đã gồm hao hụt) ghi dưới tên NPL." +
-                (cutting ? " NPL không cắt: xem Phiếu cấp theo vị trí." : "")).Italic().FontSize(8).FontColor(Colors.Grey.Darken2);
+                (cutting ? " NPL không cắt: xem Phiếu cấp NPL theo định mức." : "")).Italic().FontSize(8).FontColor(Colors.Grey.Darken2);
             PdfForm.Signs(col.Item().PaddingTop(16), Signatures.Handover, company.Operator, space: 36);
         });
         PdfForm.Footer(p, d.DocNo);

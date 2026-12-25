@@ -46,7 +46,7 @@ public class DraftIssuePrintTests
         Assert.Contains(new Queries(f.C).DocLines(bu), l => l.Material == "VAI" && l.Suggested == 5m);
     }
 
-    /// <summary>Phiếu in: trang Phiếu cắt NPL chỉ có NPL có cắt dài; NPL không cắt sang trang riêng Phiếu cấp theo vị trí.</summary>
+    /// <summary>Phiếu in: trang Phiếu Cắt NPL chỉ có NPL có cắt dài; NPL không cắt sang trang riêng Phiếu cấp NPL theo định mức.</summary>
     [Fact]
     public void Print_CutPageOnlyCutMaterials_OtherMaterialsOnOwnPage()
     {

@@ -242,12 +242,12 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 
 16. Phiếu cấp phát kèm CHI TIẾT CẮT THEO VỊ TRÍ (bản 2.2.0):
    - In phiếu (PDF) phiếu cấp cho tổ: trang 1 là phiếu cấp (dòng NPL xếp theo thứ tự trong BOM);
-     trang tiếp theo là "CHI TIẾT CẮT / CẤP THEO VỊ TRÍ": mỗi NPL, mỗi vị trí, mỗi quy cách một dòng:
+     trang tiếp theo là "PHIẾU CẮT NPL" (NPL có cắt dài) và "PHIẾU CẤP NPL THEO ĐỊNH MỨC" (NPL không cắt): mỗi NPL, mỗi vị trí, mỗi quy cách một dòng:
      Quy cách / SP (vd. 2 x 30 cm), Số SP, Số đoạn / chiếc (vd. 400 x 30 cm), Tổng theo ĐVT tồn, Theo size (số SP).
      Kích thước khác nhau theo size thì tách dòng (vd. nách 100 đoạn x 43 cm cho chiều cao 176,
      300 đoạn x 45 cm cho 182). NPL nhiều vị trí có dòng "Cộng ..." kèm số thực cấp để đối chiếu.
    - Tính theo định mức x số sản phẩm của phiếu (chưa gồm hao hụt). Trên màn Cấp phát cho tổ: mở mục
-     "Chi tiết cắt / cấp theo vị trí" để xem trước khi in.
+     "Phiếu Cắt NPL" / "Phiếu cấp NPL theo định mức" để xem trước khi in (từ 12/2026 tách 2 trang, xem mục 45).
 
 17. Xóa dữ liệu khai báo (bản 2.3.0):
    - Nút "Xóa ... đang chọn" ở: Khách hàng, Nguyên phụ liệu, Lưới size, Mã hàng, Chủng loại,
@@ -560,7 +560,7 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 45. Phiếu cấp nháp và phiếu cắt (12/2026):
    - Lập phiếu nháp: cột Thực cấp để trống – nhập số cấp thật (hoặc bấm "Thực cấp = đề xuất") rồi Xác nhận xuất.
    - Phiếu chỉ có NPL thuộc BOM của phiếu (phiếu BOM Sản xuất không có vải của BOM Tổ cắt).
-   - Phiếu in: trang Phiếu cắt NPL chỉ có NPL có cắt dài (khóa, thun, dây viền…); NPL không cắt (chỉ, nút, nhãn…) in trang riêng Phiếu cấp theo vị trí.
+   - Phiếu in: trang Phiếu Cắt NPL chỉ có NPL có cắt dài (khóa, thun, dây viền…); NPL không cắt (chỉ, nút, nhãn…) in trang riêng Phiếu cấp NPL theo định mức.
 
 46. File mẫu nhập đơn hàng loạt (12/2026): mỗi size của đơn một dòng, chỉ ghi size có trong đơn, ô Size chọn từ danh sách.
    Cột chủng loại (chiếc) để trống = số bộ x SL/bộ. File kiểu cũ (size dàn ngang) vẫn dùng được.

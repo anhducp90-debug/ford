@@ -1009,11 +1009,11 @@ Chủ dự án: "Duyệt tất cả". Mỗi việc có bài kiểm tra tái hi�
 
 ## 74. Phiếu cấp nháp: thực cấp để trống, chỉ NPL của BOM phiếu; tách Phiếu cắt NPL (25/12/2026)
 
-Chủ dự án: "Trong phiếu nháp của cấp phát NPL cho tổ thì thực cấp để trống. Chỉ hiện NPL theo BOM của phiếu đó. Phiếu cắt NPL thì chỉ hiện NPL phải cắt. Và tách hẳn loại NPL phải cắt này sang 1 trang riêng, ko gộp chung với trang của NPL ko cần cắt." Chốt thêm: NPL phải cắt = dòng BOM có **cắt dài**; NPL không cắt in trang riêng **Phiếu cấp theo vị trí**.
+Chủ dự án: "Trong phiếu nháp của cấp phát NPL cho tổ thì thực cấp để trống. Chỉ hiện NPL theo BOM của phiếu đó. Phiếu cắt NPL thì chỉ hiện NPL phải cắt. Và tách hẳn loại NPL phải cắt này sang 1 trang riêng, ko gộp chung với trang của NPL ko cần cắt." Chốt thêm: NPL phải cắt = dòng BOM có **cắt dài**; NPL không cắt in trang riêng **Phiếu cấp NPL theo định mức**. Tên hai trang theo chủ dự án: "Phiếu cấp NPL theo định mức" và "Phiếu Cắt NPL" (trước gọi "Phiếu cấp theo vị trí" / "Phiếu cắt NPL").
 
 - **Lập phiếu nháp** (và sửa số lượng phiếu nháp): thực cấp **để trống** – kho nhập số cấp thật; nút "Thực cấp = đề xuất" vẫn có để điền nhanh. Xác nhận khi còn dòng trống thì báo "Kho chưa nhập thực cấp cho: …" (nhập 0 nếu không cấp). Phiếu in nháp để trống cột Thực cấp để ghi tay. **Cấp ngay** không đổi (lập + thực cấp = đề xuất + xác nhận một bước).
 - **Dòng NPL của phiếu** = NPL theo BOM của các loại BOM trên phiếu. NPL nơi nhận đang thiếu từ phiếu trước chỉ được kéo vào để cấp bù khi NPL đó thuộc BOM của phiếu (trước: kéo mọi NPL đang thiếu, vd. phiếu BOM Sản xuất có cả vải của BOM Tổ cắt). Phiếu để trống số lượng (chỉ cấp bù) giữ nguyên.
-- **Phiếu in**: trang 1 phiếu xuất kho (mọi NPL của phiếu) · trang **Phiếu cắt NPL** (chỉ dòng BOM có cắt dài: vị trí, cắt dài, SL / SP, SL cần cắt, size) · trang **Phiếu cấp theo vị trí** (NPL không cắt: vị trí, SL / SP, SL cần cấp, size). Trang không có dòng nào thì không in. Màn cấp phát hiện hai khung tương ứng.
+- **Phiếu in**: trang 1 phiếu xuất kho (mọi NPL của phiếu) · trang **Phiếu Cắt NPL** (chỉ dòng BOM có cắt dài: vị trí, cắt dài, SL / SP, SL cần cắt, size) · trang **Phiếu cấp NPL theo định mức** (NPL không cắt: vị trí, SL / SP, SL cần cấp, size). Trang không có dòng nào thì không in. Màn cấp phát hiện hai khung tương ứng.
 - Kiểm thử: `DraftIssuePrintTests` (2 bài, mã cũ không đạt); UiTrial kiểm phiếu nháp nhà cắt để trống thực cấp.
 
 ## 75. File mẫu nhập đơn dạng dọc – mỗi size một dòng (25/12/2026)
