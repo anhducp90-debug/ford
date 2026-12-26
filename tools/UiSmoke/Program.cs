@@ -68,6 +68,7 @@ Environment.SetEnvironmentVariable("QLNPL_UITEST", "1");   // bật hook kiểm 
 Dialog.AutoAnswer = true;
 void Go(string title) { for (var m = 0; m < MainWindow.Modules.Length; m++) for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++) if (MainWindow.Modules[m].Items[i].Title == title) { w.Navigate(m, i); Pump(); return; } throw new Exception("Không có màn " + title); }
 IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<T>();
+void PickRadio(string text) { var rb = All<RadioButton>().First(r => (r.Content as string) == text); rb.IsChecked = true; Pump(); }
 void Click(string text, int nth = 0) { var b = All<Button>().Where(b => (b.Content as string) == text).ElementAtOrDefault(nth) ?? throw new Exception("Không thấy nút: " + text); b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); }
 
 // ---- Chế độ KIỂM TRA NÂNG CẤP: mở dữ liệu do các bản đã phát hành tạo ra (tests/fixtures/nang_cap) bằng bản mới ----
@@ -156,7 +157,7 @@ Click("Lưu đơn");
 Expect(x.Q.Orders().Count == 2 && x.Q.Orders().First().TotalSets == 15, "lập đơn từ giao diện (15 bộ)");
 Shot(w, "900_don_moi");
 // Lưới size dạng ma trận Vóc × Chiều cao
-Go("Lưới size"); Type("Mã lưới", "G_MT"); Type("Tên lưới", "Trẻ em ma trận");
+Go("Lưới size"); PickRadio("Vóc × Chiều cao (ma trận)"); Type("Mã lưới", "G_MT"); Type("Tên lưới", "Trẻ em ma trận");   // mục 78 UX-06: kiểu lưới mặc định theo lưới khai gần nhất
 Type("vd. 100-150/10 hoặc 100; 110; 120", "110-130/10"); Type("vd. 52-68/4 hoặc 52; 56; 60", "56-64/4"); Click("Tạo ma trận");
 var off = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "130/56"); off.IsChecked = false; Pump();
 Shot(w, "900b_luoi_size_ma_tran");
@@ -164,7 +165,7 @@ Click("Lưu lưới mới");
 var mt = x.Q.Grids().FirstOrDefault(g => g.Code == "G_MT");
 Expect(mt is not null && x.Cat.GridItems(mt.Id).Count == 8 && x.Cat.GridItems(mt.Id).All(i => i.IsMatrix), "tạo lưới ma trận 3 vóc × 3 chiều cao bỏ 130/56 → 8 size");
 // Vóc dạng khoảng (vòng ngực 80-84)
-Go("Lưới size"); Type("Mã lưới", "G_KHOANG"); Type("Tên lưới", "Vóc khoảng");
+Go("Lưới size"); PickRadio("Vóc × Chiều cao (ma trận)"); Type("Mã lưới", "G_KHOANG"); Type("Tên lưới", "Vóc khoảng");
 Type("vd. 100-150/10 hoặc 100; 110; 120", "80-84;88-92;136-140"); Type("vd. 52-68/4 hoặc 52; 56; 60", "146;152"); Click("Tạo ma trận");
 Click("Lưu lưới mới");
 var gk = x.Q.Grids().FirstOrDefault(g => g.Code == "G_KHOANG");
@@ -336,6 +337,9 @@ void Check(string content, bool on) { var cb = All<CheckBox>().First(c => (c.Con
 var dh0 = x.Q.Orders().First(o => o.No == "DH-0412").Id;
 Pick(ComboWith("TO-CAT-2"), "TO-CAT-2");
 Shot(w, "901b_phieu_cap_to_cat_ca_bo");
+Expect(All<TextBlock>().Any(t => (t.Text ?? "").Contains("Cấp ngay sẽ giữ phiếu nháp") || (t.Text ?? "").Contains("đủ tồn để Cấp ngay")) && All<DataGrid>().Any(),
+    "cấp phát: bảng NPL sẽ cấp hiện trước khi bấm Cấp ngay (mục 77 UX-14)");
+{ var h0 = w.Height; w.Height = 2300; Pump(); Shot(w, "901b2_npl_se_cap"); w.Height = h0; Pump(); }
 Click("Lập phiếu nháp");
 var pxCat2 = x.Q.Docs("OUT", dh0).FirstOrDefault(d => d.IssuePlace == "Tổ cắt 2" && d.Status == "DRAFT");
 Expect(pxCat2 is not null && x.Issue.DocQuantities(pxCat2.Id).Sum(q => q.Qty) == 150m, "phiếu tổ cắt 2 cả bộ phần size còn lại (3 chủng loại × 50)");
