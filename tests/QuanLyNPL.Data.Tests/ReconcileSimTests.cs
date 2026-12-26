@@ -61,7 +61,7 @@ public class ReconcileSimTests(ITestOutputHelper log)
 
         for (var step = 0; step < stepCount; step++)
         {
-            var op = rnd.Next(17);
+            var op = rnd.Next(20);
             var place = places[rnd.Next(places.Length)];
             string what = $"#{step} op{op} place{place}";
             try
@@ -198,6 +198,27 @@ public class ReconcileSimTests(ITestOutputHelper log)
                         tr.Confirm(tr.Create(No("CK"), f.Cust, kh2, new[] { new TransferLine("VAI", "VAIB", rnd.Next(1, 20)) }, "khách mượn"));
                         break;
                     }
+                    case 17:   // nhập NPL ghi số đơn (cho đơn 1 hoặc đơn 2)
+                    {
+                        var id = f.Stock.CreateDraft("IN", No("NK"), mats.Where(_ => rnd.Next(2) == 0).DefaultIfEmpty("CHI").Select(m => (m, (decimal)rnd.Next(5, 60))).ToList(), customerId: f.Cust);
+                        f.Stock.SetReceiptOrder(id, rnd.Next(2) == 0 ? o : o2); f.Stock.Confirm(id);
+                        what += " nhập theo đơn";
+                        break;
+                    }
+                    case 18:   // duyệt hao hụt một phần dư
+                    {
+                        var s = f.Iss.Settlement(o).Where(x => x.PlaceId == place && x.Balance > 0).Take(1).Select(x => (x.Material, Math.Round(x.Balance * rnd.Next(1, 11) / 10m, 4))).ToList();
+                        what += " duyệt hao hụt " + string.Join(" ", s);
+                        f.Iss.WriteOff(o, place, s, No("HH"), "đầu tấm");
+                        break;
+                    }
+                    case 19:   // hủy duyệt hao hụt
+                    {
+                        var w = f.Iss.WriteOffs(o); if (w.Count == 0) break;
+                        what += " hủy duyệt hao hụt";
+                        f.Iss.CancelWriteOff(w[rnd.Next(w.Count)].Id, No("HHH"), "nhầm");
+                        break;
+                    }
                     case 12:   // hủy phiếu thành phẩm
                     {
                         var docs = fg.Docs(o).Where(d => !d.Cancelled).ToList();
@@ -212,7 +233,7 @@ public class ReconcileSimTests(ITestOutputHelper log)
             }
             catch (BusinessException ex) { what += " → từ chối: " + ex.Message.Split('\n')[0]; }
             steps.Add(what);
-            var bad = Check(f, o, fg, rep, mats);
+            var bad = Check(f, o, fg, rep, mats); bad.AddRange(CheckIndependent(f, o, o2, rep, mats));
             if (bad.Count > 0)
             {
                 foreach (var s in steps) log.WriteLine(s);
@@ -264,7 +285,7 @@ public class ReconcileSimTests(ITestOutputHelper log)
         var settle = f.Iss.Settlement(o);
         foreach (var l in f.Stock.CheckOrder(o, f.Orders).Lines)
         {
-            var st = settle.Where(s => s.Material == l.MaterialCode).Sum(s => s.Issued - s.Returned);
+            var st = settle.Where(s => s.Material == l.MaterialCode).Sum(s => s.Issued - s.Returned - s.WrittenOff);
             if (Math.Abs(st - l.Issued) > 0.0001m) bad.Add($"{l.MaterialCode}: đã cấp (đáp ứng) {l.Issued} ≠ quyết toán {st}");
             if (l.Shortage < 0) bad.Add($"{l.MaterialCode}: thiếu âm");
         }
@@ -273,6 +294,64 @@ public class ReconcileSimTests(ITestOutputHelper log)
         // thu hồi được không âm
         foreach (var p in fg.Sources(o))
             if (f.Iss.RecallCapacity(o, p.PlaceId).Cells.Values.Any(v => v < 0)) bad.Add($"thu hồi được âm ở {p.Place}");
+        return bad;
+    }
+
+    /// <summary>
+    /// Tính lại từ đầu, KHÔNG dùng mã nghiệp vụ: định mức viết tay của kịch bản × số lượng trên phiếu, và cộng trực tiếp giao dịch kho.
+    /// Bắt lỗi mà các bảng cùng sai như nhau (so chéo giữa các báo cáo không thấy được).
+    /// </summary>
+    static List<string> CheckIndependent(Fixture f, long o, long o2, ReportService rep, string[] mats)
+    {
+        var bad = new List<string>();
+        static decimal Norm(string type, string obj, string size, string mat) => (type, obj, mat) switch
+        {
+            (TC, "AO", "VAI") => 1.25m * 1.03m, (TC, "QUAN", "VAI") => size.StartsWith("120") ? 0.91m : 0.83m,
+            (SX, "AO", "KHOA") => 1m, (SX, "AO", "CHI") => 0.07m, (SX, "QUAN", "CHI") => 0.05m * 1.02m, (SX, "TUI", "THE") => 0.5m,
+            (DG, _, "THE") => 1m, _ => 0m
+        };
+        var tot = new Dictionary<string, (decimal used, decimal held)>();
+        foreach (var ord in new[] { o, o2 })
+        {
+            var qty = Db.Query(f.C, @"SELECT d.issue_place_id,q.bom_type,q.object,q.size_code,q.qty,d.id FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
+                                      WHERE d.order_id=$o AND d.status='CONFIRMED' AND d.cancelled_by IS NULL AND d.reversal_of IS NULL",
+                x => (p: x.GetInt64(0), t: x.GetString(1), obj: x.GetString(2), size: x.GetString(3), q: Db.D(x.GetString(4)), doc: x.GetInt64(5)), null, ("$o", ord));
+            var set = f.Iss.Settlement(ord);
+            foreach (var s in set.Where(x => x.Material != "KHOA2"))
+            {
+                var mine = qty.Where(x => x.p == s.PlaceId).ToList();
+                var want = mine.Sum(x => x.q * Norm(x.t, x.obj, x.size, s.Material));
+                var tol = 0.0101m + 0.0051m * mine.Select(x => x.doc).Distinct().Count();
+                if (Math.Abs(s.Demand + s.OverOrder - want) > tol) bad.Add($"định mức {s.Place}/{s.Material}: phần mềm {s.Demand} + vượt đơn {s.OverOrder}, tính tay {want}");
+            }
+            foreach (var s in set)
+            {
+                if (Math.Abs(s.Issued + s.Loss - (s.Demand + s.Returned + s.Balance + s.Loss + s.WrittenOff)) > 0.0001m) bad.Add($"{s.Place}/{s.Material}: quyết toán không cân");
+            }
+            // báo cáo theo tổ = quyết toán; hao hụt = cấp thêm + đã duyệt
+            var pr = rep.PlaceReport(new ReportFilter(OrderId: ord));
+            decimal V(ReportTable t, object?[] row, string h) => Convert.ToDecimal(t.Val(row, h) ?? 0m);
+            foreach (var row in pr.Rows)
+                if (Math.Abs(V(pr, row, "Đã nhận") - V(pr, row, "Định mức") - V(pr, row, "Đã trả / chuyển đi") - V(pr, row, "Còn giữ") - V(pr, row, "Cấp thêm ngoài ĐM") - V(pr, row, "Hao hụt đã duyệt")) > 0.0001m)
+                    bad.Add($"báo cáo theo tổ {row[0]}/{row[2]} không cân");
+            if (Math.Abs(pr.Rows.Sum(x => V(pr, x, "Còn giữ")) - set.Where(x => x.PlaceId is not null).Sum(x => x.Balance)) > 0.0001m) bad.Add("báo cáo theo tổ: tổng còn giữ ≠ quyết toán");
+            var lr = rep.LossReport(new ReportFilter(OrderId: ord));
+            if (Math.Abs(lr.Rows.Sum(x => V(lr, x, "Cấp thêm + hao hụt duyệt")) - set.Sum(x => x.Loss + x.WrittenOff)) > 0.0001m)
+                bad.Add($"báo cáo hao hụt {lr.Rows.Sum(x => V(lr, x, "Cấp thêm + hao hụt duyệt"))} ≠ quyết toán {set.Sum(x => x.Loss + x.WrittenOff)}");
+        }
+        // bảng cho khách (cả hai đơn): cân từng dòng; Còn ở kho + phần ngoài đơn = tồn thật
+        var ct = rep.CustomerTable(f.Cust, new[] { o, o2 });
+        foreach (var row in ct.Rows)
+        {
+            decimal N(string h) => Convert.ToDecimal(ct.Val(row, h) ?? 0m);
+            var m = (string)row[0]!;
+            if (N("Đã nhận") != N("Đã dùng") + N("Còn lại") || N("Còn lại") != N("Còn ở kho") + N("Tổ chưa trả")) bad.Add($"bảng khách {m} không cân");
+            if (N("Đã dùng") < 0 || N("Còn ở kho") < 0 || N("Tổ chưa trả") < 0) bad.Add($"bảng khách {m} có số âm");
+            // độc lập: đã dùng + tổ giữ = xuất ròng khỏi kho cho hai đơn, cộng thẳng từ giao dịch
+            var net = -Db.Query(f.C, @"SELECT t.qty_signed FROM stock_txn t JOIN stock_doc d ON d.id=t.doc_id JOIN material m ON m.id=t.material_id WHERE m.code=$m AND d.order_id IS NOT NULL AND d.type<>'IN'",
+                x => Db.D(x.GetString(0)), null, ("$m", m)).Sum();
+            if (N("Đã dùng") + N("Tổ chưa trả") != net) bad.Add($"bảng khách {m}: dùng {N("Đã dùng")} + tổ giữ {N("Tổ chưa trả")} ≠ xuất ròng {net}");
+        }
         return bad;
     }
 }

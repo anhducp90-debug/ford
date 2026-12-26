@@ -141,7 +141,7 @@ public sealed class ReportScreen : Screen
                 box.Children.Add(cb);
             }
             picker = os.Count == 0 ? Ui.Hint("Khách hàng chưa có đơn hàng.") : Ui.Card($"Chọn đơn ({_pick.Count} / {os.Count})", new ScrollViewer { Content = box, MaxHeight = 150 },
-                Ui.Row(Ui.Btn("Chọn tất cả đơn", () => { _pick.UnionWith(os.Select(o => o.Id)); Reload(); }), Ui.Btn("Bỏ chọn", () => { _pick.Clear(); Reload(); })));
+                Ui.Row(Ui.Btn("Chọn tất cả đơn", () => { _pick.UnionWith(os.Select(o => o.Id)); Reload(); App.Main.Status($"Đã chọn {_pick.Count} đơn.", "ok"); }), Ui.Btn("Bỏ chọn", () => { _pick.Clear(); Reload(); App.Main.Status("Đã bỏ chọn mọi đơn.", "ok"); })));
         }
 
         ReportTable? t = null; string? empty = null;

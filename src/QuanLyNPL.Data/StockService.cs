@@ -125,6 +125,10 @@ public sealed class StockService(SqliteConnection c)
             {
                 var scope = IssueScopes.Ledger(doc.scope!);
                 var net = Math.Max(0m, CarryIssued(doc.order!.Value, l.id, scope, doc.place, tx));
+                var subs = SubstitutesAt(doc.order!.Value, doc.place, l.id, tx);
+                var own = Math.Max(0m, net - subs.Sum(s => s.Qty * s.Factor));   // sổ cân đối của mã gốc gồm cả phần cấp bằng mã thay thế
+                if (subs.Count > 0 && l.qty > own)
+                    throw new BusinessException($"Nơi này chỉ đang giữ {AuditLog.N(own)} {l.code}; phần còn lại đã cấp bằng NPL thay thế ({string.Join(", ", subs.Select(s => $"{s.Code} {AuditLog.N(s.Qty)}"))}) – ghi trả đúng mã thực nhận.");
                 if (l.qty <= net) { ledgerLines.Add((l.id, -l.qty, isRecall ? l.demand : 0m)); continue; }
                 var sub = Db.Query(c, @"SELECT l.subst_of,l.subst_factor FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id
                                         WHERE d.order_id=$o AND d.issue_place_id IS $p AND d.status='CONFIRMED' AND d.cancelled_by IS NULL AND l.material_id=$m AND l.subst_of IS NOT NULL
@@ -172,6 +176,24 @@ public sealed class StockService(SqliteConnection c)
         tx.Commit();
         // Thu hồi việc đổi lũy kế đã cấp: phần cấp vượt đơn (đơn đã giảm) thay đổi → ghi lại dư của nơi nhận cho khớp (như hủy phiếu)
         if (isRecall) new IssueService(c, new OrderService(c), this).ReconcileOverOrder(doc.order!.Value);
+    }
+
+    /// <summary>NPL thay thế nơi nhận đang giữ thay cho mã gốc (đã cấp − đã trả), kèm hệ số quy đổi về mã gốc.</summary>
+    public List<(string Code, decimal Qty, decimal Factor)> SubstitutesAt(long orderId, long? placeId, long originalId, SqliteTransaction? tx = null)
+    {
+        const string Live = "d.order_id=$o AND d.issue_place_id IS $p AND d.status='CONFIRMED' AND d.cancelled_by IS NULL AND d.reversal_of IS NULL";
+        var given = Db.Query(c, $"SELECT l.material_id,m.code,l.qty,l.subst_factor FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id JOIN material m ON m.id=l.material_id WHERE {Live} AND d.type='OUT' AND l.subst_of=$m ORDER BY l.id",
+            r => (id: r.GetInt64(0), code: r.GetString(1), q: Db.D(r.GetString(2)), f: Db.D(r.GetString(3))), tx, ("$o", orderId), ("$p", placeId), ("$m", originalId));
+        var res = new List<(string, decimal, decimal)>();
+        foreach (var g in given.GroupBy(x => (x.id, x.code)))
+        {
+            // hàng cùng mã nhận theo định mức của chính nó được trả trước (như lúc ghi sổ phiếu trả)
+            decimal Sum(string cond) => Db.Query(c, $"SELECT l.qty FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id WHERE {Live} AND l.material_id=$m AND {cond}", r => Db.D(r.GetString(0)), tx,
+                ("$o", orderId), ("$p", placeId), ("$m", g.Key.id)).Sum();
+            var left = g.Sum(x => x.q) - Math.Max(0m, Sum("d.type='RETURN'") - Sum("d.type='OUT' AND l.subst_of IS NULL"));
+            if (left > 0) res.Add((g.Key.code, left, g.Last().f));
+        }
+        return res;
     }
 
     // ---------------- Ngày chứng từ, tồn đầu kỳ, xuất khác ----------------
@@ -508,6 +530,20 @@ public sealed class StockService(SqliteConnection c)
                                         WHERE r.type='RETURN' AND r.order_id=$o AND r.issue_place_id=s.issue_place_id AND r.cancelled_by IS NULL AND r.reversal_of IS NULL",
                 r => r.GetString(0), null, ("$i", docId), ("$o", ord0));
             if (recalls.Count > 0) throw new BusinessException($"Nơi nhận của phiếu {d.no} đã có phiếu thu hồi việc {string.Join(", ", recalls)} – hủy phiếu thu hồi trước.");
+            // Nơi nhận đã trả kho NPL của phiếu này: hủy phiếu cấp nữa thì NPL đó được cộng vào kho hai lần.
+            foreach (var m in Db.Query(c, "SELECT DISTINCT l.material_id,m.code,s.issue_place_id FROM stock_doc_line l JOIN stock_doc s ON s.id=l.doc_id JOIN material m ON m.id=l.material_id WHERE s.id=$i AND s.issue_place_id IS NOT NULL",
+                         r => (id: r.GetInt64(0), code: r.GetString(1), place: r.GetInt64(2)), null, ("$i", docId)))
+            {
+                var at = Db.Query(c, @"SELECT d.doc_no,d.type,l.qty FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id
+                                       WHERE d.order_id=$o AND d.issue_place_id=$p AND l.material_id=$m AND d.id<>$i AND d.type IN ('OUT','RETURN') AND d.status='CONFIRMED' AND d.cancelled_by IS NULL AND d.reversal_of IS NULL",
+                    r => (no: r.GetString(0), ret: r.GetString(1) == "RETURN", q: Db.D(r.GetString(2))), null, ("$o", ord0), ("$p", m.place), ("$m", m.id), ("$i", docId));
+                var back = at.Where(x => x.ret && x.q > 0).ToList();
+                if (back.Count == 0) continue;
+                decimal Moved(string side) => Db.Query(c, $"SELECT l.qty FROM surplus_transfer_line l JOIN surplus_transfer t ON t.id=l.transfer_id WHERE t.{side}_order_id=$o AND t.{side}_place_id=$p AND l.material_id=$m",
+                    r => Db.D(r.GetString(0)), null, ("$o", ord0), ("$p", m.place), ("$m", m.id)).Sum();
+                var left = at.Where(x => !x.ret).Sum(x => x.q) + Moved("to") - Moved("from") - back.Sum(x => x.q);
+                if (left < 0) throw new BusinessException($"Không hủy được phiếu {d.no}: nơi nhận đã trả kho {m.code} ở phiếu {string.Join(", ", back.Select(x => x.no).Distinct())} – hủy phiếu trả đó trước, nếu không {m.code} bị cộng vào kho hai lần.");
+            }
         }
         if (d.order is not null && new IssueService(c, new OrderService(c), this).ReverseBlocks(docId) is { Count: > 0 } blocks)
             throw new BusinessException($"Không hủy được phiếu {d.no}:\n" + string.Join("\n", blocks));

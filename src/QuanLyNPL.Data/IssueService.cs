@@ -965,11 +965,15 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         // NPL đếm được (cuộn, cái…): trả nguyên đơn vị – làm tròn xuống (phần lẻ còn lại hiện là dư nhỏ của nơi đó, bỏ qua khi < 1)
         decimal Prefill(string m, decimal q) => NplUnits.IsCount(Db.Scalar(c, "SELECT unit FROM material WHERE code=$m", null, ("$m", m)) as string) ? Math.Floor(Math.Round(q, 4)) : q;
         decimal Holds(string m) => Math.Max(0m, stock.CarryIssued(orderId, cat.MaterialId(m), ledger, placeId));
-        var id = stock.CreateDraft("RETURN", docNo, demand.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, Prefill(kv.Key, Math.Min(kv.Value, Holds(kv.Key))))).ToList(),
+        // nơi nhận giữ một phần bằng NPL thay thế: điền theo mã thực giữ
+        var back = demand.OrderBy(kv => kv.Key, StringComparer.Ordinal).SelectMany(kv => SplitReturn(orderId, placeId, kv.Key, Prefill(kv.Key, Math.Min(kv.Value, Holds(kv.Key)))))
+            .GroupBy(x => x.Material).Select(g => (g.Key, g.Sum(x => x.Qty))).ToList();
+        var id = stock.CreateDraft("RETURN", docNo, back,
             orderId, "Thu hồi việc: " + reason.Trim());
         using var tx = Db.Begin(c, deferred: false);
         Db.Exec(c, "UPDATE stock_doc SET scope=$s, issue_place_id=$p, from_place_id=$p, to_place_id=$k, issue_variants=$v WHERE id=$i", tx,
             ("$s", IssueScopes.Place), ("$p", placeId), ("$k", new PlaceService(c).DefaultInTo), ("$v", string.Join(",", variants)), ("$i", id));
+        Db.Exec(c, "UPDATE stock_doc_line SET entered=1 WHERE doc_id=$i", tx, ("$i", id));
         foreach (var (code, d) in demand)   // nhu cầu của phần thu hồi ghi âm: sổ cân đối giảm nhu cầu khi xác nhận
             Db.Exec(c, "UPDATE stock_doc_line SET demand=$d, qty_suggested=$q, entered=1 WHERE doc_id=$i AND material_id=(SELECT id FROM material WHERE code=$m)", tx,
                 ("$d", Db.D(-d)), ("$q", Db.D(d)), ("$i", id), ("$m", code));
@@ -1099,6 +1103,8 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
             if (!targetMats.Contains(l.Material)) { errs.Add($"Dòng {i}: {l.Material} không có trong BOM của đơn nhận."); continue; }
             var surplus = stock.CarryClosing(fromOrderId, cat.MaterialId(l.Material), fromScope, fromPlaceId);
             if (l.Qty > surplus) errs.Add($"Dòng {i}: {l.Material} chuyển {AuditLog.N(l.Qty)} vượt số dư {AuditLog.N(Math.Max(0, surplus))} của nơi chuyển.");
+            else if (SplitReturn(fromOrderId, fromPlaceId, l.Material, l.Qty) is { Count: > 0 } held && held[0].Qty < l.Qty)
+                errs.Add($"Dòng {i}: nơi chuyển chỉ giữ {AuditLog.N(held[0].Qty)} {l.Material}, phần còn lại là NPL thay thế ({string.Join(", ", held.Skip(1).Select(h => $"{h.Material} {AuditLog.N(h.Qty)}"))}) – trả phần đó về kho rồi cấp lại.");
         }
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
         var now = Db.Date(DateTime.Now);
@@ -1480,10 +1486,36 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         return id;
     }
 
+    /// <summary>
+    /// Lượng phải trả (tính theo mã gốc) tách thành các mã nơi nhận THỰC GIỮ: mã gốc trước, thiếu thì mã thay thế (quy đổi theo hệ số).
+    /// Dòng đầu luôn là mã gốc (có thể = 0).
+    /// </summary>
+    public List<(string Material, decimal Qty)> SplitReturn(long orderId, long placeId, string material, decimal qty)
+    {
+        var mid = new CatalogRepository(c).MaterialId(material);
+        var subs = stock.SubstitutesAt(orderId, placeId, mid);
+        if (subs.Count == 0) return new() { (material, qty) };
+        var own = Math.Min(qty, Math.Max(0m, stock.CarryIssued(orderId, mid, IssueScopes.Place, placeId) - subs.Sum(s => s.Qty * s.Factor)));
+        var res = new List<(string, decimal)> { (material, own) }; var rest = qty - own;
+        foreach (var s in subs)
+        {
+            var isCount = NplUnits.IsCount(Db.Scalar(c, "SELECT unit FROM material WHERE code=$m", null, ("$m", s.Code)) as string);
+            var q = Math.Min(s.Qty, rest / s.Factor); q = isCount ? Math.Floor(Math.Round(q, 4)) : Math.Round(q, 4, MidpointRounding.ToZero);
+            if (q <= 0) continue;
+            res.Add((s.Code, q)); rest -= q * s.Factor;
+        }
+        return res;
+    }
+
+    /// <summary>Phần đang dư của nơi nhận, ghi theo mã thực giữ (gộp dòng cùng mã).</summary>
+    public List<(string Material, decimal Qty)> SurplusToReturn(long orderId, long placeId) =>
+        Settlement(orderId).Where(s => s.PlaceId == placeId && s.Due > 0).SelectMany(s => SplitReturn(orderId, placeId, s.Material, s.Due))
+            .Where(x => x.Qty > 0).GroupBy(x => x.Material).Select(g => (g.Key, g.Sum(x => x.Qty))).ToList();
+
     /// <summary>Trả toàn bộ phần đang dư của nơi nhận về kho (lập + xác nhận).</summary>
     public long ReturnSurplus(long orderId, long placeId, string docNo)
     {
-        var lines = Settlement(orderId).Where(s => s.PlaceId == placeId && s.Due > 0).Select(s => (s.Material, s.Due)).ToList();
+        var lines = SurplusToReturn(orderId, placeId);
         if (lines.Count == 0) throw new BusinessException("Nơi nhận này không có NPL dư.");
         var id = CreateReturn(orderId, placeId, docNo, lines);
         stock.Confirm(id);

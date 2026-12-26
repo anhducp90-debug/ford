@@ -508,7 +508,8 @@ public sealed class ReturnScreen : Screen
     static void LoadBalance(List<LineState> lines, long orderId, long placeId, bool surplus)
     {
         lines.Clear();
-        lines.AddRange(App.X.Issue.Settlement(orderId).Where(s => s.PlaceId == placeId && (surplus ? s.Due > 0 : s.Due < 0))
+        if (surplus) { lines.AddRange(App.X.Issue.SurplusToReturn(orderId, placeId).Select(x => new LineState { Mat = x.Material, Qty = Ui.N(x.Qty) })); return; }
+        lines.AddRange(App.X.Issue.Settlement(orderId).Where(s => s.PlaceId == placeId && s.Due < 0)
             .Select(s => new LineState { Mat = s.Material, Qty = Ui.N(Math.Abs(s.Due)) }));
     }
 
@@ -593,7 +594,12 @@ public sealed class ReturnScreen : Screen
             tabs,
             _tab != Tab.Tra ? null : Ui.Sheet("Phiếu trả NPL", "Trả về kho", "muted",
                 keys.Count == 0 ? Ui.Hint("Chưa có nơi nhận nào nhận NPL của đơn.") : Ui.Row(Ui.Label("Nơi nhận trả"), Ui.Combo(keys, _key, 420, v => { _key = v; _ret.Clear(); Reload(); }),
-                    Ui.Btn("Nạp phần đang dư của nơi nhận", () => { if (_key is long p) { LoadBalance(_ret, o.Id, p, true); Reload(); } })),
+                    Ui.Btn("Nạp phần đang dư của nơi nhận", () =>
+                    {
+                        if (_key is not long p) { App.Main.Status("Chọn nơi nhận trả trước.", "warn"); return; }
+                        LoadBalance(_ret, o.Id, p, true); Reload();
+                        App.Main.Status(_ret.Count == 0 ? "Nơi nhận này không có NPL dư." : $"Đã nạp {_ret.Count} dòng đang dư.", _ret.Count == 0 ? "warn" : "ok");
+                    })),
                 keys.Count == 0 ? null : Balances(o.Id, _key),
                 new LinesEditor(_ret, mats, "Số lượng trả").View,
                 Ui.Row(Ui.Btn("Tạo phiếu trả nháp", () => Ui.Try(() =>
