@@ -4,7 +4,7 @@ Mục tiêu: khách **không** phải đi vòng "dùng → thấy lỗi → báo
 Ba lớp, lớp sau đỡ lớp trước:
 
 ## Lớp 1 – Chặn lỗi trước khi phát hành (bắt buộc)
-Chạy **`tools/kiem_tra_phat_hanh.sh`** trước MỖI lần đóng gói. Một bước không đạt = **không đóng gói**.
+Chạy **`tools/kiem_tra_phat_hanh.sh`** trước MỖI lần đóng gói. Các bước không phụ thuộc nhau chạy song song (bước nâng cấp chia 4 phần, đếm đủ số tệp). Một bước không đạt = **không đóng gói**.
 Script tự kiểm: đủ 16 bước đã chạy và đều đạt (thiếu bước, script hỏng hay bị ngắt cũng là KHÔNG ĐẠT).
 
 | Bước | Bắt được gì |

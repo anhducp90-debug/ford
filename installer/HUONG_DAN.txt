@@ -440,12 +440,13 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Cuối báo cáo: "......., ngày .. tháng .. năm ..", chữ ký Người lập - Thủ kho - Kế hoạch - P. TGĐ.
    - Excel đặt sẵn in khổ A4 ngang, vừa 1 trang chiều ngang, số trang ở chân trang.
 
-31. Chân chữ ký trên phiếu và báo cáo (chức danh: Người lập / Thủ kho / Kế hoạch / P. TGĐ / Bên nhận):
-   - Phiếu xuất có hàng giao đi (cấp phát, xuất bù, chuyển NPL, xuất thành phẩm): Người lập, Thủ kho, Kế hoạch, P. TGĐ, Bên nhận.
-   - Phiếu nhập kho (nhập NPL, nhận chuyển, trả về kho, nhập thành phẩm), phiếu điều chỉnh: Người lập, Thủ kho, Kế hoạch, P. TGĐ.
+31. Chân chữ ký trên phiếu và báo cáo (chức danh: Người lập / Thủ kho / Kế hoạch / P. TGĐ / Người giao / Người nhận):
+   - Phiếu xuất NPL (cấp phát, cấp bổ sung, xuất khác, chuyển NPL): Thủ kho, Người nhận.
+   - Phiếu nhập kho (nhập NPL, trả / thu hồi về kho, nhập thành phẩm), phiếu điều chỉnh: Người giao, Thủ kho.
+   - Phiếu xuất thành phẩm: Thủ kho, Kế hoạch, Người nhận.
+   - Packing list (đi theo hàng): Thủ kho, Người nhận.
    - Báo cáo xuất file: Người lập, Thủ kho, Kế hoạch, P. TGĐ.
-   - Phiếu cắt kèm cấp phát, packing list (đi theo hàng): Người lập, Thủ kho, Bên nhận.
-   - Phiếu / packing list tiếng Nga: Составил, Кладовщик, Отдел планирования, Зам. ген. директора, Получатель.
+   - Phiếu / packing list tiếng Nga: Составил, Кладовщик, Отдел планирования, Зам. ген. директора, Сдал, Получатель.
 
 32. Mẫu báo cáo kho NPL khi xuất file (Excel / PDF):
    - Mọi báo cáo kho NPL (Tồn hiện tại, Nhập - xuất - tồn, Thẻ kho, Quyết toán, Tiến độ cấp phát, Kiểm tra đáp ứng,
@@ -619,7 +620,7 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Tổ đã nhận NPL thay thế thì khi trả dư, phần mềm trả đúng mã thay thế tổ đang giữ.
    - Không hủy được phiếu cấp khi tổ đã trả lại NPL của phiếu đó: phải hủy phiếu trả trước (thông báo ghi rõ số phiếu).
 
-51. Mẫu phiếu mới (12/2026):
+51. Mẫu phiếu mới (bản 2.24.0):
    - Mọi phiếu cùng một khung: số phiếu ở ô góc phải, ai giao / ai nhận ở trên, bảng số ở giữa, chữ ký ở dưới. Mục chưa có thông tin thì không in.
    - Phiếu nhập NPL có cột Theo chứng từ, Thực nhận, Lệch, Ghi chú. Khi lập phiếu chỉ gõ Thực nhận; khách giao thiếu / thừa thì sửa ô
      Theo chứng từ và ghi chú. Chứng từ có ghi mà không nhận được: ghi Thực nhận = 0. Tồn kho chỉ tính theo Thực nhận.
@@ -627,7 +628,7 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
      Phải cấp = Cần dùng - NPL tổ đang giữ từ phiếu trước.
    - Phiếu nhập thành phẩm có tiến độ của đơn; phiếu xuất thành phẩm có đơn đặt, đã giao trước, giao lần này, còn phải giao theo size.
 
-52. Kiểm tra đáp ứng cho nhiều đơn của một khách (12/2026):
+52. Kiểm tra đáp ứng cho nhiều đơn của một khách (bản 2.24.0):
    - Đơn hàng › Kiểm tra đáp ứng › bấm "Nhiều đơn của khách", chọn khách hàng. Mặc định mọi đơn đang mở đều được tính.
    - Bỏ tích đơn chưa sản xuất: bảng tính lại ngay. Phần mềm nhớ lựa chọn; "Chọn tất cả" để tính lại hết.
    - Mỗi dòng là một mã NPL: Tồn dùng được, Tổng còn cần, Thừa / thiếu, rồi từng đơn đủ hay thiếu bao nhiêu (đơn hạn giao sớm tính trước).

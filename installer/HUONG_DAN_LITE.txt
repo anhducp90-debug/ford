@@ -119,12 +119,12 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
    - Cuối báo cáo: "......., ngày .. tháng .. năm ..", chữ ký Người lập - Thủ kho - Kế hoạch - P. TGĐ.
    - Excel đặt sẵn in khổ A4 ngang, vừa 1 trang chiều ngang, số trang ở chân trang.
 
-14. Chân chữ ký trên phiếu và báo cáo (chức danh: Người lập / Thủ kho / Kế hoạch / P. TGĐ / Bên nhận):
-   - Phiếu xuất có hàng giao đi (cấp phát, xuất bù, chuyển NPL, xuất thành phẩm): Người lập, Thủ kho, Kế hoạch, P. TGĐ, Bên nhận.
-   - Phiếu nhập kho (nhập NPL, nhận chuyển, trả về kho, nhập thành phẩm), phiếu điều chỉnh: Người lập, Thủ kho, Kế hoạch, P. TGĐ.
+14. Chân chữ ký trên phiếu và báo cáo (chức danh: Người lập / Thủ kho / Kế hoạch / P. TGĐ / Người giao / Người nhận):
+   - Phiếu nhập thành phẩm: Người giao, Thủ kho.
+   - Phiếu xuất thành phẩm: Thủ kho, Kế hoạch, Người nhận.
+   - Packing list (đi theo hàng): Thủ kho, Người nhận.
    - Báo cáo xuất file: Người lập, Thủ kho, Kế hoạch, P. TGĐ.
-   - Phiếu cắt kèm cấp phát, packing list (đi theo hàng): Người lập, Thủ kho, Bên nhận.
-   - Phiếu / packing list tiếng Nga: Составил, Кладовщик, Отдел планирования, Зам. ген. директора, Получатель.
+   - Phiếu / packing list tiếng Nga: Составил, Кладовщик, Отдел планирования, Зам. ген. директора, Сдал, Получатель.
 
 14. Mẫu xuất file thống nhất: mọi bảng xuất Excel / PDF có tên đơn vị, bộ phận "Kho thành phẩm", ngày lập,
    tên báo cáo theo tiêu đề khung, STT, dòng Cộng, chữ ký. Phiếu PDF cùng đầu phiếu và chân trang (dấu máy, số trang).
@@ -163,3 +163,9 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
    - Nhật ký lỗi nằm trong thư mục dữ liệu, thư mục con logs (tệp loi_năm tháng.log). Gửi tệp này cho
      nhà cung cấp khi báo lỗi để được xử lý nhanh.
    - Dữ liệu chép sang máy khác (chế độ CHỈ XEM) vẫn sao lưu tự động và đổi tỉ lệ hiển thị được.
+
+19. Mẫu phiếu mới (bản 2.24.0):
+   - Phiếu nhập / xuất thành phẩm cùng một khung: số phiếu ở ô góc phải, ai giao / ai nhận ở trên, bảng số ở giữa, chữ ký ở dưới.
+     Mục chưa có thông tin thì không in.
+   - Phiếu nhập có bảng chủng loại x size và tiến độ của đơn; phiếu xuất có đơn đặt, đã giao trước, giao lần này, còn phải giao.
+     In lại phiếu cũ vẫn ra số lúc lập phiếu đó.

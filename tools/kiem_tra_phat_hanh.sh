@@ -49,12 +49,45 @@ for t in UiSmoke UiTrial AuditRun BomScreenCheck ImportCheck IssueDemo Perf; do
   step "Build công cụ $t"              build tools/$t -c Release
 done
 step "Test Core + Data"                dotnet test
-step "UiSmoke 1366×768 (+ đi dạo 3 bản)" ui_smoke 1366x768
-step "UiSmoke 1440×900"                ui_smoke 1440x900
-step "UiTrial (dùng thử từ máy trống)" dotnet run -c Release --no-build --project tools/UiTrial -- "$OUT/trial"
-step "AuditRun (đối chiếu số liệu)"    timeout 900 dotnet run -c Release --no-build --project tools/AuditRun
-step "Nâng cấp dữ liệu cũ (20 mức cấu trúc)" env QLNPL_UPGRADE_DIR="$PWD/tests/fixtures/nang_cap" QLNPL_SMOKE_SIZE=1366x768 \
-                                       timeout 3500 dotnet run -c Release --no-build --project tools/UiSmoke -- "$OUT/nang_cap"
+# Các bước dưới không phụ thuộc nhau (mỗi bước dữ liệu tạm riêng): chạy song song theo nhóm; kết quả vẫn ghi đủ từng bước.
+bg() {   # bg "tên" lệnh… – chạy nền; wait_bg ghi kết quả theo thứ tự. Bước không có mã thoát = KHÔNG ĐẠT
+  local name="$1"; shift
+  local n=$(( ${#RESULT[@]} + ${#BG[@]} + 1 )); local log="$OUT/$(printf %02d "$n")_$(echo "$name" | tr ' /' '__').log"
+  BG+=("$n|$name|$log"); rm -f "$log.rc"
+  ( "$@" >"$log" 2>&1; echo $? >"$log.rc" ) &
+}
+wait_bg() {
+  wait
+  local x n name log
+  for x in "${BG[@]}"; do IFS='|' read -r n name log <<<"$x"
+    printf '%-58s' "[$n] $name"
+    if [ "$(cat "$log.rc" 2>/dev/null)" = "0" ]; then echo "ĐẠT"; RESULT+=("ĐẠT       $name")
+    else echo "KHÔNG ĐẠT (xem $log)"; RESULT+=("KHÔNG ĐẠT $name  →  $log"); FAIL=1; fi
+  done; BG=()
+}
+nang_cap() {   # chia tệp mẫu làm 4 phần chạy song song; mọi phần phải đạt và tổng số tệp đã kiểm phải đủ
+  local d="$OUT/nang_cap" i=0 f k rc=0 pids=() total seen
+  rm -rf "$d"; mkdir -p "$d"/{0,1,2,3}
+  for f in $(ls tests/fixtures/nang_cap/*.db.gz | sort); do cp "$f" "$d/$(( i % 4 ))/"; i=$((i+1)); done
+  total=$i
+  for k in 0 1 2 3; do
+    QLNPL_UPGRADE_DIR="$d/$k" QLNPL_SMOKE_SIZE=1366x768 timeout 3500 dotnet run -c Release --no-build --project tools/UiSmoke -- "$d/kq$k" >"$d/$k.log" 2>&1 & pids+=($!)
+  done
+  for k in "${pids[@]}"; do wait "$k" || rc=1; done
+  cat "$d"/?.log
+  seen=$(cat "$d"/?.log | grep -c "^đúng: nâng cấp .*toàn vẹn ok")
+  echo "Đã kiểm $seen / $(( total * 2 )) lượt (tệp × 2 bản)"
+  [ "$total" -gt 0 ] && [ "$seen" -eq $(( total * 2 )) ] || rc=1
+  return $rc
+}
+BG=()
+bg "UiSmoke 1366×768 (+ đi dạo 3 bản)" ui_smoke 1366x768
+bg "UiSmoke 1440×900"                ui_smoke 1440x900
+bg "UiTrial (dùng thử từ máy trống)" dotnet run -c Release --no-build --project tools/UiTrial -- "$OUT/trial"
+bg "AuditRun (đối chiếu số liệu)"    timeout 900 dotnet run -c Release --no-build --project tools/AuditRun
+wait_bg
+bg "Nâng cấp dữ liệu cũ (20 mức cấu trúc)" nang_cap
+wait_bg
 
 echo
 echo "================ TỔNG KẾT ================"
