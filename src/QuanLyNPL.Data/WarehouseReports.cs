@@ -1,6 +1,9 @@
 namespace QuanLyNPL.Data;
 
 /// <summary>Báo cáo vận hành kho: nhập kho, xuất kho, tồn theo nhóm, sắp hết, vượt tối đa, chậm luân chuyển, nhà cung cấp.</summary>
+/// <summary>Mã NPL thiếu khi tính chung các đơn đang mở (UX-01): số thiếu, các đơn mở khác cùng cần.</summary>
+public sealed record CrossShort(string Material, string Unit, decimal Short, IReadOnlyList<string> OtherOrders);
+
 public sealed partial class ReportService
 {
     sealed record Mat(string Code, string Name, string Unit, string Cust, string? Group, decimal? Min, decimal? Max, string? Location, string Supplier, long? SupplierId);
@@ -24,19 +27,55 @@ public sealed partial class ReportService
     /// </summary>
     public (Dictionary<string, decimal> Need, HashSet<string> Unknown) OpenOrderNeed()
     {
-        var need = new Dictionary<string, decimal>(StringComparer.Ordinal); var unknown = new HashSet<string>(StringComparer.Ordinal);
+        var (per, unknown) = OpenOrderNeedByOrder();
+        var need = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var m in per.Values.SelectMany(d => d)) need[m.Key] = need.GetValueOrDefault(m.Key) + m.Value;
+        return (need, unknown);
+    }
+
+    /// <summary>Phần còn phải cấp theo từng đơn đang mở (số đơn → mã NPL → max(0, nhu cầu − đã cấp)).</summary>
+    (Dictionary<string, Dictionary<string, decimal>> PerOrder, HashSet<string> Unknown) OpenOrderNeedByOrder()
+    {
+        var per = new Dictionary<string, Dictionary<string, decimal>>(StringComparer.Ordinal); var unknown = new HashSet<string>(StringComparer.Ordinal);
         using var scope = stock.ReadScope();
-        foreach (var o in Db.Query(c, "SELECT id FROM \"order\" WHERE status='OPEN'", r => r.GetInt64(0)))
+        foreach (var (o, no) in Db.Query(c, "SELECT id,order_no FROM \"order\" WHERE status='OPEN' ORDER BY id", r => (r.GetInt64(0), r.GetString(1))))
         {
             var demand = orders.CalculateDemand(o);
             if (!demand.OrderComplete) { foreach (var m in orders.LoadSnapshot(o).Boms.SelectMany(b => b.Lines.Select(l => l.Material))) unknown.Add(m); continue; }
+            var need = per[no] = new(StringComparer.Ordinal);
             foreach (var l in stock.CheckOrder(o, demand).Lines)
             {
                 if (l.Incomplete) unknown.Add(l.MaterialCode);
                 need[l.MaterialCode] = need.GetValueOrDefault(l.MaterialCode) + Math.Max(0m, l.Demand - l.Issued);
             }
         }
-        return (need, unknown);
+        return (per, unknown);
+    }
+
+    /// <summary>
+    /// UX-01 (mục 76): mã NPL thiếu khi tính CHUNG các đơn đang mở = tồn thực tế − phiếu xuất nháp không theo đơn − Σ phần các đơn mở còn phải cấp &lt; 0.
+    /// <paramref name="orderId"/> có giá trị: chỉ các mã đơn đó còn phải cấp, kèm các đơn mở khác cùng cần. Từng đơn có thể tự "đủ" (tồn khả dụng không trừ đơn khác
+    /// chưa lập phiếu – R2) nhưng cộng lại thiếu: báo để thủ kho đòi khách giao bù sớm. Mã chưa đủ dữ liệu BOM không kết luận.
+    /// </summary>
+    public List<CrossShort> CrossOrderShortage(long? orderId = null)
+    {
+        var (per, unknown) = OpenOrderNeedByOrder();
+        var myNo = orderId is long oid ? Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$o", null, ("$o", oid)) as string : null;
+        if (orderId is not null && (myNo is null || !per.ContainsKey(myNo))) return new();
+        var onHand = OnHandAll();
+        var otherOut = SumBy($"SELECT m.code,{StockService.HeldQty} FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id JOIN material m ON m.id=l.material_id WHERE d.type='OUT' AND d.status='DRAFT' AND d.order_id IS NULL");
+        var units = Db.Query(c, "SELECT code,unit FROM material", r => (r.GetString(0), r.GetString(1))).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
+        var mats = myNo is null ? per.Values.SelectMany(d => d.Where(kv => kv.Value > 0).Select(kv => kv.Key)).Distinct() : per[myNo].Where(kv => kv.Value > 0).Select(kv => kv.Key);
+        var res = new List<CrossShort>();
+        foreach (var m in mats.Where(m => !unknown.Contains(m)).OrderBy(m => m, StringComparer.Ordinal))
+        {
+            var bal = onHand.GetValueOrDefault(m) - otherOut.GetValueOrDefault(m) - per.Values.Sum(d => d.GetValueOrDefault(m));
+            if (bal >= 0) continue;
+            var others = per.Where(kv => kv.Key != myNo && kv.Value.GetValueOrDefault(m) > 0).Select(kv => kv.Key).ToList();
+            if (myNo is not null && others.Count == 0) continue;   // chỉ đơn này cần: đã báo ở dòng thiếu của chính đơn
+            res.Add(new CrossShort(m, units.GetValueOrDefault(m, ""), -bal, others));
+        }
+        return res;
     }
 
     /// <summary>NPL đang dùng trong BOM (bản chụp) của các đơn đang mở – chỉ những mã này mới cảnh báo Sắp hết / Hết hàng (chủ dự án chốt 12/2026).</summary>

@@ -171,13 +171,17 @@ public sealed class PlaceScreen : Screen
         : "Danh mục dùng để hoàn thiện chứng từ: phiếu nhập ghi nơi xuất (bên giao: nhà cung cấp, khách hàng…) và nơi nhận (kho); phiếu xuất ghi nơi xuất (kho) và nơi nhận (tổ cắt, chuyền may…).";
     PlaceRow? _sel;
 
-    static readonly Opt<PlaceKind>[] Kinds = { new("Nơi xuất và nơi nhận", PlaceKind.CaHai), new("Chỉ là nơi xuất", PlaceKind.Xuat), new("Chỉ là nơi nhận", PlaceKind.Nhan) };
+    // mục 76 (UX-03/04): khai báo theo KHÂU (Tổ cắt / May / Đóng gói / Gia công / Kho / Nhà cung cấp) thay cho "Loại: nơi xuất / nơi nhận" khó hiểu.
+    // Khâu quyết định loại BOM tích sẵn ở lần cấp đầu; loại nơi (xuất / nhận) tự suy ra. Bản Lite: nơi giao thành phẩm, không cần khâu.
+    static readonly Opt<PlaceStage>[] StageOpts = PlaceService.Stages.Select(x => new Opt<PlaceStage>(x.Label, x.Stage)).ToArray();
 
     protected override Control Build()
     {
+        if (!Edition.IsLite && X.Places.EnsureWarehouse()) App.Main.Status("Máy mới: đã tạo sẵn \"KHO – Kho NPL\" làm kho mặc định – đổi tên / địa chỉ ở danh sách bên dưới nếu cần.", "ok");
         var code = Ui.Input(120, "Mã"); var name = Ui.Input(240, "Tên"); var addr = Ui.Input(360, "Địa chỉ"); var phone = Ui.Input(180, "Điện thoại");
-        var kind = Ui.Combo(Kinds, PlaceKind.CaHai, 200);
-        if (_sel is not null) { code.Text = _sel.Code; code.IsEnabled = false; name.Text = _sel.Name; addr.Text = _sel.Address; phone.Text = _sel.Phone; kind.SelectedItem = Kinds.First(k => PlaceService.Code(k.Value) == _sel.Kind); }
+        var stage = Ui.Combo(StageOpts, _sel is null ? PlaceStage.May : X.Places.Stage(_sel.Id), 220);
+        stage.Classes.Add("place-stage");
+        if (_sel is not null) { code.Text = _sel.Code; code.IsEnabled = false; name.Text = _sel.Name; addr.Text = _sel.Address; phone.Text = _sel.Phone; }
         var inTo = Ui.Combo(DocText.PlaceOpts(false), X.Places.DefaultInTo, 260);
         var outFrom = Ui.Combo(DocText.PlaceOpts(true), X.Places.DefaultOutFrom, 260);
         var tol = Ui.Input(80, null, X.Company.CloseTolerancePct.ToString(System.Globalization.CultureInfo.CurrentCulture));
@@ -185,19 +189,20 @@ public sealed class PlaceScreen : Screen
         var cOp = Ui.Input(260, "Họ tên người vận hành phần mềm", X.Company.Operator); cOp.Classes.Add("company-operator");
         return Ui.Col(
             Ui.Card(_sel is null ? "Khai báo nơi xuất / nơi nhận" : $"Sửa {_sel.Code}",
-                Ui.Row(Ui.Label("Mã", true), code, Ui.Label("Tên", true), name, Ui.Label("Loại", true), kind),
+                Ui.Row(Ui.Label("Mã", true), code, Ui.Label("Tên", true), name, Edition.IsLite ? null : Ui.Label("Khâu", true), Edition.IsLite ? null : stage),
+                Edition.IsLite ? null : Ui.Hint("Khâu: nơi này làm việc gì – lần cấp đầu tự tích đúng loại BOM (Tổ cắt → BOM Tổ cắt, May / Gia công → BOM Sản xuất, Hoàn thiện → BOM Đóng gói)."),
                 Ui.Row(Ui.Label("Địa chỉ"), addr, Ui.Label("Điện thoại liên hệ"), phone),
                 Ui.Hint("Địa chỉ và điện thoại in trên phiếu nhập / xuất ở mục nơi xuất, nơi nhận."),
                 Ui.Row(
                     _sel is null
-                        ? Ui.Btn("Lưu", () => Ui.Try(() => { X.Places.Add(Ui.Req(code, "mã"), Ui.Req(name, "tên"), Ui.Sel<PlaceKind>(kind), addr.Text, phone.Text); Reload(); }, "Đã lưu nơi xuất / nơi nhận."), primary: true)
-                        : Ui.Btn("Lưu thay đổi", () => Ui.Try(() => { X.Places.Update(_sel.Id, Ui.Req(name, "tên"), Ui.Sel<PlaceKind>(kind), addr.Text, phone.Text); _sel = null; Reload(); }, "Đã cập nhật."), primary: true),
+                        ? Ui.Btn("Lưu", () => Ui.Try(() => { X.Places.AddStage(Ui.Req(code, "mã"), Ui.Req(name, "tên"), Edition.IsLite ? PlaceStage.Khac : Ui.Sel<PlaceStage>(stage), addr.Text, phone.Text); Reload(); }, "Đã lưu nơi xuất / nơi nhận."), primary: true)
+                        : Ui.Btn("Lưu thay đổi", () => Ui.Try(() => { X.Places.UpdateStage(_sel.Id, Ui.Req(name, "tên"), Edition.IsLite ? X.Places.Stage(_sel.Id) : Ui.Sel<PlaceStage>(stage), addr.Text, phone.Text); _sel = null; Reload(); }, "Đã cập nhật."), primary: true),
                     _sel is null ? null : Ui.Btn(_sel.Active ? "Ngừng sử dụng" : "Dùng lại", () => Ui.Try(() => { X.Places.SetActive(_sel.Id, !_sel.Active); _sel = null; Reload(); }, "Đã cập nhật trạng thái.")),
                     _sel is null ? null : Ui.Btn("Khai báo mới", () => { _sel = null; Reload(); }),
                     _sel is null ? null : Dialog.DeleteBtn("Xóa", () => $"nơi {_sel.Code} – {_sel.Name}", () => X.Delete.DeletePlace(_sel!.Id), () => { _sel = null; Reload(); }))),
             Ui.Card("Danh sách nơi xuất / nơi nhận (chọn để sửa)", Ui.List(X.Q.Places(), new (string, Func<PlaceRow, string>, bool)[]
             {
-                ("Mã", p => p.Code, false), ("Tên", p => p.Name, false), ("Loại", p => PlaceService.Label(p.Kind), false),
+                ("Mã", p => p.Code, false), ("Tên", p => p.Name, false), (Edition.IsLite ? "Loại" : "Khâu", p => Edition.IsLite ? PlaceService.Label(p.Kind) : PlaceService.StageLabel(X.Places.Stage(p.Id)), false),
                 ("Địa chỉ", p => p.Address ?? "", false), ("Điện thoại", p => p.Phone ?? "", false), ("Trạng thái", p => p.Active ? "Đang dùng" : "Ngừng sử dụng", false)
             }, p => { if (p is not null && p.Id != _sel?.Id) { _sel = p; Reload(); } }, 300, p => p.Id == _sel?.Id)),
             Edition.IsLite ? null : Ui.Card("Mặc định khi lập phiếu",
@@ -212,6 +217,7 @@ public sealed class PlaceScreen : Screen
                 Ui.Row(Ui.Btn("Lưu", () => Ui.Try(() =>
                 {
                     X.Company.Name = cName.Text ?? ""; X.Company.Address = cAddr.Text ?? ""; X.Company.Phone = Contacts.Phone(cPhone.Text) ?? ""; X.Company.Operator = (cOp.Text ?? "").Trim();
+                    App.Main.RefreshBrand();   // chân menu trái đổi ngay tên người vận hành / đơn vị (BUG-06)
                 }, "Đã lưu thông tin đơn vị."), primary: true)),
                 Ui.Row(Ui.Label("Thư mục lưu tài liệu"), Ui.Text(Ui.ExportRoot, X.Company.ExportRoot.Length == 0 ? Ui.Warn : null),
                     Ui.BtnAsync("Chọn thư mục…", async () => { if (await Ui.FolderPath("Chọn thư mục lưu tài liệu (phiếu, báo cáo)") is string d) { X.Company.ExportRoot = d; Reload(); } })),

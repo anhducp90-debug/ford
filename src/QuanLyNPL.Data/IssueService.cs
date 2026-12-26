@@ -226,8 +226,12 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var chosen = IssueScopes.Split(d.vars);
         var who = all.Count > 0 && all.All(v => chosen.Contains(v.Item1)) ? "Cả bộ (tất cả chủng loại)"
             : (chosen.Length == 1 ? "Lẻ chủng loại: " : "Gộp chủng loại: ") + string.Join(", ", chosen.Select(v => $"{v} – {all.FirstOrDefault(a => a.Item1 == v).Item2}"));
-        return (sets.Count == 0 ? who + " · chỉ cấp bù phần thiếu" : who, sets);
+        return (sets.Count == 0 && !HasCells(c, docId) ? who + " · chỉ cấp bù phần thiếu" : who, sets);
     }
+
+    /// <summary>Phiếu có số lượng theo ô chủng loại × size (phiếu cấp lẻ chủng loại không có dòng bộ – không phải phiếu "chỉ cấp bù", BUG-01).</summary>
+    static bool HasCells(SqliteConnection c, long docId) =>
+        Convert.ToInt64(Db.Scalar(c, "SELECT COUNT(*) FROM issue_qty WHERE doc_id=$d AND CAST(qty AS REAL)<>0", null, ("$d", docId))) > 0;
 
     /// <summary>Mô tả phiếu cấp: chủng loại đã chọn và số bộ theo size (một dòng – nhật ký, tra cứu).</summary>
     public static string Describe(SqliteConnection c, long docId)
@@ -244,7 +248,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var chosen = IssueScopes.Split(d.vars);
         var who = all.Count > 0 && all.All(v => chosen.Contains(v.Item1)) ? "Cả bộ (tất cả chủng loại)"
             : (chosen.Length == 1 ? "Lẻ chủng loại: " : "Gộp chủng loại: ") + string.Join(", ", chosen.Select(v => $"{v} – {all.FirstOrDefault(a => a.Item1 == v).Item2}"));
-        return sets.Count == 0 ? who + " · chỉ cấp bù phần thiếu" :
+        return sets.Count == 0 ? who + (HasCells(c, docId) ? "" : " · chỉ cấp bù phần thiếu") :
             who + " · Số bộ: " + string.Join(", ", sets.Select(x => $"{x.Item1}={AuditLog.N(x.Item2)}")) + $" (tổng {AuditLog.N(sets.Sum(x => x.Item2))})";
     }
 
@@ -1325,7 +1329,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     public (List<string> types, List<string> variants) Profile(long placeId)
     {
         var v = Db.Scalar(c, "SELECT value FROM app_setting WHERE key=$k", null, ("$k", $"place_profile:{placeId}")) as string;
-        if (v is null) return (new(), new());
+        if (v is null) return (PlaceService.BomTypesOf(new PlaceService(c).Stage(placeId)).ToList(), new());   // chưa cấp lần nào: theo khâu của nơi (UX-03)
         var p = v.Split('|');
         return (IssueScopes.Split(p[0]).ToList(), p.Length > 1 ? p[1].Split(',', StringSplitOptions.RemoveEmptyEntries).ToList() : new());
     }

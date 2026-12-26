@@ -82,15 +82,16 @@ Ok(Shows("Thiết lập ban đầu"), "trang chủ hiện các bước thiết l
 // ---------------- 1. Quản trị ----------------
 Step("1. Quản trị – nơi xuất / nơi nhận, thông tin đơn vị");
 Go("Nơi xuất / Nơi nhận");
-foreach (var (c, n, k) in new[] { ("KHO", "Kho NPL", "Nơi xuất và nơi nhận"), ("NCC-TT", "Dệt Thành Tâm (NCC)", "Chỉ là nơi xuất"), ("CAT", "Nhà cắt", "Nơi xuất và nơi nhận"),
-                                   ("MAY1", "Tổ may 1", "Nơi xuất và nơi nhận"), ("MAY2", "Tổ may 2", "Nơi xuất và nơi nhận"), ("HT", "Tổ hoàn thiện", "Nơi xuất và nơi nhận") })
-{ Type("Mã", c); Type("Tên", n); Pick(ComboWith("Nơi xuất và nơi nhận"), k); Click("Lưu"); }
-Ok(x.Q.Places().Count == 6, "khai báo 6 nơi xuất/nhận");
-Pick(All<ComboBox>().Where(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("KHO"))).ElementAt(0), "KHO");
-Pick(All<ComboBox>().Where(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("KHO"))).ElementAt(1), "KHO");
-Click("Lưu mặc định");
+// mục 76 (UX-03/04): máy trống tự có KHO – Kho NPL làm kho mặc định; nơi nhận khai theo KHÂU (không còn ô "Loại: nơi xuất / nơi nhận")
+Ok(x.Q.Places().Count == 1 && x.Places.DefaultInTo == x.Q.Places()[0].Id && x.Places.DefaultOutFrom == x.Q.Places()[0].Id && x.Q.Places()[0].Code == "KHO",
+    "máy trống: tự có KHO – Kho NPL làm nơi nhận phiếu nhập / nơi xuất phiếu xuất (không phải tự đặt 2 ô mặc định)");
+foreach (var (c, n, k) in new[] { ("NCC-TT", "Dệt Thành Tâm (NCC)", "Nhà cung cấp / bên giao"), ("CAT", "Nhà cắt", "Tổ cắt"),
+                                   ("MAY1", "Tổ may 1", "May (chuyền / tổ may)"), ("MAY2", "Tổ may 2", "May (chuyền / tổ may)"), ("HT", "Tổ hoàn thiện", "Hoàn thiện – đóng gói") })
+{ Type("Mã", c); Type("Tên", n); Pick(ComboWith("May (chuyền"), k); Click("Lưu"); }
+Ok(x.Q.Places().Count == 6 && x.Places.Stage(x.Q.Places().First(p => p.Code == "MAY1").Id) == PlaceStage.May
+   && x.Q.Places().First(p => p.Code == "NCC-TT").Kind == "XUAT", "khai báo 5 nơi theo khâu (nhà cung cấp chỉ là nơi xuất)");
 Type("Tên đơn vị", "CÔNG TY MAY THỬ NGHIỆM"); Type("Địa chỉ", "KCN Thử nghiệm"); Click("Lưu", 1);
-Ok(x.Places.DefaultInTo is not null && x.Company.Name.Length > 0, "lưu mặc định + thông tin đơn vị");
+Ok(x.Places.DefaultInTo is not null && x.Company.Name.Length > 0, "kho mặc định + thông tin đơn vị");
 Shot("quan_tri_noi_xuat_nhan");
 
 // ---------------- 2. Khai báo danh mục ----------------
@@ -242,9 +243,10 @@ Ok(x.Stock.CarryClosing(oid, x.Cat.MaterialId("AP-NUT"), IssueScopes.Place, may1
 // ---------------- 10. Cấp thêm ngoài định mức + trả dư ----------------
 Step("10. Nhà cắt cắt hỏng (cấp thêm ngoài định mức 8 m, lý do + PIN) và trả vải dư");
 Go(ReturnScreen.ScreenTitle);
-Pick(ComboWith("Nhà cắt", 1), "Nhà cắt"); Radio("Cấp thêm ngoài định mức (hỏng, mất…)");
+Click(ReturnScreen.TabBoSung);   // mục 76: màn tách 3 thẻ, mỗi lần một biểu mẫu
+Pick(ComboWith("Nhà cắt"), "Nhà cắt"); Radio("Cấp thêm ngoài định mức (hỏng, mất…)");
 var mcb = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList();
-Pick(mcb[1], "AP-VC"); TypeBox(All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ElementAt(1), "8");
+Pick(mcb[0], "AP-VC"); TypeBox(All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ElementAt(0), "8");
 Click("Tạo phiếu cấp bổ sung nháp");
 var extraDoc = x.Q.Docs("OUT", oid).Where(d => d.SubKind == "BU_HAO_HUT").OrderBy(d => d.Id).LastOrDefault();
 Ok(extraDoc is not null && extraDoc.RefDocId == catDoc.Id && extraDoc.IssuePlaceId == catDoc.IssuePlaceId, "cấp thêm chỉ chọn tổ: hệ thống tự gắn phiếu cấp của nhà cắt");
@@ -425,7 +427,7 @@ TextBox CellBox(string v, string s) => All<TextBox>().First(t => t.Classes.Conta
 decimal CellRemain(long o, string type, string v, string s) => x.Issue.CellCapacity(o, new[] { type }).Cells.First(c => c.Variant == v && c.Size == s).Remaining;
 Step("T1. Thiết lập tình huống: xưởng gia công, đơn 100 bộ chia 2 đợt giao, nhập NPL");
 Go("Nơi xuất / Nơi nhận");
-Type("Mã", "GC"); Type("Tên", "Xưởng gia công Minh Anh"); Pick(ComboWith("Nơi xuất và nơi nhận"), "Nơi xuất và nơi nhận"); Click("Lưu");
+Type("Mã", "GC"); Type("Tên", "Xưởng gia công Minh Anh"); Pick(ComboWith("May (chuyền"), "Gia công (xưởng ngoài)"); Click("Lưu");
 Ok(x.Q.Places().Any(p => p.Code == "GC"), "khai báo nơi nhận gia công bên ngoài");
 Go("Đơn hàng");
 sb = All<TextBox>().Where(t => t.Watermark == "0").ToList();
@@ -480,7 +482,7 @@ Click("Cấp ngay");
 Ok(x.Q.Docs("OUT", o3.Id).Count(d => d.IssuePlace == "Tổ may 1" && d.Status == "CONFIRMED") == 1, "tổ may 1: chọn tổ → Cấp ngay (hồ sơ: BOM Sản xuất, áo)");
 
 Step("T4. Gia công chậm: thu hồi 30 quần size L về kho, trả thiếu 2 nút, cấp lại cho tổ may 2");
-Go(ReturnScreen.ScreenTitle);
+Go(ReturnScreen.ScreenTitle); Click(ReturnScreen.TabThuHoi);
 var gcId = gcDoc!.IssuePlaceId!.Value;
 var recCb = All<ComboBox>().Last(cb => cb.Items.Cast<object>().Any(o => o.ToString() == "Xưởng gia công Minh Anh"));
 Pick(recCb, "Xưởng gia công Minh Anh");

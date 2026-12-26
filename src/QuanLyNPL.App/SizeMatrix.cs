@@ -22,8 +22,8 @@ public static class SizeMatrix
         var cols = matrix ? items.Select(i => i.Cao!).Distinct().OrderBy(Num).ThenBy(x => x).ToList() : items.Select(i => i.Code).ToList();
         string? CodeAt(string r, string c) => matrix ? items.FirstOrDefault(i => i.Voc == r && i.Cao == c)?.Code : c;
 
-        // Size chữ nhiều (vd. 20 size): xuống dòng mỗi 10 size để không phải cuộn ngang, tổng luôn nhìn thấy
-        var wrapN = !matrix && cols.Count > 12 ? 10 : int.MaxValue;
+        // Size chữ nhiều (vd. 10–20 size): xuống dòng mỗi 8 size để vừa khung 1366, tổng luôn nhìn thấy (BUG-02: 10 size cắt cột Cộng)
+        var wrapN = !matrix && cols.Count > 8 ? 8 : int.MaxValue;
         var chunks = wrapN == int.MaxValue ? new List<List<string>> { cols } : cols.Chunk(wrapN).Select(x => x.ToList()).ToList();
         var width = chunks.Max(x => x.Count);
 
@@ -84,7 +84,7 @@ public static class SizeMatrix
                 }
                 var rt = Total(); rowTotals.Add(rt); if (totals) Put(rt, r + 1, cols.Count + 1);
             }
-            if (totals)
+            if (totals && matrix)   // size chữ một dòng: dòng "Cộng" trùng đúng dòng số lượng → không hiện (UX-12), tổng ở cột Cộng
             {
                 Put(Head($"Cộng ({unit})"), rows.Count + 1, 0);
                 for (var c = 0; c < cols.Count; c++) { var ct = Total(); colTotals[cols[c]] = ct; Put(ct, rows.Count + 1, c + 1); }

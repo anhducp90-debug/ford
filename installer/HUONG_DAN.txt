@@ -564,3 +564,13 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 
 46. File mẫu nhập đơn hàng loạt (12/2026): mỗi size của đơn một dòng, chỉ ghi size có trong đơn, ô Size chọn từ danh sách.
    Cột chủng loại (chiếc) để trống = số bộ x SL/bộ. File kiểu cũ (size dàn ngang) vẫn dùng được.
+
+47. Đơn giản hoá thao tác (12/2026):
+   - Máy mới: phần mềm tự tạo "KHO - Kho NPL" làm kho mặc định. Khai báo nơi nhận chỉ chọn KHÂU (Tổ cắt / May / Hoàn thiện - đóng gói /
+     Gia công / Nhà cung cấp...). Lần cấp đầu cho nơi đó tự tích đúng loại BOM theo khâu.
+   - Kiểm tra đáp ứng và Việc cần làm báo "THIẾU KHI TÍNH CHUNG các đơn đang mở" khi từng đơn đủ nhưng cộng lại thiếu - báo khách giao bù sớm.
+   - Trả NPL & cấp bổ sung: 3 thẻ Trả NPL về kho / Cấp bổ sung / Thu hồi việc; ô nơi nhận chọn sẵn nơi đang dư / đang thiếu.
+   - Đóng thùng: ô "Bộ / thùng cho mọi size" (gợi ý theo thùng carton trong BOM đóng gói).
+   - File mẫu phiếu nhập: cột Số lượng theo ĐVT tồn; nhập theo kg thì tự ghi "kg" ở cột E.
+   - Xuất thành phẩm: phiếu vừa xuất được chọn sẵn để in phiếu / packing list.
+   - Nơi đang có phiếu cấp nháp: xác nhận hoặc hủy phiếu nháp trước khi lập phiếu mới cho nơi đó.

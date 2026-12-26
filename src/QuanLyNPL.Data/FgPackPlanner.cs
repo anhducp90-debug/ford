@@ -52,8 +52,28 @@ public sealed class FgPackPlanner(SqliteConnection c, FinishedGoodsService fg)
         var active = fg.ActiveSizes(orderId).ToHashSet();
         var packs = fg.Packs(orderId);
         decimal Sum(Func<FgPack, bool> f, string z) => packs.Where(f).SelectMany(p => p.Lines).Where(l => l.Size == z).Sum(l => l.Sets);
+        var bomDefault = new Lazy<decimal?>(() => CartonFromBom(orderId));
         return fg.SizeStock(orderId).Where(s => active.Contains(s.Size)).Select(s => new FgPlanSize(s.Size, s.OrderedSets, Sum(_ => true, s.Size), s.PackedTotal, s.Synced,
-            Sum(p => p.PackedAt is null, s.Size), Remembered(prod, s.Size))).ToList();
+            Sum(p => p.PackedAt is null, s.Size), Remembered(prod, s.Size) ?? bomDefault.Value)).ToList();
+    }
+
+    /// <summary>
+    /// UX-18 (mục 76): bộ / thùng gợi ý từ BOM đóng gói theo bộ của đơn – NPL thùng carton (ĐVT thùng / kiện, hoặc tên có "thùng" / "carton")
+    /// định mức 0,1 / bộ → 10 bộ / thùng. Chỉ khi số chia ra là số nguyên (± 0,01). Chưa nhớ quy cách của size thì dùng số này.
+    /// </summary>
+    decimal? CartonFromBom(long orderId)
+    {
+        var snap = new OrderService(c).LoadSnapshot(orderId);
+        var mats = Db.Query(c, "SELECT code,unit,name FROM material", r => (code: r.GetString(0), unit: r.GetString(1).Trim().ToLowerInvariant(), name: r.GetString(2).ToLowerInvariant()))
+            .ToDictionary(x => x.code, StringComparer.Ordinal);
+        static bool Carton((string code, string unit, string name) m) => m.unit is "thùng" or "kiện" or "carton" or "ctn" || m.name.Contains("thùng") || m.name.Contains("carton");
+        foreach (var l in snap.Boms.Where(b => b.PerSet && b.Type == IssueScopes.DongGoi).SelectMany(b => b.Lines))
+        {
+            if (l.Usage <= 0 || !mats.TryGetValue(l.Material, out var m) || !Carton(m)) continue;
+            var per = 1m / l.Usage; var r = Math.Round(per);
+            if (r >= 1 && Math.Abs(per - r) <= 0.01m) return r;
+        }
+        return null;
     }
 
     public int NextNo(long orderId, string kind) => fg.Packs(orderId).Where(p => p.Kind == kind).Select(p => p.No).DefaultIfEmpty(0).Max() + 1;

@@ -8,7 +8,7 @@ public sealed record ReceiptExcelLine(string Material, decimal Qty, string? Unit
 /// <summary>Nhập dòng phiếu nhập kho từ Excel: Mã NPL | Tên NPL | ĐVT tồn | Số lượng | Đơn vị nhập | Hệ số (file cũ không có Tên / ĐVT vẫn đọc được).</summary>
 public static class ReceiptExcel
 {
-    static readonly string[] Headers = { "Mã NPL", NplColumns.Name, NplColumns.Unit, "Số lượng", "Đơn vị nhập (để trống = đơn vị tồn)", "Hệ số quy đổi (để trống = mặc định)" };
+    static readonly string[] Headers = { "Mã NPL", NplColumns.Name, NplColumns.Unit, "Số lượng (theo ĐVT tồn; nhập theo đơn vị khác thì ghi ở cột E)", "Đơn vị nhập (để trống = ĐVT tồn; vd. kg)", "Hệ số quy đổi (để trống = mặc định)" };
 
     public static void WriteTemplate(IEnumerable<MaterialRow> materials, Stream output)
     {
@@ -19,8 +19,8 @@ public static class ReceiptExcel
         var r = 2;
         foreach (var m in materials)
         {
+            // UX-10 (mục 76): không điền sẵn đơn vị nhập phụ (kg) – gõ 40 (m) trước đây thành 40 kg × 3,03 = 121 m. Đơn vị phụ xem ở sheet "Danh muc NPL".
             ws.Cell(r, 1).Value = m.Code; NplColumns.Values(ws, r, 1, m.Name, m.Unit);
-            if (m.AltUnit is not null) { ws.Cell(r, 5).Value = m.AltUnit; ws.Cell(r, 6).Value = m.AltFactor; }
             r++;
         }
         var list = wb.AddWorksheet("Danh muc NPL");

@@ -122,7 +122,8 @@ static class Fg
     {
         var docs = S.Docs(orderId, type);
         if (docs.Count == 0) return Ui.Hint(type == "IN" ? "Chưa có phiếu nhập thành phẩm cho đơn này." : "Chưa có phiếu xuất thành phẩm cho đơn này.");
-        FgDocRow? sel = null;
+        // UX-19 (mục 76): phiếu mới nhất (chưa hủy) được chọn sẵn – vừa xuất xong bấm In / Packing list ngay, không phải chọn lại dòng
+        FgDocRow? sel = docs.Where(d => !d.Cancelled).OrderByDescending(d => d.Id).FirstOrDefault();
         var dmap = type == "OUT" && App.X.Dlv.HasSchedule(orderId) ? App.X.Dlv.DocMap(orderId) : new();
         var cols = type == "IN"
             ? new (string, Func<FgDocRow, string>, bool)[] { ("Số phiếu", d => d.DocNo, false), ("Ngày", d => Ui.DT(d.CreatedAt), false), ("Nơi xuất", d => d.Place, false),
@@ -132,13 +133,12 @@ static class Fg
                 ("Trạng thái", d => d.Cancelled ? "Đã hủy" : "Đã xác nhận", false), ("Đã in (lần)", d => PrintLog.Count(App.X.C, "TP", d.Id) is int k && k > 0 ? k.ToString() : "", true),
                 ("Lý do / ghi chú", d => d.CancelReason ?? d.Reason ?? d.Note ?? "", false) };
         var lines = new TextBlock { Foreground = Ui.Muted, FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
+        string LinesOf(FgDocRow? d) => d is null ? "" : string.Join(" · ", S.DocLines(d.Id).Select(l => l.Variant == IssueScopes.SetObject ? $"bộ {l.Size}: {Ui.N(l.Qty)}" : $"{l.Variant} {l.Size}: {Ui.N(l.Qty)}"))
+            + (type == "OUT" ? FgShipScreen.PacksOf(d) : "");
+        lines.Text = sel is null ? "" : $"Đang chọn {sel.DocNo}: " + LinesOf(sel);
+        var first = sel;
         return Ui.Col(
-            Ui.List(docs, cols, d =>
-            {
-                sel = d;
-                lines.Text = d is null ? "" : string.Join(" · ", S.DocLines(d.Id).Select(l => l.Variant == IssueScopes.SetObject ? $"bộ {l.Size}: {Ui.N(l.Qty)}" : $"{l.Variant} {l.Size}: {Ui.N(l.Qty)}"))
-                    + (type == "OUT" && d is not null ? FgShipScreen.PacksOf(d) : "");
-            }, 260, key: "fgdocs|" + type),
+            Ui.List(docs, cols, d => { sel = d; lines.Text = d is null ? "" : $"Đang chọn {d.DocNo}: " + LinesOf(d); }, 260, d => d.Id == first?.Id, key: "fgdocs|" + type),
             lines,
             Ui.Row(
                 Ui.BtnAsync("In PDF tiếng Việt", async () => { if (sel is null) throw new BusinessException("Chọn một phiếu trong danh sách."); await Pdf(sel, FgVoucherPdf.Vi); }),
@@ -398,6 +398,7 @@ public sealed class FgPackScreen : Screen
         void Put(Control c, int r, int col) { c.Margin = new Thickness(0, 3, 12, 3); c.VerticalAlignment = VerticalAlignment.Center; while (g.RowDefinitions.Count <= r) g.RowDefinitions.Add(new RowDefinition(GridLength.Auto)); Grid.SetRow(c, r); Grid.SetColumn(c, col); g.Children.Add(c); }
         for (var j = 0; j < heads.Length; j++) Put(new TextBlock { Text = heads[j], Foreground = Ui.Muted, FontWeight = FontWeight.SemiBold, FontSize = 12.5 }, 0, j);
         var can = new Dictionary<string, TextBlock>(); var left = new Dictionary<string, TextBlock>(); var nums = new Dictionary<string, TextBlock>(); var counts = new Dictionary<string, TextBox>();
+        var ppBoxes = new Dictionary<string, TextBox>();
         var summary = new TextBlock { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
         var mixText = new TextBlock { Foreground = Ui.Muted, TextWrapping = TextWrapping.Wrap };
         void Recalc()
@@ -426,7 +427,7 @@ public sealed class FgPackScreen : Screen
             var shown = _packNow ? z.Unpacked : z.Available(false);
             Put(new TextBlock { Text = Ui.N(shown) + (z.Available(_packNow) != shown ? $" (đóng được {Ui.N(z.Available(_packNow))})" : ""), Foreground = Ui.Ink, FontWeight = FontWeight.SemiBold }, ri, 3);
             var pp = Ui.Input(80, "bộ", r.PerPack); pp.HorizontalContentAlignment = HorizontalAlignment.Right; pp.Classes.Add("plan-pp"); pp.Tag = z.Size;
-            pp.TextChanged += (_, _) => { r.PerPack = pp.Text ?? ""; Recalc(); }; Put(pp, ri, 4);
+            pp.TextChanged += (_, _) => { r.PerPack = pp.Text ?? ""; Recalc(); }; Put(pp, ri, 4); ppBoxes[z.Size] = pp;
             can[z.Size] = new TextBlock { Foreground = Ui.Ink }; Put(can[z.Size], ri, 5);
             left[z.Size] = new TextBlock { Foreground = Ui.Muted }; Put(left[z.Size], ri, 6);
             var cn = Ui.Input(80, "0", r.Count); cn.HorizontalContentAlignment = HorizontalAlignment.Right; cn.Classes.Add("plan-count"); cn.Tag = z.Size; counts[z.Size] = cn;
@@ -437,6 +438,17 @@ public sealed class FgPackScreen : Screen
             nums[z.Size] = new TextBlock { Foreground = Ui.Navy, FontWeight = FontWeight.SemiBold, Tag = z.Size }; nums[z.Size].Classes.Add("plan-nums"); Put(nums[z.Size], ri, 10);
         }
         Recalc();
+        // UX-18 (mục 76): cả đơn cùng quy cách thì gõ một lần cho mọi size (ô từng size vẫn sửa được)
+        var allPp = Ui.Input(80, "bộ", info.Select(z => _plan[z.Size].PerPack).Distinct().Count() == 1 ? _plan[info[0].Size].PerPack : "");
+        allPp.HorizontalContentAlignment = HorizontalAlignment.Right; allPp.Classes.Add("plan-pp-all");
+        allPp.TextChanged += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(allPp.Text)) return;
+            foreach (var z in info) { _plan[z.Size].PerPack = allPp.Text!; _plan[z.Size].CountTouched = false; if (ppBoxes[z.Size].Text != allPp.Text) ppBoxes[z.Size].Text = allPp.Text; }
+            Recalc();
+        };
+        var allRow = info.Count < 2 ? null : Ui.Row(Ui.Label("Bộ / thùng cho mọi size"), allPp,
+            Ui.Hint(info.Any(z => z.Remembered is not null) ? "Gợi ý theo lần đóng trước của mã hàng (hoặc thùng carton trong BOM đóng gói). Size nào khác quy cách thì sửa ở dòng đó." : "Gõ một lần cho cả đơn; size nào khác quy cách thì sửa ở dòng đó."));
         var mode = new WrapPanel();
         var grp = Ui.Group("pn");
         foreach (var (v, label) in new[] { (true, "Đóng ngay (khai báo + xác nhận đã đóng)"), (false, "Chỉ khai báo trước (chưa đóng, để in checklist đóng gói)") })
@@ -474,6 +486,7 @@ public sealed class FgPackScreen : Screen
             Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label("Loại"), Ui.Combo(Fg.Kinds(), _planKind, 120, v => { _planKind = v ?? FinishedGoodsService.Thung; Reload(); })),
             mode),
             Ui.Section("Bảng đóng theo size",
+            allRow,
             new ScrollViewer { Content = g, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
             Ui.Row(mix, _mix ? Ui.Label("Sức chứa thùng ghép") : null, _mix ? cap : null, _mix ? Ui.Hint("bỏ trống = bộ / thùng lớn nhất") : null),
             _mix ? mixText : null,

@@ -144,7 +144,7 @@ public sealed class MainWindow : Window
         Child = new TextBlock { FontSize = 10.5, FontWeight = FontWeight.Bold } };
 
     /// <summary>Tên bản trên menu trái (theo bản đang chạy).</summary>
-    void RefreshBrand()
+    public void RefreshBrand()
     {
         _brandSub.Text = Edition.Sub;
         _chip.Background = Edition.IsAdmin ? Brush.Parse("#FCF1E1") : Ui.TealSoft;

@@ -177,6 +177,7 @@ public sealed class ReceiptScreen : Screen
         var docs = X.Q.Docs("IN");
         if (_sel is not null) _sel = docs.FirstOrDefault(d => d.Id == _sel.Id);
         var editingDraft = _sel is { Status: "DRAFT", Kind: null };
+        if (X.Places.EnsureWarehouse()) _toPlace ??= X.Places.DefaultInTo;   // máy trống: tự có KHO – Kho NPL (mục 76 UX-04)
         if (_no.Length == 0) _no = X.Q.NextNo("NK");
         var custs = Opts.Customers();
         if (_cust is null) { _cust = custs.FirstOrDefault()?.Value; FillCustomer(); }
@@ -507,6 +508,7 @@ public sealed class CheckScreen : Screen
         only.IsCheckedChanged += (_, _) => { _onlyShort = only.IsChecked == true; Reload(); };
         var shortL = r.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList();
         var incL = r.Lines.Where(l => l.Incomplete).ToList();
+        var cross = X.Reports.CrossOrderShortage(o);   // UX-01: từng đơn đủ nhưng các đơn mở cộng lại thiếu
         var max = X.Reports.MaxSets(o).Summary;
         var byMat = X.Reports.StagesByMaterial(o);
         // Màu: thiếu NPL đóng gói vàng; Cắt / Sản xuất theo % số bộ làm được / tổng đơn (OrderStages.Severity)
@@ -517,7 +519,10 @@ public sealed class CheckScreen : Screen
             d.OrderComplete && shortL.Count > 0 ? Ui.Banner(ShortBanner(shortL, byMat, m => table.Rows.FirstOrDefault(rw => (string?)rw[0] == m)?[2] as string ?? "", max.Complete ? max : null), shortSev) : null,
             d.OrderComplete && incL.Count > 0 ? Ui.Banner($"CHƯA ĐỦ DỮ LIỆU cho {incL.Count} mã NPL (thiếu định mức ở size có trong đơn – nhu cầu chỉ tạm tính): " +
                 string.Join("; ", d.Issues.Where(i => i.Material is not null).Select(i => i.Message).Distinct()), "warn") : null,
-            r.Status == FulfillStatus.Enough ? Ui.Banner("ĐỦ NPL – tồn khả dụng đáp ứng toàn bộ nhu cầu.", "ok") : null);
+            r.Status == FulfillStatus.Enough && cross.Count == 0 ? Ui.Banner("ĐỦ NPL – tồn khả dụng đáp ứng toàn bộ nhu cầu.", "ok") : null,
+            cross.Count == 0 ? null : Ui.Banner((r.Status == FulfillStatus.Enough ? "ĐỦ cho đơn này nhưng " : "") + "THIẾU KHI TÍNH CHUNG các đơn đang mở: " +
+                string.Join(" · ", cross.Select(x => $"{x.Material} thiếu {Ui.N(x.Short)} {x.Unit} (cùng cần với {string.Join(", ", x.OtherOrders)})")) +
+                " – báo khách giao bù trước khi cấp, kẻo đơn cấp sau bị thiếu.", "warn"));
         var maxLine = max.Complete
             ? Ui.Banner(max.Stages is { Count: > 0 }
                 ? $"Theo cơ cấu size của đơn: {max.StageText}" + (max.ShortStagesText.Length > 0 ? $" – thiếu NPL {max.ShortStagesText}." : " – đủ NPL mọi khâu.")

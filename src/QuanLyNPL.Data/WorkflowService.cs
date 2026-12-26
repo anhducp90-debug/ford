@@ -115,6 +115,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             items.Add(new("Phiếu nháp chờ xác nhận", "info", $"Phiếu chuyển {t.DocNo}", $"{t.FromCustomer} → {t.ToCustomer} · lập {Age(t.CreatedAt)}", "Mở phiếu", Target: "transfer"));
 
         using var scope = stock.ReadScope();
+        var ownShort = new Dictionary<string, decimal>(StringComparer.Ordinal);   // thiếu đã báo theo từng đơn (không báo lại ở việc thiếu chung)
         foreach (var o in new Queries(c).Orders(status: "OPEN"))
         {
             var label = $"{o.No} – {o.ProductCode}";
@@ -143,6 +144,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             }
             var chk = stock.CheckOrder(o.Id, demand);
             var shortLines = chk.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList();
+            foreach (var l in shortLines) ownShort[l.MaterialCode] = ownShort.GetValueOrDefault(l.MaterialCode) + l.Shortage;
             if (shortLines.Count > 0)
             {   // thiếu NPL khâu Cắt (chưa cắt thì cả chuyền chờ) hoặc còn ≤ 7 ngày đến hạn giao → Cần làm ngay
                 var cutMats = orders.LoadSnapshot(o.Id).Boms.Where(b => b.Type == IssueScopes.ToCat).SelectMany(b => b.Lines.Select(l => l.Material)).ToHashSet();
@@ -163,6 +165,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             if (prog.Count > 0 && prog.All(p => p.P.Ordered - p.P.Issued <= 0 && p.P.Draft == 0) && settle.All(s => s.Due == 0) && FgOpenWork(o.Id).Count == 0)
                 items.Add(new("Đơn sẵn sàng đóng", "ok", $"{label}: đã cấp đủ, cân đối xong", "Quyết toán rồi đóng đơn.", "Quyết toán", o.Id, Target: "settle"));
         }
+        items.AddRange(CrossShortage(ownShort));
         items.AddRange(IdleStock());
         items.AddRange(Periodic(now));
         return items;
@@ -172,7 +175,20 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
     public const int ShortUrgentDays = 7;
     /// <summary>Quá số ngày này chưa có phiếu kiểm kê xác nhận thì nhắc kiểm kê.</summary>
     public const int CountReminderDays = 30;
-    public const string IdleGroup = "Tồn kho không đơn nào cần", PeriodicGroup = "Việc định kỳ";
+    public const string IdleGroup = "Tồn kho không đơn nào cần", PeriodicGroup = "Việc định kỳ", CrossGroup = "Thiếu khi tính chung các đơn mở";
+
+    /// <summary>
+    /// UX-01 (mục 76): mã NPL từng đơn tự đủ nhưng cộng các đơn đang mở thì thiếu – báo sớm để đòi khách giao bù.
+    /// Phần thiếu đã báo ở việc "thiếu NPL để cấp" của từng đơn (<paramref name="ownShort"/>) không báo lại.
+    /// </summary>
+    List<TodoItem> CrossShortage(IReadOnlyDictionary<string, decimal> ownShort)
+    {
+        var xs = new ReportService(c, orders, stock).CrossOrderShortage().Where(x => x.Short > ownShort.GetValueOrDefault(x.Material)).ToList();
+        if (xs.Count == 0) return new();
+        return new() { new TodoItem(CrossGroup, "warn", $"{xs.Count} mã NPL thiếu khi tính chung các đơn đang mở",
+            string.Join(", ", xs.Take(5).Select(x => $"{x.Material} thiếu {AuditLog.N(x.Short)} {x.Unit} ({string.Join(", ", x.OtherOrders)})")) + (xs.Count > 5 ? " …" : "") +
+            " – từng đơn còn đủ nhưng cộng lại không đủ: báo khách giao bù.", "Xem tồn", Target: "stock") };
+    }
 
     /// <summary>NPL của khách tồn kho vượt phần các đơn đang mở còn phải cấp: trả khách hoặc chuyển sang đơn sau (mỗi khách một việc).</summary>
     List<TodoItem> IdleStock()
@@ -222,6 +238,8 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
         var shortLines = chk?.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList() ?? new();
         list.Add(chk is null ? new("Đáp ứng", "todo", "Chờ đủ dữ liệu BOM")
             : shortLines.Count == 0 && chk.Lines.Any(l => l.Incomplete) ? new("Đáp ứng", "warn", $"{chk.Lines.Count(l => l.Incomplete)} NPL chưa đủ dữ liệu", "check")
+            : shortLines.Count == 0 && new ReportService(c, orders, stock).CrossOrderShortage(orderId) is { Count: > 0 } cx
+                ? new("Đáp ứng", "warn", $"Đủ cho đơn này nhưng thiếu {cx.Count} mã khi tính chung các đơn mở", "check")
             : shortLines.Count == 0 ? new("Đáp ứng", "done", "Tồn khả dụng đủ cho phần chưa cấp")
             : new("Đáp ứng", "warn", $"Thiếu {shortLines.Count} mã NPL", "check"));
         list.Add(chk is null ? new("Nhập kho", "todo", "")

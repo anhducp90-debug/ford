@@ -399,6 +399,8 @@ Go("Cân đối tổ"); Shot(w, "901g_can_doi_to");
     decimal RemAo() => x.Issue.Objects(dh0, IssueScopes.SanXuat).First(ob => ob.Code == "AO_DO").Sizes.First(p => p.Size == "110/56").Remaining;
     var rem0 = RemAo(); var chi0 = x.Stock.OnHand("CHI");
     Go(QuanLyNPL.App.Screens.ReturnScreen.ScreenTitle); Pick(All<ComboBox>().First(), "DH-0412");
+    Expect(!HasTextAny("Thu hồi việc về kho") && All<Button>().Count(b => b.Classes.Contains("ret-tab")) == 3, "trả / bù / thu hồi: 3 thẻ, mỗi lần một biểu mẫu (mục 76 UX-17)");
+    Click(QuanLyNPL.App.Screens.ReturnScreen.TabThuHoi);
     Pick(All<ComboBox>().Last(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("Chuyền may 1"))), "Chuyền may 1");
     var rc = CellBox("AO_DO", "110/56");
     Expect(rc is not null && HasTextAny("Thu hồi việc về kho"), "thu hồi việc: lưới chủng loại × size của nơi đã nhận (ô áo đỏ 110/56)");

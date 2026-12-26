@@ -733,6 +733,7 @@ public sealed class OrderDetailScreen : Screen
                         case "close": _ = SettleScreen.CloseFlow(target.Id, target.No, Reload); break;
                     }
                 }, primary: st.State is "active" or "bad"));
+            if (box.Children.Count > 2 && box.Children[2] is Button sb) { sb.Padding = new Avalonia.Thickness(8, 5); sb.FontSize = 12.5; }   // 7 chặng ở 1366: nút gọn, không cắt chữ "Nhập phần thiếu" (BUG-03)
             var b = new Border { Background = bg, BorderBrush = fg, BorderThickness = new Avalonia.Thickness(0, 3, 0, 0), Padding = new Avalonia.Thickness(8, 6), Margin = new Avalonia.Thickness(0, 0, 4, 0), Child = box };
             Grid.SetColumn(b, i); grid.Children.Add(b);
         }
@@ -744,6 +745,8 @@ public sealed class OrderDetailScreen : Screen
         var d = X.Orders.CalculateDemand(o.Id);
         var lines = X.Orders.LoadLines(o.Id);
         var names = X.Q.Variants(o.ProductId).ToDictionary(v => v.Code, v => v.Name);
+        var gridSizes = X.Cat.ProductSizeItems(o.ProductId).Select(i => i.Code).ToList();
+        int SizeIdx(string z) => gridSizes.IndexOf(z) is var i && i >= 0 ? i : int.MaxValue;   // phân rã xếp size theo lưới, không theo chữ cái (BUG-05)
         var custom = OrderService.HasCustomPieces(X.Orders.LoadSnapshot(o.Id), lines);
         return Ui.Col(InfoCard(o, lines, custom), ScheduleCard(o), Ui.Card("Thao tác & tiến trình",
             Ui.Row(
@@ -791,7 +794,7 @@ public sealed class OrderDetailScreen : Screen
                 Ui.Row(Ui.BtnAsync("Xuất Excel kết quả đối chiếu", () => Ui.Export(_cmp, false)), Ui.Btn("Đóng kết quả", () => { _cmp = null; Reload(); }))) : null,
             d.IsComplete || Edition.IsLite ? null : Ui.Banner("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()), "warn"),
             Ui.Text(Edition.IsLite ? "Số lượng theo chủng loại và size (giới hạn nhập thành phẩm):" : "Phân rã theo chủng loại và size:", Ui.Muted),
-            Ui.List(d.Breakdown, new (string, Func<BreakdownRow, string>, bool)[]
+            Ui.List(d.Breakdown.OrderBy(b => names.Keys.ToList().IndexOf(b.Variant)).ThenBy(b => SizeIdx(b.VariantSize)), new (string, Func<BreakdownRow, string>, bool)[]
             {
                 ("Chủng loại", b => $"{b.Variant} – {names.GetValueOrDefault(b.Variant, "")}", false), ("Size", b => b.VariantSize, false), ("Số lượng", b => Ui.N(b.Qty), true)
             }, maxHeight: 320)));

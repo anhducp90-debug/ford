@@ -6,6 +6,13 @@ namespace QuanLyNPL.Data;
 public enum PlaceKind { Xuat, Nhan, CaHai }
 
 /// <summary>
+/// Khâu của nơi (mục 76, UX-03/04): thay cho ô "Loại" khó hiểu khi khai báo – người dùng chỉ chọn nơi này làm khâu nào.
+/// Khâu quyết định loại BOM tích sẵn ở lần cấp đầu (May → BOM Sản xuất…); từ lần sau theo hồ sơ lần cấp trước.
+/// Nhà cung cấp / bên giao chỉ là nơi xuất; mọi khâu khác vừa nhận vừa trả (nơi xuất và nơi nhận).
+/// </summary>
+public enum PlaceStage { Khac, Kho, Cat, May, DongGoi, GiaCong, NhaCungCap }
+
+/// <summary>
 /// Danh mục Nơi xuất / Nơi nhận dùng để hoàn thiện chứng từ nhập kho, xuất kho:
 /// phiếu nhập: nơi xuất = nhà cung cấp/khách hàng giao, nơi nhận = kho; phiếu xuất: nơi xuất = kho, nơi nhận = tổ cắt/chuyền...
 /// </summary>
@@ -38,6 +45,56 @@ public sealed class PlaceService(SqliteConnection c)
     {
         Db.Exec(c, "UPDATE place SET active=$a WHERE id=$i", null, ("$a", active ? 1 : 0), ("$i", id));
         AuditLog.Write(c, "place", active ? "Dùng lại" : "Ngừng sử dụng", Db.Scalar(c, "SELECT code FROM place WHERE id=$i", null, ("$i", id)) as string, entityId: id);
+    }
+
+    public static readonly (PlaceStage Stage, string Label)[] Stages =
+    {
+        (PlaceStage.Cat, "Tổ cắt"), (PlaceStage.May, "May (chuyền / tổ may)"), (PlaceStage.DongGoi, "Hoàn thiện – đóng gói"), (PlaceStage.GiaCong, "Gia công (xưởng ngoài)"),
+        (PlaceStage.Kho, "Kho"), (PlaceStage.NhaCungCap, "Nhà cung cấp / bên giao"), (PlaceStage.Khac, "Khác"),
+    };
+    public static string StageLabel(PlaceStage s) => Stages.First(x => x.Stage == s).Label;
+    public static PlaceKind KindOf(PlaceStage s) => s == PlaceStage.NhaCungCap ? PlaceKind.Xuat : PlaceKind.CaHai;
+    /// <summary>Loại BOM tích sẵn ở lần cấp đầu cho nơi thuộc khâu này (rỗng = không tích sẵn).</summary>
+    public static string[] BomTypesOf(PlaceStage s) => s switch
+    {
+        PlaceStage.Cat => new[] { IssueScopes.ToCat }, PlaceStage.May or PlaceStage.GiaCong => new[] { IssueScopes.SanXuat },
+        PlaceStage.DongGoi => new[] { IssueScopes.DongGoi }, _ => Array.Empty<string>()
+    };
+
+    /// <summary>Khâu đã khai của nơi (chưa khai: nơi chỉ xuất = nhà cung cấp, còn lại = Khác).</summary>
+    public PlaceStage Stage(long placeId)
+    {
+        if (Db.Scalar(c, "SELECT value FROM app_setting WHERE key=$k", null, ("$k", $"place_stage:{placeId}")) is string v && Enum.TryParse<PlaceStage>(v, out var st)) return st;
+        return Db.Scalar(c, "SELECT kind FROM place WHERE id=$i", null, ("$i", placeId)) as string == "XUAT" ? PlaceStage.NhaCungCap : PlaceStage.Khac;
+    }
+
+    public void SetStage(long placeId, PlaceStage stage) =>
+        Db.Exec(c, "INSERT INTO app_setting(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v", null, ("$k", $"place_stage:{placeId}"), ("$v", stage.ToString()));
+
+    /// <summary>Thêm nơi theo khâu (loại nơi tự suy ra từ khâu).</summary>
+    public long AddStage(string code, string name, PlaceStage stage, string? address = null, string? phone = null)
+    {
+        var id = Add(code, name, KindOf(stage), address, phone);
+        SetStage(id, stage);
+        return id;
+    }
+
+    public void UpdateStage(long id, string name, PlaceStage stage, string? address, string? phone = null)
+    {
+        Update(id, name, KindOf(stage), address, phone);
+        SetStage(id, stage);
+    }
+
+    /// <summary>
+    /// Máy trống (chưa có nơi nào): tự tạo "KHO – Kho NPL" và đặt làm nơi nhận của phiếu nhập / nơi xuất của phiếu xuất – người dùng không phải tự
+    /// khai kho rồi đặt 2 ô mặc định (UX-04). Đã có nơi (dữ liệu cũ) thì không tự tạo gì. Trả về true nếu vừa tạo.
+    /// </summary>
+    public bool EnsureWarehouse()
+    {
+        if (Convert.ToInt64(Db.Scalar(c, "SELECT COUNT(*) FROM place")) > 0) return false;
+        var id = AddStage("KHO", "Kho NPL", PlaceStage.Kho);
+        DefaultInTo = id; DefaultOutFrom = id;
+        return true;
     }
 
     /// <summary>Nơi mặc định khi lập phiếu: nơi nhận của phiếu nhập (kho) và nơi xuất của phiếu xuất (kho).</summary>

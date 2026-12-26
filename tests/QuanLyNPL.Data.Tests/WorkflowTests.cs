@@ -58,15 +58,18 @@ public class WorkflowTests
         using (var wb = new ClosedXML.Excel.XLWorkbook(ms))
         {
             var ws = wb.Worksheet(1);
-            Assert.Equal(new[] { "Mã NPL", "Tên NPL", "ĐVT tồn", "Số lượng" }, Enumerable.Range(1, 4).Select(c => ws.Cell(1, c).GetString()));   // mẫu có tên, ĐVT
+            Assert.Equal(new[] { "Mã NPL", "Tên NPL", "ĐVT tồn" }, Enumerable.Range(1, 3).Select(c => ws.Cell(1, c).GetString()));   // mẫu có tên, ĐVT
+            Assert.StartsWith("Số lượng (theo ĐVT tồn", ws.Cell(1, 4).GetString());
             var row = ws.RowsUsed().Skip(1).First(r => r.Cell(1).GetString() == "VAI"); row.Cell(4).Value = 120;
+            Assert.True(row.Cell(5).IsEmpty());                                                        // mục 76 UX-10: không điền sẵn kg
+            row.Cell(5).Value = "kg";                                                                  // người dùng tự ghi kg: hệ số theo khai báo NPL
             Assert.False(string.IsNullOrEmpty(row.Cell(2).GetString())); Assert.False(string.IsNullOrEmpty(row.Cell(3).GetString()));
             ws.RowsUsed().Skip(1).First(r => r.Cell(1).GetString() == "CHI").Cell(4).Value = "4,5";
             wb.SaveAs(filled);
         }
         filled.Position = 0;
         var lines = ReceiptExcel.Read(filled);
-        Assert.Equal(new[] { new ReceiptExcelLine("CHI", 4.5m, null, null), new ReceiptExcelLine("VAI", 120m, "kg", 3m) }, lines.OrderBy(l => l.Material));
+        Assert.Equal(new[] { new ReceiptExcelLine("CHI", 4.5m, null, null), new ReceiptExcelLine("VAI", 120m, "kg", null) }, lines.OrderBy(l => l.Material));
     }
 
     [Fact]

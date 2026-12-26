@@ -125,12 +125,16 @@ public static class CellMatrix
             Put(g, rowTotals[r.Code], row, sizes.Count + 1, 0);
             row++;
         }
-        var sep = new Border { Height = 1.5, Background = Ui.LineStrong, Margin = new Thickness(0, 2, 0, 2) };
-        Grid.SetColumnSpan(sep, sizes.Count + 2); Put(g, sep, row++, 0, 0);
-        Put(g, RowLabel("Tổng sản phẩm"), row, 0);
-        for (var i = 0; i < sizes.Count; i++) { colTotals[sizes[i]] = Num("", true, Ui.Navy); Put(g, colTotals[sizes[i]], row, i + 1); }
-        Put(g, grand, row, sizes.Count + 1, 0);
-        row++;
+        for (var i = 0; i < sizes.Count; i++) colTotals[sizes[i]] = Num("", true, Ui.Navy);
+        if (rows.Count > 0)
+        {   // chỉ BOM theo bộ (Đóng gói): không có dòng chủng loại → không hiện dòng "Tổng sản phẩm 0" (BUG-07)
+            var sep = new Border { Height = 1.5, Background = Ui.LineStrong, Margin = new Thickness(0, 2, 0, 2) };
+            Grid.SetColumnSpan(sep, sizes.Count + 2); Put(g, sep, row++, 0, 0);
+            Put(g, RowLabel("Tổng sản phẩm"), row, 0);
+            for (var i = 0; i < sizes.Count; i++) Put(g, colTotals[sizes[i]], row, i + 1);
+            Put(g, grand, row, sizes.Count + 1, 0);
+            row++;
+        }
 
         if (setValues is not null && setCap is not null && setCap.Count > 0)
         {   // dòng bộ: BOM khai theo bộ (Đóng gói…) – trống = tự tính đồng bộ của các ô

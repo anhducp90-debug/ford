@@ -218,7 +218,8 @@ public sealed class DeleteService(SqliteConnection c)
         Run(tx =>
         {
             Db.Exec(c, "DELETE FROM place WHERE id=$p", tx, p);
-            Db.Exec(c, "DELETE FROM app_setting WHERE key=$k OR ((key='place_in_to' OR key='place_out_from') AND value=$v)", tx, ("$k", $"place_profile:{placeId}"), ("$v", placeId.ToString()));
+            Db.Exec(c, "DELETE FROM app_setting WHERE key=$k OR key=$st OR ((key='place_in_to' OR key='place_out_from') AND value=$v)", tx,
+                ("$k", $"place_profile:{placeId}"), ("$st", $"place_stage:{placeId}"), ("$v", placeId.ToString()));
             AuditLog.Write(c, "place", "Xóa", code, null, null, entityId: placeId, tx: tx);
         });
     }
