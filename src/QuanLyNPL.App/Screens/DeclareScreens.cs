@@ -90,6 +90,25 @@ public sealed class MaterialScreen : Screen
         var unassigned = X.Cat.UnassignedMaterials();
         return Ui.Col(
             unassigned.Count > 0 ? Ui.Banner($"Có {unassigned.Count} NPL chưa gán khách hàng: {string.Join(", ", unassigned.Take(10))}. Chọn NPL, chọn khách hàng rồi bấm \"Gán khách hàng\".", "warn") : null,
+            // UX-25 (mục 78): danh sách NPL lên đầu màn (trước: nằm dưới 4 khung khai báo / Excel / thông tin kho / quy đổi)
+            Ui.Row(Ui.Label("Lọc theo khách hàng"), Ui.Combo(Opts.Customers(false, "Tất cả khách hàng"), _filter, 260, v => { _filter = v; Reload(); }),
+                _filter is not long fk || !Edition.CanDeclareNpl ? null : Ui.BtnAsync("Xóa mọi NPL chưa dùng của khách hàng này", async () =>
+                {
+                    var kc = X.Q.Customers().First(k => k.Id == fk).Code;
+                    if (!await Dialog.Confirm("Xóa NPL chưa dùng", $"Xóa hẳn mọi NPL của khách hàng {kc} CHƯA dùng ở BOM, phiếu kho, kiểm kê…?\nNPL đã dùng được giữ lại. Dùng khi nhập nhầm danh mục.", "Xóa", danger: true)) return;
+                    var (n, kept) = X.Delete.DeleteUnusedMaterials(fk);
+                    _sel = null; Reload();
+                    await Dialog.Info("Đã xóa NPL chưa dùng", $"Đã xóa {n} NPL." + (kept.Count > 0 ? $"\nGiữ lại {kept.Count} NPL đang dùng: {string.Join(", ", kept.Take(20))}{(kept.Count > 20 ? " …" : "")}" : ""));
+                }, danger: true)),
+            Ui.Card("Danh sách nguyên phụ liệu (chọn để sửa)", Ui.SearchList("materials", X.Q.Materials(_filter), new (string, Func<MaterialRow, string>, bool)[]
+            {
+                ("Mã", m => m.Code, false), ("Tên", m => m.Name, false), ("Nhóm", m => m.Group ?? "", false), ("Màu", m => m.Color ?? "", false), ("Quy cách", m => m.Spec ?? "", false),
+                ("Khách hàng", m => m.CustomerCode.Length > 0 ? m.CustomerCode : "(chưa gán)", false), ("ĐVT", m => m.Unit, false),
+                ("Nhập theo", m => m.AltUnit is null ? "" : $"1 {m.AltUnit} = {Ui.N(m.AltFactor ?? 0)} {m.Unit}", false), ("NCC chính", m => m.SupplierCode, false),
+                ("Tồn thực tế", m => Ui.N(St(m.Code).oh), true), ("Khả dụng", m => Ui.N(St(m.Code).av), true),
+                ("Tối thiểu", m => m.MinQty is decimal v ? Ui.N(v) : "", true), ("Tối đa", m => m.MaxQty is decimal v ? Ui.N(v) : "", true), ("Mức tồn", m => St(m.Code).lv, false),
+                ("Vị trí", m => m.Location ?? "", false), ("Trạng thái", m => m.Active ? "Đang dùng" : "Ngừng sử dụng", false), ("Ghi chú", m => m.Note ?? "", false)
+            }, m => { if (m is not null && m.Code != _sel?.Code) { _sel = m; _alt = m.AltUnit ?? ""; _factor = m.AltFactor is decimal f ? Ui.N(f) : ""; Reload(); } }, isSelected: m => m.Code == _sel?.Code)),
             ReadOnlyNote("Danh mục NPL", true), NplOnly(Ui.Col(
             Ui.Card("Khai báo / sửa NPL",
                 Ui.Row(Ui.Label("Khách hàng", true), cust, Ui.Label("Mã", true), code, Ui.Label("Tên", true), name, Ui.Label("ĐVT", true), unit, Ui.Label("Ghi chú"), note),
@@ -152,25 +171,8 @@ public sealed class MaterialScreen : Screen
                     }, primary: false)),
                 Ui.Hint("Cột: Mã NPL, Tên, ĐVT tồn, Ghi chú, Đơn vị nhập phụ (vd. kg), Hệ số quy đổi. Kiểm tra toàn bộ file trước khi ghi: có lỗi ở dòng nào thì báo theo số dòng và không ghi dòng nào.")))),
             WarehouseCard(),
-            NplOnly(ConversionCard()),
-            Ui.Row(Ui.Label("Lọc theo khách hàng"), Ui.Combo(Opts.Customers(false, "Tất cả khách hàng"), _filter, 260, v => { _filter = v; Reload(); }),
-                _filter is not long fk || !Edition.CanDeclareNpl ? null : Ui.BtnAsync("Xóa mọi NPL chưa dùng của khách hàng này", async () =>
-                {
-                    var kc = X.Q.Customers().First(k => k.Id == fk).Code;
-                    if (!await Dialog.Confirm("Xóa NPL chưa dùng", $"Xóa hẳn mọi NPL của khách hàng {kc} CHƯA dùng ở BOM, phiếu kho, kiểm kê…?\nNPL đã dùng được giữ lại. Dùng khi nhập nhầm danh mục.", "Xóa", danger: true)) return;
-                    var (n, kept) = X.Delete.DeleteUnusedMaterials(fk);
-                    _sel = null; Reload();
-                    await Dialog.Info("Đã xóa NPL chưa dùng", $"Đã xóa {n} NPL." + (kept.Count > 0 ? $"\nGiữ lại {kept.Count} NPL đang dùng: {string.Join(", ", kept.Take(20))}{(kept.Count > 20 ? " …" : "")}" : ""));
-                }, danger: true)),
-            Ui.Card("Danh sách nguyên phụ liệu (chọn để sửa)", Ui.SearchList("materials", X.Q.Materials(_filter), new (string, Func<MaterialRow, string>, bool)[]
-            {
-                ("Mã", m => m.Code, false), ("Tên", m => m.Name, false), ("Nhóm", m => m.Group ?? "", false), ("Màu", m => m.Color ?? "", false), ("Quy cách", m => m.Spec ?? "", false),
-                ("Khách hàng", m => m.CustomerCode.Length > 0 ? m.CustomerCode : "(chưa gán)", false), ("ĐVT", m => m.Unit, false),
-                ("Nhập theo", m => m.AltUnit is null ? "" : $"1 {m.AltUnit} = {Ui.N(m.AltFactor ?? 0)} {m.Unit}", false), ("NCC chính", m => m.SupplierCode, false),
-                ("Tồn thực tế", m => Ui.N(St(m.Code).oh), true), ("Khả dụng", m => Ui.N(St(m.Code).av), true),
-                ("Tối thiểu", m => m.MinQty is decimal v ? Ui.N(v) : "", true), ("Tối đa", m => m.MaxQty is decimal v ? Ui.N(v) : "", true), ("Mức tồn", m => St(m.Code).lv, false),
-                ("Vị trí", m => m.Location ?? "", false), ("Trạng thái", m => m.Active ? "Đang dùng" : "Ngừng sử dụng", false), ("Ghi chú", m => m.Note ?? "", false)
-            }, m => { if (m is not null && m.Code != _sel?.Code) { _sel = m; _alt = m.AltUnit ?? ""; _factor = m.AltFactor is decimal f ? Ui.N(f) : ""; Reload(); } }, isSelected: m => m.Code == _sel?.Code)));
+            NplOnly(ConversionCard()));
+
     }
 
     string _alt = "", _factor = "", _gsm = "", _width = "";
@@ -235,7 +237,8 @@ public sealed class GridScreen : Screen
     public override string Title => "Lưới size";
     public override string Subtitle => "Khai báo một lần, dùng chung cho mọi khách hàng và mã hàng. Size quần áo trẻ em/đồng phục: chọn kiểu Vóc × Chiều cao, nhập dải vóc và dải chiều cao rồi tích các ô có size – mã size tự sinh đúng quy tắc Vóc/Chiều cao (vd. 110/56). Lưới đang dùng: chỉ THÊM được size mới (chọn lưới trong danh sách); size đã có không xóa, không đổi.";
     SizeGridRow? _sel;
-    bool _matrix = true;
+    // UX-06 (mục 78): kiểu lưới mặc định theo lưới khai gần nhất; máy chưa có lưới nào thì Size chữ (S, M, L…) – kiểu phổ biến
+    bool _matrix = App.X.Q.Grids().OrderByDescending(g => g.Id).FirstOrDefault() is { } last && App.X.Cat.GridItems(last.Id).Any(i => i.IsMatrix);
     string _code = "", _name = "", _vocText = "", _caoText = "", _list = "", _addVoc = "", _addCao = "", _addList = "";
     List<string> _vocs = new(), _caos = new();
     readonly HashSet<string> _on = new();
@@ -401,7 +404,8 @@ public sealed class ProductScreen : Screen
     {
         var cust = Ui.Combo(Opts.Customers(), _cust, onChange: v => _cust = v);
         var code = Ui.Input(140, "Mã hàng"); var name = Ui.Input(240, "Tên");
-        var grid = Ui.Combo(X.Q.Grids().Where(g => g.Active).Select(g => new Opt<long?>($"{g.Code} – {g.Name} ({g.Sizes})", g.Id)), null, 360);
+        var grids = X.Q.Grids().Where(g => g.Active).ToList();
+        var grid = Ui.Combo(grids.Select(g => new Opt<long?>($"{g.Code} – {g.Name} ({g.Sizes})", g.Id)), grids.Count == 1 ? grids[0].Id : null, 360);   // UX-06: chỉ một lưới thì chọn sẵn
         return Ui.Col(
             Edition.IsLite ? null : Ui.Row(Ui.Btn("Cài gói cấu hình mã hàng (.qlnpl)…", () => App.Main.Go("Gói cấu hình mã hàng")),
                 Ui.Hint("Đã mua gói cấu hình: cài là có ngay khách hàng, NPL, lưới size, mã hàng, chủng loại và BOM.")),
@@ -414,7 +418,8 @@ public sealed class ProductScreen : Screen
                         X.Cat.AddProduct(Ui.Sel<long?>(cust) ?? throw new BusinessException("Phải chọn khách hàng cho mã hàng."),
                             Ui.Req(code, "mã hàng"), Ui.Req(name, "tên"), Ui.Sel<long?>(grid) ?? throw new BusinessException("Phải chọn lưới size."));
                         Reload();
-                    }, "Đã lưu mã hàng. Tiếp theo: khai báo chủng loại."), primary: true),
+                        App.Main.StatusAction("Đã lưu mã hàng. Tiếp theo: khai báo chủng loại (áo, quần… trong 1 bộ).", ("Khai báo chủng loại ›", () => { App.Main.Go("Chủng loại"); return Task.CompletedTask; }));
+                    }), primary: true),
                     Ui.Btn("Sửa tên mã hàng đang chọn", () => Ui.Try(() =>
                     {
                         if (_sel is null) throw new BusinessException("Chọn một mã hàng trong danh sách.");

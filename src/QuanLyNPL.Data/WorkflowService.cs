@@ -14,7 +14,7 @@ public sealed record OrderStage(string Name, string State, string Detail, string
 
 /// <summary>
 /// Dẫn đường vận hành: việc cần làm hằng ngày và vòng đời 7 chặng của đơn hàng
-/// (Đơn hàng → Đáp ứng → Nhập kho → Cấp phát → Cân đối → Quyết toán → Đóng đơn).
+/// (Đơn hàng → Nhập kho → Đáp ứng → Cấp phát → Cân đối → Quyết toán → Đóng đơn).
 /// </summary>
 public sealed class WorkflowService(SqliteConnection c, OrderService orders, StockService stock, IssueService issue)
 {
@@ -236,15 +236,16 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             : new("Đơn hàng", "bad", "BOM chưa đủ: " + demand.Issues.Select(i => i.Message).Distinct().First(), "bom"));
         var chk = demand.OrderComplete ? stock.CheckOrder(orderId, orders) : null;
         var shortLines = chk?.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList() ?? new();
+        // UX-13 (mục 78): Nhập kho đứng trước Đáp ứng – đúng thứ tự việc của thủ kho (khách giao NPL rồi mới xét đủ / thiếu)
+        list.Add(chk is null ? new("Nhập kho", "todo", "")
+            : shortLines.Count == 0 ? new("Nhập kho", "done", "Không cần nhập thêm")
+            : new("Nhập kho", "active", "Cần nhập: " + string.Join(", ", shortLines.Take(3).Select(l => $"{l.MaterialCode} {AuditLog.N(l.Shortage)}")) + (shortLines.Count > 3 ? " …" : ""), "receipt-short"));
         list.Add(chk is null ? new("Đáp ứng", "todo", "Chờ đủ dữ liệu BOM")
             : shortLines.Count == 0 && chk.Lines.Any(l => l.Incomplete) ? new("Đáp ứng", "warn", $"{chk.Lines.Count(l => l.Incomplete)} NPL chưa đủ dữ liệu", "check")
             : shortLines.Count == 0 && new ReportService(c, orders, stock).CrossOrderShortage(orderId) is { Count: > 0 } cx
                 ? new("Đáp ứng", "warn", $"Đủ cho đơn này nhưng thiếu {cx.Count} mã khi tính chung các đơn mở", "check")
             : shortLines.Count == 0 ? new("Đáp ứng", "done", "Tồn khả dụng đủ cho phần chưa cấp")
             : new("Đáp ứng", "warn", $"Thiếu {shortLines.Count} mã NPL", "check"));
-        list.Add(chk is null ? new("Nhập kho", "todo", "")
-            : shortLines.Count == 0 ? new("Nhập kho", "done", "Không cần nhập thêm")
-            : new("Nhập kho", "active", "Cần nhập: " + string.Join(", ", shortLines.Take(3).Select(l => $"{l.MaterialCode} {AuditLog.N(l.Shortage)}")) + (shortLines.Count > 3 ? " …" : ""), "receipt-short"));
         var prog = issue.Progress(orderId);
         var ordered = prog.Sum(p => p.P.Ordered); var issued = prog.Sum(p => Math.Min(p.P.Issued, p.P.Ordered)); var drafts = prog.Sum(p => p.P.Draft);
         var pct = Num.PctDone(issued, ordered, 0);   // chưa cấp đủ thì không hiện 100% / không "xong"

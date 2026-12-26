@@ -6,6 +6,34 @@ namespace QuanLyNPL.Data;
 public sealed class StockCountService(SqliteConnection c, StockService stock)
 {
     /// <summary>Phiếu kiểm kê thuộc một khách hàng (chọn hoặc suy ra từ NPL); mọi NPL phải thuộc khách hàng đó.</summary>
+    /// <summary>
+    /// UX-24 (mục 77): đọc số đếm từ chính file "Phiếu kiểm kê" đã xuất Excel (người đếm ghi cột "Số đếm thực tế"): tìm dòng tiêu đề có
+    /// "Mã NPL" và "Số đếm thực tế", lấy các dòng có số; ô để trống = chưa đếm (bỏ qua – không điều chỉnh). Số sai báo theo dòng Excel.
+    /// </summary>
+    public static List<(string Material, decimal Counted)> ReadCountSheet(Stream input)
+    {
+        using var wb = ExcelFile.Load(input);
+        var ws = wb.Worksheet(1);
+        var head = ws.RowsUsed().Take(30).FirstOrDefault(r => r.CellsUsed().Any(x => x.GetString().Trim() == "Mã NPL") && r.CellsUsed().Any(x => x.GetString().Trim() == "Số đếm thực tế"))
+            ?? throw new BusinessException("File không có dòng tiêu đề \"Mã NPL\" và \"Số đếm thực tế\" – dùng file Phiếu kiểm kê xuất từ phần mềm.");
+        var cCode = head.CellsUsed().First(x => x.GetString().Trim() == "Mã NPL").Address.ColumnNumber;
+        var cQty = head.CellsUsed().First(x => x.GetString().Trim() == "Số đếm thực tế").Address.ColumnNumber;
+        var res = new List<(string, decimal)>(); var errs = new List<string>();
+        foreach (var r in ws.RowsUsed().Where(r => r.RowNumber() > head.RowNumber()))
+        {
+            var code = r.Cell(cCode).GetString().Trim(); var q = r.Cell(cQty);
+            if (code.Length == 0 || q.IsEmpty()) continue;
+            decimal v;
+            if (q.DataType == ClosedXML.Excel.XLDataType.Number) v = (decimal)q.GetDouble();
+            else if (!Num.TryDec(q.GetString(), out v)) { errs.Add($"Dòng {r.RowNumber()} ({code}): số đếm \"{q.GetString()}\" không hợp lệ."); continue; }
+            if (v < 0) { errs.Add($"Dòng {r.RowNumber()} ({code}): số đếm âm."); continue; }
+            res.Add((code, v));
+        }
+        if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
+        if (res.Count == 0) throw new BusinessException("File chưa có số đếm nào (cột \"Số đếm thực tế\" để trống).");
+        return res;
+    }
+
     public long Create(string docNo, IReadOnlyList<(string material, decimal counted)> lines, string? reason = null, long? customerId = null)
     {
         if (lines.Any(l => l.counted < 0)) throw new BusinessException("Số thực đếm không được âm.");

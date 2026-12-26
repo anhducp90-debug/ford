@@ -310,6 +310,12 @@ public sealed class CatalogRepository(SqliteConnection c)
             }
             else { AddMaterial(r.Code, r.Name, r.Unit, customerId, r.Note); added++; }
             if (r.AltUnit is not null) SetMaterialConversion(r.Code, r.AltUnit, r.AltFactor);
+            if (r.HasInfo)
+            {   // UX-25 (mục 78): thông tin kho trong cùng file NPL – không phải sửa từng mã trên màn
+                long? sup = r.Supplier is null ? null : Db.Scalar(c, "SELECT id FROM supplier WHERE code=$c", null, ("$c", r.Supplier)) as long?
+                    ?? throw new BusinessException($"Dòng {r.Row} ({r.Code}): mã nhà cung cấp {r.Supplier} chưa có (Thiết lập › Nhà cung cấp).");
+                new WarehouseInfoService(c).SetMaterialInfo(r.Code, new MaterialInfo(r.Group, r.Color, r.Spec, sup, r.MinQty, r.MaxQty, r.Location));
+            }
         }
         tx.Commit();
         return (added, updated);

@@ -1,6 +1,25 @@
 GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 ========================================================
 
+HÀNH TRÌNH MỘT ĐƠN HÀNG (đọc phần này trước – các mục đánh số bên dưới là chi tiết)
+--------------------------------------------------------------------------------
+B0. Thiết lập một lần (Thiết lập): máy mới đã có sẵn "KHO - Kho NPL".
+    Khách hàng & nơi nhận: khai khách hàng; khai nơi nhận theo KHÂU (Tổ cắt / May / Hoàn thiện - đóng gói / Gia công).
+    Mã hàng & size: Lưới size -> Mã hàng -> Chủng loại (theo thứ tự thẻ từ trái sang phải).
+    NPL & định mức: Nguyên phụ liệu (file mẫu có cả thông tin kho), BOM & định mức (file mẫu có danh sách chọn).
+B1. Đơn hàng > Đơn hàng: lập đơn (hoặc file mẫu Excel: mỗi size một dòng). Kiểm tra đáp ứng: đủ / thiếu,
+    kể cả "thiếu khi tính chung các đơn đang mở" (ưu tiên đơn hạn giao sớm).
+B2. Kho NPL > Phiếu nhập: mỗi dòng thấy các đơn mở còn cần bao nhiêu; "Điền phần các đơn mở đang thiếu".
+B3. Kho NPL > Cấp phát cho tổ: chọn nơi nhận (loại BOM tự tích theo khâu) -> lưới số lượng tự điền phần còn lại ->
+    xem bảng "NPL sẽ cấp" -> Cấp ngay (hoặc Lập phiếu nháp, nhập thực cấp, Xác nhận xuất). In phiếu: phiếu xuất kho,
+    Phiếu Cắt NPL (NPL có cắt dài), Phiếu cấp NPL theo định mức (NPL không cắt).
+B4. Kho NPL > Trả NPL & cấp bổ sung: 3 thẻ Trả NPL về kho / Cấp bổ sung / Thu hồi việc (nơi nhận chọn sẵn nơi đang dư / thiếu).
+B5. Kho thành phẩm: Nhập thành phẩm -> Đóng thùng / kiện (bộ/thùng cho mọi size) -> Xuất thành phẩm (in phiếu, packing list).
+B6. Đơn hàng > Điều chỉnh đơn: đổi số lượng / hạn giao, một ô lý do, một nút Lưu điều chỉnh.
+B7. Kho NPL > Cân đối tổ (trả dư / bù thiếu) -> Đơn hàng > Quyết toán & đóng đơn.
+B8. Định kỳ: Kiểm kê (nạp danh sách, ghi số đếm hoặc nhập từ file phiếu kiểm kê), Khóa sổ tháng, Sao lưu ra USB.
+Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở dang và việc cần lưu ý đều có nút mở đúng màn.
+
 1. Lần đầu mở phần mềm: tạo mã PIN (ít nhất 4 chữ số). Phần mềm tự khóa sau 5 phút
    không thao tác (đổi ở Hệ thống > Bảo mật & khóa PIN).
 
@@ -30,21 +49,18 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - Kho NPL > Cấp phát cho tổ (xem thêm mục 13): chọn nơi nhận, rồi TÍCH:
        * Loại BOM: Tổ cắt (nhà cắt) / Sản xuất (các tổ) / Đóng gói.
          Tích cả ba = cấp trọn gói A-Z cho một đơn vị sản xuất.
-       * Chủng loại: chủng loại chưa có BOM của loại đã tích được đánh dấu "!" màu đỏ;
-         nếu vẫn tích, hệ thống báo lỗi và KHÔNG cho lập phiếu (khai báo BOM hoặc bỏ tích).
-         "Cả bộ" = tất cả chủng loại (mặc định, dùng cho tổ cắt);
-         tích 1 chủng loại = cấp lẻ; tích nhiều = cấp gộp.
-         Đóng gói tính theo bộ nên phải tích đủ chủng loại.
-     Số bộ theo size được điền sẵn = phần còn lại của đơn (dưới mỗi ô có "còn x/y bộ"); sửa ô nào cấp ít hơn.
+     Lưới số lượng chủng loại x size (chiếc) tự điền phần còn lại của đơn (dưới mỗi ô có "còn x");
+     sửa ô nào cấp ít hơn, xóa trống chủng loại không cấp (cấp lẻ chủng loại). Chủng loại chưa có BOM của loại đã tích
+     có dấu ⚠ và không nhập được. BOM theo bộ (Đóng gói) có thêm dòng "Bộ". Dưới lưới là bảng "NPL sẽ cấp".
      Tổng số lượng cấp của mọi nơi nhận không được vượt số lượng đơn ở từng size.
      "Cấp ngay": tính NPL theo BOM (đề xuất = nhu cầu - số dư của nơi nhận đó), thực cấp = đề xuất,
      xác nhận xuất luôn. "Lập phiếu nháp": khi cần cấp khác đề xuất (vd. cấp tròn cây vải) - thực cấp
      để trống, nhập số cấp thật (hoặc bấm "Thực cấp = đề xuất") rồi Xác nhận xuất. Các nơi nhận lập phiếu song song được.
    - Kho NPL > Tiến độ cấp phát theo size: số lượng đơn / đã cấp / đang nháp / còn lại.
-   - Cân đối cấp phát tính riêng từng nơi nhận: số dư của tổ này KHÔNG dùng cho tổ khác.
+   - Sổ dư / thiếu tính riêng từng nơi nhận: số dư của tổ này KHÔNG dùng cho tổ khác.
      Muốn dùng NPL dư của tổ này cho tổ/đơn khác: Kho NPL > Cân đối tổ (hoặc Điều chuyển NPL dư).
-   - Kho NPL > Trả NPL & cấp bổ sung: chọn tổ, "Bù thiếu" (tính vào cân đối) hoặc
-     "Cấp thêm ngoài định mức (hỏng, mất...)" - xem mục 21. Trả NPL theo nơi nhận.
+   - Kho NPL > Trả NPL & cấp bổ sung (3 thẻ): Trả NPL về kho / Cấp bổ sung ("Bù thiếu" tính vào cân đối, hoặc
+     "Cấp thêm ngoài định mức (hỏng, mất...)" - xem mục 21) / Thu hồi việc.
    - Đơn hàng > Quyết toán & đóng đơn: còn DƯ phải trả kho hoặc điều chuyển trước khi đóng;
      còn THIẾU phải xác nhận khi đóng.
    - Trả NPL, cấp bổ sung, chuyển NPL giữa khách hàng, kiểm kê: ở các mục tương ứng.
@@ -71,14 +87,14 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
 
 8. Khi có lỗi: chi tiết được ghi vào nhật ký lỗi của phần mềm (gửi nhà cung cấp khi cần hỗ trợ).
 
-7. Trang chủ - Việc cần làm (mở đầu tiên sau khi nhập PIN):
+7b. Trang chủ - Việc cần làm (mở đầu tiên sau khi nhập PIN):
    - Mới dùng: làm lần lượt các bước "Thiết lập ban đầu" (mỗi bước có nút mở đúng màn hình).
    - Hằng ngày: phiếu nháp chờ xác nhận, đơn thiếu BOM / thiếu NPL, tổ đang dư / thiếu, đơn sẵn sàng đóng.
      Bấm nút ở từng dòng: "Nhập phần thiếu", "Bù phần thiếu", "Trả phần dư"... phiếu đã điền sẵn số.
    - Đơn hàng > Đơn hàng: chọn đơn để xem 7 chặng (Đơn hàng > Đáp ứng > Nhập kho > Cấp phát > Cân đối
      > Quyết toán > Đóng đơn) và nút việc tiếp theo.
 
-8. Nhập liệu nhanh:
+8b. Nhập liệu nhanh:
    - Phiếu cấp: "Thực cấp = đề xuất" rồi chỉ sửa dòng cấp khác.
    - Phiếu nhập: ghi Số hóa đơn; "Nạp phần thiếu" của đơn; "Tải mẫu Excel" / "Nhập dòng từ Excel".
    - BOM: "Chép BOM" từ mã hàng khác cùng khách hàng.
@@ -574,3 +590,20 @@ GARMENTSTOCK - QUẢN LÝ NGUYÊN PHỤ LIỆU – HƯỚNG DẪN NHANH
    - File mẫu phiếu nhập: cột Số lượng theo ĐVT tồn; nhập theo kg thì tự ghi "kg" ở cột E.
    - Xuất thành phẩm: phiếu vừa xuất được chọn sẵn để in phiếu / packing list.
    - Nơi đang có phiếu cấp nháp: xác nhận hoặc hủy phiếu nháp trước khi lập phiếu mới cho nơi đó.
+
+48. Đơn giản hoá thao tác - Đợt 2 (12/2026):
+   - Cấp phát: dưới lưới số lượng có bảng "NPL sẽ cấp" (đề xuất, tồn, đủ / thiếu) - xem trước khi bấm Cấp ngay.
+   - Phiếu nhập: mỗi dòng thấy các đơn mở còn cần bao nhiêu và sau phiếu thừa / thiếu; nút "Điền phần các đơn mở đang thiếu".
+   - Cảnh báo vàng khi size của đơn chưa có định mức cho NPL khai theo size (vd. thun, mác size) - ghi 0 trong BOM nếu size đó không dùng.
+   - Xác nhận phiếu cấp có thực cấp vượt đề xuất (cấp tròn): chọn phần vượt là DƯ (tổ trả lại) hay HAO HỤT cho phép.
+   - Phiếu in: chữ ký gọn (phiếu cấp: Thủ kho, Bên nhận; phiếu nhập / trả: Bên giao, Thủ kho; phiếu xuất thành phẩm: Thủ kho, Kế hoạch, Bên nhận).
+   - Kiểm kê: nạp danh sách NPL để trống ô thực đếm (dòng trống = chưa đếm); nhập số đếm từ chính file phiếu kiểm kê Excel.
+   - File mẫu BOM: ô Mã NPL, Size, Đơn vị kích thước có danh sách chọn.
+
+49. Đơn giản hoá thao tác - Đợt 3 (12/2026):
+   - Kiểm tra đáp ứng: khi các đơn mở cộng lại thiếu, ghi thêm "ưu tiên theo hạn giao: đơn này ĐỦ / THIẾU ...".
+   - Thiết lập > Mã hàng & size: thẻ xếp Lưới size, Mã hàng, Chủng loại; chỉ một lưới thì chọn sẵn.
+   - Chi tiết đơn: 7 chặng Đơn hàng > Nhập kho > Đáp ứng > Cấp phát > Cân đối > Quyết toán > Đóng đơn; bỏ bảng phân rã trùng.
+   - NPL: danh sách ở đầu màn; file mẫu NPL có cột Nhóm, Màu, Quy cách, Mã NCC, Tồn tối thiểu / tối đa, Vị trí kho.
+   - Điều chỉnh đơn: một ô Lý do, một nút Lưu điều chỉnh cho cả hạn giao và số lượng.
+   - Báo cáo "Cân đối cấp phát" đổi tên "Sổ dư thiếu theo phiếu cấp".

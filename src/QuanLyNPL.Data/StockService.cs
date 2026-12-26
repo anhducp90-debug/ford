@@ -64,7 +64,11 @@ public sealed class StockService(SqliteConnection c)
     /// Xác nhận phiếu trong một transaction nguyên tử: chỉ lúc này mới ghi stock_txn (và sổ carry nếu là phiếu cấp/trả/bù theo đơn).
     /// Không xác nhận phiếu rỗng/đã xác nhận; xuất không được làm tồn khả dụng âm.
     /// </summary>
-    public void Confirm(long docId)
+    /// <param name="roundingAsLoss">
+    /// UX-16 (mục 77): phiếu cấp có thực cấp vượt đề xuất (cấp tròn cây vải / cuộn chỉ) – người dùng chọn phần vượt là HAO HỤT CHO PHÉP:
+    /// ghi vào hao hụt của nơi nhận (sổ cân đối: loss), nơi nhận không thành "dư phải trả". Mặc định: phần vượt là dư (như cũ).
+    /// </param>
+    public void Confirm(long docId, bool roundingAsLoss = false)
     {
         using var tx = Db.Begin(c, deferred: false);   // BEGIN IMMEDIATE: khóa ghi, tránh 2 phiếu cùng dùng 1 lượng tồn
         var doc = Db.Query(c, "SELECT type,status,order_id,scope,ref_doc_id,kind,doc_no,issue_place_id,COALESCE(sub_kind,''),doc_date FROM stock_doc WHERE id=$i",
@@ -154,7 +158,9 @@ public sealed class StockService(SqliteConnection c)
             // bù/trả không tạo nhu cầu mới; bù hao hụt = tiêu hao, không làm số dư dương
             var ledgerScope = IssueScopes.Ledger(doc.scope!);
             var opening = CarryClosing(doc.order!.Value, mid, ledgerScope, doc.place, tx);
-            var loss = isSupplement && doc.sub == "BU_HAO_HUT" ? issued : 0m;
+            var loss = isSupplement && doc.sub == "BU_HAO_HUT" ? issued
+                : isIssue && roundingAsLoss && issued > 0 ? Math.Min(issued, Math.Max(0m, opening + issued - demand))   // phần vượt nhu cầu (gồm dư cũ đã trừ vào đề xuất) = hao hụt cho phép
+                : 0m;
             Db.Exec(c, "INSERT INTO carry_ledger(order_id,material_id,scope,place_id,opening,issued,demand,loss,closing,doc_id,created_at) VALUES($o,$m,$s,$p,$op,$i,$d,$l,$cl,$doc,$t)", tx,
                 ("$o", doc.order), ("$m", mid), ("$s", ledgerScope), ("$p", doc.place), ("$op", Db.D(opening)), ("$i", Db.D(issued)), ("$d", Db.D(demand)), ("$l", Db.D(loss)),
                 ("$cl", Db.D(opening + issued - demand - loss)), ("$doc", docId), ("$t", now));

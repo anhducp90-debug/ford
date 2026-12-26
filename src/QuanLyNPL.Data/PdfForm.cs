@@ -42,15 +42,16 @@ public static class PdfForm
     /// </summary>
     public static void Signs(IContainer box, IEnumerable<string> roles, string? operatorName, bool ru = false, float space = 48)
     {
-        box.Row(r =>
+        var list = roles.ToList(); var opRole = Signatures.OperatorUnder(list);
+        box.ShowEntire().Row(r =>   // khung chữ ký không bị tách sang trang riêng
         {
-            foreach (var who in roles)
+            foreach (var who in list)
                 r.RelativeItem().Column(cc =>
                 {
                     cc.Item().AlignCenter().Text(ru ? Signatures.Ru(who) : who).Bold();
                     cc.Item().AlignCenter().Text(ru ? "(подпись, Ф.И.О.)" : "(Ký, ghi rõ họ tên)").Italic().FontSize(8.5f);
                     cc.Item().Height(space);
-                    if (who == Signatures.NguoiLap && !string.IsNullOrWhiteSpace(operatorName)) cc.Item().AlignCenter().Text(operatorName.Trim()).Bold();
+                    if (who == opRole && !string.IsNullOrWhiteSpace(operatorName)) cc.Item().AlignCenter().Text(operatorName.Trim()).Bold();
                 });
         });
     }

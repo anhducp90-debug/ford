@@ -66,7 +66,7 @@ public sealed class IssueScreen : Screen
             {
                 Header = pg.Cutting ? $"Phiếu Cắt NPL ({cuts.Count} dòng) – NPL có cắt dài: cắt bao nhiêu đoạn, dài bao nhiêu" : $"Phiếu cấp NPL theo định mức ({cuts.Count} dòng) – NPL không cắt: cấp cho vị trí nào, bao nhiêu",
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                Content = Ui.Col(Ui.Table(new ReportTable("", Array.Empty<string>(), new[] { "Mã NPL", "Tên", "Vị trí", "Quy cách / SP", "Số SP", pg.Cutting ? "Số đoạn" : "Số chiếc", "Tổng", "Theo size (số SP)" }, rows), maxHeight: 420),
+                Content = Ui.Col(Ui.Table(new ReportTable(pg.Cutting ? "Phiếu Cắt NPL" : "Phiếu cấp NPL theo định mức", Array.Empty<string>(), new[] { "Mã NPL", "Tên", "Vị trí", "Quy cách / SP", "Số SP", pg.Cutting ? "Số đoạn" : "Số chiếc", "Tổng", "Theo size (số SP)" }, rows), maxHeight: 420),
                     Ui.Hint("Theo định mức × số sản phẩm của phiếu, chưa gồm hao hụt. Phiếu in (PDF) có trang riêng cho bảng này để giao cho tổ."))
             };
         }
@@ -183,8 +183,25 @@ public sealed class IssueScreen : Screen
         string SummaryText() { try { return Summary(); } catch (BusinessException) { return "Số lượng chưa hợp lệ."; } }
         var summaryText = new TextBlock { Text = SummaryText(), Foreground = Ui.Navy, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 560 };
         summaryText.Classes.Add("issue-summary");
+        // UX-14 (mục 77): "NPL sẽ cấp" ngay dưới lưới – cập nhật khi gõ, không phải lập phiếu nháp chỉ để xem; dòng thiếu tồn tô đỏ
+        var previewHost = new ContentControl();
+        void UpdatePreview()
+        {
+            if (_place is not long pl) { previewHost.Content = null; return; }
+            List<IssuePreviewLine> pv;
+            try { pv = X.Issue.PreviewCells(o, pl, types, Cells(), ReadSets(_setVals)); } catch (BusinessException) { previewHost.Content = Ui.Hint("Số lượng chưa hợp lệ – chưa tính được NPL."); return; }
+            if (pv.Count == 0) { previewHost.Content = Ui.Hint("Chưa có số lượng cấp."); return; }
+            var t = new ReportTable("NPL sẽ cấp", Array.Empty<string>(), new[] { "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Tổ đang dư (+) / thiếu (−)", "Đề xuất cấp", "Tồn khả dụng", "Đủ / thiếu" },
+                pv.Select(x => new object?[] { x.Material, x.Name, x.Unit, x.Demand, x.Previous == 0 ? null : x.Previous, x.Suggested, x.Available,
+                    x.Short ? $"THIẾU {Ui.N(x.Suggested - x.Available)}" : "Đủ" }).ToList());
+            var nShort = pv.Count(x => x.Short);
+            previewHost.Content = Ui.Col(Ui.Table(t, maxHeight: 300),
+                nShort == 0 ? Ui.Hint($"{pv.Count} mã NPL – đủ tồn để Cấp ngay.") : Ui.Banner($"{nShort} mã NPL thiếu tồn – Cấp ngay sẽ giữ phiếu nháp; nhập thêm NPL hoặc sửa thực cấp ở phiếu nháp.", "warn"));
+        }
+        UpdatePreview();
         var grid = rows.Count == 0 && setCells.Count == 0 ? null
-            : CellMatrix.Input(rows, sizes, _cells, cap, setCells.Count == 0 ? null : _setVals, setCells.Count == 0 ? null : setCap, () => summaryText.Text = SummaryText(), quickSets: rows.Count > 0);
+            : CellMatrix.Input(rows, sizes, _cells, cap, setCells.Count == 0 ? null : _setVals, setCells.Count == 0 ? null : setCap, () => { summaryText.Text = SummaryText(); UpdatePreview(); }, quickSets: rows.Count > 0);
+        var gaps = X.Orders.CalculateDemand(o).Gaps;   // UX-02: NPL theo size thiếu định mức ở size của đơn
         async Task<string?> OverReason()
         {   // ô gõ vượt phần còn lại → quản lý duyệt
             if (!AnyOver(Cells(), ReadSets(_setVals), cap, setCap)) return null;
@@ -253,7 +270,9 @@ public sealed class IssueScreen : Screen
                 grid, fillButtons,
                 Ui.Hint("Gõ số sản phẩm vào ô cần cấp; ô trống = không cấp. Mỗi ô hiện phần còn cấp được; gõ vượt thì ô đỏ \"vượt +n\" và khi cấp cần lý do + PIN quản lý. " +
                         "\"Điền nhanh theo bộ\": gõ số bộ một size → điền mọi chủng loại (bộ × SL/bộ)." +
-                        (setCells.Count > 0 ? " Dòng \"Bộ\": số bộ cấp NPL khai theo bộ (Đóng gói…); để trống = tự tính số bộ đồng bộ của các ô." : ""))));
+                        (setCells.Count > 0 ? " Dòng \"Bộ\": số bộ cấp NPL khai theo bộ (Đóng gói…); để trống = tự tính số bộ đồng bộ của các ô." : ""))),
+            grid is null ? null : Ui.Section("NPL sẽ cấp (theo định mức × số lượng trên)",
+                gaps.Count == 0 ? null : Ui.Banner(OrderService.GapText(gaps), "warn"), previewHost));
     }
 
     /// <summary>Khung số lượng của phiếu: chủng loại × size (chiếc) + tổng; dòng bộ nếu phiếu có BOM theo bộ.</summary>
@@ -325,7 +344,7 @@ public sealed class IssueScreen : Screen
             if (col is >= 2 and <= 5) { c.HorizontalAlignment = HorizontalAlignment.Right; if (c is TextBlock tb) tb.TextAlignment = Avalonia.Media.TextAlignment.Right; }
         }
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        var hdr = new[] { "Mã NPL", "Tên", "Nhu cầu phiếu", "Dư / thiếu phiếu cũ", "Đề xuất", "Tồn khả dụng", "Thực cấp", "" };
+        var hdr = new[] { "Mã NPL", "Tên", "Nhu cầu phiếu", "Tổ đang dư / thiếu", "Đề xuất", "Tồn khả dụng", "Thực cấp", "" };
         for (var i = 0; i < hdr.Length; i++) Cell(Ui.Text(hdr[i], Ui.Muted, true), 0, i);
         var r = 1;
         foreach (var l in lines)
@@ -374,8 +393,18 @@ public sealed class IssueScreen : Screen
                 {
                     var w = SaveActual();
                     var msg = $"Xác nhận phiếu {d.DocNo} cho {d.IssuePlace}? Hệ thống trừ tồn, ghi số lượng đã cấp theo size và ghi sổ cân đối của nơi nhận này. Không sửa được sau khi xác nhận." + (w.Count > 0 ? "\n\nCảnh báo:\n" + string.Join("\n", w) : "");
-                    if (!await Dialog.Confirm("Xác nhận xuất", msg, "Xác nhận")) { Reload(); return; }
-                    X.Stock.Confirm(d.Id); _actual.Clear(); Reload();
+                    // UX-16 (mục 77): cấp tròn (thực cấp > đề xuất) – hỏi một lần phần vượt là dư phải trả hay hao hụt cho phép
+                    var excess = X.Q.DocLines(d.Id).Where(l => l.Entered && l.Suggested is decimal sg && l.Qty > sg).Select(l => $"{l.Material} +{Ui.N(l.Qty - l.Suggested!.Value)} {l.Unit}").ToList();
+                    var asLoss = false;
+                    if (excess.Count > 0)
+                    {
+                        var ch = await Dialog.Choose("Xác nhận xuất – thực cấp vượt đề xuất", msg + "\n\nThực cấp vượt đề xuất (cấp tròn): " + string.Join(", ", excess) + ". Phần vượt này là:",
+                            "Xác nhận – phần vượt là DƯ (tổ trả lại kho, quyết toán tính dư)", "Xác nhận – phần vượt là HAO HỤT cho phép (không nhắc tổ trả)");
+                        if (ch is null) { Reload(); return; }
+                        asLoss = ch == 1;
+                    }
+                    else if (!await Dialog.Confirm("Xác nhận xuất", msg, "Xác nhận")) { Reload(); return; }
+                    X.Stock.Confirm(d.Id, asLoss); _actual.Clear(); Reload();
                     var did = d.Id; App.Main.StatusAction($"Đã xác nhận xuất kho phiếu {d.DocNo}.", ("In phiếu vừa xuất", () => DocText.Print(did)));
                 }, primary: true),
                 Ui.BtnAsync("Hủy phiếu nháp", async () =>
@@ -665,7 +694,7 @@ public sealed class SurplusScreen : Screen
 
 public sealed class CarryScreen : Screen
 {
-    public override string Title => "Cân đối cấp phát";
+    public override string Title => "Sổ dư thiếu theo phiếu cấp";   // UX-22 (mục 78): trước "Cân đối cấp phát" – dễ nhầm với "Cân đối tổ"
     public override string Subtitle => "Sổ theo đơn + nơi nhận + mã NPL. Nhu cầu kỳ = định mức × số lượng sản phẩm của phiếu cấp. Số dư cuối = số dư đầu + thực cấp − nhu cầu kỳ − hao hụt (cấp thêm ngoài định mức). Dương: cấp thừa; âm: cấp thiếu. Đọc số dư cuối mới nhất của đúng nơi nhận, không cộng dồn và không dùng chéo giữa các nơi nhận.";
     long? _order; long? _place;
 

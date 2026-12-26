@@ -34,6 +34,8 @@ public static class BomExcel
     public static void WriteTemplate(Stream output, string customer, string product, string variant, string bomName, IEnumerable<string> sizes,
         IEnumerable<BomFlatRow>? rows = null, IEnumerable<(string code, string name, string unit)>? materials = null)
     {
+        var sizeList = sizes.ToList();
+        var matrix = sizeList.Any(z => z.Contains('/'));   // lưới Vóc × Chiều cao; lưới size chữ thì hướng dẫn không nhắc V: / C: (UX-09)
         using var wb = new XLWorkbook();
         var ws = wb.AddWorksheet("BOM");
         // Mã NPL | Tên NPL | ĐVT tồn | Size code | Số lượng | Kích thước | Đơn vị kích thước | Vị trí sử dụng | Hao hụt %
@@ -58,7 +60,8 @@ public static class BomExcel
             $"Khách hàng: {customer}", $"Mã hàng: {product}", $"Chủng loại: {variant}", $"BOM: {bomName}", "",
             "MỖI DÒNG MỘT ĐỊNH MỨC: Mã NPL | Tên NPL | ĐVT tồn | Size code | Số lượng | Kích thước | Đơn vị kích thước | Vị trí sử dụng | Hao hụt % (tùy chọn).",
             "Tên NPL và ĐVT tồn chỉ để đối chiếu: gõ Mã NPL là tự hiện (lấy từ sheet DANH SÁCH NPL); khi nhập lại phần mềm lấy theo Mã NPL.",
-            "Size code: một size (vd. 52/182), nhiều size cùng số liệu cách nhau bằng ; (vd. 50/182;52/182), * = mọi size, V:52 = mọi chiều cao của vóc 52, C:182 = mọi vóc của chiều cao 182.",
+            matrix ? "Size code: một size (vd. 52/182), nhiều size cùng số liệu cách nhau bằng ; (vd. 50/182;52/182), * = mọi size, V:52 = mọi chiều cao của vóc 52, C:182 = mọi vóc của chiều cao 182."
+                   : $"Size code: chọn ở danh sách của ô (bấm mũi tên) – một size (vd. {sizeList.FirstOrDefault() ?? "M"}), nhiều size cùng số liệu cách nhau bằng ; (vd. {string.Join(";", sizeList.Take(3))}), * = mọi size.",
             "Có Kích thước: định mức = Số lượng × Kích thước quy về ĐVT tồn (vd. 2 × 29 cm = 0,58 m). NPL tồn theo cái: định mức = Số lượng, kích thước để mô tả (vd. khóa 1 cái × 61 cm).",
             "Không có Kích thước: Số lượng chính là định mức theo ĐVT tồn (vd. ke viền 12,97 m; mắt mèo 2 cái). Để trống Đơn vị kích thước.",
             "Đơn vị kích thước: cm, mm, m, inch, yard.",
@@ -70,13 +73,24 @@ public static class BomExcel
         g.Column(1).Width = 150;
         var s = wb.AddWorksheet("DANH SÁCH SIZE");
         s.Cell(1, 1).SetValue("Size code").Style.Font.Bold = true;
-        var k = 2; foreach (var z in sizes) s.Cell(k++, 1).SetValue(z);
+        var k = 2; foreach (var z in sizeList) s.Cell(k++, 1).SetValue(z);
+        s.Cell(k++, 1).SetValue(QuanLyNPL.Core.BomScope.Base);   // * = mọi size (cuối danh sách chọn)
+        // UX-09 (mục 77): ô có danh sách chọn như file mẫu đơn hàng (mục 75) – vẫn gõ được giá trị khác (nhiều size "S;M", mã chưa có tiền tố khách)
+        void Pick(int col, string list)
+        {
+            var dv = ws.Range(2, col, 500, col).CreateDataValidation();
+            dv.List(list, true); dv.ErrorStyle = XLErrorStyle.Information; dv.ShowErrorMessage = false;
+        }
+        wb.DefinedNames.Add("BOM_SIZE", s.Range(2, 1, k - 1, 1));
+        Pick(4, "=BOM_SIZE");
+        Pick(7, "\"cm,mm,m,inch,yard\"");
         if (materials is not null)
         {
             var m = wb.AddWorksheet("DANH SÁCH NPL");
             m.Cell(1, 1).SetValue("Mã NPL"); m.Cell(1, 2).SetValue("Tên"); m.Cell(1, 3).SetValue("ĐVT tồn"); m.Row(1).Style.Font.Bold = true;
             k = 2; foreach (var x in materials) { m.Cell(k, 1).SetValue(x.code); m.Cell(k, 2).SetValue(x.name); m.Cell(k, 3).SetValue(x.unit); k++; }
             m.Columns().AdjustToContents();
+            if (k > 2) { wb.DefinedNames.Add("BOM_NPL", m.Range(2, 1, k - 1, 1)); Pick(1, "=BOM_NPL"); }
         }
         wb.SaveAs(output);
     }

@@ -273,7 +273,7 @@ public static class FgVoucherPdf
                         Cell(t).AlignRight().Text(N(lines.Sum(l => l.Qty))).Bold();
                     });
                 }
-                PdfForm.Signs(col.Item().PaddingTop(28), d.Type == "OUT" ? Signatures.Issue : Signatures.Receipt, company.Operator, lang == Ru);
+                PdfForm.Signs(col.Item().PaddingTop(28), d.Type == "OUT" ? Signatures.FgShip : Signatures.Receipt, company.Operator, lang == Ru);
             });
         })).GeneratePdf(output);
     }

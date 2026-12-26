@@ -101,7 +101,7 @@ public sealed class ReportLibraryScreen : Screen
             ("Cân đối tổ", "Đã cấp – nhu cầu – dư / thiếu từng nơi nhận"),
             ("Tiến độ cấp phát theo size", "Đơn – đã cấp – còn lại theo loại BOM, chủng loại, size"),
             ("Hao hụt vượt định mức", "Cấp thêm ngoài định mức (hỏng, mất…) theo tổ, đơn"),
-            ("Cân đối cấp phát", "Sổ dư / thiếu chuyển giữa các phiếu cấp"),
+            ("Sổ dư thiếu theo phiếu cấp", "Sổ dư / thiếu của từng nơi nhận chuyển qua các phiếu cấp"),
         }),
         ("Đơn hàng", new[] {
             ("Đáp ứng đơn hàng", "Đơn nào thiếu NPL, thiếu bao nhiêu, may được tối đa mấy bộ"),

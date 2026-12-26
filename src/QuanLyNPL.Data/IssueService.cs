@@ -8,6 +8,12 @@ public sealed record IssueQty(string Object, string Size, decimal Qty);
 /// <summary>Một dòng số lượng của phiếu cấp: loại BOM × đối tượng × size.</summary>
 public sealed record IssueQtyRow(string Type, string Object, string Size, decimal Qty);
 
+/// <summary>Một dòng "NPL sẽ cấp" xem trước trên màn cấp phát (UX-14): nhu cầu, dư (+) / thiếu (−) phiếu cũ, đề xuất, tồn khả dụng.</summary>
+public sealed record IssuePreviewLine(string Material, string Name, string Unit, decimal Demand, decimal Previous, decimal Suggested, decimal Available)
+{
+    public bool Short => Suggested > Available;
+}
+
 /// <summary>
 /// Một dòng chi tiết cắt / cấp theo vị trí của phiếu cấp: NPL, vị trí, chủng loại, quy cách mỗi sản phẩm (SL × kích thước),
 /// số sản phẩm, số đoạn / chiếc phải cắt / cấp, tổng theo ĐVT tồn (theo định mức, chưa gồm hao hụt) và phân theo size.
@@ -659,6 +665,38 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var variants = snap.Variants.Select(v => v.Code).Where(v => cs.Any(x => x.Variant == v)).ToList();
         if (variants.Count == 0 && rows.Any(r => r.Object == IssueScopes.SetObject)) variants = snap.Variants.Select(v => v.Code).ToList();   // chỉ cấp theo bộ = cả bộ
         return (rows, variants, setsOut, errs);
+    }
+
+    /// <summary>
+    /// UX-14 (mục 77): xem trước "NPL sẽ cấp" của lưới đang nhập (chưa lập phiếu) – cùng cách tính với phiếu nháp:
+    /// nhu cầu theo định mức, dư / thiếu phiếu cũ của nơi nhận, đề xuất, tồn khả dụng, đủ / thiếu. Số lượng chưa hợp lệ → rỗng.
+    /// </summary>
+    public List<IssuePreviewLine> PreviewCells(long orderId, long placeId, IReadOnlyList<string> types, IReadOnlyList<IssueCell> cells, IReadOnlyList<OrderLine>? setRow)
+    {
+        var (rows, _, _, errs) = FromCells(orderId, types, cells, setRow);
+        rows = rows.Where(r => r.Qty != 0).ToList();
+        var raw = new Dictionary<string, decimal>();
+        foreach (var g in rows.GroupBy(r => r.Type))
+            foreach (var kv in DemandFor(orderId, g.Key, g.Select(r => new IssueQty(r.Object, r.Size, r.Qty)).ToList()).demand)
+                raw[kv.Key] = raw.GetValueOrDefault(kv.Key) + kv.Value;
+        var demand = raw.ToDictionary(kv => kv.Key, kv => DemandCalculator.Round(kv.Value));
+        var cat = new CatalogRepository(c);
+        const string L = IssueScopes.Place;
+        var snap = orders.LoadSnapshot(orderId);
+        var inBom = MaterialOrder(snap, types, BomTypes(snap)).ToHashSet();
+        var owed = Db.Query(c, "SELECT DISTINCT m.code FROM carry_ledger l JOIN material m ON m.id=l.material_id WHERE l.order_id=$o AND l.place_id=$p AND l.scope=$s",
+                r => r.GetString(0), null, ("$o", orderId), ("$p", placeId), ("$s", L))
+            .Where(m => !demand.ContainsKey(m) && inBom.Contains(m) && stock.CarryClosing(orderId, cat.MaterialId(m), L, placeId) < 0);
+        var mats = new Queries(c).Materials().ToDictionary(m => m.Code);
+        var order = MaterialOrder(snap, types, BomTypes(snap));
+        return demand.Keys.Union(owed).Where(mats.ContainsKey).OrderBy(m => order.IndexOf(m) is var i && i >= 0 ? i : int.MaxValue).ThenBy(m => m, StringComparer.Ordinal).Select(code =>
+        {
+            var m = mats[code]; var period = demand.GetValueOrDefault(code);
+            var prev = stock.CarryClosing(orderId, m.Id, L, placeId);
+            var sug = NplUnits.Suggest(Math.Max(0m, period - prev), m.Unit);
+            var avail = stock.OnHand(code) - stock.ReservedForOthers(code, orderId);
+            return new IssuePreviewLine(code, m.Name, m.Unit, period, prev, sug, avail);
+        }).ToList();
     }
 
     /// <summary>Phiếu cấp nháp theo ô chủng loại × size (số chiếc) + dòng bộ cho BOM khai theo bộ (null = tự tính).</summary>

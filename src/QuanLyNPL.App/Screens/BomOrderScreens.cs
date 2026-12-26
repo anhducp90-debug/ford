@@ -403,7 +403,7 @@ public sealed class OrderScreen : Screen
         var prods = Opts.Products();
         _prod ??= prods.FirstOrDefault()?.Value;
         // Danh sách (chọn một đơn → màn Chi tiết đơn hàng riêng), lập đơn mới, nhập hàng loạt
-        return Ui.Col(ListCard(), NewOrderCard(prods), ImportCard());
+        return Ui.Col(NewOrderCard(prods), ListCard(), ImportCard());   // UX-12 (mục 77): mở màn là thấy chỗ lập đơn, không phải cuộn qua danh sách
     }
 
     Control NewOrderCard(List<Opt<long?>> prods)
@@ -419,7 +419,7 @@ public sealed class OrderScreen : Screen
         var snapNow = X.Orders.BuildSnapshot(p.Id, DateTime.Today);
         var (warnView, warnUpdate) = Edition.IsLite ? SizeMatrix.BomWarning(_sets, new Dictionary<string, List<string>>(), null, "")
             : SizeMatrix.BomWarning(_sets, OrderService.MissingBySize(snapNow, sizes), OrderService.GlobalBomIssues(snapNow),
-            "Khai báo BOM cho size đó trước khi cấp phát (lưu đơn vẫn được, nhưng size này chưa cấp phát được).");
+            "Khai báo BOM cho size đó trước khi cấp phát (lưu đơn vẫn được, nhưng size này chưa cấp phát được).", OrderService.GapsBySize(snapNow, sizes));
         var vars = X.Q.Variants(p.Id);
         var (vqView, vqRefresh) = VariantQty.Panel(vars, sizes, _sets, _pieces, () => _byVariant, on => _byVariant = on);
         var sizesPanel = SizeMatrix.Build(items, _sets, changed: () => { warnUpdate(); vqRefresh(); });
@@ -745,14 +745,12 @@ public sealed class OrderDetailScreen : Screen
         var d = X.Orders.CalculateDemand(o.Id);
         var lines = X.Orders.LoadLines(o.Id);
         var names = X.Q.Variants(o.ProductId).ToDictionary(v => v.Code, v => v.Name);
-        var gridSizes = X.Cat.ProductSizeItems(o.ProductId).Select(i => i.Code).ToList();
-        int SizeIdx(string z) => gridSizes.IndexOf(z) is var i && i >= 0 ? i : int.MaxValue;   // phân rã xếp size theo lưới, không theo chữ cái (BUG-05)
         var custom = OrderService.HasCustomPieces(X.Orders.LoadSnapshot(o.Id), lines);
         return Ui.Col(InfoCard(o, lines, custom), ScheduleCard(o), Ui.Card("Thao tác & tiến trình",
+            // UX-13 (mục 78): bỏ nút trùng với nút trong 7 chặng (Kiểm tra đáp ứng, Cấp phát – chặng đang cần làm tự có nút)
             Ui.Row(
-                Edition.IsLite ? null : Ui.Btn("Kiểm tra đáp ứng", () => App.Main.Open("Kiểm tra đáp ứng", new CheckScreen(o.Id))),
                 Ui.Btn("Điều chỉnh đơn", () => App.Main.Open("Điều chỉnh đơn", new AdjustScreen(o.Id))),
-                Edition.IsLite ? Ui.Btn("Nhập thành phẩm", () => App.Main.Open("Nhập thành phẩm", new FgReceiptScreen(o.Id))) : Ui.Btn("Cấp phát", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(o.Id))),
+                Edition.IsLite ? Ui.Btn("Nhập thành phẩm", () => App.Main.Open("Nhập thành phẩm", new FgReceiptScreen(o.Id))) : null,
                 Edition.IsLite ? Ui.Btn("Tồn thành phẩm", () => App.Main.Go("Tồn thành phẩm")) : Ui.Btn("Quyết toán", () => App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(o.Id))),
                 o.Status == "OPEN"
                     ? Ui.BtnAsync("Đóng đơn", () => SettleScreen.CloseFlow(o.Id, o.No, Reload))
@@ -793,11 +791,7 @@ public sealed class OrderDetailScreen : Screen
                 Ui.Table(_cmp, maxHeight: 360),
                 Ui.Row(Ui.BtnAsync("Xuất Excel kết quả đối chiếu", () => Ui.Export(_cmp, false)), Ui.Btn("Đóng kết quả", () => { _cmp = null; Reload(); }))) : null,
             d.IsComplete || Edition.IsLite ? null : Ui.Banner("CHƯA ĐỦ DỮ LIỆU: " + string.Join("; ", d.Issues.Select(i => i.Message).Distinct()), "warn"),
-            Ui.Text(Edition.IsLite ? "Số lượng theo chủng loại và size (giới hạn nhập thành phẩm):" : "Phân rã theo chủng loại và size:", Ui.Muted),
-            Ui.List(d.Breakdown.OrderBy(b => names.Keys.ToList().IndexOf(b.Variant)).ThenBy(b => SizeIdx(b.VariantSize)), new (string, Func<BreakdownRow, string>, bool)[]
-            {
-                ("Chủng loại", b => $"{b.Variant} – {names.GetValueOrDefault(b.Variant, "")}", false), ("Size", b => b.VariantSize, false), ("Số lượng", b => Ui.N(b.Qty), true)
-            }, maxHeight: 320)));
+            null));   // UX-13 (mục 78): bỏ bảng "Phân rã theo chủng loại và size" – trùng bảng chủng loại × size ở khung thông tin đơn
     }
 }
 
@@ -806,7 +800,7 @@ public sealed class AdjustScreen : Screen
     public override string Title => "Điều chỉnh đơn";
     public override string Subtitle => Edition.IsLite ? "Sửa ngày đặt, hạn giao và số bộ / số chiếc theo chủng loại của đơn; bắt buộc có lý do, ghi nhật ký. Số lượng mới là giới hạn nhập thành phẩm."
         : "Sửa ngày đặt, hạn giao; sửa số lượng thì xem chênh lệch nhu cầu trước khi lưu. Bắt buộc có lý do. Phiếu đã xác nhận không bị thay đổi, chỉ nhu cầu còn lại thay đổi (phiếu cấp sau tự bù theo sổ cân đối).";
-    long? _order; bool _rebind; AdjustmentPreview? _preview; string _reason = "", _infoReason = ""; bool _byVariant; long? _loadedFor;
+    long? _order; bool _rebind; AdjustmentPreview? _preview; string _reason = ""; bool _byVariant; long? _loadedFor;
     readonly Dictionary<string, string> _sets = new();
     readonly Dictionary<(string v, string s), string> _pieces = new();
 
@@ -828,7 +822,7 @@ public sealed class AdjustScreen : Screen
         var (vqView, vqRefresh) = VariantQty.Panel(vars, sizes, _sets, _pieces, () => _byVariant, on => { _byVariant = on; _preview = null; });
         var snapA = X.Orders.LoadSnapshot(o.Id);
         var (warnView, warnUpdate) = SizeMatrix.BomWarning(_sets, OrderService.MissingBySize(snapA, sizes), null,
-            "Khai báo BOM cho size đó rồi tích \"Áp dụng phiên bản BOM mới nhất\", hoặc bỏ số bộ size này.");
+            "Khai báo BOM cho size đó rồi tích \"Áp dụng phiên bản BOM mới nhất\", hoặc bỏ số bộ size này.", OrderService.GapsBySize(snapA, sizes));
         var grid = SizeMatrix.Build(X.Cat.ProductSizeItems(o.ProductId), _sets, hint: s => $"hiện {Ui.N(cur.GetValueOrDefault(s))}", changed: () => { warnUpdate(); vqRefresh(); });
         var rebind = new CheckBox { Content = "Áp dụng phiên bản BOM mới nhất cho phần chưa cấp", IsChecked = _rebind };
         rebind.IsCheckedChanged += (_, _) => { _rebind = rebind.IsChecked == true; _preview = null; };
@@ -836,25 +830,27 @@ public sealed class AdjustScreen : Screen
         List<OrderLine> NewLines() => VariantQty.Lines(sizes, _sets, _pieces, _byVariant);
 
         var od = Ui.DateBox(o.OrderDate); var du = Ui.DateBox(o.DueDate);
-        var ir = Ui.Input(360, "Lý do (vd. khách đổi lịch giao)", _infoReason); ir.TextChanged += (_, _) => _infoReason = ir.Text ?? "";
-        var info = Ui.Card("Thông tin đơn: ngày đặt, hạn giao",
-            Ui.Row(Ui.Label("Ngày đặt", true), od, Ui.Label("Hạn giao"), du, Ui.Label("Lý do", true), ir,
-                Ui.Btn("Lưu thông tin đơn", () => Ui.Try(() =>
-                {
-                    X.Orders.UpdateInfo(o.Id, od.SelectedDate ?? o.OrderDate, du.SelectedDate, _infoReason);
-                    _infoReason = ""; Reload();
-                }, "Đã lưu thông tin đơn và ghi nhật ký."), primary: true)),
+        // UX-28 (mục 78): một ô Lý do, một nút Lưu điều chỉnh – lưu cả ngày đặt / hạn giao và số lượng (trước: 2 ô lý do, 2 nút lưu trên cùng màn)
+        static bool SameLines(IReadOnlyList<OrderLine> a, IReadOnlyList<OrderLine> b) =>
+            a.Where(l => l.Sets != 0 || l.Pieces is not null).OrderBy(l => l.DefaultSize).Select(Key).SequenceEqual(b.Where(l => l.Sets != 0 || l.Pieces is not null).OrderBy(l => l.DefaultSize).Select(Key));
+        static string Key(OrderLine l) => $"{l.DefaultSize}|{l.Sets}|" + string.Join(",", (l.Pieces ?? new Dictionary<string, decimal>()).OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value}"));
+        var info = Ui.Section("Ngày đặt, hạn giao",
+            Ui.Row(Ui.Label("Ngày đặt", true), od, Ui.Label("Hạn giao"), du),
             Ui.Hint("Đổi ngày đặt không đổi phiên bản BOM đã chụp của đơn. Hạn giao để trống = chưa có hạn."));
         return Ui.Col(
             Ui.Row(Ui.Label("Đơn hàng", true), orderCb, Ui.Btn("Xem chi tiết đơn", () => OrderScreen.OpenDetail(o.Id))),
-            info,
-            Ui.Sheet("Số bộ mới", "Điều chỉnh", "warn", warnView, grid, vars.Count > 1 || _byVariant ? vqView : null, Edition.IsLite ? null : rebind, Ui.Row(Ui.Label("Lý do", true), reason),
+            Ui.Sheet("Điều chỉnh đơn", "Điều chỉnh", "warn", info, warnView, grid, vars.Count > 1 || _byVariant ? vqView : null, Edition.IsLite ? null : rebind, Ui.Row(Ui.Label("Lý do", true), reason),
                 Ui.Row(Edition.IsLite ? null : Ui.Btn("Xem chênh lệch", () => Ui.Try(() => { _preview = X.Adjust.Preview(o.Id, NewLines(), _rebind); Reload(); })),
                     Ui.Btn("Lưu điều chỉnh", () => Ui.Try(() =>
                     {
-                        X.Adjust.Apply(o.Id, NewLines(), _reason, _rebind);
+                        var dates = (od.SelectedDate ?? o.OrderDate).Date != o.OrderDate.Date || du.SelectedDate?.Date != o.DueDate?.Date;
+                        var lines = NewLines();
+                        using var tx = Db.Begin(X.C);
+                        if (dates) X.Orders.UpdateInfo(o.Id, od.SelectedDate ?? o.OrderDate, du.SelectedDate, _reason);
+                        if (!dates || !SameLines(lines, curLines) || _rebind) X.Adjust.Apply(o.Id, lines, _reason, _rebind);
+                        tx.Commit();
                         _preview = null; _reason = ""; _sets.Clear(); _loadedFor = null; Reload();
-                    }, "Đã lưu điều chỉnh, tạo phiên bản cấu hình mới và ghi nhật ký."), primary: true))),
+                    }, "Đã lưu điều chỉnh và ghi nhật ký."), primary: true))),
             _preview is null ? null : Ui.Card("Chênh lệch nhu cầu theo mã NPL",
                 _preview.Issues.Count > 0 ? Ui.Banner(string.Join("\n", _preview.Issues.Select(i => i.Message)), "warn") : null,
                 _preview.Warnings.Count > 0 ? Ui.Banner(string.Join("\n", _preview.Warnings), "warn") : null,

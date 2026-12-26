@@ -266,5 +266,10 @@ public static class ReportExporter
         wb.SaveAs(output);
     }
 
-    static string Sheet(string title) { var s = new string(title.Where(ch => !"[]:*?/\\".Contains(ch)).ToArray()); return s.Length > 31 ? s[..31] : s; }
+    static string Sheet(string title)
+    {
+        var s = new string(title.Where(ch => !"[]:*?/\\".Contains(ch)).ToArray()).Trim();
+        if (s.Length == 0) s = "Bang";   // bảng không có tiêu đề (vd. bảng xem trước trên màn) vẫn xuất được – Excel không nhận tên sheet trống
+        return s.Length > 31 ? s[..31] : s;
+    }
 }

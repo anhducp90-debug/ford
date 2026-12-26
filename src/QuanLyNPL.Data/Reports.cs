@@ -536,7 +536,10 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
         var filters = Describe(new ReportFilter(OrderId: orderId));
         var lossLines = settle.Where(s => Lost(s) is decimal l && l != 0).Select(s => (s, l: Lost(s)!.Value)).ToList();
         string Lines(IEnumerable<(SettlementLine s, decimal l)> xs) { var l = xs.ToList(); return string.Join("; ", l.Take(8).Select(x =>
-            $"{x.s.Place} {x.s.Material} {AuditLog.N(Math.Abs(x.l))} {x.s.Unit}" + (Norm(x.s) is decimal n && n > 0 ? $" ({AuditLog.N(Math.Round(Math.Abs(x.l) * 100 / n, 1))}%)" : ""))) + (l.Count > 8 ? " …" : ""); }
+            $"{x.s.Place} {x.s.Material} {AuditLog.N(Math.Abs(x.l))} {x.s.Unit}" +
+            // UX-16 (mục 77): NPL đếm được lẻ dưới 1 đơn vị (cấp nguyên cuộn / cái) không phải hao hụt thật – không ghi % (vd. 0,6 cuộn = "150%" làm khách hoảng)
+            (NplUnits.IsCount(x.s.Unit) && Math.Abs(x.l) < 1 ? " (lẻ do cấp nguyên " + x.s.Unit + ")"
+             : Norm(x.s) is decimal n && n > 0 ? $" ({AuditLog.N(Math.Round(Math.Abs(x.l) * 100 / n, 1))}%)" : ""))) + (l.Count > 8 ? " …" : ""); }
         if (lossLines.Any(x => x.l > 0))
             filters.Add("Hao hụt thực tế theo nơi nhận (đã nhận − trả − định mức × thành phẩm đã nộp): " + Lines(lossLines.Where(x => x.l > 0)));
         // âm: thành phẩm nộp nhiều hơn NPL nhận theo định mức – không phải hao hụt, cần xem lại định mức / số nhận

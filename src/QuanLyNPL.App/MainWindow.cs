@@ -42,7 +42,7 @@ public sealed class MainWindow : Window
             new[] { "Xuất khác", "Chuyển NPL giữa khách hàng", "Điều chuyển NPL dư" }),
         ("Khách hàng & nơi nhận", "Khách hàng, nơi xuất / nơi nhận (kho, tổ cắt, chuyền may…) và nhà cung cấp.",
             new[] { "Khách hàng", "Nơi xuất / Nơi nhận", "Nhà cung cấp" }),
-        ("Mã hàng & size", "Mã hàng, chủng loại trong bộ và lưới size.", new[] { "Mã hàng", "Chủng loại", "Lưới size" }),
+        ("Mã hàng & size", "Lưới size, mã hàng và chủng loại trong bộ – khai báo theo đúng thứ tự từ trái sang phải.", new[] { "Lưới size", "Mã hàng", "Chủng loại" }),   // UX-06 (mục 78): thứ tự phải làm
         ("NPL & định mức", "Danh mục nguyên phụ liệu, BOM định mức theo chủng loại / size và định mức một bộ.", new[] { "Nguyên phụ liệu", "BOM & định mức", "Định mức một bộ" }),
     };
 
@@ -97,7 +97,7 @@ public sealed class MainWindow : Window
         // Báo cáo dùng hằng ngày + thư viện; các báo cáo còn lại là mục ẩn (mở từ thư viện / nút liên kết).
         new Module("Báo cáo", new NavItem[] { R("stock", false, Npl), R("inout", false, Npl), R("card", false, Npl), new(ReportLibraryScreen.ScreenTitle, () => new ReportLibraryScreen(), Feature: ""),
             R("hist", true, Npl), R("receipt", true, Npl), R("issue", true, Npl), R("low", true, Npl), R("group", true, Npl), R("over", true, Npl), R("slow", true, Npl), R("supplier", true, Npl),
-            R("progress", true, Npl), R("loss", true, Npl), new("Cân đối cấp phát", () => new CarryScreen(), true, Npl), R("max", true, Npl), R("demand", true, Npl), R("fulfil", true, Npl),
+            R("progress", true, Npl), R("loss", true, Npl), new("Sổ dư thiếu theo phiếu cấp", () => new CarryScreen(), true, Npl), R("max", true, Npl), R("demand", true, Npl), R("fulfil", true, Npl),
             new("Báo cáo thành phẩm", () => new FgReportScreen(), true, Tp), R("cfg", true, Core) }, "chart", Core),
         new Module("Thiết lập", new NavItem[] { Hub("Khách hàng & nơi nhận"), Hub("Mã hàng & size"), Hub("NPL & định mức", Npl), new("Gói cấu hình mã hàng", () => new ConfigScreen(), Feature: ""),
             new("Khách hàng", () => new CustomerScreen(), true), new("Nơi xuất / Nơi nhận", () => new PlaceScreen(), true), new("Nhà cung cấp", () => new SupplierScreen(), true, Npl),

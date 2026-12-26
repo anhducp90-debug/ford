@@ -163,7 +163,9 @@ public sealed class BomRepository(SqliteConnection c)
             else if (m.cust != info.CustomerId) errors.Add($"Dòng {row}: mã NPL '{l.MaterialCode}' thuộc khách hàng khác với mã hàng");
             if (l.Usage < 0) errors.Add($"Dòng {row}: định mức âm");
             if (l.WastePercent < 0) errors.Add($"Dòng {row}: hao hụt âm");
-            if (!ValidScope(l.SizeCode)) errors.Add($"Dòng {row}: '{l.SizeCode}' không thuộc lưới size của mã hàng (dùng *, V:<vóc>, C:<chiều cao> hoặc mã size)");
+            if (!ValidScope(l.SizeCode)) errors.Add(axes.Any(a => a.Voc is not null)
+                ? $"Dòng {row}: '{l.SizeCode}' không thuộc lưới size của mã hàng (dùng *, V:<vóc>, C:<chiều cao> hoặc mã size)"
+                : $"Dòng {row}: size '{l.SizeCode}' không có trong lưới size của mã hàng – dùng * (mọi size) hoặc: {string.Join(", ", sizes.Take(20))}{(sizes.Count > 20 ? " …" : "")}");   // UX-09: lưới size chữ không nhắc vóc / chiều cao
             if (!seen.Add((l.MaterialCode, l.Part.ToUpperInvariant(), l.SizeCode)))
                 errors.Add($"Dòng {row}: trùng NPL {l.MaterialCode}{(l.Part.Length > 0 ? " / vị trí " + l.Part : "")} / {BomScope.Label(l.SizeCode)} với dòng trước. " +
                            "NPL dùng ở nhiều vị trí (vd. túi sườn, túi tay, nách) thì ghi tên vị trí khác nhau cho từng dòng – các vị trí được cộng dồn.");

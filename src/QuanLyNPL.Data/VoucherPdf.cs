@@ -75,7 +75,8 @@ public static class VoucherPdf
         Document.Create(doc => { doc.Page(p =>
         {
             // Phiếu cấp có trang chi tiết cắt (khổ ngang): cả phiếu dùng khổ ngang để in một lượt đúng chiều
-            if (cuts.Count > 0) { p.Size(PageSizes.A4.Landscape()); p.MarginHorizontal(30); p.MarginVertical(22); } else { p.Size(PageSizes.A4); p.Margin(28); } p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(10));
+            // trang 1 luôn khổ dọc (BUG-04 mục 77: khổ ngang 9 dòng NPL đẩy khung chữ ký sang một trang trống); trang Phiếu Cắt / Phiếu cấp theo định mức khổ ngang riêng
+            p.Size(PageSizes.A4); p.Margin(28); p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(10));
             p.Header().Row(r =>
             {
                 r.RelativeItem().Column(col =>
@@ -147,7 +148,7 @@ public static class VoucherPdf
                     t.Header(h => {
                     void H(string x) => h.Cell().Background(Colors.Grey.Lighten3).Border(0.5f).BorderColor(Colors.Grey.Darken1).Padding(3).AlignCenter().AlignMiddle().Text(x).Bold().FontSize(9);
                     H("STT"); H("Nguyên phụ liệu"); H("ĐVT");
-                    if (isIssue) { H("Nhu cầu phiếu"); H("Dư (+) / thiếu (−) phiếu cũ"); H("Đề xuất"); }
+                    if (isIssue) { H("Nhu cầu phiếu"); H("Nơi nhận đang dư (+) / thiếu (−)"); H("Đề xuất"); }
                     H(isIssue ? "Thực cấp" : "Số lượng");
                     if (cuts.Count > 0) H("Ghi chú");
                     });

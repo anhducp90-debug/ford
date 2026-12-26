@@ -578,7 +578,7 @@ var before2 = x.Stock.CarryClosing(dh, x.Cat.MaterialId("VAI_DO"), IssueScopes.T
 var surplus1 = x.Issue.Surpluses(dh).First();
 Click("Điều chuyển");
 Expect(x.Q.SurplusTransfers(dh).Count == 1, "điều chuyển dư từ giao diện (" + surplus1.Material + " " + surplus1.Surplus + " từ " + surplus1.Place + ")");
-Go("Cân đối cấp phát"); RShot(Num() + "_can_doi_theo_noi_nhan");
+Go("Sổ dư thiếu theo phiếu cấp"); RShot(Num() + "_can_doi_theo_noi_nhan");
 Go("Quyết toán & đóng đơn"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_quyet_toan_don");
 Go("Hao hụt vượt định mức"); RShot(Num() + "_hao_hut_vuot_dinh_muc");
 Go("Cấp phát cho tổ"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_phieu_xuat_theo_noi_nhan");
@@ -1216,7 +1216,8 @@ Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains
     var o12 = x.Q.Orders().First(o => o.No == "DH-0412");
     Go("Điều chỉnh đơn"); Pick(All<ComboBox>().First(), "DH-0412");
     All<CalendarDatePicker>().ElementAt(1).SelectedDate = new DateTime(2027, 1, 1); Pump();
-    Type("Lý do (vd. khách đổi lịch giao)", "Khách đổi lịch"); Click("Lưu thông tin đơn");
+    Expect(All<Button>().Count(b => (b.Content as string ?? "").StartsWith("Lưu")) == 1, "điều chỉnh đơn: một nút Lưu điều chỉnh cho cả hạn giao và số lượng (mục 78 UX-28)");
+    Type("Lý do điều chỉnh (bắt buộc)", "Khách đổi lịch"); Click("Lưu điều chỉnh");
     Expect(x.Q.Orders().First(o => o.No == "DH-0412").DueDate == new DateTime(2027, 1, 1), "điều chỉnh đơn: sửa hạn giao (có lý do, ghi nhật ký)");
     RShot(Num() + "_dieu_chinh_thong_tin_don");
     QuanLyNPL.App.Screens.OrderScreen.OpenDetail(o12.Id); Pump();

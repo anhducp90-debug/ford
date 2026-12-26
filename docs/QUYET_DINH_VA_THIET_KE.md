@@ -723,7 +723,7 @@ Chủ dự án yêu cầu: "kiểm tra form mẫu báo cáo khi xuất file củ
    - Mã đọc báo cáo dùng `ReportTable.Val(row, "tên cột")`, không phụ thuộc vị trí cột.
 6. Đã áp dụng cho kho NPL – xem mục 58.
 
-## 57. Chân chữ ký thống nhất theo loại phiếu / báo cáo (12/2026)
+## 57. Chân chữ ký thống nhất (thay bởi mục 77 cho phiếu kho) theo loại phiếu / báo cáo (12/2026)
 
 Chủ dự án: "Thay toàn bộ chân chữ ký bao gồm: Người lập / Thủ Kho / Kế Hoạch / P. TGD / Bên nhận. Tùy vào loại báo cáo, loại phiếu để sử dụng chân chữ ký phù hợp".
 1. Một nơi khai báo: `Signatures` (Data). Bỏ các chức danh cũ (Người lập phiếu, Người giao hàng, Người nhận hàng, Phụ trách bộ phận, Tổ trưởng nhận, Người cắt / cấp, Người lập biểu, Kế toán trưởng, Giám đốc).
@@ -1040,3 +1040,34 @@ Chủ dự án: "Đơn giản hoá mọi thao tác, logic, tư duy vận hành h
 - **UX-19**: danh sách phiếu nhập / xuất thành phẩm chọn sẵn phiếu mới nhất – vừa xuất xong bấm In / Packing list ngay.
 - **UX-15**: nơi nhận đang có phiếu cấp nháp → khung "Lập phiếu cấp" không hiện lưới điền sẵn cho chính nơi đó mà nhắc "đang có phiếu nháp PX-… – xác nhận hoặc hủy trước" (nút mở phiếu nháp). Tiêu đề phiếu nháp ghi "· BOM Tổ cắt" (trước lặp "Tổ cắt · Tổ cắt").
 - **Hiển thị**: lưới số bộ theo size chữ > 8 size xuống dòng mỗi 8 size, bỏ dòng "Cộng" trùng dòng số bộ (BUG-02, UX-12 một phần); nút chặng "Nhập phần thiếu" không cắt chữ (BUG-03); bảng phân rã chi tiết đơn xếp size theo lưới (BUG-05); chân menu trái đổi tên người vận hành / đơn vị ngay khi lưu (BUG-06); cấp chỉ BOM theo bộ (Đóng gói) ghi "220 bộ (đóng gói theo bộ)", không ghi "0 chủng loại · 0 sản phẩm", lưới không có dòng "Tổng sản phẩm 0" (BUG-07).
+
+## 77. Đơn giản hoá thao tác – Đợt 2 (26/12/2026)
+
+Tiếp mục 76 (kiểm tra: `UxRound2Tests`, mã cũ không đạt):
+
+- **UX-02 – size thiếu định mức NPL theo size**: NPL khai theo size cụ thể (không có dòng `*`) mà không có dòng cho một size của đơn → vẫn tính 0 (mục 17 giữ nguyên, không chặn) nhưng **cảnh báo vàng** ở Lập đơn / Điều chỉnh đơn (ngay khi gõ số bộ size đó), Kiểm tra đáp ứng và Cấp phát: "size XS: TN-THUN, TN-MAC chưa có định mức trong BOM – tính 0 ở size đó…". Ghi **0 tường minh** trong BOM cho size không dùng thì hết cảnh báo (`DemandResult.Gaps`, `OrderService.GapsBySize`). Thay cho việc âm thầm tính 0 (R8).
+- **UX-14 – "NPL sẽ cấp" trước khi bấm Cấp ngay**: dưới lưới cấp phát có bảng mã · nhu cầu · dư / thiếu phiếu cũ · đề xuất · tồn khả dụng · đủ / thiếu, cập nhật khi gõ ô (cùng cách tính phiếu nháp – `IssueService.PreviewCells`). Dòng thiếu tồn báo trước "Cấp ngay sẽ giữ phiếu nháp".
+- **UX-11 – phiếu nhập**: mỗi dòng có cột "Đơn mở còn cần → sau phiếu" (cùng số cột "Thừa / thiếu so với đơn mở" của Tồn hiện tại, cộng số đang nhập; âm tô đỏ). Nút "Điền phần các đơn mở đang thiếu".
+- **UX-12**: màn Đơn hàng – khung Lập đơn lên trước danh sách (cùng mục 76: lưới > 8 size xuống dòng, bỏ dòng Cộng trùng).
+- **UX-16 – cấp tròn**: xác nhận phiếu cấp có thực cấp > đề xuất thì hỏi một lần: phần vượt là **DƯ** (tổ trả lại, như cũ) hay **HAO HỤT cho phép** (sổ cân đối ghi vào hao hụt của nơi nhận – không nhắc trả, quyết toán tính hao hụt). Quyết toán: NPL đếm được lẻ dưới 1 đơn vị ghi "(lẻ do cấp nguyên cuộn)" thay cho % (trước: 0,6 cuộn = "150%").
+- **UX-20 + BUG-04 – phiếu in gọn**: chân chữ ký theo loại phiếu (thay mục 57): phiếu xuất NPL (cấp phát, cấp bổ sung, xuất khác) **Thủ kho · Bên nhận**; phiếu nhập / trả / thu hồi / điều chỉnh **Bên giao · Thủ kho**; phiếu xuất thành phẩm **Thủ kho · Kế hoạch · Bên nhận**; trang kèm (Phiếu Cắt, Phiếu cấp theo định mức, packing list) **Thủ kho · Bên nhận**; báo cáo giữ 4 chữ ký. Tên người vận hành in dưới Thủ kho (hoặc Người lập nếu có). Trang 1 phiếu cấp luôn khổ dọc và khung chữ ký không bị tách – hết trang chỉ có chữ ký.
+- **UX-24 – kiểm kê**: "Nạp toàn bộ NPL" để ô Thực đếm **trống**; dòng trống = chưa đếm, không vào phiếu, không điều chỉnh (lưu phiếu báo số dòng để trống). Nút "Nhập số đếm từ Excel…" đọc chính file Phiếu kiểm kê đã xuất (cột "Số đếm thực tế").
+- **UX-09 – file mẫu BOM**: ô Mã NPL, Size code (gồm `*`), Đơn vị kích thước có danh sách chọn (vẫn gõ được giá trị khác như "S;M"); lưới size chữ: hướng dẫn và thông báo lỗi không nhắc vóc / chiều cao, lỗi size liệt kê size của lưới.
+
+## 78. Đơn giản hoá thao tác – Đợt 3 (phần đã làm, 26/12/2026)
+
+Kiểm tra: `UxRound3Tests` (mã cũ không đạt) và UiSmoke (một nút lưu ở Điều chỉnh đơn).
+
+- **UX-01 đầy đủ – phân bổ theo hạn giao**: cảnh báo "thiếu khi tính chung" (mục 76) ghi thêm kết quả khi **ưu tiên đơn hạn giao sớm** (cùng hạn: đơn lập trước; chưa có hạn: xếp cuối): "ưu tiên theo hạn giao: đơn này ĐỦ" hoặc "… THIẾU 30". Không đổi R2, chỉ thêm thông tin để thủ kho quyết.
+- **UX-06**: thẻ "Mã hàng & size" xếp **Lưới size · Mã hàng · Chủng loại** (thứ tự phải làm); chỉ có một lưới thì ô Lưới size chọn sẵn; lưu mã hàng có nút "Khai báo chủng loại ›"; kiểu lưới mặc định theo lưới khai gần nhất (máy chưa có lưới: Size chữ).
+- **UX-13 – Chi tiết đơn**: bỏ bảng "Phân rã theo chủng loại và size" (trùng bảng chủng loại × size); bỏ nút Kiểm tra đáp ứng / Cấp phát ở hàng nút (chặng đang cần làm tự có nút); 7 chặng xếp **Đơn hàng → Nhập kho → Đáp ứng → Cấp phát → Cân đối → Quyết toán → Đóng đơn**.
+- **UX-25 – NPL**: danh sách NPL lên đầu màn; file mẫu NPL thêm cột Nhóm, Màu, Quy cách, Mã nhà cung cấp, Tồn tối thiểu, Tồn tối đa, Vị trí kho (để trống cả 7 ô = giữ thông tin đang có); cột "Ghi chú / quy cách" đổi thành "Ghi chú" (quy cách có cột riêng).
+- **UX-28 – Điều chỉnh đơn**: một ô Lý do, một nút "Lưu điều chỉnh" lưu cả ngày đặt / hạn giao và số lượng (một giao dịch).
+- **UX-22 (một phần)**: "Dư / thiếu phiếu cũ" → "Tổ đang dư / thiếu" (màn) và "Nơi nhận đang dư (+) / thiếu (−)" (phiếu in); "Tạo phiếu xuất" (Kiểm tra đáp ứng) → "Lập phiếu cấp cho đơn"; báo cáo "Cân đối cấp phát" → "Sổ dư thiếu theo phiếu cấp" (khỏi nhầm với Cân đối tổ).
+- **UX-23 (một phần)**: HUONG_DAN có phần "Hành trình một đơn hàng" B0–B8 ở đầu; sửa đánh số trùng (7b, 8b); mục cấp phát tả đúng lưới chủng loại × size hiện tại.
+- Bảng không có tiêu đề xuất Excel được (sheet "Bang") – lỗi lượt bấm thử mọi nút tìm ra ở bảng "NPL sẽ cấp" mới.
+
+**Chưa làm – cần chủ dự án chốt thiết kế** (đổi phương pháp lớn, đụng mục 19, 26):
+- UX-07: một bảng BOM cho cả mã hàng (cột Khâu | Áp dụng), bỏ bước Tạo BOM / Phạm vi.
+- UX-08: định mức theo size trong một dòng ("S:70; M:74…") hoặc nút "Tách theo size"; Định mức một bộ chỉ hiện size đang dùng.
+- UX-22 đầy đủ: từ điển thuật ngữ tiếng xưởng cho mọi màn và phiếu ("Khâu" thay "Loại BOM", "Theo định mức" thay "Đề xuất"…).

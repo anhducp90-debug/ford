@@ -247,6 +247,9 @@ public sealed class ReceiptScreen : Screen
     Control Lines(Dictionary<string, MaterialRow> mats, Action count)
     {
         var anyAlt = _lines.Any(l => l.Mat is not null && mats.GetValueOrDefault(l.Mat)?.AltUnit is not null);
+        // UX-11 (mục 77): mỗi dòng thấy các đơn mở còn cần bao nhiêu và sau phiếu này thừa (+) / thiếu (−) – không phải sang Kiểm tra đáp ứng
+        var nb = X.Reports.OpenNeedBalance();
+        var colNeed = anyAlt ? 5 : 4;
         Grid NewGrid()
         {
             var g = new Grid { ColumnDefinitions = new ColumnDefinitions() };
@@ -255,6 +258,7 @@ public sealed class ReceiptScreen : Screen
             g.ColumnDefinitions.Add(new ColumnDefinition(anyAlt ? 100 : 80, GridUnitType.Pixel));
             g.ColumnDefinitions.Add(new ColumnDefinition(140, GridUnitType.Pixel));
             if (anyAlt) g.ColumnDefinitions.Add(new ColumnDefinition(220, GridUnitType.Pixel));
+            g.ColumnDefinitions.Add(new ColumnDefinition(230, GridUnitType.Pixel));
             return g;
         }
         void Put(Grid g, Control c, int col) { c.Margin = new Thickness(0, 0, 10, 0); c.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(c, col); g.Children.Add(c); }
@@ -263,6 +267,7 @@ public sealed class ReceiptScreen : Screen
         var head = NewGrid();
         Put(head, Head("Mã NPL"), 0); Put(head, Head("Tên NPL"), 1); Put(head, Head("ĐVT"), 2); Put(head, Head("Số lượng nhập", true), 3);
         if (anyAlt) Put(head, Head("Quy ra đơn vị tồn"), 4);
+        Put(head, Head("Đơn mở còn cần → sau phiếu"), colNeed);
         var rows = new StackPanel { Spacing = 2 };
         var rowOf = new List<(LineState l, Control row)>();
         var opts = mats.Values.Select(m => new Opt<string>($"{m.Code} – {m.Name}", m.Code)).ToList();
@@ -297,7 +302,19 @@ public sealed class ReceiptScreen : Screen
             }
             else Put(g, Ui.Text(m?.Unit ?? "", Ui.Muted), 2);
             Put(g, q, 3);
-            q.TextChanged += (_, _) => { l.Qty = q.Text ?? ""; Conv(); count(); };
+            var needTb = new TextBlock { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+            void Need()
+            {
+                if (l.Mat is null || !nb.TryGetValue(l.Mat, out var x) || x.Need == 0 && x.Balance is null) { needTb.Text = ""; return; }
+                if (x.Balance is not decimal bal) { needTb.Text = $"cần {Ui.N(x.Need)} · chưa đủ dữ liệu BOM"; needTb.Foreground = Ui.Muted; return; }
+                decimal add = 0;
+                try { if (!string.IsNullOrWhiteSpace(l.Qty)) add = Ui.Dec(l.Qty, "số lượng") * (l.Unit is not null && !string.IsNullOrWhiteSpace(l.Factor) ? Ui.Dec(l.Factor, "hệ số") : 1m); } catch (BusinessException) { }
+                var after = bal + add;
+                needTb.Text = x.Need == 0 ? (after > 0 ? $"không đơn nào cần · sau phiếu tồn {Ui.N(after)}" : "") : $"cần {Ui.N(x.Need)} · sau phiếu {(after >= 0 ? "+" : "")}{Ui.N(after)}";
+                needTb.Foreground = after < 0 ? Ui.Bad : Ui.Muted;
+            }
+            Need(); Put(g, needTb, colNeed);
+            q.TextChanged += (_, _) => { l.Qty = q.Text ?? ""; Conv(); count(); Need(); };
             Paste.Hook(q, text =>
             {   // dán cột số / bảng "mã | số" từ Excel
                 var (n, unknown) = LinesEditor.ApplyPaste(_lines, l, text, opts);
@@ -334,7 +351,14 @@ public sealed class ReceiptScreen : Screen
             App.Main.Status("Đã lưu mẫu: " + path, "ok");
         });
         return Ui.Col(
-            Ui.Row(_lines.Count > 8 ? filter : null, excel, tpl),
+            Ui.Row(_lines.Count > 8 ? filter : null, excel, tpl,
+                nb.Values.Any(x => x.Balance < 0) ? Ui.Btn("Điền phần các đơn mở đang thiếu", () =>
+                {   // UX-11: số nhập = phần thiếu so với các đơn đang mở (dòng không thiếu để trống)
+                    var n = 0;
+                    foreach (var l in _lines.Where(l => l.Mat is not null))
+                        if (nb.TryGetValue(l.Mat!, out var x) && x.Balance is decimal b && b < 0) { l.Qty = Ui.N(-b); l.Unit = null; n++; }
+                    Reload(); App.Main.Status(n > 0 ? $"Đã điền {n} dòng = phần các đơn mở đang thiếu – sửa theo số khách giao thật." : "Không có NPL nào đang thiếu.", n > 0 ? "ok" : "muted");
+                }) : null),
             _lines.Count == 0 ? Ui.Hint("Khách hàng chưa có NPL. Khai báo / nhập config NPL trước.") : null,
             head, rows);
     }
@@ -420,11 +444,25 @@ public sealed class CountScreen : Screen
                     Ui.BtnAsync("Xuất phiếu kiểm kê Excel", () => Ui.Export(X.Reports.CountSheet(_cust, _withBook), false))),
                 Ui.Hint("In danh sách NPL của khách hàng, cột \"Số đếm thực tế\" để trống cho người đếm ghi tay, rồi nhập số đếm vào phiếu bên dưới. Bỏ \"In kèm tồn sổ\" để đếm độc lập (người đếm không thấy số sổ)."),
                 Ui.Row(
-                    Ui.Btn("Nạp toàn bộ NPL của khách hàng (thực đếm = tồn sổ)", () =>
+                    // UX-24 (mục 77): nạp danh sách để ô Thực đếm TRỐNG – dòng chưa đếm không bị coi là khớp; số đếm nhập tay hoặc từ chính file phiếu kiểm kê đã xuất
+                    Ui.Btn("Nạp toàn bộ NPL của khách hàng (ô thực đếm để trống)", () =>
                     {
                         _lines.Clear();
-                        _lines.AddRange(X.Q.Materials(_cust, true).Where(m => m.CustomerId == _cust).Select(m => new LineState { Mat = m.Code, Qty = Ui.N(X.Stock.OnHand(m.Code)) }));
+                        _lines.AddRange(X.Q.Materials(_cust, true).Where(m => m.CustomerId == _cust).Select(m => new LineState { Mat = m.Code, Qty = "" }));
                         Reload();
+                    }),
+                    Ui.BtnAsync("Nhập số đếm từ Excel…", async () =>
+                    {
+                        var path = await Ui.OpenPath("Chọn file phiếu kiểm kê đã ghi số đếm", "xlsx", "Bảng tính Excel");
+                        if (path is null) return;
+                        List<(string Material, decimal Counted)> xs;
+                        await using (var fs = ExcelFile.OpenRead(path)) xs = StockCountService.ReadCountSheet(fs);
+                        foreach (var (m, q) in xs)
+                        {
+                            var l = _lines.FirstOrDefault(x => x.Mat == m);
+                            if (l is null) _lines.Add(new LineState { Mat = m, Qty = Ui.N(q) }); else l.Qty = Ui.N(q);
+                        }
+                        Reload(); App.Main.Status($"Đã nhập {xs.Count} dòng số đếm từ file. Dòng để trống = chưa đếm (không điều chỉnh).", "ok");
                     })),
                 editor.View,
                 Ui.Row(Ui.Label("Ngày kiểm kê"), DateBox(),
@@ -434,10 +472,12 @@ public sealed class CountScreen : Screen
                     Ui.Btn("Lưu phiếu kiểm kê (nháp)", () => Ui.Try(() =>
                     {
                         using var tx = Db.Begin(X.C);   // phiếu + ngày kiểm kê một giao dịch: ngày sai thì không để phiếu nháp mang ngày hôm nay
-                        var id = X.Count.Create(X.Q.NextNo("KK"), LinesEditor.Read(_lines, "thực đếm"), _reason, _cust);
+                        var blank = _lines.Count(l => l.Mat is not null && string.IsNullOrWhiteSpace(l.Qty));
+                        var id = X.Count.Create(X.Q.NextNo("KK"), LinesEditor.Read(_lines.Where(l => !string.IsNullOrWhiteSpace(l.Qty)), "thực đếm"), _reason, _cust);
                         X.Count.SetDate(id, _date);
                         tx.Commit();
                         _lines.Clear(); _reason = ""; _date = null; _sel = X.Q.Counts().First(c => c.Id == id); Reload();
+                        if (blank > 0) App.Main.Status($"Đã lưu phiếu kiểm kê nháp. {blank} dòng để trống = chưa đếm, không điều chỉnh. Kiểm tra rồi bấm Chốt kiểm kê.", "ok");
                     }, "Đã lưu phiếu kiểm kê nháp. Kiểm tra rồi bấm Chốt kiểm kê."), primary: true))),
             Ui.Card("Danh sách phiếu kiểm kê",
                 Ui.List(counts, new (string, Func<CountRow, string>, bool)[]
@@ -520,8 +560,10 @@ public sealed class CheckScreen : Screen
             d.OrderComplete && incL.Count > 0 ? Ui.Banner($"CHƯA ĐỦ DỮ LIỆU cho {incL.Count} mã NPL (thiếu định mức ở size có trong đơn – nhu cầu chỉ tạm tính): " +
                 string.Join("; ", d.Issues.Where(i => i.Material is not null).Select(i => i.Message).Distinct()), "warn") : null,
             r.Status == FulfillStatus.Enough && cross.Count == 0 ? Ui.Banner("ĐỦ NPL – tồn khả dụng đáp ứng toàn bộ nhu cầu.", "ok") : null,
+            d.Gaps.Count == 0 || Edition.IsLite ? null : Ui.Banner(OrderService.GapText(d.Gaps), "warn"),   // UX-02: NPL theo size thiếu định mức ở size của đơn
             cross.Count == 0 ? null : Ui.Banner((r.Status == FulfillStatus.Enough ? "ĐỦ cho đơn này nhưng " : "") + "THIẾU KHI TÍNH CHUNG các đơn đang mở: " +
-                string.Join(" · ", cross.Select(x => $"{x.Material} thiếu {Ui.N(x.Short)} {x.Unit} (cùng cần với {string.Join(", ", x.OtherOrders)})")) +
+                string.Join(" · ", cross.Select(x => $"{x.Material} thiếu {Ui.N(x.Short)} {x.Unit} (cùng cần với {string.Join(", ", x.OtherOrders)}" +
+                    (x.ShortByDue is decimal sd ? (sd == 0 ? "; ưu tiên theo hạn giao: đơn này ĐỦ" : $"; ưu tiên theo hạn giao: đơn này THIẾU {Ui.N(sd)}") : "") + ")")) +
                 " – báo khách giao bù trước khi cấp, kẻo đơn cấp sau bị thiếu.", "warn"));
         var maxLine = max.Complete
             ? Ui.Banner(max.Stages is { Count: > 0 }
@@ -534,7 +576,7 @@ public sealed class CheckScreen : Screen
         var resQty = Ui.Input(100, "Số lượng", _resQty); resQty.TextChanged += (_, _) => _resQty = resQty.Text ?? "";
         return Ui.Col(
             Ui.Row(Ui.Label("Đơn hàng"), orderCb, only,
-                Ui.Btn("Tạo phiếu xuất", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(o)))),
+                Ui.Btn("Lập phiếu cấp cho đơn", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(o)))),
             banner, maxLine,
             Ui.Row(Ui.Btn("Xem số bộ tối đa theo từng size", () => App.Main.Open("Số bộ tối đa sản xuất được", new ReportScreen("max") { OrderId = o }))),
             Ui.Table(table, row => { var m = row?[0] as string; if (m is not null && m != _mat) { _mat = m; Reload(); } }),

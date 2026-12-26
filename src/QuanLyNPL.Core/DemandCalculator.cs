@@ -90,14 +90,19 @@ public static class DemandCalculator
                     .Select(g => g.GroupBy(l => l.SizeCode).ToDictionary(x => x.Key, x => x.ToList())).ToList();
             return idx;
         }
-        List<BomLine> Pick(List<Dictionary<string, List<BomLine>>> idx, string size)
+        var gaps = new HashSet<SizeGap>();
+        List<BomLine> Pick(List<Dictionary<string, List<BomLine>>> idx, string size, List<string>? missed = null)
         {
             var p = size.Split('/');
             var keys = p.Length == 2 ? new[] { size, BomScope.Voc(p[0]), BomScope.Cao(p[1]), BomScope.Base } : new[] { size, BomScope.Base };
             var chosen = new List<BomLine>();
             foreach (var g in idx)
+            {
+                var found = false;
                 foreach (var k in keys)
-                    if (g.TryGetValue(k, out var hit)) { chosen.AddRange(hit); break; }   // không dòng nào áp dụng = không dùng ở size này
+                    if (g.TryGetValue(k, out var hit)) { chosen.AddRange(hit); found = true; break; }   // không dòng nào áp dụng = không dùng ở size này
+                if (!found) missed?.Add(g.Values.First()[0].MaterialCode);   // NPL theo size không có dòng cho size này (UX-02)
+            }
             return chosen;
         }
         bool Add(Bom bom, string variant, string size, decimal qty, IEnumerable<BomLine> chosen)
@@ -120,8 +125,9 @@ public static class DemandCalculator
             var idx = Index(bom.Id, null, () => linesByBom.GetValueOrDefault(bom.Id) ?? new());
             foreach (var ol in lines.Where(l => l.Sets > 0))
             {
-                var picked = Pick(idx, ol.DefaultSize);
-                if (Add(bom, SetScope, ol.DefaultSize, ol.Sets, picked)) setCovered.Add(ol.DefaultSize);
+                var missed = new List<string>();
+                var picked = Pick(idx, ol.DefaultSize, missed);
+                if (Add(bom, SetScope, ol.DefaultSize, ol.Sets, picked)) { setCovered.Add(ol.DefaultSize); foreach (var m in missed) gaps.Add(new(bom.Label, m, ol.DefaultSize)); }
                 else issues.Add(new(IssueKind.MissingBom, $"BOM {bom.Label} chưa có định mức cho size {ol.DefaultSize}"));
             }
         }
@@ -139,7 +145,9 @@ public static class DemandCalculator
             foreach (var bom in bomList.Where(b => !b.PerSet && (b.ScopeVariant is null || b.ScopeVariant == r.Variant)))
             {
                 var idx = Index(bom.Id, r.Variant, () => (linesByBom.GetValueOrDefault(bom.Id) ?? new()).Where(l => l.VariantCode is null || l.VariantCode == r.Variant));
-                var added = Add(bom, r.Variant, r.VariantSize, r.Qty, Pick(idx, r.VariantSize));
+                var missed = new List<string>();
+                var added = Add(bom, r.Variant, r.VariantSize, r.Qty, Pick(idx, r.VariantSize, missed));
+                if (added) foreach (var m in missed) gaps.Add(new(bom.Label, m, r.VariantSize));
                 any |= added;
                 if (!added && bom.ScopeVariant is not null)
                     issues.Add(new(IssueKind.MissingBom, $"BOM {bom.Label} chưa có định mức cho size {r.VariantSize}"));
@@ -150,6 +158,6 @@ public static class DemandCalculator
 
         var totals = sources.GroupBy(s => s.MaterialCode)
             .ToDictionary(g => g.Key, g => Round(g.Sum(s => s.Qty)));
-        return new DemandResult(rows, sources, totals, issues);
+        return new DemandResult(rows, sources, totals, issues) { Gaps = gaps.OrderBy(g => g.Size, StringComparer.Ordinal).ThenBy(g => g.Material, StringComparer.Ordinal).ToList() };
     }
 }

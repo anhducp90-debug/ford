@@ -116,7 +116,7 @@ public static class SizeMatrix
     /// Trả về control hiển thị và hàm cập nhật (gắn vào tham số changed của Build).
     /// </summary>
     public static (ContentControl view, Action update) BomWarning(Dictionary<string, string> values, IReadOnlyDictionary<string, List<string>> missing,
-        IReadOnlyList<string>? global = null, string action = "Bỏ số lượng size này, hoặc khai báo BOM cho size đó.")
+        IReadOnlyList<string>? global = null, string action = "Bỏ số lượng size này, hoặc khai báo BOM cho size đó.", IReadOnlyDictionary<string, List<string>>? gaps = null)
     {
         var host = new ContentControl();
         void Update()
@@ -132,7 +132,12 @@ public static class SizeMatrix
                 msgs.AddRange(hit.SelectMany(h => h.Value).Distinct().Take(8).Select(m => "  • " + m));
                 if (hit.SelectMany(h => h.Value).Distinct().Count() > 8) msgs.Add("  …");
             }
-            host.Content = msgs.Count == 0 ? null : Ui.Banner(string.Join("\n", msgs), "bad");
+            // UX-02 (mục 77): NPL khai theo size chưa có định mức ở size đang đặt → tính 0, cảnh báo vàng (không chặn)
+            var gapHit = (gaps ?? new Dictionary<string, List<string>>()).Where(kv => Has(kv.Key)).ToList();
+            var gapText = gapHit.Count == 0 ? null : string.Join(" · ", gapHit.Select(g => $"size {g.Key}: {string.Join(", ", g.Value)}")) +
+                " chưa có định mức trong BOM – tính 0 ở size đó. Size đó không dùng NPL này thì ghi 0 trong BOM; có dùng thì khai định mức trước khi cấp.";
+            host.Content = msgs.Count == 0 && gapText is null ? null
+                : Ui.Col(msgs.Count == 0 ? null : Ui.Banner(string.Join("\n", msgs), "bad"), gapText is null ? null : Ui.Banner(gapText, "warn"));
         }
         Update();
         return (host, Update);

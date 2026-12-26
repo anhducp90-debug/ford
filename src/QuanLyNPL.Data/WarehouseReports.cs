@@ -2,7 +2,14 @@ namespace QuanLyNPL.Data;
 
 /// <summary>Báo cáo vận hành kho: nhập kho, xuất kho, tồn theo nhóm, sắp hết, vượt tối đa, chậm luân chuyển, nhà cung cấp.</summary>
 /// <summary>Mã NPL thiếu khi tính chung các đơn đang mở (UX-01): số thiếu, các đơn mở khác cùng cần.</summary>
-public sealed record CrossShort(string Material, string Unit, decimal Short, IReadOnlyList<string> OtherOrders);
+public sealed record CrossShort(string Material, string Unit, decimal Short, IReadOnlyList<string> OtherOrders)
+{
+    /// <summary>
+    /// UX-01 đầy đủ (mục 78): nếu ưu tiên đơn có hạn giao sớm hơn (cùng hạn: lập trước), đơn đang xem còn thiếu bao nhiêu mã này
+    /// (0 = đơn này được ưu tiên đủ, phần thiếu rơi vào đơn hạn muộn hơn). Null khi gọi không theo một đơn.
+    /// </summary>
+    public decimal? ShortByDue { get; init; }
+}
 
 public sealed partial class ReportService
 {
@@ -38,7 +45,8 @@ public sealed partial class ReportService
     {
         var per = new Dictionary<string, Dictionary<string, decimal>>(StringComparer.Ordinal); var unknown = new HashSet<string>(StringComparer.Ordinal);
         using var scope = stock.ReadScope();
-        foreach (var (o, no) in Db.Query(c, "SELECT id,order_no FROM \"order\" WHERE status='OPEN' ORDER BY id", r => (r.GetInt64(0), r.GetString(1))))
+        // thứ tự ưu tiên: hạn giao sớm trước (chưa có hạn xếp cuối), cùng hạn thì đơn lập trước
+        foreach (var (o, no) in Db.Query(c, "SELECT id,order_no FROM \"order\" WHERE status='OPEN' ORDER BY due_date IS NULL, due_date, id", r => (r.GetInt64(0), r.GetString(1))))
         {
             var demand = orders.CalculateDemand(o);
             if (!demand.OrderComplete) { foreach (var m in orders.LoadSnapshot(o).Boms.SelectMany(b => b.Lines.Select(l => l.Material))) unknown.Add(m); continue; }
@@ -50,6 +58,19 @@ public sealed partial class ReportService
             }
         }
         return (per, unknown);
+    }
+
+    /// <summary>
+    /// UX-11 (mục 77): theo mã NPL – các đơn mở còn phải cấp (Need) và thừa (+) / thiếu (−) so với đơn mở NGAY BÂY GIỜ (Balance, như cột của Tồn hiện tại;
+    /// null = chưa đủ dữ liệu BOM). Phiếu nhập cộng số đang nhập vào Balance để thấy "sau phiếu này".
+    /// </summary>
+    public Dictionary<string, (decimal Need, decimal? Balance)> OpenNeedBalance()
+    {
+        var (need, unknown) = OpenOrderNeed();
+        var onHand = OnHandAll();
+        var otherOut = SumBy($"SELECT m.code,{StockService.HeldQty} FROM stock_doc_line l JOIN stock_doc d ON d.id=l.doc_id JOIN material m ON m.id=l.material_id WHERE d.type='OUT' AND d.status='DRAFT' AND d.order_id IS NULL");
+        return need.Keys.Union(onHand.Keys).Distinct().ToDictionary(k => k,
+            k => (need.GetValueOrDefault(k), unknown.Contains(k) ? (decimal?)null : onHand.GetValueOrDefault(k) - otherOut.GetValueOrDefault(k) - need.GetValueOrDefault(k)), StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -73,7 +94,18 @@ public sealed partial class ReportService
             if (bal >= 0) continue;
             var others = per.Where(kv => kv.Key != myNo && kv.Value.GetValueOrDefault(m) > 0).Select(kv => kv.Key).ToList();
             if (myNo is not null && others.Count == 0) continue;   // chỉ đơn này cần: đã báo ở dòng thiếu của chính đơn
-            res.Add(new CrossShort(m, units.GetValueOrDefault(m, ""), -bal, others));
+            decimal? byDue = null;
+            if (myNo is not null)
+            {   // phân bổ tồn theo hạn giao: các đơn đứng trước (per giữ thứ tự ưu tiên) lấy trước
+                var free = onHand.GetValueOrDefault(m) - otherOut.GetValueOrDefault(m);
+                foreach (var (no, need) in per)
+                {
+                    var n = need.GetValueOrDefault(m);
+                    if (no == myNo) { byDue = Math.Max(0m, n - Math.Max(0m, free)); break; }
+                    free -= n;
+                }
+            }
+            res.Add(new CrossShort(m, units.GetValueOrDefault(m, ""), -bal, others) { ShortByDue = byDue });
         }
         return res;
     }

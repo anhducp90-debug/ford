@@ -248,6 +248,26 @@ public sealed class OrderService(SqliteConnection c)
         return res;
     }
 
+    /// <summary>
+    /// UX-02 (mục 77): size → NPL khai theo size chưa có định mức ở size đó (tính 0) – vd. thun lưng / mác size khai S…2XL, đơn thêm XS.
+    /// Không phải lỗi (mục 17), chỉ cảnh báo vàng ở Lập đơn, Điều chỉnh đơn, Kiểm tra đáp ứng, Cấp phát.
+    /// </summary>
+    public static Dictionary<string, List<string>> GapsBySize(OrderSnapshot snap, IEnumerable<string> sizes)
+    {
+        var res = new Dictionary<string, List<string>>();
+        foreach (var s in sizes.Distinct())
+        {
+            var g = Calculate(snap, new[] { new OrderLine(s, 1m) }).Gaps.Select(x => x.Material).Distinct().ToList();
+            if (g.Count > 0) res[s] = g;
+        }
+        return res;
+    }
+
+    /// <summary>Câu cảnh báo size thiếu định mức NPL theo size của một đơn (rỗng = không có).</summary>
+    public static string GapText(IReadOnlyList<SizeGap> gaps) =>
+        gaps.Count == 0 ? "" : string.Join(" · ", gaps.GroupBy(g => g.Size).Select(g => $"size {g.Key}: {string.Join(", ", g.Select(x => x.Material).Distinct())}")) +
+            " chưa có định mức trong BOM – tính 0 ở size đó. Nếu size đó không dùng NPL này thì ghi 0 trong BOM để hết cảnh báo; nếu có dùng thì khai định mức trước khi cấp.";
+
     /// <summary>Bỏ thông báo chung "Chưa có định mức cho chủng loại …" khi đã có thông báo cụ thể theo BOM.</summary>
     public static List<string> Trim(List<string> msgs) =>
         msgs.Count > 1 && msgs.Any(m => !m.StartsWith(DemandCalculator.VariantGapPrefix, StringComparison.Ordinal)) ? msgs.Where(m => !m.StartsWith(DemandCalculator.VariantGapPrefix, StringComparison.Ordinal)).ToList() : msgs;

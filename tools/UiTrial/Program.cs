@@ -313,7 +313,7 @@ Ok(fgPr is not null && fgPr.Shipped == 10, $"tiến độ đóng gói: nhập {U
 // ---------------- 12. Kiểm kê ----------------
 Step("12. Kiểm kê cuối tháng (chỉ hụt 1 cuộn)");
 Go("Kiểm kê & điều chỉnh tồn");
-Click("Nạp toàn bộ NPL của khách hàng (thực đếm = tồn sổ)");
+Click("Nạp toàn bộ NPL của khách hàng (ô thực đếm để trống)");   // mục 77 UX-24: chỉ dòng đã đếm mới điều chỉnh
 var chiIdx = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList().FindIndex(cb => (cb.SelectedItem?.ToString() ?? "").StartsWith("AP-CHI"));
 var cnt = All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ToList();
 TypeBox(cnt[chiIdx], Ui.N(x.Stock.OnHand("AP-CHI") - 1));
@@ -324,7 +324,7 @@ Click("Lưu phiếu kiểm kê (nháp)");
 Ok(x.Q.Counts().Count == 0, "kiểm kê: ngày sai → báo lỗi, không tạo phiếu kiểm kê nháp dở");
 All<CalendarDatePicker>().First().SelectedDate = DateTime.Today; Pump();
 Click("Lưu phiếu kiểm kê (nháp)"); Click("Chốt kiểm kê");
-Ok(x.Q.Counts().Single().Status == "CONFIRMED", "chốt kiểm kê, tạo điều chỉnh giảm chỉ");
+Ok(x.Q.Counts().Single().Status == "CONFIRMED" && x.Q.CountLines(x.Q.Counts().Single().Id).Count == 1, "chốt kiểm kê, tạo điều chỉnh giảm chỉ (dòng để trống = chưa đếm, không vào phiếu)");
 Shot("kiem_ke");
 
 // ---------------- 13. Quyết toán, đóng đơn ----------------

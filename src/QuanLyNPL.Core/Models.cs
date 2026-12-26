@@ -56,6 +56,9 @@ public enum IssueKind { MissingSizeMap, MissingBom, InvalidData }
 /// <summary>Cảnh báo dữ liệu. Material khác null: chỉ dòng NPL đó chưa đủ dữ liệu (thiếu định mức ở size cần tính); null: cả đơn.</summary>
 public sealed record Issue(IssueKind Kind, string Message, string? Material = null);
 
+/// <summary>NPL theo size chưa có định mức cho một size của đơn (BOM, NPL, size).</summary>
+public sealed record SizeGap(string Bom, string Material, string Size);
+
 public sealed record DemandResult(
     IReadOnlyList<BreakdownRow> Breakdown,
     IReadOnlyList<DemandSource> Sources,
@@ -63,6 +66,11 @@ public sealed record DemandResult(
     IReadOnlyList<Issue> Issues)
 {
     public bool IsComplete => Issues.Count == 0;
+    /// <summary>
+    /// UX-02 (mục 77): NPL khai theo size cụ thể (không có dòng * cho mọi size) mà KHÔNG có dòng cho một size của đơn → tính 0 ở size đó.
+    /// Không chặn (mục 17: ô trống = không dùng), chỉ để cảnh báo – ghi 0 trong BOM nếu size đó thật sự không dùng NPL này.
+    /// </summary>
+    public IReadOnlyList<SizeGap> Gaps { get; init; } = Array.Empty<SizeGap>();
     /// <summary>Không có cảnh báo cấp đơn (thiếu BOM cả chủng loại, dữ liệu sai…); các NPL thiếu định mức theo size được báo riêng.</summary>
     public bool OrderComplete => Issues.All(i => i.Material is not null);
     /// <summary>Các NPL chưa đủ định mức cho size cần tính.</summary>
