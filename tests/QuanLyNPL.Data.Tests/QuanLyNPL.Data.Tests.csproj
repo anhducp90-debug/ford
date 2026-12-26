@@ -24,4 +24,7 @@
     <ProjectReference Include="..\..\src\QuanLyNPL.Data\QuanLyNPL.Data.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../../tests/shared/IssueBySets.cs" Link="IssueBySets.cs" />
+  </ItemGroup>
 </Project>

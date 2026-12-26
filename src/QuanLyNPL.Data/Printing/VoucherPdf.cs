@@ -27,7 +27,7 @@ public static class VoucherPdf
         d.Type == "OUT" && d.Scope is not null && d.RefDocId is null ? IssueService.DocCells(c, d.Id)
         : IsRecall(d) ? IssueService.DocCells(c, d.Id).Select(x => x with { Qty = -x.Qty }).ToList() : new List<IssueCell>();
 
-    static string N(decimal d) => d.ToString("#,##0.####", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = "." });
+    static string N(decimal d) => AuditLog.N(d);
 
     public static void Generate(SqliteConnection c, long docId, Stream output)
     {

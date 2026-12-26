@@ -54,7 +54,7 @@ public static class FgVoucherPdf
         ["nopacks"] = ("Chưa có thùng / kiện đã đóng.", "Нет упакованных мест."),
     };
 
-    static string N(decimal d) => d.ToString("#,##0.####", new System.Globalization.NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = "." });
+    static string N(decimal d) => AuditLog.N(d);
 
     /// <summary>
     /// Packing list của đơn (mọi thùng / kiện đã đóng, kể cả đã xuất) hoặc của một phiếu xuất (<paramref name="docId"/>):

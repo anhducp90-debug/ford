@@ -23,8 +23,8 @@ public class UxRound1Tests
         Assert.DoesNotContain("cấp bù", scope);
         Assert.DoesNotContain("cấp bù", IssueService.Describe(f.C, ao));
         f.Iss.SetActual(ao, "CHI", 6m); f.Stock.Confirm(ao);                                  // tổ thiếu 4
-        var bu = f.Iss.CreateIssueDraft(o, f.Place("MAY1"), new[] { SX }, new[] { "AO" }, new List<OrderLine>(), "PX2");
-        Assert.Contains("chỉ cấp bù phần thiếu", IssueService.ScopeAndSets(f.C, bu).Scope);
+        Db.Exec(f.C, "DELETE FROM issue_qty WHERE doc_id=$d", null, ("$d", ao));               // phiếu "cấp bù" lập ở bản cũ (không có số lượng): vẫn in đúng tên
+        Assert.Contains("chỉ cấp bù phần thiếu", IssueService.ScopeAndSets(f.C, ao).Scope);
     }
 
     /// <summary>UX-01: hai đơn, mỗi đơn tự đủ nhưng cộng lại thiếu – báo "thiếu khi tính chung các đơn đang mở" ở đơn và ở Việc cần làm.</summary>

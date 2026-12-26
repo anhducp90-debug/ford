@@ -64,7 +64,7 @@ public static class PdfForm
     public static void SizeTable(ColumnDescriptor col, string title, IReadOnlyList<(string Size, decimal Qty)> items, string totalLabel, string? note = null, int perRow = 12)
     {
         if (items.Count == 0) return;
-        static string N(decimal d) => d.ToString("#,##0.####", new System.Globalization.CultureInfo("vi-VN"));
+        static string N(decimal d) => AuditLog.N(d);
         var total = N(items.Sum(x => x.Qty));
         var oneRow = items.Count <= perRow;
         col.Item().PaddingTop(8).Border(0.6f).BorderColor(Colors.Grey.Darken1).Padding(6).Column(box =>
@@ -98,7 +98,7 @@ public static class PdfForm
         Func<string, string, decimal?> value, (string Label, Func<string, decimal?> Value)? setRow = null, int perRow = 10)
     {
         if (sizes.Count == 0 || (rows.Count == 0 && setRow is null)) return;
-        static string N(decimal d) => d.ToString("#,##0.####", new System.Globalization.CultureInfo("vi-VN"));
+        static string N(decimal d) => AuditLog.N(d);
         decimal Sum(IEnumerable<decimal?> xs) => xs.Where(x => x is not null).Sum(x => x!.Value);
         var grand = Sum(rows.SelectMany(r => sizes.Select(z => value(r.Code, z))));
         col.Item().PaddingTop(8).Border(0.6f).BorderColor(Colors.Grey.Darken1).Padding(6).Column(box =>

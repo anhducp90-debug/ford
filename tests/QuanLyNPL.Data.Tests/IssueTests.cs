@@ -50,9 +50,9 @@ public class IssueTests
         var d1 = f.IssueDraft(o, "X1");
         iss.SetActual(d1, "VAI", 15m); f.Stock.Confirm(d1);
         Assert.Equal(-5m, f.Closing(o, "VAI"));
-        var d2 = f.IssueDraft(o, "X2");                      // đơn không đổi → chỉ cần bù 5
-        Assert.Equal(5m, Sug(f, d2));
-        iss.SetActual(d2, "VAI", 5m); f.Stock.Confirm(d2);
+        Assert.Throws<BusinessException>(() => iss.CreateIssueDraftCells(o, f.Place("TO1"), new[] { IssueScopes.ToCat }, Array.Empty<IssueCell>(), null, "X2"));   // không lập phiếu cấp trống
+        var d2 = iss.SupplementShortage(o, f.Place("TO1"), "XB1");   // đơn đã cấp đủ số lượng → bù đúng phần thiếu 5
+        Assert.Equal(5m, new Queries(f.C).DocLines(d2).Single().Qty);
         Assert.Equal(0m, f.Closing(o, "VAI"));
         Assert.Equal(80m, f.Stock.OnHand("VAI"));
     }
@@ -77,7 +77,7 @@ public class IssueTests
     {
         var (f, iss, o) = Setup();
         var d1 = f.IssueDraft(o, "X1"); iss.SetActual(d1, "VAI", 15m); f.Stock.Confirm(d1);   // -5
-        var d2 = f.IssueDraft(o, "X2"); iss.SetActual(d2, "VAI", 5m); f.Stock.Confirm(d2);    // 0
+        iss.SupplementShortage(o, f.Place("TO1"), "XB1");    // 0
         Assert.Equal(0m, f.Closing(o, "VAI"));   // SUM(closing) sẽ ra -5
     }
 

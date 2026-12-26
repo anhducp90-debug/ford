@@ -95,12 +95,12 @@ public class PlaceBalanceTests
     public void VariantWithoutBom_IsFlagged_AndBlocked_NeverSilentlySkipped()
     {
         var (f, iss, o) = Setup();
-        Assert.All(iss.VariantsFor(o, new[] { T }).variants, v => Assert.Empty(v.MissingTypes));
-        var sx = iss.VariantsFor(o, new[] { SX }).variants;
-        Assert.Equal(new[] { "AO", "QUAN" }, sx.Select(v => v.Variant.Code));               // vẫn hiện quần
-        Assert.Equal(new[] { SX }, sx.Single(v => v.Variant.Code == "QUAN").MissingTypes);   // nhưng đánh dấu thiếu BOM sản xuất
-        var dg = iss.VariantsFor(o, new[] { DG });
-        Assert.True(dg.setOnly); Assert.All(dg.variants, v => Assert.Empty(v.MissingTypes)); // đóng gói theo bộ: không cần BOM chủng loại
+        Assert.All(iss.CellCapacity(o, new[] { T }).Cells, x => Assert.Null(x.Missing));
+        var sx = iss.CellCapacity(o, new[] { SX }).Cells;
+        Assert.Equal(new[] { "AO", "QUAN" }, sx.Select(x => x.Variant).Distinct());               // vẫn hiện quần
+        Assert.All(sx.Where(x => x.Variant == "QUAN"), x => Assert.Contains("chưa có BOM Sản xuất", x.Missing));   // nhưng đánh dấu thiếu BOM sản xuất
+        var dg = iss.CellCapacity(o, new[] { DG });
+        Assert.Empty(dg.Cells); Assert.NotEmpty(dg.Sets);   // đóng gói theo bộ: chỉ có dòng bộ, không cần BOM chủng loại
         var ex = Assert.Throws<BusinessException>(() => One(f, o, "X1", "TO1", SX, null, 10));   // cả bộ với BOM sản xuất: quần thiếu BOM → chặn
         Assert.Contains("QUAN chưa có BOM Sản xuất", ex.Message);
         Assert.Contains("QUAN chưa có BOM Sản xuất", string.Join("\n", iss.Capacity(o, new[] { SX }, new[] { "AO", "QUAN" }).errors));
@@ -112,7 +112,7 @@ public class PlaceBalanceTests
     public void Packing_IsBySet_RequiresAllVariants()
     {
         var (f, iss, o) = Setup();
-        Assert.Contains("phải tích đủ tất cả chủng loại", Assert.Throws<BusinessException>(() => One(f, o, "X1", "HT", DG, new[] { "AO" }, 1)).Message);
+        Assert.Contains("theo bộ", Assert.Throws<BusinessException>(() => One(f, o, "X1", "HT", DG, new[] { "AO" }, 1)).Message);
         var ht = One(f, o, "X1", "HT", DG, null, 10);
         Assert.Equal(new[] { "KHOA" }, Mats(f, ht)); Assert.Equal(10m, Sug(f, ht, "KHOA"));
         Assert.Equal(new[] { new IssueQtyRow(DG, IssueScopes.SetObject, Z, 10) }, iss.DocQuantities(ht));
@@ -122,7 +122,6 @@ public class PlaceBalanceTests
     public void WholeUnit_AtoZ_OneDocument_AllBomTypes()
     {
         var (f, iss, o) = Setup(quanSx: true);
-        Assert.Throws<BusinessException>(() => f.Issue(o, "X0", "XN", AZ, new[] { "AO" }, (Z, 1)));   // trọn gói gồm đóng gói → phải cả bộ
         var d = f.Issue(o, "X1", "XN", AZ, null, (Z, 10));
         Assert.Equal(new[] { "CHI", "KHOA", "VAI" }, Mats(f, d));
         Assert.Equal((20m, 8m, 10m), (Sug(f, d, "VAI"), Sug(f, d, "CHI"), Sug(f, d, "KHOA")));

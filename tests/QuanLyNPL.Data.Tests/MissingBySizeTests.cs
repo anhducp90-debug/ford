@@ -69,7 +69,7 @@ public class MissingBySizeTests
     {
         var (f, o) = Setup(("110/56", 10));
         var ex = Assert.Throws<BusinessException>(() => f.Issue(o, "X1", "TO1", new[] { IssueScopes.DongGoi }, null, ("110/56", 10m)));
-        Assert.Contains("Sản xuất", ex.Message);
+        Assert.Contains("không có BOM Đóng gói", ex.Message);
     }
 
     [Fact]

@@ -40,10 +40,11 @@ public class DraftIssuePrintTests
         var lines = new Queries(f.C).DocLines(sx);
         Assert.Equal(new[] { "CHI", "KHOA" }, lines.Select(l => l.Material).OrderBy(x => x, StringComparer.Ordinal));
         Assert.All(lines, l => Assert.False(l.Entered));                               // thực cấp để trống
-        // cấp bù cùng loại BOM vẫn có dòng VAI đang thiếu
+        // phiếu cùng loại BOM: đề xuất cộng thêm phần VAI đang thiếu
         f.Stock.DeleteDraft(sx, "kiểm thử");
-        var bu = f.Iss.CreateIssueDraft(o, to, new[] { TC }, new[] { "AO", "QUAN" }, new List<OrderLine>(), "PX3");   // để trống số lượng: chỉ cấp bù
-        Assert.Contains(new Queries(f.C).DocLines(bu), l => l.Material == "VAI" && l.Suggested == 5m);
+        var more = f.Iss.CreateIssueDraftCells(o, to, new[] { TC }, new[] { new IssueCell("AO", "110/56", 1) }, null, "PX3", "cấp thêm");
+        var v = new Queries(f.C).DocLines(more).Single(l => l.Material == "VAI");
+        Assert.Equal(5m + f.Iss.CarryInfo(more)["VAI"].demand, v.Suggested);
     }
 
     /// <summary>Phiếu in: trang Phiếu Cắt NPL chỉ có NPL có cắt dài; NPL không cắt sang trang riêng Phiếu cấp NPL theo định mức.</summary>

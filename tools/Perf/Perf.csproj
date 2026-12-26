@@ -11,4 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\QuanLyNPL.App\QuanLyNPL.App.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../tests/shared/IssueBySets.cs" Link="IssueBySets.cs" />
+  </ItemGroup>
 </Project>

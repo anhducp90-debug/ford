@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><NoWarn>CS8600;CS8602;CS8604</NoWarn></PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/QuanLyNPL.App/QuanLyNPL.App.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../tests/shared/IssueBySets.cs" Link="IssueBySets.cs" />
+  </ItemGroup>
 </Project>
