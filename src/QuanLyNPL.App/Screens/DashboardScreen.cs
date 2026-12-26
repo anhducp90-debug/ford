@@ -304,10 +304,10 @@ public sealed class DashboardScreen : Screen
             {
                 var lines = X.Issue.Settlement(x.OrderId).Where(s => s.PlaceId == x.PlaceId && (isShort ? s.Due < 0 : s.Due > 0)).ToList();
                 // Đã nhận gồm cả cấp thêm ngoài định mức (hỏng, mất – đã dùng, không tính vào dư / thiếu): hiện cột đó để Đã nhận − Cấp thêm − Định mức = Dư
-                var loss = lines.Any(s => s.Loss != 0);
+                var loss = lines.Any(s => s.Loss + s.WrittenOff != 0);
                 var body = loss
-                    ? Plain(new[] { "Mã NPL", "Tên", "ĐVT", "Định mức × đã cấp", "Đã nhận", "Cấp thêm ngoài ĐM", isShort ? "Thiếu" : "Dư" },
-                        lines.Select(s => new[] { s.Material, s.MaterialName, s.Unit, Ui.N(s.Demand), Ui.N(s.Issued + s.Loss - s.Returned), Ui.N(s.Loss), Ui.N(Math.Abs(s.Due)) }),
+                    ? Plain(new[] { "Mã NPL", "Tên", "ĐVT", "Định mức × đã cấp", "Đã nhận", lines.Any(s => s.WrittenOff != 0) ? "Cấp thêm + hao hụt duyệt" : "Cấp thêm ngoài ĐM", isShort ? "Thiếu" : "Dư" },
+                        lines.Select(s => new[] { s.Material, s.MaterialName, s.Unit, Ui.N(s.Demand), Ui.N(s.Issued + s.Loss - s.Returned), Ui.N(s.Loss + s.WrittenOff), Ui.N(Math.Abs(s.Due)) }),
                         new HashSet<int> { 3, 4, 5, 6 }, 6, isShort ? Ui.Bad : Ui.Warn)
                     : Plain(new[] { "Mã NPL", "Tên", "ĐVT", "Định mức × đã cấp", "Đã nhận", isShort ? "Thiếu" : "Dư" },
                         lines.Select(s => new[] { s.Material, s.MaterialName, s.Unit, Ui.N(s.Demand), Ui.N(s.Issued + s.Loss - s.Returned), Ui.N(Math.Abs(s.Due)) }),

@@ -63,27 +63,6 @@ public class UxRound2Tests
         Assert.Equal((60m, (decimal?)-40m), nb["VAI"]);                                        // còn thiếu 40 → nhập 40 là đủ
     }
 
-    /// <summary>UX-16: cấp tròn – phần thực cấp vượt đề xuất được chọn là hao hụt cho phép: tổ không bị nhắc trả, quyết toán ghi hao hụt.</summary>
-    [Fact]
-    public void Ux16_RoundingExcess_AsAllowedLoss()
-    {
-        using var f = new Fixture(); var d0 = new DateTime(2026, 1, 1);
-        foreach (var v in new[] { f.VAo, f.VQuan }) f.Bom.AddVersion(f.Bom.CreateBom(v, BomType.ToCat), d0, new[] { new BomLineInput("VAI", "*", 1.35m) });
-        var o = f.Orders.CreateOrder(f.Prod, "DH1", d0, new[] { new OrderLine("110/56", 20) });   // 54 m
-        f.Stock.Confirm(f.Stock.CreateDraft("IN", "NK1", new[] { ("VAI", 200m) }));
-        var a = f.Iss.CreateIssueDraftCells(o, f.Place("TO1"), new[] { IssueScopes.ToCat }, new[] { new IssueCell("AO", "110/56", 20), new IssueCell("QUAN", "110/56", 20) }, null, "PX1");
-        f.Iss.SetActual(a, "VAI", 55m);                                                         // cấp tròn 55 m
-        f.Stock.Confirm(a, roundingAsLoss: true);
-        Assert.Equal(0m, f.Closing(o, "VAI"));
-        var s = f.Iss.Settlement(o).Single(x => x.Material == "VAI");
-        Assert.Equal((0m, 1m), (s.Due, s.Loss));
-        // mặc định (không chọn): phần vượt là dư của tổ như cũ
-        var o2 = f.Orders.CreateOrder(f.Prod, "DH2", d0, new[] { new OrderLine("110/56", 20) });
-        var b = f.Iss.CreateIssueDraftCells(o2, f.Place("TO1"), new[] { IssueScopes.ToCat }, new[] { new IssueCell("AO", "110/56", 20), new IssueCell("QUAN", "110/56", 20) }, null, "PX2");
-        f.Iss.SetActual(b, "VAI", 55m); f.Stock.Confirm(b);
-        Assert.Equal(1m, f.Closing(o2, "VAI"));
-    }
-
     /// <summary>UX-20: chân chữ ký gọn theo loại phiếu (phiếu cấp / trả: Thủ kho · Bên nhận / Bên giao); tên người vận hành in dưới Thủ kho.</summary>
     [Fact]
     public void Ux20_CompactSignatures()

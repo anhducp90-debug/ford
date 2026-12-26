@@ -620,25 +620,6 @@ public static class Dialog
         return result;
     }
 
-    /// <summary>Hỏi chọn một trong các phương án (nút xếp dọc theo thứ tự). Trả chỉ số phương án, null nếu Hủy. Bộ kiểm thử tự trả lời: phương án đầu.</summary>
-    public static async Task<int?> Choose(string title, string message, params string[] options)
-    {
-        LastMessage = message;
-        if (AutoAnswer is bool auto) return auto ? 0 : null;
-        int? result = null;
-        var w = Make(title, message);
-        var panel = (StackPanel)w.Content!;
-        for (var i = 0; i < options.Length; i++)
-        {
-            var k = i;
-            var b = Ui.Btn(options[i], () => { result = k; w.Close(); }, primary: i == 0); b.HorizontalAlignment = HorizontalAlignment.Stretch;
-            panel.Children.Add(b);
-        }
-        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { Ui.Btn("Hủy", () => w.Close()) } });
-        await w.ShowDialog(App.Main);
-        return result;
-    }
-
     public static async Task Info(string title, string message)
     {
         LastMessage = message;

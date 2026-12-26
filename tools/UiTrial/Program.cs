@@ -580,10 +580,10 @@ Go("Tiến độ đóng gói"); Shot("t_tien_do_dong_goi");
 
 Step("T7. Quyết toán đơn thứ ba");
 Go("Quyết toán & đóng đơn"); Shot("t_quyet_toan");
-{   // quyết toán theo tổ: cột Kết luận, Định mức × TP đã nộp, Hao hụt thực tế phải thấy ngay ở 1366 px (không phải cuộn ngang)
+{   // quyết toán theo tổ: cột Kết luận, Định mức × SL đã làm, Hao hụt thực tế phải thấy ngay ở 1366 px (không phải cuộn ngang)
     var dg = All<DataGrid>().First(g => g.Columns.Count >= 10);
     var hdrs = All<DataGridColumnHeader>().Where(h => Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(h).Contains(dg)).ToList();
-    var hidden = new[] { "Kết luận", "Định mức × TP đã nộp", "Hao hụt thực tế", "Số dư" }.Where(n =>
+    var hidden = new[] { "Kết luận", "Định mức × SL đã làm", "Hao hụt thực tế", "Số dư" }.Where(n =>
         hdrs.FirstOrDefault(h => h.GetTexts().Contains(n)) is not { } h || h.TranslatePoint(new Point(h.Bounds.Width, 0), dg)!.Value.X > dg.Bounds.Width + 1).ToList();
     Ok(hidden.Count == 0, "quyết toán: cột kết quả hiện đủ trong màn 1366 px, không cuộn ngang" + (hidden.Count > 0 ? " – khuất: " + string.Join(", ", hidden) : ""));
     // banner còn dòng "Chưa cấp" thì không được là thông báo xanh "đã xong"
@@ -597,6 +597,47 @@ Ok(set3.Where(s => s.PlaceId == gcId).All(s => s.Due == 0), "quyết toán: xư�
 Go("Việc cần làm"); Shot("t_viec_can_lam");
 Go("Quyết toán & đóng đơn"); Click("Đóng đơn");
 Ok(x.Q.Orders(status: null).First(o => o.Id == o3.Id).Status == "CLOSED", "đóng đơn thứ ba (còn 8 bộ M + quần lẻ trong kho TP, chưa cấp NPL đóng gói: hỏi xác nhận / lý do + PIN)" + (x.Q.Orders(status: null).First(o => o.Id == o3.Id).Status == "CLOSED" ? "" : " – " + (Dialog.LastMessage ?? w.StatusText)));
+// ---------------- 16d. Quyết toán nhà cắt, báo cáo theo tổ, bảng NPL cho khách (mục 79) ----------------
+Step("16d. Nhà cắt nhận nguyên cây → trả về kho → duyệt hao hụt → đóng đơn; báo cáo theo tổ; bảng NPL cho khách hàng");
+{
+    var o79 = x.Orders.CreateOrder(x.Q.Products().First(p => p.Code == "AP-BL01").Id, "DH-79", DateTime.Today, new[] { new QuanLyNPL.Core.OrderLine("M", 20) });
+    var o79b = x.Orders.CreateOrder(x.Q.Products().First(p => p.Code == "AP-BL01").Id, "DH-79B", DateTime.Today, new[] { new QuanLyNPL.Core.OrderLine("M", 5) });
+    Go("Phiếu nhập"); Pick(All<ComboBox>().First(cb => cb.Classes.Contains("rc-order")), "DH-79 ");
+    Qty(("AP-VC", "100"), ("AP-VL", "20")); Shot("79_phieu_nhap_ghi_so_don"); Click("Xác nhận nhập");
+    Ok(x.Q.Docs("IN").First() is { OrderNo: "DH-79", Status: "CONFIRMED" }, "phiếu nhập ghi số đơn (không bắt buộc)");
+    Go("Phiếu nhập"); Ok(All<ComboBox>().First(cb => cb.Classes.Contains("rc-order")).SelectedItem?.ToString()?.StartsWith("(nhập chung") == true, "phiếu nhập mới: mặc định nhập chung");
+    w.Open("Cấp phát cho tổ", new IssueScreen(o79)); Pump();
+    Pick(Place("CAT"), "CAT"); Check("BOM Tổ cắt", true);
+    Ok(All<Button>().First(b => (b.Content as string) == "Lập phiếu nháp").Classes.Contains("primary") && !All<Button>().First(b => (b.Content as string) == "Cấp ngay").Classes.Contains("primary"), "cấp phát: nút chính là Lập phiếu nháp");
+    Shot("79_cap_phat_nut_chinh");
+    Click("Lập phiếu nháp");
+    var a79 = All<TextBox>().Where(t => t.Classes.Contains("issue-actual")).ToList(); TypeBox(a79[0], "55"); TypeBox(a79[1], "8");   // cần 49 m, cấp nguyên cây 55
+    Click("Xác nhận xuất");
+    Ok(Dialog.LastMessage?.Contains("Phần vượt ghi là DƯ") == true && x.Issue.Settlement(o79).Any(s => s.Material == "AP-VC" && s.Due == 6m && s.Loss == 0), "cấp nguyên cây: phần vượt ghi dư của nhà cắt, không hỏi dư / hao hụt");
+    var cat79 = x.Issue.Settlement(o79).First().PlaceId!.Value;
+    x.Stock.Confirm(x.Issue.CreateReturn(o79, cat79, x.Q.NextNo("PT"), new[] { ("AP-VC", 4.5m) }));   // nhà cắt trả vải còn dùng được
+    w.Open("Quyết toán & đóng đơn", new SettleScreen(o79)); Pump(); Shot("79_quyet_toan_nha_cat");
+    Ok(GridHas("1,5"), "quyết toán nhà cắt như sản xuất: hao hụt thực tế 1,5 m");
+    Click("Duyệt hao hụt…");
+    Ok(x.Issue.Settlement(o79).All(s => s.Due == 0) && Shows("Hao hụt đã duyệt"), "duyệt phần không trả lại được (lý do + PIN): nhà cắt cân đối");
+    { var h0 = w.Height; w.Height = 1300; Pump(); Shot("79_da_duyet_hao_hut"); w.Height = h0; Pump(); }
+    x.Issue.IssueNowCells(o79b, cat79, new[] { IssueScopes.ToCat }, new[] { new IssueCell("AO", "M", 5) }, null, x.Q.NextNo("PX"), null, null);
+    Go("Báo cáo theo tổ"); Pick(ComboWith("CAT"), "CAT");
+    Ok(GridHas("DH-79") && GridHas("DH-79B") && GridHas("Kiểm thử tự động"), "báo cáo theo tổ: nhiều đơn, có lý do hao hụt"); Shot("79_bao_cao_theo_to");
+    Check("Gộp các đơn", true); Shot("79_bao_cao_theo_to_gop");
+    Go("Bảng NPL cho khách hàng");
+    Ok(Shows("Tích chọn ít nhất một đơn"), "bảng cho khách: chưa chọn đơn thì nhắc chọn");
+    void PickOrder(long id) { actions++; All<CheckBox>().First(cb => cb.Classes.Contains("pick-order") && cb.Tag is long t && t == id).IsChecked = true; Pump(); }
+    PickOrder(o79); Shot("79_bang_khach_mot_don");
+    PickOrder(o79b); Shot("79_bang_khach_nhieu_don");
+    var ct = x.Reports.CustomerTable(x.Q.Orders(status: null).First(o => o.Id == o79).CustomerId, new[] { o79, o79b });
+    Ok(ct.Rows.All(r => (decimal)ct.Val(r, "Đã nhận")! == (decimal)ct.Val(r, "Đã dùng")! + (decimal)ct.Val(r, "Còn lại")!), "bảng cho khách: Đã nhận = Đã dùng + Còn lại ở mọi mã");
+    using (var fs = File.Create(Path.Combine(outDir, "79_bang_khach.pdf"))) ReportExporter.ToPdf(Ui.Form(ct, null, ct.CustomerId), fs);
+    x.Issue.CloseOrder(o79, allowShortage: true);
+    Ok(x.Q.Orders(status: null).First(o => o.Id == o79).Status == "CLOSED", "đóng được đơn sau khi nhà cắt trả vải + duyệt hao hụt");
+    Go("Khóa sổ & kiểm tra dữ liệu"); Click("Chạy kiểm tra ngay");
+    Ok(IntegrityService.LastResult is { } ir79 && ir79.All(i => i.Level != "Lỗi"), "kiểm tra toàn vẹn sau duyệt hao hụt: không lỗi");
+}
 // ---------------- 17. Dọn dữ liệu chạy thử ----------------
 Step("17. Xóa đơn hàng và dọn toàn bộ dữ liệu chạy thử");
 var o2del = x.Q.Orders(status: null).First(o => o.Id != oid);

@@ -159,7 +159,7 @@ public class PostAuditTests
 
     /// <summary>
     /// Đề xuất 1 (quyết toán theo tổ khi đóng đơn): hao hụt thực tế = NPL nơi đó đã nhận − đã trả − định mức × thành phẩm nơi đó đã nộp.
-    /// Nơi không nộp thành phẩm (tổ cắt) không tính.
+    /// Nhà cắt: xem WorkshopFlowTests (mục 79).
     /// </summary>
     [Fact]
     public void Settlement_ActualLossPerPlace_FromFinishedGoods()
@@ -173,7 +173,7 @@ public class PostAuditTests
         f.Stock.Confirm(f.Iss.CreateReturn(o1, c1, "TR1", new[] { ("VAI", 1m) }));                                                          // trả 1 m
         var rep = new ReportService(f.C, f.Orders, f.Stock).SettlementReport(o1);
         var row = rep.Rows.Single(r => (string)r[1]! == "VAI");
-        Assert.Equal(97m, rep.Val(row, "Định mức × TP đã nộp"));
+        Assert.Equal(97m, rep.Val(row, "Định mức × SL đã làm"));
         Assert.Equal(2m, rep.Val(row, "Hao hụt thực tế"));                                                                                   // 100 − 1 − 97
         Assert.Contains(rep.Filters, x => x.StartsWith("Hao hụt thực tế theo nơi nhận") && x.Contains("Tổ C1") && x.Contains("VAI 2 m"));
     }

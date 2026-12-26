@@ -99,12 +99,14 @@ public sealed class ReportLibraryScreen : Screen
         }),
         ("Tổ / chuyền", new[] {
             ("Cân đối tổ", "Đã cấp – nhu cầu – dư / thiếu từng nơi nhận"),
+            ("Báo cáo theo tổ", "Một tổ qua nhiều đơn: đã nhận, định mức, đã trả, còn giữ, hao hụt, lý do"),
             ("Tiến độ cấp phát theo size", "Đơn – đã cấp – còn lại theo loại BOM, chủng loại, size"),
             ("Hao hụt vượt định mức", "Cấp thêm ngoài định mức (hỏng, mất…) theo tổ, đơn"),
             ("Sổ dư thiếu theo phiếu cấp", "Sổ dư / thiếu của từng nơi nhận chuyển qua các phiếu cấp"),
         }),
         ("Đơn hàng", new[] {
             ("Đáp ứng đơn hàng", "Đơn nào thiếu NPL, thiếu bao nhiêu, may được tối đa mấy bộ"),
+            ("Bảng NPL cho khách hàng", "Một hoặc nhiều đơn của khách: đã nhận, đã dùng, còn lại"),
             ("Nhu cầu theo đơn", "NPL cần cho từng đơn theo BOM"),
             ("Số bộ tối đa sản xuất được", "Với tồn hiện tại may được tối đa bao nhiêu bộ"),
             ("Định mức một bộ", "Lượng NPL cho một bộ theo size"),

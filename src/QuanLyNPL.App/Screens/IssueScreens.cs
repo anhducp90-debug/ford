@@ -16,7 +16,7 @@ internal static class Keys
 public sealed class IssueScreen : Screen
 {
     public override string Title => "Cấp phát cho tổ";
-    public override string Subtitle => "Chọn nơi nhận → loại BOM, chủng loại tự theo lần cấp trước, lưới chủng loại × size tự điền phần còn lại → Cấp ngay. Hệ thống tính NPL theo BOM, đề xuất = nhu cầu − số dư của đúng nơi nhận; ô cấp vượt số lượng đơn cần lý do + PIN quản lý.";
+    public override string Subtitle => "Chọn nơi nhận → loại BOM, chủng loại tự theo lần cấp trước, lưới chủng loại × size tự điền phần còn lại → Lập phiếu nháp → soạn hàng → nhập thực cấp → Xác nhận xuất (lúc này mới trừ tồn). Hệ thống tính NPL theo BOM, đề xuất = nhu cầu − số dư của đúng nơi nhận; ô cấp vượt số lượng đơn cần lý do + PIN quản lý.";
     long? _order; long? _place; DocRow? _sel;
     readonly HashSet<string> _types = new() { IssueScopes.ToCat };
     readonly Dictionary<string, string> _actual = new();
@@ -196,7 +196,7 @@ public sealed class IssueScreen : Screen
                     x.Short ? $"THIẾU {Ui.N(x.Suggested - x.Available)}" : "Đủ" }).ToList());
             var nShort = pv.Count(x => x.Short);
             previewHost.Content = Ui.Col(Ui.Table(t, maxHeight: 300),
-                nShort == 0 ? Ui.Hint($"{pv.Count} mã NPL – đủ tồn để Cấp ngay.") : Ui.Banner($"{nShort} mã NPL thiếu tồn – Cấp ngay sẽ giữ phiếu nháp; nhập thêm NPL hoặc sửa thực cấp ở phiếu nháp.", "warn"));
+                nShort == 0 ? Ui.Hint($"{pv.Count} mã NPL – đủ tồn cho phiếu này.") : Ui.Banner($"{nShort} mã NPL thiếu tồn – lập phiếu nháp được, chưa xác nhận xuất được; nhập thêm NPL hoặc sửa thực cấp ở phiếu nháp.", "warn"));
         }
         UpdatePreview();
         var grid = rows.Count == 0 && setCells.Count == 0 ? null
@@ -223,6 +223,17 @@ public sealed class IssueScreen : Screen
         bySize.PlaceholderText = "Điền phần còn lại của size…";
         var fillButtons = grid is null || rows.Count == 0 ? null : Ui.Row(Ui.Btn("Điền tất cả phần còn lại", () => FillRemaining(_ => true)), byVariant, bySize);
         var actions = grid is null ? null : Ui.ActionBar(summaryText,
+                Ui.BtnAsync("Lập phiếu nháp", async () =>
+                {
+                    var place = _place ?? throw new BusinessException("Chọn nơi nhận.");
+                    var cs = Cells(); var st = ReadSets(_setVals);
+                    string? over; try { over = await OverReason(); } catch (OperationCanceledException) { return; }
+                    var id = X.Issue.CreateIssueDraftCells(o, place, types, cs, st, X.Q.NextNo("PX"), over);
+                    X.Issue.SaveProfile(place, types, cs.Select(c => c.Variant).Distinct());   // thực cấp để trống: kho nhập số cấp thật (mục 74)
+                    X.Places.SetDocPlaces(id, X.Places.DefaultOutFrom == place ? null : X.Places.DefaultOutFrom, place);
+                    _sel = X.Q.Docs("OUT", o).First(d => d.Id == id); _actual.Clear(); _lastKey = null; Reload();
+                    App.Main.Status("Đã lập phiếu nháp – nhập thực cấp (hoặc bấm \"Thực cấp = đề xuất\") rồi Xác nhận xuất.", "ok");
+                }, primary: true),
                 Ui.BtnAsync("Cấp ngay", async () =>
                 {
                     var place = _place ?? throw new BusinessException("Chọn nơi nhận.");
@@ -243,17 +254,6 @@ public sealed class IssueScreen : Screen
                         if (X.Q.Docs("OUT", o).FirstOrDefault(d => d.DocNo == no) is { } made) _sel = made;
                         Reload();
                     }
-                }, primary: true),
-                Ui.BtnAsync("Lập phiếu nháp", async () =>
-                {
-                    var place = _place ?? throw new BusinessException("Chọn nơi nhận.");
-                    var cs = Cells(); var st = ReadSets(_setVals);
-                    string? over; try { over = await OverReason(); } catch (OperationCanceledException) { return; }
-                    var id = X.Issue.CreateIssueDraftCells(o, place, types, cs, st, X.Q.NextNo("PX"), over);
-                    X.Issue.SaveProfile(place, types, cs.Select(c => c.Variant).Distinct());   // thực cấp để trống: kho nhập số cấp thật (mục 74)
-                    X.Places.SetDocPlaces(id, X.Places.DefaultOutFrom == place ? null : X.Places.DefaultOutFrom, place);
-                    _sel = X.Q.Docs("OUT", o).First(d => d.Id == id); _actual.Clear(); _lastKey = null; Reload();
-                    App.Main.Status("Đã lập phiếu nháp – nhập thực cấp (hoặc bấm \"Thực cấp = đề xuất\") rồi Xác nhận xuất.", "ok");
                 }),
                 Ui.Btn("Xóa số lượng", () => { _cells.Clear(); _setVals.Clear(); Reload(); }));
         var missing = rows.Where(r => r.Missing is not null).Select(r => r.Missing!).ToList();
@@ -393,18 +393,11 @@ public sealed class IssueScreen : Screen
                 {
                     var w = SaveActual();
                     var msg = $"Xác nhận phiếu {d.DocNo} cho {d.IssuePlace}? Hệ thống trừ tồn, ghi số lượng đã cấp theo size và ghi sổ cân đối của nơi nhận này. Không sửa được sau khi xác nhận." + (w.Count > 0 ? "\n\nCảnh báo:\n" + string.Join("\n", w) : "");
-                    // UX-16 (mục 77): cấp tròn (thực cấp > đề xuất) – hỏi một lần phần vượt là dư phải trả hay hao hụt cho phép
+                    // Cấp nguyên cây / nguyên cuộn: phần vượt luôn là dư của nơi nhận, phiếu sau của đơn tự trừ (mục 79) – chỉ báo, không hỏi
                     var excess = X.Q.DocLines(d.Id).Where(l => l.Entered && l.Suggested is decimal sg && l.Qty > sg).Select(l => $"{l.Material} +{Ui.N(l.Qty - l.Suggested!.Value)} {l.Unit}").ToList();
-                    var asLoss = false;
-                    if (excess.Count > 0)
-                    {
-                        var ch = await Dialog.Choose("Xác nhận xuất – thực cấp vượt đề xuất", msg + "\n\nThực cấp vượt đề xuất (cấp tròn): " + string.Join(", ", excess) + ". Phần vượt này là:",
-                            "Xác nhận – phần vượt là DƯ (tổ trả lại kho, quyết toán tính dư)", "Xác nhận – phần vượt là HAO HỤT cho phép (không nhắc tổ trả)");
-                        if (ch is null) { Reload(); return; }
-                        asLoss = ch == 1;
-                    }
-                    else if (!await Dialog.Confirm("Xác nhận xuất", msg, "Xác nhận")) { Reload(); return; }
-                    X.Stock.Confirm(d.Id, asLoss); _actual.Clear(); Reload();
+                    if (excess.Count > 0) msg += $"\n\nThực cấp vượt đề xuất: {string.Join(", ", excess)}. Phần vượt ghi là DƯ của {d.IssuePlace}: phiếu cấp sau của đơn này tự trừ, xong đơn thì trả kho.";
+                    if (!await Dialog.Confirm("Xác nhận xuất", msg, "Xác nhận")) { Reload(); return; }
+                    X.Stock.Confirm(d.Id); _actual.Clear(); Reload();
                     var did = d.Id; App.Main.StatusAction($"Đã xác nhận xuất kho phiếu {d.DocNo}.", ("In phiếu vừa xuất", () => DocText.Print(did)));
                 }, primary: true),
                 Ui.BtnAsync("Hủy phiếu nháp", async () =>
@@ -736,12 +729,14 @@ public sealed class SettleScreen : Screen
             Ui.Banner(string.Join("\n", t.Filters.Where(f => f.StartsWith("Kết luận") || f.StartsWith("Chưa cấp") || f.StartsWith("Cấp vượt"))), dư > 0 ? "bad" : thiếu > 0 || chưaCấp ? "warn" : "ok"),
             t.Rows.Count == 0 ? Ui.Hint("Đơn chưa cấp phát.") : Ui.Table(t, maxHeight: 520),
             Ui.Card("Tiến độ cấp theo size", Ui.Table(Ui.Form(X.Reports.IssueProgress(o.Id), o.Id), maxHeight: 360)),
-            o.Status != "OPEN" ? null : Actions(o.Id),
-            o.Status != "OPEN" ? null : Ui.Row(Ui.BtnAsync("Đóng đơn", async () => await CloseFlow(o.Id, o.No, Reload), primary: true)));
+            o.Status != "OPEN" ? null : Actions(o.Id, Reload),
+            WriteOffBox(o),
+            Ui.Row(o.Status != "OPEN" ? null : Ui.BtnAsync("Đóng đơn", async () => await CloseFlow(o.Id, o.No, Reload), primary: true),
+                Ui.Btn("Bảng NPL cho khách hàng", () => App.Main.Open("Bảng NPL cho khách hàng", new ReportScreen("cust", o.CustomerId, o.Id)))));
     }
 
     /// <summary>Việc xử lý theo từng nơi nhận: trả phần dư / bù phần thiếu, mở phiếu đã điền sẵn từ sổ cân đối.</summary>
-    static Control? Actions(long orderId)
+    static Control? Actions(long orderId, Action reload)
     {
         var s = App.X.Issue.Settlement(orderId).Where(x => x.PlaceId is not null && x.Due != 0).ToList();
         if (s.Count == 0) return null;
@@ -755,8 +750,31 @@ public sealed class SettleScreen : Screen
                 thiếu.Count == 0 ? null : Ui.Text("thiếu " + string.Join(", ", thiếu.Select(x => $"{x.Material} {Ui.N(-x.Due)} {x.Unit}")), Ui.Bad),
                 dư.Count == 0 ? null : Ui.Btn("Trả phần dư về kho", () => App.Main.Open(ReturnScreen.ScreenTitle, new ReturnScreen(orderId, g.Key.Item1, ReturnScreen.Prefill.Surplus))),
                 dư.Count == 0 ? null : Ui.Btn("Điều chuyển phần dư", () => App.Main.Open("Điều chuyển NPL dư", new SurplusScreen(orderId))),
+                dư.Count == 0 ? null : Ui.BtnAsync("Duyệt hao hụt…", async () =>
+                {
+                    var what = string.Join("\n", dư.Select(x => $"  {x.Material}: {Ui.N(x.Due)} {x.Unit}"));
+                    if (await Dialog.ReasonAndPin("Duyệt hao hụt – " + g.Key.Place, $"Phần {g.Key.Place} không trả lại được (đã nhập phiếu trả phần còn dùng được):\n{what}\n\nGhi hao hụt của {g.Key.Place}, không đổi tồn kho. Còn vải / phụ liệu trả được thì bấm \"Trả phần dư về kho\" trước.") is not string why) return;
+                    App.X.Issue.WriteOff(orderId, g.Key.Item1, dư.Select(x => (x.Material, x.Due)).ToList(), App.X.Q.NextNo("HH"), why);
+                    App.Main.Status($"Đã duyệt hao hụt của {g.Key.Place}.", "ok"); reload();
+                }),
                 thiếu.Count == 0 ? null : Ui.Btn("Bù phần thiếu", () => App.Main.Open(ReturnScreen.ScreenTitle, new ReturnScreen(orderId, g.Key.Item1, ReturnScreen.Prefill.Shortage)))));
         }
+        return card;
+    }
+
+    /// <summary>Các dòng hao hụt đã duyệt của đơn: lý do, ngày; đơn còn mở thì hủy được (lý do + PIN) – phần đó trở lại là dư.</summary>
+    Control? WriteOffBox(OrderRow o)
+    {
+        var rows = X.Issue.WriteOffs(o.Id);
+        if (rows.Count == 0) return null;
+        var card = Ui.Card("Hao hụt đã duyệt"); var col = (StackPanel)card.Child!;
+        foreach (var w in rows)
+            col.Children.Add(Ui.Row(Ui.Text($"{w.DocNo} · {w.Place} · {w.Material} {Ui.N(w.Qty)} {w.Unit}", null, true), Ui.Text($"{w.Reason} · {Ui.D(w.At)}", Ui.Muted),
+                o.Status != "OPEN" ? null : Ui.BtnAsync("Hủy duyệt…", async () =>
+                {
+                    if (await Dialog.ReasonAndPin("Hủy duyệt hao hụt " + w.DocNo, $"{w.Material} {Ui.N(w.Qty)} {w.Unit} trở lại là dư của {w.Place} (phải trả kho, điều chuyển hoặc duyệt lại).") is not string why) return;
+                    X.Issue.CancelWriteOff(w.Id, X.Q.NextNo("HH"), why); App.Main.Status("Đã hủy duyệt hao hụt.", "ok"); Reload();
+                })));
         return card;
     }
 

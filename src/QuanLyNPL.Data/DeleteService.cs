@@ -317,6 +317,7 @@ public sealed class DeleteService(SqliteConnection c)
             DeleteDocRows(docs, tx);
             Db.Exec(c, "UPDATE stock_doc SET order_id=NULL WHERE order_id=$o", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM carry_ledger WHERE order_id=$o", tx, ("$o", orderId));
+            Db.Exec(c, "DELETE FROM loss_writeoff WHERE order_id=$o", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM surplus_transfer_line WHERE transfer_id IN (SELECT id FROM surplus_transfer WHERE from_order_id=$o OR to_order_id=$o)", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM surplus_transfer WHERE from_order_id=$o OR to_order_id=$o", tx, ("$o", orderId));
             Db.Exec(c, "DELETE FROM assignment_line WHERE assignment_id IN (SELECT id FROM assignment WHERE order_id=$o)", tx, ("$o", orderId));

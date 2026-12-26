@@ -155,7 +155,7 @@ public static class Features
     static string? TableFeature(string t) => t switch
     {
         "stock_doc" or "stock_doc_line" or "stock_txn" or "stock_count" or "stock_count_line" or "issue_qty" or "issue_qty_new" or "issue_set" or "assignment" or "assignment_line"
-            or "carry_ledger" or "reservation" or "material_transfer" or "material_transfer_line" or "surplus_transfer" or "surplus_transfer_line" or "period_lock" or "period_lock_balance" => Npl,
+            or "carry_ledger" or "reservation" or "material_transfer" or "material_transfer_line" or "surplus_transfer" or "surplus_transfer_line" or "loss_writeoff" or "period_lock" or "period_lock_balance" => Npl,
         "fg_doc" or "fg_line" or "fg_pack" or "fg_pack_line" => Tp,
         "order" or "order_line" or "order_snapshot" or "order_variant_qty" or "order_delivery" or "order_delivery_line" or "place" or "supplier" => Core,
         _ => null

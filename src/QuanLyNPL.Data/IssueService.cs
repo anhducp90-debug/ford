@@ -45,7 +45,7 @@ public sealed record SizeProgress(string Size, decimal Ordered, decimal Issued, 
 public sealed record IssuableObject(string Code, string Label, IReadOnlyList<SizeProgress> Sizes);
 
 public sealed record SettlementLine(string Place, long? PlaceId, string Scope, string Material, string MaterialName, string Unit,
-    decimal Demand, decimal Issued, decimal Loss, decimal Returned, decimal Balance, decimal OverOrder = 0)
+    decimal Demand, decimal Issued, decimal Loss, decimal Returned, decimal Balance, decimal OverOrder = 0, decimal WrittenOff = 0)
 {
     /// <summary>Số dư cần xử lý (trả / bù): ĐVT đếm được thì bỏ dư lẻ &lt; 1 và làm tròn thiếu lên.</summary>
     public decimal Due => NplUnits.Due(Balance, Unit);
@@ -54,6 +54,9 @@ public sealed record SettlementLine(string Place, long? PlaceId, string Scope, s
 }
 
 public sealed record SurplusLine(string Material, decimal Qty);
+
+/// <summary>Một dòng hao hụt đã duyệt (phần dư nơi nhận không trả lại được).</summary>
+public sealed record WriteOffRow(long Id, string DocNo, long PlaceId, string Place, string Material, string Unit, decimal Qty, string Reason, DateTime At);
 
 /// <summary>Đóng đơn khi còn thiếu (chưa cấp hết số lượng đơn hoặc nơi nhận còn thiếu NPL) cần người dùng xác nhận.</summary>
 public sealed class ShortageOnCloseException(string message) : BusinessException(message);
@@ -1146,21 +1149,100 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
     public List<SettlementLine> Settlement(long orderId)
     {
         // Phiếu đã hủy và phiếu đảo của nó triệt tiêu nhau: bỏ cả cặp để "Đã cấp" / "Trả" chỉ gồm nghiệp vụ thật.
-        var rows = Db.Query(c, @"SELECT l.place_id,COALESCE(p.name,'(chưa có nơi nhận)'),l.scope,m.code,m.name,m.unit,l.issued,l.loss,l.demand,COALESCE(l.order_adjust,0)
+        var rows = Db.Query(c, @"SELECT l.place_id,COALESCE(p.name,'(chưa có nơi nhận)'),l.scope,m.code,m.name,m.unit,l.issued,l.loss,l.demand,COALESCE(l.order_adjust,0),l.writeoff_id IS NOT NULL
                                  FROM carry_ledger l JOIN material m ON m.id=l.material_id LEFT JOIN place p ON p.id=l.place_id LEFT JOIN stock_doc d ON d.id=l.doc_id
                                  WHERE l.order_id=$o AND (d.id IS NULL OR (d.cancelled_by IS NULL AND d.reversal_of IS NULL))",
             r => (pid: r.IsDBNull(0) ? (long?)null : r.GetInt64(0), place: r.GetString(1), scope: r.GetString(2), mat: r.GetString(3), name: r.GetString(4), unit: r.GetString(5),
-                  issued: Db.D(r.GetString(6)), loss: Db.D(r.GetString(7)), demand: Db.D(r.GetString(8)), adj: r.GetInt64(9) == 1), null, ("$o", orderId));
+                  issued: Db.D(r.GetString(6)), loss: Db.D(r.GetString(7)), demand: Db.D(r.GetString(8)), adj: r.GetInt64(9) == 1, wo: r.GetInt64(10) == 1), null, ("$o", orderId));
         return rows.GroupBy(r => (r.pid, r.place, r.scope, r.mat, r.name, r.unit))
             .Select(g =>
             {
                 var issued = g.Where(r => r.issued > 0).Sum(r => r.issued);
                 var returned = -g.Where(r => r.issued < 0).Sum(r => r.issued);
-                var loss = g.Sum(r => r.loss); var demand = g.Sum(r => r.demand);
+                var loss = g.Where(r => !r.wo).Sum(r => r.loss); var written = g.Where(r => r.wo).Sum(r => r.loss);
+                var demand = g.Sum(r => r.demand);
                 var over = -g.Where(r => r.adj).Sum(r => r.demand);
-                return new SettlementLine(g.Key.place, g.Key.pid, g.Key.scope, g.Key.mat, g.Key.name, g.Key.unit, demand, issued - loss, loss, returned, issued - loss - returned - demand, over);
+                return new SettlementLine(g.Key.place, g.Key.pid, g.Key.scope, g.Key.mat, g.Key.name, g.Key.unit, demand, issued - loss, loss, returned, issued - loss - returned - demand - written, over, written);
             })
             .OrderBy(r => r.Place).ThenBy(r => r.Scope).ThenBy(r => r.Material, StringComparer.Ordinal).ToList();
+    }
+
+    // ---------------- Duyệt hao hụt (mục 79) ----------------
+
+    /// <summary>
+    /// Duyệt hao hụt phần dư nơi nhận không trả lại được (đầu tấm, lỗi vải, mất…): lý do bắt buộc, giao diện yêu cầu PIN quản lý.
+    /// Không đụng tồn kho (NPL đã ra khỏi kho); sổ cân đối ghi hao hụt, số dư của nơi nhận giảm → đóng được đơn. Không duyệt quá số dư.
+    /// </summary>
+    public void WriteOff(long orderId, long placeId, IReadOnlyList<(string material, decimal qty)> lines, string docNo, string reason)
+    {
+        OrderService.RequireOpen(c, orderId);
+        if (string.IsNullOrWhiteSpace(reason)) throw new BusinessException("Duyệt hao hụt phải có lý do.");
+        if (lines.Count == 0) throw new BusinessException("Không có phần dư nào để duyệt hao hụt.");
+        PeriodLockService.EnsureOpen(c, DateTime.Now, "duyệt hao hụt");
+        var cat = new CatalogRepository(c); var now = Db.Date(DateTime.Now);
+        var items = lines.GroupBy(l => l.material).Select(g => (mat: g.Key, id: cat.MaterialId(g.Key), qty: g.Sum(x => x.qty))).ToList();
+        using var tx = Db.Begin(c, deferred: false);
+        foreach (var l in items)
+        {
+            var bal = stock.CarryClosing(orderId, l.id, IssueScopes.Place, placeId, tx);
+            if (l.qty <= 0) throw new BusinessException($"{l.mat}: số lượng hao hụt phải dương.");
+            if (l.qty > bal) throw new BusinessException($"{l.mat}: hao hụt {AuditLog.N(l.qty)} vượt số dư {AuditLog.N(Math.Max(0, bal))} của nơi nhận.");
+            var id = Db.Insert(c, "INSERT INTO loss_writeoff(doc_no,order_id,place_id,material_id,qty,reason,created_at) VALUES($n,$o,$p,$m,$q,$r,$t)", tx,
+                ("$n", docNo), ("$o", orderId), ("$p", placeId), ("$m", l.id), ("$q", Db.D(l.qty)), ("$r", reason.Trim()), ("$t", now));
+            WriteOffLedger(orderId, l.id, placeId, l.qty, id, now, tx);
+        }
+        AuditLog.Write(c, "order", "Duyệt hao hụt", docNo, null, $"{OrderPlace(orderId, placeId, tx)}: " + string.Join("; ", items.Select(l => $"{l.mat} {AuditLog.N(l.qty)}")), reason.Trim(), orderId, tx);
+        tx.Commit();
+    }
+
+    /// <summary>Hủy một dòng duyệt hao hụt (đơn còn mở): ghi dòng đối ứng, phần đó trở lại là dư nơi nhận phải trả.</summary>
+    public void CancelWriteOff(long id, string docNo, string reason)
+    {
+        var w = Db.Query(c, @"SELECT w.order_id,w.place_id,w.material_id,w.qty,w.doc_no,m.code FROM loss_writeoff w JOIN material m ON m.id=w.material_id
+                              WHERE w.id=$i AND w.cancelled_by IS NULL AND w.reversal_of IS NULL",
+            r => (o: r.GetInt64(0), p: r.GetInt64(1), m: r.GetInt64(2), q: Db.D(r.GetString(3)), no: r.GetString(4), code: r.GetString(5)), null, ("$i", id)).SingleOrDefault();
+        if (w == default) throw new BusinessException("Dòng duyệt hao hụt không tồn tại hoặc đã hủy.");
+        OrderService.RequireOpen(c, w.o);
+        if (string.IsNullOrWhiteSpace(reason)) throw new BusinessException("Hủy duyệt hao hụt phải có lý do.");
+        PeriodLockService.EnsureOpen(c, DateTime.Now, "hủy duyệt hao hụt");
+        var now = Db.Date(DateTime.Now);
+        using var tx = Db.Begin(c, deferred: false);
+        var rid = Db.Insert(c, "INSERT INTO loss_writeoff(doc_no,order_id,place_id,material_id,qty,reason,created_at,reversal_of) VALUES($n,$o,$p,$m,$q,$r,$t,$i)", tx,
+            ("$n", docNo), ("$o", w.o), ("$p", w.p), ("$m", w.m), ("$q", Db.D(-w.q)), ("$r", $"Hủy {w.no}: {reason.Trim()}"), ("$t", now), ("$i", id));
+        Db.Exec(c, "UPDATE loss_writeoff SET cancelled_by=$r WHERE id=$i", tx, ("$r", rid), ("$i", id));
+        WriteOffLedger(w.o, w.m, w.p, -w.q, rid, now, tx);
+        AuditLog.Write(c, "order", "Hủy duyệt hao hụt", w.no, $"{OrderPlace(w.o, w.p, tx)}: {w.code} {AuditLog.N(w.q)}", null, reason.Trim(), w.o, tx);
+        tx.Commit();
+    }
+
+    string OrderPlace(long orderId, long placeId, SqliteTransaction tx) =>
+        $"{Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$o", tx, ("$o", orderId))} / {Db.Scalar(c, "SELECT name FROM place WHERE id=$p", tx, ("$p", placeId))}";
+
+    void WriteOffLedger(long order, long mid, long place, decimal loss, long writeOffId, string now, SqliteTransaction tx)
+    {
+        var opening = stock.CarryClosing(order, mid, IssueScopes.Place, place, tx);
+        Db.Exec(c, @"INSERT INTO carry_ledger(order_id,material_id,scope,place_id,opening,issued,demand,loss,closing,writeoff_id,created_at)
+                     VALUES($o,$m,$s,$p,$op,'0','0',$l,$cl,$w,$t)", tx,
+            ("$o", order), ("$m", mid), ("$s", IssueScopes.Place), ("$p", place), ("$op", Db.D(opening)), ("$l", Db.D(loss)), ("$cl", Db.D(opening - loss)), ("$w", writeOffId), ("$t", now));
+    }
+
+    /// <summary>Các dòng hao hụt đã duyệt còn hiệu lực của đơn.</summary>
+    public List<WriteOffRow> WriteOffs(long orderId) =>
+        Db.Query(c, @"SELECT w.id,w.doc_no,w.place_id,p.name,m.code,m.unit,w.qty,w.reason,w.created_at FROM loss_writeoff w JOIN place p ON p.id=w.place_id JOIN material m ON m.id=w.material_id
+                      WHERE w.order_id=$o AND w.cancelled_by IS NULL AND w.reversal_of IS NULL ORDER BY w.id",
+            r => new WriteOffRow(r.GetInt64(0), r.GetString(1), r.GetInt64(2), r.GetString(3), r.GetString(4), r.GetString(5), Db.D(r.GetString(6)), r.GetString(7), Db.Date(r.GetString(8))), null, ("$o", orderId));
+
+    /// <summary>
+    /// Nơi chỉ nhận BOM Tổ cắt và không nộp thành phẩm (nhà cắt): sản phẩm của nơi này là bán thành phẩm, không theo dõi qua kho (mục 79)
+    /// → quyết toán lấy số lượng đã giao cắt làm số lượng hoàn thành.
+    /// </summary>
+    public HashSet<long> CuttingPlaces(long orderId)
+    {
+        var fg = Db.Query(c, "SELECT DISTINCT place_id FROM fg_doc WHERE order_id=$o AND type='IN' AND cancelled_at IS NULL AND place_id IS NOT NULL", r => r.GetInt64(0), null, ("$o", orderId)).ToHashSet();
+        return Db.Query(c, @"SELECT DISTINCT d.issue_place_id,q.bom_type FROM issue_qty q JOIN stock_doc d ON d.id=q.doc_id
+                             WHERE d.order_id=$o AND d.type='OUT' AND d.status='CONFIRMED' AND d.ref_doc_id IS NULL AND d.cancelled_by IS NULL AND d.reversal_of IS NULL
+                               AND d.issue_place_id IS NOT NULL AND CAST(q.qty AS REAL)>0", r => (p: r.GetInt64(0), t: r.GetString(1)), null, ("$o", orderId))
+            .GroupBy(x => x.p).Where(g => !fg.Contains(g.Key) && g.All(x => x.t == IssueScopes.ToCat)).Select(g => g.Key).ToHashSet();
     }
 
     /// <summary>
@@ -1345,7 +1427,7 @@ public sealed class IssueService(SqliteConnection c, OrderService orders, StockS
         var tolerated = s.Where(x => x.Due > 0 && Tolerated(x)).ToList();
         var surplus = s.Where(x => x.Due > 0 && !Tolerated(x)).ToList();
         if (surplus.Count > 0)
-            throw new BusinessException("Còn NPL dư, cần trả kho hoặc điều chuyển trước khi đóng đơn:\n" +
+            throw new BusinessException("Còn NPL dư, cần trả kho, điều chuyển hoặc duyệt hao hụt (phần không trả lại được) trước khi đóng đơn:\n" +
                 string.Join("\n", surplus.Select(x => $"  {Where(x)}{x.Material}: dư {AuditLog.N(x.Due)} {x.Unit}")));
         var msgs = s.Where(x => x.Due < 0)
             .Select(x => $"  {Where(x)}{x.Material}: thiếu {AuditLog.N(-x.Due)} {x.Unit}").ToList();

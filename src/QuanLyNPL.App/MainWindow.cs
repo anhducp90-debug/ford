@@ -97,7 +97,7 @@ public sealed class MainWindow : Window
         // Báo cáo dùng hằng ngày + thư viện; các báo cáo còn lại là mục ẩn (mở từ thư viện / nút liên kết).
         new Module("Báo cáo", new NavItem[] { R("stock", false, Npl), R("inout", false, Npl), R("card", false, Npl), new(ReportLibraryScreen.ScreenTitle, () => new ReportLibraryScreen(), Feature: ""),
             R("hist", true, Npl), R("receipt", true, Npl), R("issue", true, Npl), R("low", true, Npl), R("group", true, Npl), R("over", true, Npl), R("slow", true, Npl), R("supplier", true, Npl),
-            R("progress", true, Npl), R("loss", true, Npl), new("Sổ dư thiếu theo phiếu cấp", () => new CarryScreen(), true, Npl), R("max", true, Npl), R("demand", true, Npl), R("fulfil", true, Npl),
+            R("progress", true, Npl), R("place", true, Npl), R("cust", true, Npl), R("loss", true, Npl), new("Sổ dư thiếu theo phiếu cấp", () => new CarryScreen(), true, Npl), R("max", true, Npl), R("demand", true, Npl), R("fulfil", true, Npl),
             new("Báo cáo thành phẩm", () => new FgReportScreen(), true, Tp), R("cfg", true, Core) }, "chart", Core),
         new Module("Thiết lập", new NavItem[] { Hub("Khách hàng & nơi nhận"), Hub("Mã hàng & size"), Hub("NPL & định mức", Npl), new("Gói cấu hình mã hàng", () => new ConfigScreen(), Feature: ""),
             new("Khách hàng", () => new CustomerScreen(), true), new("Nơi xuất / Nơi nhận", () => new PlaceScreen(), true), new("Nhà cung cấp", () => new SupplierScreen(), true, Npl),

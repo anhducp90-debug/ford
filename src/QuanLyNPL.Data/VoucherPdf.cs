@@ -72,11 +72,12 @@ public static class VoucherPdf
 
         QuestPDF.Settings.License = LicenseType.Community;
         QuestPDF.Settings.CheckIfAllTextGlyphsAreAvailable = false;
+        var wide = cuts.Count > 0;
         Document.Create(doc => { doc.Page(p =>
         {
-            // Phiếu cấp có trang chi tiết cắt (khổ ngang): cả phiếu dùng khổ ngang để in một lượt đúng chiều
-            // trang 1 luôn khổ dọc (BUG-04 mục 77: khổ ngang 9 dòng NPL đẩy khung chữ ký sang một trang trống); trang Phiếu Cắt / Phiếu cấp theo định mức khổ ngang riêng
-            p.Size(PageSizes.A4); p.Margin(28); p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(10));
+            // Phiếu cấp có trang chi tiết (khổ ngang): cả phiếu khổ ngang để in MỘT LƯỢT, không phải in tách trang dọc / trang ngang (mục 79).
+            // Khổ ngang thấp hơn nên bố cục gọn (lề, cỡ chữ, chỗ ký); ba dòng NPL cuối đi liền chữ ký nên chữ ký không bao giờ đứng một mình một trang (BUG-04).
+            p.Size(wide ? PageSizes.A4.Landscape() : PageSizes.A4); p.MarginHorizontal(28); p.MarginVertical(wide ? 16 : 28); p.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(wide ? 9 : 10));
             p.Header().Row(r =>
             {
                 r.RelativeItem().Column(col =>
@@ -91,13 +92,13 @@ public static class VoucherPdf
                     if (d.Status == "DRAFT") col.Item().AlignRight().Text("BẢN NHÁP – CHƯA XÁC NHẬN").FontColor(Colors.Red.Medium).Bold();
                 });
             });
-            p.Content().PaddingTop(14).Column(col =>
+            p.Content().PaddingTop(wide ? 2 : 14).Column(col =>
             {
-                col.Item().AlignCenter().Text(Title(d)).FontSize(16).Bold();
-                col.Item().PaddingTop(10).Table(t =>
+                col.Item().AlignCenter().Text(Title(d)).FontSize(wide ? 14 : 16).Bold();
+                col.Item().PaddingTop(wide ? 4 : 10).Table(t =>
                 {
                     t.ColumnsDefinition(cd => { cd.ConstantColumn(90); cd.RelativeColumn(); cd.ConstantColumn(80); cd.RelativeColumn(); });
-                    void Pair(string k, string? v) { t.Cell().PaddingVertical(2).Text(k).FontColor(Colors.Grey.Darken2); t.Cell().PaddingVertical(2).PaddingRight(12).Text(v ?? "").SemiBold(); }
+                    void Pair(string k, string? v) { t.Cell().PaddingVertical(wide ? 1 : 2).Text(k).FontColor(Colors.Grey.Darken2); t.Cell().PaddingVertical(wide ? 1 : 2).PaddingRight(12).Text(v ?? "").SemiBold(); }
                     // Bên liên quan: tên + địa chỉ, điện thoại liên hệ (chưa khai báo thì để dòng chấm ghi tay)
                     void Party(string k, string? v, (string? address, string? phone) ct)
                     {
@@ -120,10 +121,10 @@ public static class VoucherPdf
                         Party("Khách hàng:", cust, custContact); Pair("Đơn hàng:", d.OrderNo.Length > 0 ? d.OrderNo + (product is null ? "" : $" ({product})") : "");
                         Party("Nơi xuất:", d.FromPlace, fromContact); Party("Nơi nhận:", d.ToPlace, toContact);
                     }
-                    if (isIssue || (d.Scope is not null && d.Scope != IssueScopes.Place)) { Pair("Loại BOM:", Scope(d.Scope)); Pair("", ""); }
+                    if (isIssue || (d.Scope is not null && d.Scope != IssueScopes.Place)) { Pair("Loại BOM:", Scope(d.Scope)); if (!wide) Pair("", ""); }   // khổ ngang: Loại BOM và Ghi chú chung một hàng
                     if (refNo is not null) { Pair("Phiếu gốc:", refNo); Pair("", ""); }
                     if (d.InvoiceNo is not null) { Pair("Số hóa đơn KH:", d.InvoiceNo); Pair("", ""); }
-                    if (d.SubKind == "BU_HAO_HUT") Pair("Lý do cấp thêm:", d.Note?.Replace(ExtraIssue.Label + " – ", "")); else Pair(d.Type == "IN" ? "Lý do nhập:" : "Ghi chú:", d.Note); Pair("", "");
+                    if (d.SubKind == "BU_HAO_HUT") Pair("Lý do cấp thêm:", d.Note?.Replace(ExtraIssue.Label + " – ", "")); else Pair(d.Type == "IN" ? "Lý do nhập:" : "Ghi chú:", d.Note); if (!wide) Pair("", "");
                 });
                 if (qtyText.Length > 0)
                 {   // khung riêng: phạm vi cấp + bảng số bộ theo size (không dồn một dòng)
@@ -136,7 +137,8 @@ public static class VoucherPdf
                 else if (recall && orderSizes.Count > 0)   // phiếu thu hồi việc: số sản phẩm chưa làm trả về (giao nhận giữa nơi trả và kho)
                     PdfForm.MatrixTable(col, "Số sản phẩm thu hồi – chủng loại × size", cellRows, orderSizes, (v, z) => cellBy.TryGetValue((v, z), out var q) ? q : null,
                         setBy.Count == 0 ? null : ("Bộ (BOM theo bộ)", z => setBy.TryGetValue(z, out var q) ? q : null));
-                col.Item().PaddingTop(10).Table(t =>
+                var carry = isIssue ? new IssueService(c, new OrderService(c), new StockService(c)).CarryInfo(docId) : new();
+                void Lines(IContainer box, int from, int count, bool head) => box.Table(t =>
                 {
                     t.ColumnsDefinition(cd =>
                     {
@@ -145,21 +147,21 @@ public static class VoucherPdf
                         cd.ConstantColumn(66);
                         if (cuts.Count > 0) cd.RelativeColumn(0.55f);   // khổ ngang: cột ghi chú để tổ ghi tay
                     });
-                    t.Header(h => {
+                    if (head) t.Header(h => {
                     void H(string x) => h.Cell().Background(Colors.Grey.Lighten3).Border(0.5f).BorderColor(Colors.Grey.Darken1).Padding(3).AlignCenter().AlignMiddle().Text(x).Bold().FontSize(9);
                     H("STT"); H("Nguyên phụ liệu"); H("ĐVT");
                     if (isIssue) { H("Nhu cầu phiếu"); H("Nơi nhận đang dư (+) / thiếu (−)"); H("Đề xuất"); }
                     H(isIssue ? "Thực cấp" : "Số lượng");
                     if (cuts.Count > 0) H("Ghi chú");
                     });
-                    var carry = isIssue ? new IssueService(c, new OrderService(c), new StockService(c)).CarryInfo(docId) : new();
-                    var i = 0;
-                    foreach (var l in lines)
+                    var i = from;
+                    foreach (var l in lines.Skip(from).Take(count))
                     {
                         i++;
-                        IContainer C() => t.Cell().Border(0.5f).BorderColor(Colors.Grey.Darken1).PaddingVertical(2.5f).PaddingHorizontal(4).AlignMiddle();
+                        IContainer C() => t.Cell().Border(0.5f).BorderColor(Colors.Grey.Darken1).PaddingVertical(wide && lines.Count > 10 ? 1 : 2.5f).PaddingHorizontal(4).AlignMiddle();
                         C().AlignCenter().Text(i.ToString());
-                        C().Column(cc =>
+                        if (wide) C().Text(t2 => { t2.Span(l.MaterialName).SemiBold(); t2.Span($"  {l.Material}").FontSize(7.5f).FontColor(Colors.Grey.Darken2); });   // một dòng để đủ chỗ trên khổ ngang
+                        else C().Column(cc =>
                         {
                             cc.Item().Text(l.MaterialName).SemiBold();
                             cc.Item().Text(l.Material + (l.EntryUnit is null ? "" : $" · nhập {l.EntryText}")).FontSize(7.5f).FontColor(Colors.Grey.Darken2);
@@ -176,15 +178,22 @@ public static class VoucherPdf
                         if (cuts.Count > 0) C().Text("");
                     }
                 });
-                if (isIssue)
-                    col.Item().PaddingTop(3).Text("Đề xuất = Nhu cầu phiếu − Dư phiếu cũ của nơi nhận (thiếu phiếu cũ thì cộng thêm); NPL đếm theo cái / bộ / cuộn làm tròn lên.").Italic().FontSize(8).FontColor(Colors.Grey.Darken2);
-                col.Item().PaddingTop(4).Text($"Tổng số dòng: {lines.Count}").Italic().FontSize(9);
-                if (substs.Count > 0)
+                var tail = Math.Min(3, lines.Count);   // các dòng cuối + ghi chú + chữ ký: một khối không tách trang
+                if (lines.Count > tail) Lines(col.Item().PaddingTop(wide ? 6 : 10), 0, lines.Count - tail, true);
+                col.Item().PaddingTop(lines.Count > tail ? 0 : wide ? 6 : 10).ShowEntire().Column(end =>
                 {
-                    col.Item().PaddingTop(8).Text("Cấp NPL thay thế:").SemiBold();
-                    foreach (var s in substs) col.Item().Text("• " + s.Text);
-                }
-                PdfForm.Signs(col.Item().PaddingTop(26), isIn || d.Type == "ADJUST_DOWN" ? Signatures.Receipt : Signatures.Issue, company.Operator);
+                    if (lines.Count > tail) Lines(end.Item().ShowIf(x => x.PageNumber > 1), 0, 0, true);   // khối cuối sang trang sau: nhắc lại tiêu đề cột
+                    Lines(end.Item(), lines.Count - tail, tail, lines.Count == tail);
+                    if (isIssue)
+                        end.Item().PaddingTop(3).Text("Đề xuất = Nhu cầu phiếu − Dư phiếu cũ của nơi nhận (thiếu phiếu cũ thì cộng thêm); NPL đếm theo cái / bộ / cuộn làm tròn lên.").Italic().FontSize(8).FontColor(Colors.Grey.Darken2);
+                    end.Item().PaddingTop(4).Text($"Tổng số dòng: {lines.Count}").Italic().FontSize(9);
+                    if (substs.Count > 0)
+                    {
+                        end.Item().PaddingTop(8).Text("Cấp NPL thay thế:").SemiBold();
+                        foreach (var s in substs) end.Item().Text("• " + s.Text);
+                    }
+                    PdfForm.Signs(end.Item().PaddingTop(wide ? 8 : 26), isIn || d.Type == "ADJUST_DOWN" ? Signatures.Receipt : Signatures.Issue, company.Operator, space: wide ? 34 : 48);
+                });
             });
             PdfForm.Footer(p);
         });

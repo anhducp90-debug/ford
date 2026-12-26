@@ -202,7 +202,7 @@ CrossShort("sau điều chỉnh đơn");
 H("B6. Xuất bù hao hụt, trả dư, điều chuyển dư sang đơn khác");
 var sup = x.Issue.CreateSupplement(s2, "XB1", new List<(string, decimal)> { ("NUT", 30) }, SupplementKind.BuHaoHut, "Hỏng hóc"); x.Stock.Confirm(sup);
 var loss = x.Reports.LossReport(new ReportFilter(From: DateTime.Today.AddDays(-30), To: DateTime.Today));
-var lossQty = Col(loss, "Cấp thêm ngoài ĐM", r => (string?)r[3] == "NUT");
+var lossQty = Col(loss, "Cấp thêm + hao hụt duyệt", r => (string?)r[3] == "NUT");
 Ok(Eq(lossQty, 30m), "báo cáo Hao hụt: tổ may bù NUT 30", $"{lossQty}");
 var p3 = x.Pulse.Load(null, DateTime.Today.AddDays(-30), DateTime.Today);
 Ok(p3.LossLines >= 1, "Tổng quan: cảnh báo hao hụt vượt định mức", $"LossLines {p3.LossLines}");

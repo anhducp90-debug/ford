@@ -174,9 +174,9 @@ public sealed class Queries(SqliteConnection c)
     }
 
     public List<CarryRow> Carry(long? orderId = null, long? placeId = null) =>
-        Db.Query(c, @"SELECT o.order_no,m.code,l.scope,l.opening,l.issued,l.demand,l.closing,COALESCE(d.doc_no,st.doc_no,CASE WHEN l.order_adjust=1 THEN 'Giảm đơn' END,''),l.created_at,COALESCE(p.name,''),l.loss FROM carry_ledger l
+        Db.Query(c, @"SELECT o.order_no,m.code,l.scope,l.opening,l.issued,l.demand,l.closing,COALESCE(d.doc_no,st.doc_no,w.doc_no,CASE WHEN l.order_adjust=1 THEN 'Giảm đơn' END,''),l.created_at,COALESCE(p.name,''),l.loss FROM carry_ledger l
                       JOIN ""order"" o ON o.id=l.order_id JOIN material m ON m.id=l.material_id LEFT JOIN stock_doc d ON d.id=l.doc_id
-                      LEFT JOIN surplus_transfer st ON st.id=l.surplus_transfer_id LEFT JOIN place p ON p.id=l.place_id
+                      LEFT JOIN surplus_transfer st ON st.id=l.surplus_transfer_id LEFT JOIN loss_writeoff w ON w.id=l.writeoff_id LEFT JOIN place p ON p.id=l.place_id
                       WHERE ($o IS NULL OR l.order_id=$o) AND ($p IS NULL OR l.place_id=$p) ORDER BY l.id DESC",
             r => new CarryRow(r.GetString(0), r.GetString(1), r.GetString(2), Db.D(r.GetString(3)), Db.D(r.GetString(4)), Db.D(r.GetString(5)), Db.D(r.GetString(6)), r.GetString(7), Db.Date(r.GetString(8)),
                 r.GetString(9), Db.D(r.GetString(10))),
@@ -200,7 +200,7 @@ public sealed class Queries(SqliteConnection c)
         var like = prefix + "-%";
         var nums = Db.Query(c, @"SELECT doc_no FROM stock_doc WHERE doc_no LIKE $l UNION ALL SELECT doc_no FROM stock_count WHERE doc_no LIKE $l
                                  UNION ALL SELECT doc_no FROM material_transfer WHERE doc_no LIKE $l UNION ALL SELECT order_no FROM ""order"" WHERE order_no LIKE $l
-                                 UNION ALL SELECT doc_no FROM surplus_transfer WHERE doc_no LIKE $l UNION ALL SELECT doc_no FROM fg_doc WHERE doc_no LIKE $l",
+                                 UNION ALL SELECT doc_no FROM surplus_transfer WHERE doc_no LIKE $l UNION ALL SELECT doc_no FROM loss_writeoff WHERE doc_no LIKE $l UNION ALL SELECT doc_no FROM fg_doc WHERE doc_no LIKE $l",
             r => r.GetString(0), null, ("$l", like));
         var max = nums.Select(n => n[(prefix.Length + 1)..]).Select(t => new string(t.TakeWhile(char.IsDigit).ToArray()))
                       .Select(t => int.TryParse(t, out var v) ? v : 0).DefaultIfEmpty(0).Max();

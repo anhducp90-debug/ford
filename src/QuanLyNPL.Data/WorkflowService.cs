@@ -249,7 +249,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
         var prog = issue.Progress(orderId);
         var ordered = prog.Sum(p => p.P.Ordered); var issued = prog.Sum(p => Math.Min(p.P.Issued, p.P.Ordered)); var drafts = prog.Sum(p => p.P.Draft);
         var pct = Num.PctDone(issued, ordered, 0);   // chưa cấp đủ thì không hiện 100% / không "xong"
-        var draftDocs = Count($"SELECT COUNT(*) FROM stock_doc WHERE order_id={orderId} AND status='DRAFT'");
+        var draftDocs = Count($"SELECT COUNT(*) FROM stock_doc WHERE order_id={orderId} AND status='DRAFT' AND type<>'IN'");   // phiếu nhập nháp ghi số đơn không phải phiếu cấp
         list.Add(ordered == 0 ? new("Cấp phát", "todo", "")
             : pct >= 100 && draftDocs == 0 ? new("Cấp phát", "done", "Đã cấp 100% số lượng")
             : new("Cấp phát", issued + drafts == 0 ? "todo" : "active", $"Đã cấp {AuditLog.N(pct)}%" + (draftDocs > 0 ? $" · {draftDocs} phiếu nháp" : ""), "issue"));

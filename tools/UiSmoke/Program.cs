@@ -337,8 +337,8 @@ void Check(string content, bool on) { var cb = All<CheckBox>().First(c => (c.Con
 var dh0 = x.Q.Orders().First(o => o.No == "DH-0412").Id;
 Pick(ComboWith("TO-CAT-2"), "TO-CAT-2");
 Shot(w, "901b_phieu_cap_to_cat_ca_bo");
-Expect(All<TextBlock>().Any(t => (t.Text ?? "").Contains("Cấp ngay sẽ giữ phiếu nháp") || (t.Text ?? "").Contains("đủ tồn để Cấp ngay")) && All<DataGrid>().Any(),
-    "cấp phát: bảng NPL sẽ cấp hiện trước khi bấm Cấp ngay (mục 77 UX-14)");
+Expect(All<TextBlock>().Any(t => (t.Text ?? "").Contains("lập phiếu nháp được, chưa xác nhận") || (t.Text ?? "").Contains("đủ tồn cho phiếu này")) && All<DataGrid>().Any(),
+    "cấp phát: bảng NPL sẽ cấp hiện trước khi lập phiếu (mục 77 UX-14)");
 { var h0 = w.Height; w.Height = 2300; Pump(); Shot(w, "901b2_npl_se_cap"); w.Height = h0; Pump(); }
 Click("Lập phiếu nháp");
 var pxCat2 = x.Q.Docs("OUT", dh0).FirstOrDefault(d => d.IssuePlace == "Tổ cắt 2" && d.Status == "DRAFT");

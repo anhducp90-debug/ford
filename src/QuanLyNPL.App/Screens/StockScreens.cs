@@ -94,7 +94,7 @@ internal static class DocText
     /// <summary>Cột danh sách phiếu nhập (không có cột cấp phát).</summary>
     public static (string, Func<DocRow, string>, bool)[] InCols => new (string, Func<DocRow, string>, bool)[]
     {
-        ("Số phiếu", d => d.DocNo, false), ("Ngày CT", d => Ui.D(d.Date), false), ("Loại", Type, false), ("Khách hàng", d => d.CustomerCode, false), ("Số hóa đơn", d => d.InvoiceNo ?? "", false),
+        ("Số phiếu", d => d.DocNo, false), ("Ngày CT", d => Ui.D(d.Date), false), ("Loại", Type, false), ("Khách hàng", d => d.CustomerCode, false), ("Đơn", d => d.OrderNo, false), ("Số hóa đơn", d => d.InvoiceNo ?? "", false),
         ("Nơi xuất (bên giao)", d => d.FromPlace, false), ("Nơi nhận", d => d.ToPlace, false), ("Trạng thái", d => Status(d), false), ("Đã in (lần)", d => PrintLog.Count(App.X.C, "NPL", d.Id) is int k && k > 0 ? k.ToString() : "", true),
         ("Tạo lúc", d => Ui.DT(d.CreatedAt), false), ("Xác nhận lúc", d => d.ConfirmedAt is DateTime t ? Ui.DT(t) : "", false), ("Ghi chú", d => d.Note ?? "", false)
     };
@@ -109,7 +109,7 @@ public sealed class ReceiptScreen : Screen
     public static readonly string[] Reasons = { "Khách hàng giao NPL", "Khách hàng giao bổ sung", OpeningReason, OtherReason };
     const string OpeningReason = "Tồn đầu kỳ (khởi tạo số liệu)", OtherReason = "Khác (ghi rõ)";
 
-    DocRow? _sel; long? _cust; string _no = "", _reason = Reasons[0], _other = "", _filter = "", _invoice = ""; DateTime? _date;
+    DocRow? _sel; long? _cust; string _no = "", _reason = Reasons[0], _other = "", _filter = "", _invoice = ""; DateTime? _date; long? _order;
     long? _toPlace = App.X.Places.DefaultInTo, _fromPlace;
     readonly List<LineState> _lines = new();
     bool Opening => _reason == OpeningReason;
@@ -117,7 +117,7 @@ public sealed class ReceiptScreen : Screen
     public ReceiptScreen(long? docId = null, long? shortForOrder = null)
     {
         if (docId is long d && X.Q.Docs("IN").FirstOrDefault(x => x.Id == d) is { } doc) Load(doc);
-        if (shortForOrder is long o) { _cust = X.Q.Orders().FirstOrDefault(x => x.Id == o)?.CustomerId; FillCustomer(); LoadShortage(o); }
+        if (shortForOrder is long o) { _cust = X.Q.Orders().FirstOrDefault(x => x.Id == o)?.CustomerId; FillCustomer(); LoadShortage(o); _order = o; }
     }
 
     void Load(DocRow d)
@@ -129,7 +129,7 @@ public sealed class ReceiptScreen : Screen
             ? new LineState { Mat = l.Material, Qty = Ui.N(l.EntryQty ?? 0), Unit = l.EntryUnit, Factor = Ui.N(l.EntryFactor ?? 0) }
             : new LineState { Mat = l.Material, Qty = Ui.N(l.Qty) }));
         _no = d.DocNo; _cust = X.Q.Customers().FirstOrDefault(c => c.Code == d.CustomerCode)?.Id ?? _cust;
-        _date = d.DocDate; _toPlace = d.ToPlaceId ?? X.Places.DefaultInTo; _fromPlace = d.FromPlaceId; _invoice = d.InvoiceNo ?? "";
+        _date = d.DocDate; _toPlace = d.ToPlaceId ?? X.Places.DefaultInTo; _fromPlace = d.FromPlaceId; _invoice = d.InvoiceNo ?? ""; _order = d.OrderId;
         var note = d.Note ?? "";
         if (d.SubKind == StockService.OpeningKind) _reason = OpeningReason;
         else if (Reasons.Contains(note) && note != OtherReason) _reason = note;
@@ -150,6 +150,15 @@ public sealed class ReceiptScreen : Screen
         var have = _lines.Select(l => l.Mat).ToHashSet();
         _lines.AddRange(X.Q.Materials(_cust, true).Where(m => m.CustomerId == _cust && !have.Contains(m.Code)).Select(m => new LineState { Mat = m.Code }));
         _lines.Sort((a, b) => string.CompareOrdinal(a.Mat, b.Mat));
+    }
+
+    /// <summary>Đơn đang mở của khách hàng; "(nhập chung)" = không ghi đơn. Đơn của phiếu nháp đã đóng thì vẫn hiện để không mất.</summary>
+    Control OrderBox()
+    {
+        var opts = X.Q.Orders(_cust).Where(o => o.Status == "OPEN" || o.Id == _order).Select(o => new Opt<long?>($"{o.No} · {o.ProductCode}", o.Id)).ToList();
+        opts.Insert(0, new Opt<long?>("(nhập chung – không ghi đơn)", null));
+        var cb = Ui.Combo(opts, _order, 300, v => _order = v); cb.Classes.Add("rc-order");
+        return cb;
     }
 
     static bool HasQty(LineState l)
@@ -182,7 +191,7 @@ public sealed class ReceiptScreen : Screen
         var custs = Opts.Customers();
         if (_cust is null) { _cust = custs.FirstOrDefault()?.Value; FillCustomer(); }
         else if (_lines.Count == 0) FillCustomer();
-        var custCb = Ui.Combo(custs, _cust, 300, v => { _cust = v; FillCustomer(); Reload(); });
+        var custCb = Ui.Combo(custs, _cust, 300, v => { _cust = v; _order = null; FillCustomer(); Reload(); });
         custCb.IsEnabled = !editingDraft;
 
         // Bên nhận: kho mặc định (Hệ thống › Nơi xuất / Nơi nhận). Một kho → chỉ hiển thị, không phải chọn.
@@ -226,6 +235,7 @@ public sealed class ReceiptScreen : Screen
             Ui.Section("Thông tin phiếu",
                 Ui.Row(Ui.Label("Bên giao (khách hàng)", true), custCb, Ui.Label("Bên nhận"), receiver),
                 Ui.Row(Ui.Label("Lý do nhập", true), reasonCb, _reason == OtherReason ? other : null, Ui.Label("Số phiếu"), no, Ui.Label("Ngày"), date),
+                Opening ? null : Ui.Row(Ui.Label("Nhập cho đơn"), OrderBox(), Ui.Hint("Không bắt buộc. Ghi số đơn để lập bảng NPL cho khách theo đơn; tồn kho vẫn dùng chung.")),
                 Opening ? null : Ui.Row(Ui.Label("Số hóa đơn (của khách hàng)"), InvoiceBox(), Ui.Hint("Không có hóa đơn thì để trống. In trên phiếu nhập, tra cứu nhanh tìm được."))),
             Opening ? Ui.Banner("Tồn đầu kỳ: dùng MỘT LẦN khi bắt đầu dùng phần mềm, cho NPL chưa có giao dịch. Báo cáo Nhập – xuất – tồn tính vào cột Tồn đầu kỳ, không tính là Nhập.", "info") : null,
             Ui.Section("Danh sách NPL nhập kho", Lines(mats, Count)));
@@ -401,6 +411,7 @@ public sealed class ReceiptScreen : Screen
         if (!Opening) X.Stock.SetNote(id, reason);
         X.Stock.SetDocDate(id, _date);
         X.Stock.SetInvoice(id, Opening ? null : _invoice);
+        X.Stock.SetReceiptOrder(id, Opening ? null : _order);
         X.Stock.ApplyEntries(id, entries);
         tx.Commit();
         _sel = X.Q.Docs("IN").First(x => x.Id == id);
@@ -414,7 +425,7 @@ public sealed class ReceiptScreen : Screen
         return tb;
     }
 
-    void New() { _sel = null; _lines.Clear(); _no = ""; _reason = Reasons[0]; _other = ""; _invoice = ""; _fromPlace = null; _toPlace = X.Places.DefaultInTo; _date = null; FillCustomer(); }
+    void New() { _sel = null; _lines.Clear(); _no = ""; _reason = Reasons[0]; _other = ""; _invoice = ""; _order = null; _fromPlace = null; _toPlace = X.Places.DefaultInTo; _date = null; FillCustomer(); }
 }
 
 public sealed class CountScreen : Screen

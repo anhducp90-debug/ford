@@ -289,6 +289,14 @@ ALTER TABLE fg_doc ADD COLUMN delivery_id INTEGER;
 @"
 -- Số lần in từng phiếu (NPL, TP, packing list): phiếu in lại ghi ""In lần N"" để chống in trùng.
 CREATE TABLE IF NOT EXISTS doc_print(kind TEXT NOT NULL, doc_id INTEGER NOT NULL, count INTEGER NOT NULL, last_at TEXT NOT NULL, PRIMARY KEY(kind, doc_id));
+",
+@"
+-- Mục 79: duyệt hao hụt phần NPL nơi nhận không trả lại được (lý do + PIN quản lý) – không đụng tồn kho, chỉ ghi hao hụt vào sổ cân đối.
+-- Hủy duyệt = dòng đối ứng (reversal_of, số âm); dòng gốc giữ lại, ghi cancelled_by.
+CREATE TABLE IF NOT EXISTS loss_writeoff(id INTEGER PRIMARY KEY, doc_no TEXT NOT NULL, order_id INTEGER NOT NULL REFERENCES ""order""(id), place_id INTEGER NOT NULL REFERENCES place(id),
+  material_id INTEGER NOT NULL REFERENCES material(id), qty TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL, reversal_of INTEGER, cancelled_by INTEGER);
+CREATE INDEX IF NOT EXISTS ix_loss_writeoff ON loss_writeoff(order_id);
+ALTER TABLE carry_ledger ADD COLUMN writeoff_id INTEGER;
 "
     };
 }
