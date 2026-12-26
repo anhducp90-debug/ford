@@ -5,17 +5,35 @@ using QuanLyNPL.Data;
 
 namespace QuanLyNPL.App.Screens;
 
+/// <summary>
+/// Ba việc với nơi nhận, mỗi việc một thẻ của mục "Dư – thiếu của tổ" (chung mã vì cùng đơn, cùng bảng dòng, cùng danh sách phiếu):
+/// Trả NPL về kho · Cấp bổ sung · Thu hồi việc.
+/// </summary>
 public sealed class ReturnScreen : Screen
 {
-    public enum Prefill { None, Surplus, Shortage }
-    public const string ScreenTitle = "Trả NPL & cấp bổ sung";
-    public override string Title => ScreenTitle;
-    public override string Subtitle => "Ba thẻ: Trả NPL về kho · Cấp bổ sung · Thu hồi việc. Trả: nơi nhận trả NPL về kho – tăng tồn và giảm lượng đã cấp của ĐÚNG nơi nhận đó. Cấp bổ sung chỉ cần chọn tổ / nơi nhận: Bù thiếu tính vào cân đối; Cấp thêm ngoài định mức (hỏng, mất…) cần lý do + PIN quản lý, được cộng vào quyết toán của tổ nhưng không làm tổ dư / thiếu. Dùng nút \"Nạp phần đang dư / đang thiếu\" để lấy số từ sổ cân đối, không phải gõ lại.";
-    long? _order; long? _key; long? _supPlace; SupplementKind _kind = SupplementKind.BuThieu; DocRow? _sel;
-    // mục 76 (UX-17): một màn ba việc tách 3 thẻ – mỗi lần chỉ một biểu mẫu, ô nơi nhận mặc định là nơi đang DƯ (Trả) / đang THIẾU (Cấp bổ sung) / còn việc (Thu hồi)
     public enum Tab { Tra, BoSung, ThuHoi }
-    Tab _tab = Tab.Tra; long? _defaultsFor;
     public const string TabTra = "Trả NPL về kho", TabBoSung = "Cấp bổ sung", TabThuHoi = "Thu hồi việc";
+    public static string TitleOf(Tab t) => t switch { Tab.Tra => TabTra, Tab.BoSung => TabBoSung, _ => TabThuHoi };
+    static Tab TabOf(DocRow d) => DocText.Type(d) == "Thu hồi việc" ? Tab.ThuHoi : d.Type == "OUT" ? Tab.BoSung : Tab.Tra;
+
+    /// <summary>Mở thẻ với đúng đơn, nơi nhận; phần dư / thiếu của nơi đó được điền sẵn.</summary>
+    public static void Open(long orderId, long placeId, Tab tab) => App.Main.Open(TitleOf(tab), new ReturnScreen(tab, orderId, placeId));
+    /// <summary>Mở đúng thẻ của một phiếu trả / thu hồi / cấp bổ sung.</summary>
+    public static void OpenDoc(long docId)
+    {
+        var d = App.X.Q.Docs().First(x => x.Id == docId);
+        App.Main.Open(TitleOf(TabOf(d)), new ReturnScreen(TabOf(d), d.OrderId, doc: d));
+    }
+
+    readonly Tab _tab;
+    public override string Title => TitleOf(_tab);
+    public override string Subtitle => _tab switch
+    {
+        Tab.Tra => "Nơi nhận trả NPL về kho: tăng tồn và giảm lượng đã cấp của đúng nơi nhận đó.",
+        Tab.BoSung => "Cấp thêm NPL cho nơi đã nhận phiếu cấp: bù phần đang thiếu, hoặc cấp thêm ngoài định mức do hỏng, mất (lý do + PIN).",
+        _ => "Nơi nhận trả lại số sản phẩm chưa làm kèm NPL; đơn có lại phần đó để cấp cho nơi khác.",
+    };
+    long? _order; long? _key; long? _supPlace; SupplementKind _kind = SupplementKind.BuThieu; DocRow? _sel; long? _defaultsFor;
     readonly List<LineState> _ret = new(), _sup = new();
     long? _recPlace; string _recReason = ""; long? _recNplFor;
     readonly Dictionary<string, string> _recCells = new(), _recNpl = new();   // _recNpl: NPL thực trả đang sửa của phiếu thu hồi _recNplFor
@@ -78,22 +96,22 @@ public sealed class ReturnScreen : Screen
         return Ui.Col(rows.ToArray());
     }
 
-    public ReturnScreen(long? orderId = null, long? placeId = null, Prefill prefill = Prefill.None, long? docId = null)
+    public ReturnScreen(Tab tab, long? orderId = null, long? placeId = null, DocRow? doc = null)
     {
-        _order = orderId; _key = placeId;
-        if (placeId is not null) _defaultsFor = orderId;   // mở từ Việc cần làm / Cân đối: giữ đúng nơi nhận được chọn
-        if (prefill == Prefill.Shortage) _tab = Tab.BoSung;
-        if (docId is long d) { _sel = X.Q.Docs().FirstOrDefault(x => x.Id == d); if (_sel is not null && DocText.Type(_sel) == "Thu hồi việc") _tab = Tab.ThuHoi; else if (_sel?.Type == "OUT") _tab = Tab.BoSung; }
-        if (orderId is long o && placeId is long p)
-        {
-            if (prefill == Prefill.Surplus) LoadBalance(_ret, o, p, surplus: true);
-            if (prefill == Prefill.Shortage)
-            {
-                _supPlace = p;
-                _kind = SupplementKind.BuThieu;
-                LoadBalance(_sup, o, p, surplus: false);
-            }
-        }
+        _tab = tab; _order = orderId; _sel = doc;
+        if (orderId is not null) Opts.WorkingOrder = orderId;
+        if (orderId is not long o || placeId is not long p) return;
+        _defaultsFor = o;   // mở từ Cân đối tổ / Quyết toán: giữ đúng nơi nhận được chọn, điền sẵn phần dư / thiếu
+        if (tab == Tab.Tra) { _key = p; LoadBalance(_ret, o, p, surplus: true); }
+        if (tab == Tab.BoSung) { _supPlace = p; LoadBalance(_sup, o, p, surplus: false); }
+    }
+
+    public override void OnTabShown() { if (Opts.WorkingOrder is long w && w != _order) SetOrder(w); }
+
+    void SetOrder(long? order)
+    {
+        _order = order; _sel = null; _supPlace = null; _key = null; _defaultsFor = null; _ret.Clear(); _sup.Clear();
+        _recPlace = null; _recCells.Clear(); _recReason = ""; _recNpl.Clear();
     }
 
     /// <summary>Nạp số dư dương (phần dư) hoặc âm (phần thiếu) của nơi nhận từ sổ cân đối vào bảng dòng.</summary>
@@ -117,7 +135,7 @@ public sealed class ReturnScreen : Screen
     {
         var orders = Opts.Orders();
         if (_order is null || orders.All(o => o.Value != _order)) _order = Opts.DefaultOrder(orders);
-        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; Opts.WorkingOrder = v; _sel = null; _supPlace = null; _key = null; _defaultsFor = null; _ret.Clear(); _sup.Clear(); _recPlace = null; _recCells.Clear(); _recReason = ""; _recNpl.Clear(); Reload(); });
+        var orderCb = Ui.Combo(orders, _order, 380, v => { SetOrder(v); Opts.WorkingOrder = v; Reload(); });
         if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Không có đơn đang mở.", "warn"));
         var o = X.Q.Orders().First(x => x.Id == _order);
         var mats = Opts.Materials(o.CustomerId);
@@ -134,7 +152,7 @@ public sealed class ReturnScreen : Screen
         }
         if (_key is not null && keys.All(k => k.Value != _key)) _key = null;
         if (_supPlace is not null && supPlaces.All(p => p.Id != _supPlace)) _supPlace = null;
-        var docs = X.Q.Docs(null, o.Id).Where(d => d.Type == "RETURN" || (d.Type == "OUT" && d.RefDocId is not null)).ToList();
+        var docs = X.Q.Docs(null, o.Id).Where(d => d.Type == "RETURN" || (d.Type == "OUT" && d.RefDocId is not null)).Where(d => TabOf(d) == _tab).ToList();
         if (_sel is not null) _sel = docs.FirstOrDefault(d => d.Id == _sel.Id);
         var kindRow = new WrapPanel();
         var grp_bk = Ui.Group("bk");
@@ -169,21 +187,9 @@ public sealed class ReturnScreen : Screen
                         X.Stock.DeleteDraft(_sel.Id, "Hủy phiếu nháp"); _sel = null; _recNpl.Clear(); Reload();
                     }, danger: true)));
         if (selCard is not null) Ui.FocusLater(selCard);
-        // cùng kiểu thẻ với các màn gom thẻ (HubScreen): thẻ đang mở nền navy chữ trắng
-        var bar = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4 };
-        var tabs = new Border { Background = Avalonia.Media.Brush.Parse("#EFEDE6"), CornerRadius = new Avalonia.CornerRadius(10), Padding = new Avalonia.Thickness(4), HorizontalAlignment = HorizontalAlignment.Left, Child = bar };
-        foreach (var (t, label) in new[] { (Tab.Tra, TabTra), (Tab.BoSung, TabBoSung), (Tab.ThuHoi, TabThuHoi) })
-        {
-            var tb = new Button { Content = label, Padding = new Avalonia.Thickness(18, 7), CornerRadius = new Avalonia.CornerRadius(8), FontWeight = Avalonia.Media.FontWeight.SemiBold };
-            tb.Classes.Add("view-toggle"); tb.Classes.Add("tab"); tb.Classes.Add("ret-tab"); tb.Classes.Add(_tab == t ? "primary" : "sec");
-            if (_tab == t) tb.Classes.Add("active");
-            var tt = t; tb.Click += (_, _) => { if (_tab != tt) { _tab = tt; Reload(); } };
-            bar.Children.Add(tb);
-        }
         return Ui.Col(
             Ui.Row(Ui.Label("Đơn hàng"), orderCb),
             selCard is not null && _sel!.Status == "DRAFT" ? selCard : null,
-            tabs,
             _tab != Tab.Tra ? null : Ui.Sheet("Phiếu trả NPL", "Trả về kho", "muted",
                 keys.Count == 0 ? Ui.Hint("Chưa có nơi nhận nào nhận NPL của đơn.") : Ui.Row(Ui.Label("Nơi nhận trả"), Ui.Combo(keys, _key, 420, v => { _key = v; _ret.Clear(); Reload(); }),
                     Ui.Btn("Nạp phần đang dư của nơi nhận", () =>
@@ -204,7 +210,12 @@ public sealed class ReturnScreen : Screen
             _tab != Tab.BoSung ? null : Ui.Sheet("Phiếu cấp bổ sung", "Bù thiếu / thay hỏng", "warn",
                 supPlaces.Count == 0 ? Ui.Hint("Đơn chưa có tổ / nơi nhận nào nhận cấp phát (đã xác nhận) để cấp bổ sung.") :
                 Ui.Row(Ui.Label("Tổ / nơi nhận"), Ui.Combo(supPlaces.Select(p => new Opt<long?>(p.Name, p.Id)), _supPlace, 380, v => { _supPlace = v; _sup.Clear(); Reload(); }),
-                    Ui.Btn("Nạp phần đang thiếu của nơi nhận", () => { if (_supPlace is long p) { _kind = SupplementKind.BuThieu; LoadBalance(_sup, o.Id, p, false); Reload(); } })),
+                    Ui.Btn("Nạp phần đang thiếu của nơi nhận", () =>
+                    {
+                        if (_supPlace is not long p) { App.Main.Status("Chọn tổ / nơi nhận trước.", "warn"); return; }
+                        _kind = SupplementKind.BuThieu; LoadBalance(_sup, o.Id, p, false); Reload();
+                        App.Main.Status(_sup.Count == 0 ? "Nơi nhận này không thiếu NPL." : $"Đã nạp {_sup.Count} dòng đang thiếu.", _sup.Count == 0 ? "warn" : "ok");
+                    })),
                 supPlaces.Count == 0 ? null : Balances(o.Id, _supPlace),
                 supPlaces.Count == 0 ? null : kindRow,
                 supPlaces.Count == 0 ? null : new LinesEditor(_sup, mats, "Số lượng").View,
@@ -225,7 +236,7 @@ public sealed class ReturnScreen : Screen
                     App.Main.Status("Đã tạo phiếu cấp bổ sung nháp – kiểm tra rồi bấm Xác nhận.", "ok");
                 }, primary: true))),
             _tab != Tab.ThuHoi ? null : RecallSheet(o.Id, supPlaces.Select(p => (p.Id, p.Name)).ToList()),
-            Ui.Card("Phiếu trả / thu hồi / cấp bổ sung của đơn", Ui.SearchList("return-docs", docs, DocText.OrderCols, d => { if (d is not null && d.Id != _sel?.Id) { _sel = d; _recNpl.Clear(); Reload(); } }, 240, d => d.Id == _sel?.Id)),
+            Ui.Card(_tab switch { Tab.Tra => "Phiếu trả của đơn", Tab.BoSung => "Phiếu cấp bổ sung của đơn", _ => "Phiếu thu hồi của đơn" }, Ui.SearchList("return-docs", docs, DocText.OrderCols, d => { if (d is not null && d.Id != _sel?.Id) { _sel = d; _recNpl.Clear(); Reload(); } }, 240, d => d.Id == _sel?.Id)),
             selCard is not null && _sel!.Status != "DRAFT" ? selCard : null);
     }
 }

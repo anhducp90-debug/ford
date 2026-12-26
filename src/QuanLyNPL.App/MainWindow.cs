@@ -36,10 +36,13 @@ public sealed class MainWindow : Window
     /// Màn gom thẻ con: mục menu → các thẻ (mỗi thẻ là một màn gốc, mục ẩn cùng phân hệ). Mở một thẻ từ nút liên kết (Go / Open)
     /// thì mở màn gom đúng thẻ đó – menu không mọc thêm mục.
     /// </summary>
+    public const string BalanceHub = "Dư – thiếu của tổ";
     public static readonly (string Host, string Subtitle, string[] Tabs)[] Hubs =
     {
-        ("Xuất khác & điều chuyển", "Chứng từ NPL không theo phiếu cấp: xuất khác (mẫu, hủy, trả khách), chuyển NPL giữa khách hàng, điều chuyển NPL dư sang đơn khác.",
-            new[] { "Xuất khác", "Chuyển NPL giữa khách hàng", "Điều chuyển NPL dư" }),
+        (BalanceHub, "Sau khi cấp: tổ nào dư thì trả kho hoặc chuyển đơn khác, tổ nào thiếu thì bù, tổ làm không kịp thì thu hồi việc.",
+            new[] { "Cân đối tổ", ReturnScreen.TabTra, ReturnScreen.TabBoSung, ReturnScreen.TabThuHoi, SurplusScreen.ScreenTitle }),
+        ("Xuất khác & điều chuyển", "Chứng từ NPL không theo đơn: xuất khác (mẫu, hủy, trả khách) và chuyển NPL giữa khách hàng.",
+            new[] { "Xuất khác", "Chuyển NPL giữa khách hàng" }),
         ("Khách hàng & nơi nhận", "Khách hàng, nơi xuất / nơi nhận (kho, tổ cắt, chuyền may…) và nhà cung cấp.",
             new[] { "Khách hàng", "Nơi xuất / Nơi nhận", "Nhà cung cấp" }),
         ("Mã hàng & size", "Lưới size, mã hàng và chủng loại trong bộ – khai báo theo đúng thứ tự từ trái sang phải.", new[] { "Lưới size", "Mã hàng", "Chủng loại" }),   // UX-06 (mục 78): thứ tự phải làm
@@ -83,15 +86,17 @@ public sealed class MainWindow : Window
     /// </summary>
     static Module[] Build() => new[]
     {
-        new Module("Tổng quan", new NavItem[] { new("Việc cần làm", () => new HomeScreen()), new("Tổng quan đơn hàng & NPL", () => new DashboardScreen(), Feature: Npl),
+        new Module("Tổng quan", new NavItem[] { new("Việc cần làm", () => new HomeScreen()), new("Tổng quan đơn hàng & NPL", () => new DashboardScreen(), true, Npl),
             new(DailyScreen.ScreenTitle, () => new DailyScreen()), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home", Core),
         // Vòng đời đơn: lập đơn → kiểm tra đủ NPL → điều chỉnh → quyết toán & đóng.
         new Module("Đơn hàng", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new(OrderDetailScreen.ScreenTitle, () => new OrderDetailScreen(), true), new("Kiểm tra đáp ứng", () => new CheckScreen(), Feature: Npl),
             new("Điều chỉnh đơn", () => new AdjustScreen()), new("Quyết toán & đóng đơn", () => new SettleScreen(), Feature: Npl) }, "orders", Core),
-        // Kho NPL theo dòng NPL: nhận → cấp cho tổ → trả / bù → cân đối tổ → kiểm kê; chứng từ khác gom một mục.
-        new Module("Kho NPL", new NavItem[] { new("Phiếu nhập", () => new ReceiptScreen()), new("Cấp phát cho tổ", () => new IssueScreen()), new(ReturnScreen.ScreenTitle, () => new ReturnScreen()),
-            new("Cân đối tổ", () => new BalanceScreen()), new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()), Hub("Xuất khác & điều chuyển"),
-            new("Xuất khác", () => new OtherOutScreen(), true), new("Chuyển NPL giữa khách hàng", () => new TransferScreen(), true), new("Điều chuyển NPL dư", () => new SurplusScreen(), true) }, "in", Npl),
+        // Kho NPL theo dòng NPL: nhận → cấp cho tổ → xử lý dư / thiếu của tổ → kiểm kê; chứng từ khác gom một mục.
+        new Module("Kho NPL", new NavItem[] { new("Phiếu nhập", () => new ReceiptScreen()), new("Cấp phát cho tổ", () => new IssueScreen()), Hub(BalanceHub),
+            new("Kiểm kê & điều chỉnh tồn", () => new CountScreen()), Hub("Xuất khác & điều chuyển"),
+            new("Xuất khác", () => new OtherOutScreen(), true), new("Chuyển NPL giữa khách hàng", () => new TransferScreen(), true), 
+            new("Cân đối tổ", () => new BalanceScreen(), true), new(ReturnScreen.TabTra, () => new ReturnScreen(ReturnScreen.Tab.Tra), true), new(ReturnScreen.TabBoSung, () => new ReturnScreen(ReturnScreen.Tab.BoSung), true),
+            new(ReturnScreen.TabThuHoi, () => new ReturnScreen(ReturnScreen.Tab.ThuHoi), true), new(SurplusScreen.ScreenTitle, () => new SurplusScreen(), true) }, "in", Npl),
         new Module("Kho thành phẩm", new NavItem[] { new("Tiến độ đóng gói", () => new FgDashboardScreen()), new("Nhập thành phẩm", () => new FgReceiptScreen()),
             new("Đóng thùng / kiện", () => new FgPackScreen()), new("Xuất thành phẩm", () => new FgShipScreen()), new("Tồn thành phẩm", () => new FgStockScreen()) }, "box", Tp),
         // Báo cáo dùng hằng ngày + thư viện; các báo cáo còn lại là mục ẩn (mở từ thư viện / nút liên kết).
@@ -282,7 +287,7 @@ public sealed class MainWindow : Window
 
         Status("Sẵn sàng.", "muted");
         RefreshMachineLock();
-        // Dữ liệu còn trống (mới cài) → mở Việc cần làm để thấy các bước thiết lập ban đầu; đã có NPL → mở Tổng quan đơn hàng & NPL
+        // Dữ liệu còn trống (mới cài) → mở Việc cần làm: thấy các bước thiết lập ban đầu
         _item = Math.Max(0, Array.FindIndex(Modules[0].Items, i => i.Title == "Việc cần làm"));   // mở máy: biết ngay việc dở dang, việc cần làm
         if (Edition.IsLite) { _bell.IsVisible = false; _search.IsVisible = false; }   // bản Lite: không có phiếu NPL nháp / tra cứu NPL
         Navigate(_mod, _item);

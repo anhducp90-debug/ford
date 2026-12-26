@@ -63,7 +63,11 @@ public sealed class HomeScreen : Screen
         // Quy trình hôm nay: 5 bước, việc đang chờ ở từng bước – bấm để làm
         var flowHead = Ui.Overline("Quy trình kho hôm nay · " + DateTime.Today.ToString("dddd, dd/MM/yyyy", new System.Globalization.CultureInfo("vi-VN")));
         flowHead.Margin = new Thickness(2, 0, 0, 8);
-        parts.Add(flowHead);
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        flowHead.VerticalAlignment = VerticalAlignment.Bottom; top.Children.Add(flowHead);
+        if (!Edition.IsLite && Features.Has(Features.Npl))
+        { var all = Ui.Btn("Xem tổng quan mọi đơn & NPL", () => App.Main.Go("Tổng quan đơn hàng & NPL")); Grid.SetColumn(all, 1); top.Children.Add(all); }
+        parts.Add(top);
         parts.Add(Flow.Ribbon(null, large: true));
         var summary = new WrapPanel();
         int C(string b) => items.Count(x => x.Bucket == b);
@@ -133,7 +137,7 @@ public sealed class HomeScreen : Screen
             case "issue": App.Main.Open("Cấp phát cho tổ", new IssueScreen(t.OrderId, t.DocId)); break;
             case "return" when t.DocId is null: App.Main.Go("Cân đối tổ"); break;
             case "supplement": App.Main.Go("Cân đối tổ"); break;
-            case "return": App.Main.Open(ReturnScreen.ScreenTitle, new ReturnScreen(t.OrderId, docId: t.DocId)); break;
+            case "return": ReturnScreen.OpenDoc(t.DocId!.Value); break;
             case "count": App.Main.Go("Kiểm kê & điều chỉnh tồn"); break;
             case "stock": App.Main.Go("Tồn hiện tại"); break;
             case "backup": App.Main.Go("Sao lưu / Phục hồi"); break;

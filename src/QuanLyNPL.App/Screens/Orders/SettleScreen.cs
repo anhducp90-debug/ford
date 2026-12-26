@@ -8,7 +8,7 @@ namespace QuanLyNPL.App.Screens;
 public sealed class SettleScreen : Screen
 {
     public override string Title => "Quyết toán & đóng đơn";
-    public override string Subtitle => "Quyết toán NPL theo nơi nhận / mã NPL: nhu cầu (định mức × số lượng đã cấp), đã cấp, cấp thêm ngoài định mức, trả/chuyển đi, số dư; kèm tiến độ số lượng cấp theo size so với đơn. Còn DƯ thì phải trả kho hoặc điều chuyển trước khi đóng; còn THIẾU NPL hoặc chưa cấp hết số lượng đơn thì phải xác nhận khi đóng.";
+    public override string Subtitle => "Đối chiếu NPL đã cấp với định mức của từng nơi nhận; xử lý hết phần dư rồi đóng đơn.";
     long? _order;
 
     public SettleScreen(long? orderId = null) { _order = orderId; }
@@ -24,41 +24,15 @@ public sealed class SettleScreen : Screen
         var dư = t.Rows.Count(r => ((string)t.Val(r, "Kết luận")!).StartsWith("Dư")); var thiếu = t.Rows.Count(r => (string)t.Val(r, "Kết luận")! == "Thiếu");
         var chưaCấp = t.Filters.Any(f => f.StartsWith("Chưa cấp"));
         return Ui.Col(
-            Ui.Row(Ui.Label("Đơn hàng"), orderCb, Ui.Chip(o.Status == "OPEN" ? "Đang mở" : "Đã đóng", o.Status == "OPEN" ? "ok" : "muted")),
+            Ui.Row(Ui.Label("Đơn hàng"), orderCb, Ui.Chip(o.Status == "OPEN" ? "Đang mở" : "Đã đóng", o.Status == "OPEN" ? "ok" : "muted"),
+                o.Status != "OPEN" ? null : Ui.BtnAsync("Đóng đơn", async () => await CloseFlow(o.Id, o.No, Reload), primary: true),
+                Ui.Btn("Bảng NPL cho khách hàng", () => App.Main.Open("Bảng NPL cho khách hàng", new ReportScreen("cust", o.CustomerId, o.Id)))),
             Ui.Banner(string.Join("\n", t.Filters.Where(f => f.StartsWith("Kết luận") || f.StartsWith("Chưa cấp") || f.StartsWith("Cấp vượt"))), dư > 0 ? "bad" : thiếu > 0 || chưaCấp ? "warn" : "ok"),
+            // thứ tự = thứ tự việc phải làm: kết luận → xử lý dư / thiếu → đối chiếu bảng quyết toán → tiến độ theo size
+            o.Status != "OPEN" ? null : PlaceBalance.Card("Xử lý dư / thiếu theo nơi nhận", o.Id, Reload),
             t.Rows.Count == 0 ? Ui.Hint("Đơn chưa cấp phát.") : Ui.Table(t, maxHeight: 520),
-            Ui.Card("Tiến độ cấp theo size", Ui.Table(Ui.Form(X.Reports.IssueProgress(o.Id), o.Id), maxHeight: 360)),
-            o.Status != "OPEN" ? null : Actions(o.Id, Reload),
             WriteOffBox(o),
-            Ui.Row(o.Status != "OPEN" ? null : Ui.BtnAsync("Đóng đơn", async () => await CloseFlow(o.Id, o.No, Reload), primary: true),
-                Ui.Btn("Bảng NPL cho khách hàng", () => App.Main.Open("Bảng NPL cho khách hàng", new ReportScreen("cust", o.CustomerId, o.Id)))));
-    }
-
-    /// <summary>Việc xử lý theo từng nơi nhận: trả phần dư / bù phần thiếu, mở phiếu đã điền sẵn từ sổ cân đối.</summary>
-    static Control? Actions(long orderId, Action reload)
-    {
-        var s = App.X.Issue.Settlement(orderId).Where(x => x.PlaceId is not null && x.Due != 0).ToList();
-        if (s.Count == 0) return null;
-        var card = Ui.Card("Xử lý dư / thiếu theo nơi nhận");
-        var col = (StackPanel)card.Child!;
-        foreach (var g in s.GroupBy(x => (x.PlaceId!.Value, x.Place)))
-        {
-            var dư = g.Where(x => x.Due > 0).ToList(); var thiếu = g.Where(x => x.Due < 0).ToList();
-            col.Children.Add(Ui.Row(Ui.Text(g.Key.Place, null, true),
-                dư.Count == 0 ? null : Ui.Text("dư " + string.Join(", ", dư.Select(x => $"{x.Material} {Ui.N(x.Due)} {x.Unit}")), Ui.Warn),
-                thiếu.Count == 0 ? null : Ui.Text("thiếu " + string.Join(", ", thiếu.Select(x => $"{x.Material} {Ui.N(-x.Due)} {x.Unit}")), Ui.Bad),
-                dư.Count == 0 ? null : Ui.Btn("Trả phần dư về kho", () => App.Main.Open(ReturnScreen.ScreenTitle, new ReturnScreen(orderId, g.Key.Item1, ReturnScreen.Prefill.Surplus))),
-                dư.Count == 0 ? null : Ui.Btn("Điều chuyển phần dư", () => App.Main.Open("Điều chuyển NPL dư", new SurplusScreen(orderId))),
-                dư.Count == 0 ? null : Ui.BtnAsync("Duyệt hao hụt…", async () =>
-                {
-                    var what = string.Join("\n", dư.Select(x => $"  {x.Material}: {Ui.N(x.Due)} {x.Unit}"));
-                    if (await Dialog.ReasonAndPin("Duyệt hao hụt – " + g.Key.Place, $"Phần {g.Key.Place} không trả lại được (đã nhập phiếu trả phần còn dùng được):\n{what}\n\nGhi hao hụt của {g.Key.Place}, không đổi tồn kho. Còn vải / phụ liệu trả được thì bấm \"Trả phần dư về kho\" trước.") is not string why) return;
-                    App.X.Issue.WriteOff(orderId, g.Key.Item1, dư.Select(x => (x.Material, x.Due)).ToList(), App.X.Q.NextNo("HH"), why);
-                    App.Main.Status($"Đã duyệt hao hụt của {g.Key.Place}.", "ok"); reload();
-                }),
-                thiếu.Count == 0 ? null : Ui.Btn("Bù phần thiếu", () => App.Main.Open(ReturnScreen.ScreenTitle, new ReturnScreen(orderId, g.Key.Item1, ReturnScreen.Prefill.Shortage)))));
-        }
-        return card;
+            Ui.Card("Tiến độ cấp theo size", Ui.Table(Ui.Form(X.Reports.IssueProgress(o.Id), o.Id), maxHeight: 360)));
     }
 
     /// <summary>Các dòng hao hụt đã duyệt của đơn: lý do, ngày; đơn còn mở thì hủy được (lý do + PIN) – phần đó trở lại là dư.</summary>

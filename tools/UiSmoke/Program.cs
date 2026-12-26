@@ -66,7 +66,7 @@ if (Environment.GetEnvironmentVariable("QLNPL_SMOKE_WALK_ONLY") == "1")
 // ---------- Thao tác thật trên giao diện ----------
 Environment.SetEnvironmentVariable("QLNPL_UITEST", "1");   // bật hook kiểm thử (bản chạy thật không có)
 Dialog.AutoAnswer = true;
-void Go(string title) { for (var m = 0; m < MainWindow.Modules.Length; m++) for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++) if (MainWindow.Modules[m].Items[i].Title == title) { w.Navigate(m, i); Pump(); return; } throw new Exception("Không có màn " + title); }
+void Go(string title) { if (MainWindow.FindItem(title) is null) throw new Exception("Không thấy mục menu: " + title); w.Go(title); Pump(); }   // đúng đường người dùng đi: mục là thẻ con thì mở màn gom đúng thẻ
 IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<T>();
 void PickRadio(string text) { var rb = All<RadioButton>().First(r => (r.Content as string) == text); rb.IsChecked = true; Pump(); }
 void Click(string text, int nth = 0) { var b = All<Button>().Where(b => (b.Content as string) == text).ElementAtOrDefault(nth) ?? throw new Exception("Không thấy nút: " + text); b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); }
@@ -402,8 +402,8 @@ Go("Cân đối tổ"); Shot(w, "901g_can_doi_to");
 {
     decimal RemAo() => x.Issue.Objects(dh0, IssueScopes.SanXuat).First(ob => ob.Code == "AO_DO").Sizes.First(p => p.Size == "110/56").Remaining;
     var rem0 = RemAo(); var chi0 = x.Stock.OnHand("CHI");
-    Go(QuanLyNPL.App.Screens.ReturnScreen.ScreenTitle); Pick(All<ComboBox>().First(), "DH-0412");
-    Expect(!HasTextAny("Thu hồi việc về kho") && All<Button>().Count(b => b.Classes.Contains("ret-tab")) == 3, "trả / bù / thu hồi: 3 thẻ, mỗi lần một biểu mẫu (mục 76 UX-17)");
+    Go(QuanLyNPL.App.Screens.ReturnScreen.TabTra); Pick(All<ComboBox>().First(), "DH-0412");
+    Expect(!HasTextAny("Thu hồi việc về kho") && All<Button>().Count(b => b.Classes.Contains("tab")) == 5, "dư – thiếu của tổ: 5 thẻ, mỗi lần một biểu mẫu");
     Click(QuanLyNPL.App.Screens.ReturnScreen.TabThuHoi);
     Pick(All<ComboBox>().Last(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("Chuyền may 1"))), "Chuyền may 1");
     var rc = CellBox("AO_DO", "110/56");
@@ -438,7 +438,7 @@ Go("Cân đối tổ"); Shot(w, "901g_can_doi_to");
     var r1 = x.Issue.CreateRecall(dh0, pl1, tys, new[] { new IssueCell("AO_DO", "110/56", 10) }, "TH-T1", "kiểm thử phiếu 1");
     var r2 = x.Issue.CreateRecall(dh0, pl1, tys, new[] { new IssueCell("AO_DO", "110/56", 4) }, "TH-T2", "kiểm thử phiếu 2");
     var chi2 = x.Q.DocLines(r2).First(l => l.Material == "CHI").Qty;
-    Go(QuanLyNPL.App.Screens.ReturnScreen.ScreenTitle); Pick(All<ComboBox>().First(), "DH-0412");
+    Go(QuanLyNPL.App.Screens.ReturnScreen.TabThuHoi); Pick(All<ComboBox>().First(), "DH-0412");
     void SelDoc(long id) { var dg = All<DataGrid>().First(g => g.ItemsSource is IEnumerable<GridRow> rs && rs.Any(r => (r.Tag as DocRow)?.Id == id)); dg.SelectedItem = dg.ItemsSource!.Cast<GridRow>().First(r => (r.Tag as DocRow)?.Id == id); Pump(); }
     SelDoc(r1);
     All<TextBox>().First(t => t.Classes.Contains("recall-actual")).Text = "0,15"; Pump();   // sửa dở, chưa lưu
@@ -1138,7 +1138,7 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
         ("Cân đối tổ", "can-doi"), ("Tồn hiện tại", "ton-kho"), ("Số bộ tối đa sản xuất được", "so-bo-toi-da"), ("Quyết toán & đóng đơn", "quyet-toan"),
         ("Tiến độ cấp phát theo size", "tien-do-cap"), ("Kiểm tra đáp ứng", "kiem-tra-dap-ung"), ("Gói cấu hình mã hàng", "goi-cau-hinh"),
         ("Phiếu nhập", "nhap-kho"), ("Tổng quan đơn hàng & NPL", "tong-quan"), ("Đáp ứng đơn hàng", "dap-ung"), ("Nhật ký thay đổi", "nhat-ky"),
-        ("Khóa sổ & kiểm tra dữ liệu", "khoa-so"), (QuanLyNPL.App.Screens.ReturnScreen.ScreenTitle, "tra-bu"), ("Nhập – xuất – tồn", "nxt"),
+        ("Khóa sổ & kiểm tra dữ liệu", "khoa-so"), (QuanLyNPL.App.Screens.ReturnScreen.TabTra, "tra-bu"), ("Nhập – xuất – tồn", "nxt"),
         ("Tiến độ đóng gói", "tp-tien-do"), ("Nhập thành phẩm", "tp-nhap"), ("Đóng thùng / kiện", "tp-dong-thung"), ("Xuất thành phẩm", "tp-xuat"),
         ("Tồn thành phẩm", "tp-ton"), ("Báo cáo thành phẩm", "tp-bao-cao") })
     {

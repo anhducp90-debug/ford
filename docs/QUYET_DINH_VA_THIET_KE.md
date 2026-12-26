@@ -1071,3 +1071,22 @@ Kiểm tra: `UxRound3Tests` (mã cũ không đạt) và UiSmoke (một nút lưu
 - UX-07: một bảng BOM cho cả mã hàng (cột Khâu | Áp dụng), bỏ bước Tạo BOM / Phạm vi.
 - UX-08: định mức theo size trong một dòng ("S:70; M:74…") hoặc nút "Tách theo size"; Định mức một bộ chỉ hiện size đang dùng.
 - UX-22 đầy đủ: từ điển thuật ngữ tiếng xưởng cho mọi màn và phiếu ("Khâu" thay "Loại BOM", "Theo định mức" thay "Đề xuất"…).
+
+## 79. Theo cách xưởng vận hành (26/12/2026)
+
+Chủ dự án trả lời: lập phiếu nháp, soạn hàng, nhập thực cấp, xác nhận mới trừ tồn; nhà cắt nhận nguyên cây; không theo dõi vị trí qua kho; cần báo cáo số liệu; khách chỉ cần bảng đã nhận – dùng hết – còn lại, lập theo một hoặc nhiều đơn; xong đơn nhà cắt phải trả về kho và quyết toán như sản xuất.
+
+- **Lập phiếu nháp** là nút chính của Cấp phát; "Cấp ngay" là nút phụ.
+- Thực cấp vượt đề xuất luôn là **dư** của nơi nhận (thay lựa chọn dư / hao hụt lúc xác nhận ở UX-16). Phần không trả được: **Duyệt hao hụt** với lý do + PIN, hủy duyệt được khi đơn còn mở. *(đề xuất của Claude, chờ chủ dự án xác nhận)*
+- Phiếu nhập có ô không bắt buộc "Nhập cho đơn"; **Bảng NPL cho khách hàng** có cột "từ hàng nhập chung" cho phần không gắn đơn. *(đề xuất của Claude, chờ xác nhận)*
+- **Báo cáo theo tổ**: số lượng của nhà cắt = số đã giao cắt (phần mềm không ghi nhận số cắt xong).
+
+## 80. Tổ chức lại toàn bộ (26/12/2026)
+
+Chủ dự án yêu cầu refactor toàn diện: số liệu đúng, nghiệp vụ đơn giản và khép kín, giao diện gọn.
+
+- **Số liệu** (`SubstituteReturnTests`, mã cũ không đạt): trả / thu hồi / điều chuyển theo đúng mã thực giữ khi đã cấp NPL thay thế; không hủy phiếu cấp khi nơi nhận đã trả lại NPL đó. `ReconcileSimTests` đối chiếu bằng phép tính độc lập; chạy rộng bằng `SIM_SEEDS`, `SIM_STEPS`, `SIM_FROM`.
+- **Một cách tính**: xem trước "NPL sẽ cấp" và lập phiếu cùng dùng `IssueService.PlanLines`; dư / thiếu ở Cân đối tổ và Quyết toán cùng dùng `PlaceBalance`; định dạng số chỉ ở `AuditLog.N`. API cấp phát theo số bộ (chỉ kiểm thử dùng) đã bỏ khỏi phần mềm, kịch bản kiểm thử gọi qua `tests/shared/IssueBySets.cs`.
+- **Menu**: "Dư – thiếu của tổ" gom Cân đối tổ, Trả NPL về kho, Cấp bổ sung, Thu hồi việc, Điều chuyển NPL dư; Tổng quan đơn hàng & NPL mở từ Việc cần làm.
+- **Quyết toán**: xếp theo thứ tự việc, nút Đóng đơn ở đầu màn.
+- **Mã nguồn**: `Screens/` chia theo phân hệ, mỗi màn một tệp; `QuanLyNPL.Data/` chia theo nghiệp vụ, `IssueService` và `FinishedGoodsService` tách nhiều tệp.

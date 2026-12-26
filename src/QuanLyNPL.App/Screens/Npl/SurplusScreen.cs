@@ -7,11 +7,14 @@ namespace QuanLyNPL.App.Screens;
 
 public sealed class SurplusScreen : Screen
 {
-    public override string Title => "Điều chuyển NPL dư";
+    public const string ScreenTitle = "Điều chuyển NPL dư";
+    public override string Title => ScreenTitle;
     public override string Subtitle => "Chuyển NPL đang DƯ ở một nơi nhận sang nơi nhận khác hoặc đơn khác cùng khách hàng (NPL đã ở xưởng, không qua kho). Chỉ chuyển trong phạm vi số dư; ghi sổ cân đối cả hai phía. Đây là cách duy nhất để dùng phần dư của tổ này cho tổ khác.";
     long? _order; int _row = -1; long? _toOrder; long? _toPlace; string _qty = "", _reason = "";
 
-    public SurplusScreen(long? orderId = null) { _order = orderId; }
+    public SurplusScreen(long? orderId = null) { _order = orderId; if (orderId is not null) Opts.WorkingOrder = orderId; }
+
+    public override void OnTabShown() { if (Opts.WorkingOrder is long w && w != _order) { _order = w; _row = -1; _toOrder = null; _toPlace = null; } }
 
     protected override Control Build()
     {

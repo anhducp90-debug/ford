@@ -11,12 +11,14 @@ B1. Đơn hàng > Đơn hàng: lập đơn (hoặc file mẫu Excel: mỗi size 
     kể cả "thiếu khi tính chung các đơn đang mở" (ưu tiên đơn hạn giao sớm).
 B2. Kho NPL > Phiếu nhập: mỗi dòng thấy các đơn mở còn cần bao nhiêu; "Điền phần các đơn mở đang thiếu".
 B3. Kho NPL > Cấp phát cho tổ: chọn nơi nhận (loại BOM tự tích theo khâu) -> lưới số lượng tự điền phần còn lại ->
-    xem bảng "NPL sẽ cấp" -> Cấp ngay (hoặc Lập phiếu nháp, nhập thực cấp, Xác nhận xuất). In phiếu: phiếu xuất kho,
+    xem bảng "NPL sẽ cấp" -> Lập phiếu nháp -> soạn hàng, nhập thực cấp -> Xác nhận xuất (lúc này mới trừ tồn). In phiếu: phiếu xuất kho,
     Phiếu Cắt NPL (NPL có cắt dài), Phiếu cấp NPL theo định mức (NPL không cắt).
-B4. Kho NPL > Trả NPL & cấp bổ sung: 3 thẻ Trả NPL về kho / Cấp bổ sung / Thu hồi việc (nơi nhận chọn sẵn nơi đang dư / thiếu).
+B4. Kho NPL > Dư – thiếu của tổ: thẻ Cân đối tổ hiện mọi tổ đang dư / thiếu và nút xử lý ngay; các thẻ còn lại (Trả NPL về kho,
+    Cấp bổ sung, Thu hồi việc, Điều chuyển NPL dư) để làm từng phần.
 B5. Kho thành phẩm: Nhập thành phẩm -> Đóng thùng / kiện (bộ/thùng cho mọi size) -> Xuất thành phẩm (in phiếu, packing list).
 B6. Đơn hàng > Điều chỉnh đơn: đổi số lượng / hạn giao, một ô lý do, một nút Lưu điều chỉnh.
-B7. Kho NPL > Cân đối tổ (trả dư / bù thiếu) -> Đơn hàng > Quyết toán & đóng đơn.
+B7. Xong đơn: Đơn hàng > Quyết toán & đóng đơn. Màn hình xếp theo thứ tự việc: kết luận -> trả dư / bù thiếu từng tổ (cả nhà cắt) ->
+    bảng quyết toán -> Đóng đơn. "Bảng NPL cho khách hàng" in số đã nhận, đã dùng, còn lại theo một hoặc nhiều đơn.
 B8. Định kỳ: Kiểm kê (nạp danh sách, ghi số đếm hoặc nhập từ file phiếu kiểm kê), Khóa sổ tháng, Sao lưu ra USB.
 Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở dang và việc cần lưu ý đều có nút mở đúng màn.
 
@@ -53,13 +55,13 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
      sửa ô nào cấp ít hơn, xóa trống chủng loại không cấp (cấp lẻ chủng loại). Chủng loại chưa có BOM của loại đã tích
      có dấu ⚠ và không nhập được. BOM theo bộ (Đóng gói) có thêm dòng "Bộ". Dưới lưới là bảng "NPL sẽ cấp".
      Tổng số lượng cấp của mọi nơi nhận không được vượt số lượng đơn ở từng size.
-     "Cấp ngay": tính NPL theo BOM (đề xuất = nhu cầu - số dư của nơi nhận đó), thực cấp = đề xuất,
-     xác nhận xuất luôn. "Lập phiếu nháp": khi cần cấp khác đề xuất (vd. cấp tròn cây vải) - thực cấp
-     để trống, nhập số cấp thật (hoặc bấm "Thực cấp = đề xuất") rồi Xác nhận xuất. Các nơi nhận lập phiếu song song được.
+     "Lập phiếu nháp" (nút chính): tính NPL theo BOM (đề xuất = nhu cầu - số dư của nơi nhận đó), thực cấp để trống;
+     soạn hàng, nhập số cấp thật (vd. cấp tròn cây vải) rồi Xác nhận xuất - lúc đó mới trừ tồn.
+     "Cấp ngay": khi cấp đúng bằng đề xuất, lập và xác nhận trong một bước. Các nơi nhận lập phiếu song song được.
    - Kho NPL > Tiến độ cấp phát theo size: số lượng đơn / đã cấp / đang nháp / còn lại.
    - Sổ dư / thiếu tính riêng từng nơi nhận: số dư của tổ này KHÔNG dùng cho tổ khác.
-     Muốn dùng NPL dư của tổ này cho tổ/đơn khác: Kho NPL > Cân đối tổ (hoặc Điều chuyển NPL dư).
-   - Kho NPL > Trả NPL & cấp bổ sung (3 thẻ): Trả NPL về kho / Cấp bổ sung ("Bù thiếu" tính vào cân đối, hoặc
+     Muốn dùng NPL dư của tổ này cho tổ/đơn khác: Kho NPL > Dư – thiếu của tổ > Điều chuyển NPL dư.
+   - Kho NPL > Dư – thiếu của tổ: thẻ Trả NPL về kho / Cấp bổ sung ("Bù thiếu" tính vào cân đối, hoặc
      "Cấp thêm ngoài định mức (hỏng, mất...)" - xem mục 21) / Thu hồi việc.
    - Đơn hàng > Quyết toán & đóng đơn: còn DƯ phải trả kho hoặc điều chuyển trước khi đóng;
      còn THIẾU phải xác nhận khi đóng.
@@ -135,7 +137,7 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Hồ sơ tổ: phần mềm nhớ loại BOM và chủng loại mỗi nơi nhận đã cấp lần trước. Lần sau chỉ cần
      chọn nơi nhận -> bấm "Cấp ngay" (2 thao tác).
    - Cấp ngay mà kho không đủ: phiếu được giữ ở dạng nháp và mở ra để sửa thực cấp, không mất dữ liệu.
-   - Kho NPL > Cân đối tổ: mọi tổ đang dư / thiếu NPL của các đơn đang mở. Một nút "Trả hết phần dư"
+   - Kho NPL > Dư – thiếu của tổ > Cân đối tổ: mọi tổ đang dư / thiếu NPL của các đơn đang mở. Một nút "Trả hết phần dư"
      hoặc "Bù đủ phần thiếu" (lập + xác nhận phiếu luôn); "Chuyển phần dư sang đơn khác...";
      "Sửa số lượng..." khi cần trả / bù một phần.
    - Ngoại lệ có kiểm soát (cần lý do + PIN quản lý, ghi nhật ký):
@@ -320,7 +322,7 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
 
 21. Cấp thêm ngoài định mức (hỏng, mất...) và menu mới:
    - Khi tổ đã nhận đủ theo định mức nhưng cần thêm do hỏng hóc, mất mát, lỗi NPL...:
-     Kho NPL > Trả NPL & cấp bổ sung > thẻ "Phiếu cấp bổ sung" > chọn TỔ / NƠI NHẬN
+     Kho NPL > Dư – thiếu của tổ > thẻ "Cấp bổ sung" > chọn TỔ / NƠI NHẬN
      (không phải chọn phiếu cấp gốc hay khâu) > chọn "Cấp thêm ngoài định mức (hỏng, mất...)" >
      nhập mã NPL, số lượng > "Tạo phiếu cấp bổ sung nháp" > chọn lý do (Hỏng hóc / Mất mát /
      Lỗi NPL / Khác - ghi rõ) + PIN quản lý > Xác nhận phiếu.
@@ -520,8 +522,8 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Việc cần làm: mỗi nhóm hiện 8 việc quan trọng nhất, bấm "Xem tất cả" để xem hết.
 38. Menu mới gọn hơn (bản 2.21) – 7 nhóm theo trình tự công việc:
    Tổng quan · Đơn hàng · Kho NPL · Kho thành phẩm · Báo cáo · Thiết lập · Hệ thống.
-   - Kho NPL gồm cả cấp phát: Phiếu nhập, Cấp phát cho tổ, Trả NPL & cấp bổ sung, Cân đối tổ, Kiểm kê,
-     Xuất khác & điều chuyển (thẻ: Xuất khác | Chuyển NPL giữa khách hàng | Điều chuyển NPL dư).
+   - Kho NPL gồm cả cấp phát: Phiếu nhập, Cấp phát cho tổ, Dư – thiếu của tổ (thẻ: Cân đối tổ | Trả NPL về kho |
+     Cấp bổ sung | Thu hồi việc | Điều chuyển NPL dư), Kiểm kê, Xuất khác & điều chuyển (thẻ: Xuất khác | Chuyển NPL giữa khách hàng).
    - Báo cáo: Tồn hiện tại, Nhập – xuất – tồn, Thẻ kho và Thư viện báo cáo (mọi báo cáo khác, xếp theo nhóm).
    - Thiết lập: Khách hàng & nơi nhận, Mã hàng & size (thẻ: Mã hàng | Chủng loại | Lưới size),
      NPL & định mức (thẻ: Nguyên phụ liệu | BOM & định mức | Định mức một bộ), Gói cấu hình mã hàng.
@@ -546,7 +548,7 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
      "(nguồn khác – cần duyệt)"): nhập được với lý do + PIN quản lý.
 
 41. Thu hồi việc về kho (vd. đã giao gia công, nay chuyển chuyền nội bộ làm):
-   - Kho NPL > Trả NPL & cấp bổ sung > khung "Thu hồi việc về kho".
+   - Kho NPL > Dư – thiếu của tổ > thẻ "Thu hồi việc".
    - Chọn nơi trả (gia công / tổ) > gõ số sản phẩm CHƯA LÀM theo ô chủng loại × size (mỗi ô hiện "còn X" thu hồi được) > ghi lý do > "Tạo phiếu thu hồi nháp".
    - Phiếu nháp điền sẵn NPL phải trả theo định mức; sửa "Thực trả" theo số thực nhận lại > Xác nhận.
    - Sau khi xác nhận: NPL vào kho, đơn có lại số sản phẩm đó để cấp cho chuyền khác (Cấp phát cho tổ như bình thường).
@@ -585,7 +587,7 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Máy mới: phần mềm tự tạo "KHO - Kho NPL" làm kho mặc định. Khai báo nơi nhận chỉ chọn KHÂU (Tổ cắt / May / Hoàn thiện - đóng gói /
      Gia công / Nhà cung cấp...). Lần cấp đầu cho nơi đó tự tích đúng loại BOM theo khâu.
    - Kiểm tra đáp ứng và Việc cần làm báo "THIẾU KHI TÍNH CHUNG các đơn đang mở" khi từng đơn đủ nhưng cộng lại thiếu - báo khách giao bù sớm.
-   - Trả NPL & cấp bổ sung: 3 thẻ Trả NPL về kho / Cấp bổ sung / Thu hồi việc; ô nơi nhận chọn sẵn nơi đang dư / đang thiếu.
+   - Trả NPL về kho / Cấp bổ sung / Thu hồi việc: ô nơi nhận chọn sẵn nơi đang dư / đang thiếu.
    - Đóng thùng: ô "Bộ / thùng cho mọi size" (gợi ý theo thùng carton trong BOM đóng gói).
    - File mẫu phiếu nhập: cột Số lượng theo ĐVT tồn; nhập theo kg thì tự ghi "kg" ở cột E.
    - Xuất thành phẩm: phiếu vừa xuất được chọn sẵn để in phiếu / packing list.
@@ -595,7 +597,8 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Cấp phát: dưới lưới số lượng có bảng "NPL sẽ cấp" (đề xuất, tồn, đủ / thiếu) - xem trước khi bấm Cấp ngay.
    - Phiếu nhập: mỗi dòng thấy các đơn mở còn cần bao nhiêu và sau phiếu thừa / thiếu; nút "Điền phần các đơn mở đang thiếu".
    - Cảnh báo vàng khi size của đơn chưa có định mức cho NPL khai theo size (vd. thun, mác size) - ghi 0 trong BOM nếu size đó không dùng.
-   - Xác nhận phiếu cấp có thực cấp vượt đề xuất (cấp tròn): chọn phần vượt là DƯ (tổ trả lại) hay HAO HỤT cho phép.
+   - Thực cấp vượt đề xuất (cấp tròn cây): phần vượt là DƯ của nơi nhận; xong đơn trả về kho, phần không trả được thì quản lý
+     "Duyệt hao hụt..." (lý do + PIN).
    - Phiếu in: chữ ký gọn (phiếu cấp: Thủ kho, Bên nhận; phiếu nhập / trả: Bên giao, Thủ kho; phiếu xuất thành phẩm: Thủ kho, Kế hoạch, Bên nhận).
    - Kiểm kê: nạp danh sách NPL để trống ô thực đếm (dòng trống = chưa đếm); nhập số đếm từ chính file phiếu kiểm kê Excel.
    - File mẫu BOM: ô Mã NPL, Size, Đơn vị kích thước có danh sách chọn.
@@ -607,3 +610,11 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - NPL: danh sách ở đầu màn; file mẫu NPL có cột Nhóm, Màu, Quy cách, Mã NCC, Tồn tối thiểu / tối đa, Vị trí kho.
    - Điều chỉnh đơn: một ô Lý do, một nút Lưu điều chỉnh cho cả hạn giao và số lượng.
    - Báo cáo "Cân đối cấp phát" đổi tên "Sổ dư thiếu theo phiếu cấp".
+
+50. Gọn lại menu và quyết toán (12/2026):
+   - Mọi việc về NPL dư / thiếu của tổ nằm ở một mục: Kho NPL > Dư – thiếu của tổ. Chọn đơn ở một thẻ thì các thẻ khác theo cùng đơn.
+   - Cân đối tổ và Quyết toán & đóng đơn dùng cùng bảng (mã, tên, ĐVT, dư, thiếu) và cùng nút: Trả hết phần dư, Bù đủ phần thiếu,
+     Sửa số lượng..., Chuyển phần dư sang đơn khác..., Duyệt hao hụt...
+   - Tổng quan đơn hàng & NPL: mở bằng nút "Xem tổng quan mọi đơn & NPL" ở Việc cần làm.
+   - Tổ đã nhận NPL thay thế thì khi trả dư, phần mềm trả đúng mã thay thế tổ đang giữ.
+   - Không hủy được phiếu cấp khi tổ đã trả lại NPL của phiếu đó: phải hủy phiếu trả trước (thông báo ghi rõ số phiếu).

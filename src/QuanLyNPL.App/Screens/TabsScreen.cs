@@ -51,7 +51,7 @@ public sealed class TabsScreen : Screen
             if (on) { b.Classes.Add("primary"); b.Classes.Add("active"); b.Effect = new DropShadowEffect { BlurRadius = 6, OffsetX = 0, OffsetY = 2, Opacity = 0.22, Color = Color.Parse("#14213D") }; }
             else b.Classes.Add("sec");
             var tab = t;
-            b.Click += (_, _) => { if (_cur != tab) { _cur = tab; Reload(); } };
+            b.Click += (_, _) => { if (_cur != tab) { _cur = tab; _made.GetValueOrDefault(tab)?.OnTabShown(); Reload(); } };
             bar.Children.Add(b);
         }
         if (!_made.TryGetValue(_cur, out var child))

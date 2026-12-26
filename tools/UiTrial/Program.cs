@@ -31,7 +31,7 @@ int NthFor(string owner, string button)
 {
     var btns = All<Button>().Where(b => (b.Content as string) == button).ToList();
     var idx = btns.FindIndex(b => b.Parent is Control row && row.Parent is Panel col &&
-        col.Children.IndexOf(row) is var k && k > 0 && col.Children[k - 1].GetTexts().Any(t => t == owner));
+        col.Children.IndexOf(row) is var k && col.Children.Take(k).Any(c => (c as TextBlock)?.Text == owner || c.GetTexts().Any(t => t == owner)));
     return idx < 0 ? throw new Exception($"Không thấy nút {button} của {owner}") : idx;
 }
 void FillVariant(string code)
@@ -46,7 +46,7 @@ void Ok(bool c, string what) { if (!c) fails++; Note((c ? "ĐẠT: " : "KHÔNG �
 void ShotAt(Control c, string name) { c.BringIntoView(); Pump(); Shot(name); }
 void Shot(string name) { using var f = w.CaptureRenderedFrame(); var p = $"{++shot:00}_{name}.png"; f?.Save(Path.Combine(outDir, p)); log.Add($"- Ảnh: {p}"); }
 IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<T>();
-void Go(string title) { actions++; for (var m = 0; m < MainWindow.Modules.Length; m++) for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++) if (MainWindow.Modules[m].Items[i].Title == title) { w.Navigate(m, i); Pump(); return; } throw new Exception("Không có màn " + title); }
+void Go(string title) { actions++; if (MainWindow.FindItem(title) is null) throw new Exception("Không thấy mục menu: " + title); w.Go(title); Pump(); }   // đúng đường người dùng đi: mục là thẻ con thì mở màn gom đúng thẻ
 void Click(string text, int nth = 0) { actions++; var b = All<Button>().Where(b => (b.Content as string) == text).ElementAtOrDefault(nth) ?? throw new Exception("Không thấy nút: " + text); b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); }
 TextBox Box(string wm, int nth = 0) => All<TextBox>().Where(t => t.Watermark == wm).ElementAt(nth);
 void Type(string wm, string text, int nth = 0) { actions++; Box(wm, nth).Text = text; Pump(); }
@@ -242,8 +242,7 @@ Ok(x.Stock.CarryClosing(oid, x.Cat.MaterialId("AP-NUT"), IssueScopes.Place, may1
 
 // ---------------- 10. Cấp thêm ngoài định mức + trả dư ----------------
 Step("10. Nhà cắt cắt hỏng (cấp thêm ngoài định mức 8 m, lý do + PIN) và trả vải dư");
-Go(ReturnScreen.ScreenTitle);
-Click(ReturnScreen.TabBoSung);   // mục 76: màn tách 3 thẻ, mỗi lần một biểu mẫu
+Go(ReturnScreen.TabBoSung);   // mục 76: màn tách 3 thẻ, mỗi lần một biểu mẫu
 Pick(ComboWith("Nhà cắt"), "Nhà cắt"); Radio("Cấp thêm ngoài định mức (hỏng, mất…)");
 var mcb = All<ComboBox>().Where(cb => cb.Classes.Contains("line-mat")).ToList();
 Pick(mcb[0], "AP-VC"); TypeBox(All<TextBox>().Where(t => t.Width == 110 && t.Watermark == "0").ElementAt(0), "8");
@@ -482,7 +481,7 @@ Click("Cấp ngay");
 Ok(x.Q.Docs("OUT", o3.Id).Count(d => d.IssuePlace == "Tổ may 1" && d.Status == "CONFIRMED") == 1, "tổ may 1: chọn tổ → Cấp ngay (hồ sơ: BOM Sản xuất, áo)");
 
 Step("T4. Gia công chậm: thu hồi 30 quần size L về kho, trả thiếu 2 nút, cấp lại cho tổ may 2");
-Go(ReturnScreen.ScreenTitle); Click(ReturnScreen.TabThuHoi);
+Go(ReturnScreen.TabThuHoi);
 var gcId = gcDoc!.IssuePlaceId!.Value;
 var recCb = All<ComboBox>().Last(cb => cb.Items.Cast<object>().Any(o => o.ToString() == "Xưởng gia công Minh Anh"));
 Pick(recCb, "Xưởng gia công Minh Anh");
@@ -507,7 +506,7 @@ Pick(Place("MAY2"), "MAY2");
 Ok(CellBox("QUAN", "L").Text == "30" && string.IsNullOrWhiteSpace(CellBox("QUAN", "S").Text), "chọn tổ may 2: lưới tự điền đúng 30 quần L vừa thu hồi");
 Click("Cấp ngay");
 Ok(CellRemain(o3.Id, IssueScopes.SanXuat, "QUAN", "L") == 0 && x.Q.Docs("OUT", o3.Id).Any(d => d.IssuePlace == "Tổ may 2" && d.Status == "CONFIRMED"), "cấp lại 30 quần L cho tổ may 2 (qua kho, không chuyển thẳng)");
-w.Open(ReturnScreen.ScreenTitle, new ReturnScreen(o3.Id, docId: rec.Id)); Pump();
+ReturnScreen.OpenDoc(rec.Id); Pump();
 Click("Hủy phiếu đã xác nhận…"); actions--;
 Ok(x.Q.Docs(null, o3.Id).First(d => d.Id == rec.Id).CancelledBy is null && ((Dialog.LastMessage ?? "") + w.StatusText).Contains("đã được cấp lại"),
    "thủ kho bấm hủy phiếu thu hồi sau khi đã cấp lại cho tổ may 2: bị chặn, báo rõ phải hủy phiếu cấp lại trước");

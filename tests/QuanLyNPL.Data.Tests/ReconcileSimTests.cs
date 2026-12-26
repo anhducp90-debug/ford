@@ -26,7 +26,8 @@ public class ReconcileSimTests(ITestOutputHelper log)
     {
         var seeds = int.TryParse(Environment.GetEnvironmentVariable("SIM_SEEDS"), out var k) ? k : 0;
         var steps = int.TryParse(Environment.GetEnvironmentVariable("SIM_STEPS"), out var m) ? m : 60;
-        for (var s = 100; s < 100 + seeds; s++) Run(s, steps, initialStock: s % 2 == 0 ? 400m : 0m);
+        var from = int.TryParse(Environment.GetEnvironmentVariable("SIM_FROM"), out var fr) ? fr : 100;   // chia nhiều tiến trình chạy song song
+        for (var s = from; s < from + seeds; s++) Run(s, steps, initialStock: s % 2 == 0 ? 400m : 0m);
     }
 
     void Run(int seed, int stepCount, decimal initialStock)

@@ -54,7 +54,7 @@ public sealed class SearchScreen : Screen
                 var d = X.Q.Docs().First(x => x.Id == h.Id);
                 if (d.Type == "IN") App.Main.Open("Phiếu nhập", new ReceiptScreen(d.Id));
                 else if (h.Key == "OUT:issue") App.Main.Open("Cấp phát cho tổ", new IssueScreen(d.OrderId, d.Id));
-                else if (d.OrderId is long oid && d.Type is "OUT" or "RETURN") App.Main.Open(ReturnScreen.ScreenTitle, new ReturnScreen(oid, docId: d.Id));
+                else if (d.OrderId is not null && d.Type is "OUT" or "RETURN") ReturnScreen.OpenDoc(d.Id);
                 else App.Main.Go("Kiểm kê & điều chỉnh tồn");
                 break;
         }

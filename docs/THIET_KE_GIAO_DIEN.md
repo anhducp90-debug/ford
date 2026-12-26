@@ -14,7 +14,7 @@ Nguồn sự thật là phần mềm hiện tại: mọi màn, trường, nút, 
 |---|---|
 | Tổng quan | Việc cần làm, Tổng quan đơn hàng & NPL, Báo cáo ngày, Tra cứu nhanh |
 | Đơn hàng | Đơn hàng, Chi tiết đơn hàng, Kiểm tra đáp ứng, Điều chỉnh đơn, Quyết toán & đóng đơn |
-| Kho NPL | Phiếu nhập, Cấp phát cho tổ, Trả NPL & cấp bổ sung, Cân đối tổ, Kiểm kê & điều chỉnh tồn, Xuất khác, Chuyển NPL giữa khách hàng, Điều chuyển NPL dư |
+| Kho NPL | Phiếu nhập, Cấp phát cho tổ, Dư – thiếu của tổ (Cân đối tổ, Trả NPL về kho, Cấp bổ sung, Thu hồi việc, Điều chuyển NPL dư), Kiểm kê & điều chỉnh tồn, Xuất khác, Chuyển NPL giữa khách hàng |
 | Kho thành phẩm | Tiến độ đóng gói, Nhập thành phẩm, Đóng thùng / kiện, Xuất thành phẩm, Tồn thành phẩm, Báo cáo thành phẩm |
 | Báo cáo | 19 báo cáo dạng bảng (Tồn hiện tại, Nhập – xuất – tồn, Thẻ kho, …), Cân đối cấp phát, Thư viện báo cáo |
 | Thiết lập | Khách hàng, Nơi xuất / Nơi nhận, Nhà cung cấp, Mã hàng, Chủng loại, Lưới size, Nguyên phụ liệu, BOM & định mức, Định mức một bộ, Gói cấu hình mã hàng |

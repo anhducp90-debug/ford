@@ -13,6 +13,8 @@ public abstract class Screen : UserControl
     public abstract string Title { get; }
     public virtual string Subtitle => "";
     protected abstract Control Build();
+    /// <summary>Thẻ con vừa được chọn lại trong màn gom: đồng bộ đơn đang làm giữa các thẻ.</summary>
+    public virtual void OnTabShown() { }
     /// <summary>Tính năng của mục menu đang mở (gói tính năng). Chưa cấp phép / hết hạn → màn hình chỉ xem.</summary>
     public string? Feature { get; set; }
     /// <summary>Mục menu đã mở màn này (đặt khi điều hướng) – để dải quy trình biết bước đang đứng.</summary>
