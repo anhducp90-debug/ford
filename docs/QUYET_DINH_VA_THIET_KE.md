@@ -1067,7 +1067,7 @@ Kiểm tra: `UxRound3Tests` (mã cũ không đạt) và UiSmoke (một nút lưu
 - **UX-23 (một phần)**: HUONG_DAN có phần "Hành trình một đơn hàng" B0–B8 ở đầu; sửa đánh số trùng (7b, 8b); mục cấp phát tả đúng lưới chủng loại × size hiện tại.
 - Bảng không có tiêu đề xuất Excel được (sheet "Bang") – lỗi lượt bấm thử mọi nút tìm ra ở bảng "NPL sẽ cấp" mới.
 
-**Chưa làm – cần chủ dự án chốt thiết kế** (đổi phương pháp lớn, đụng mục 19, 26):
+**Chủ dự án chốt (26/12/2026): GIỮ NGUYÊN, không làm 3 việc dưới đây** – BOM giữ cách khai theo loại BOM / phạm vi / chủng loại (mục 19, 26), định mức theo size mỗi size một dòng, thuật ngữ giữ như hiện tại (chỉ các đổi tên nhỏ ở trên):
 - UX-07: một bảng BOM cho cả mã hàng (cột Khâu | Áp dụng), bỏ bước Tạo BOM / Phạm vi.
 - UX-08: định mức theo size trong một dòng ("S:70; M:74…") hoặc nút "Tách theo size"; Định mức một bộ chỉ hiện size đang dùng.
 - UX-22 đầy đủ: từ điển thuật ngữ tiếng xưởng cho mọi màn và phiếu ("Khâu" thay "Loại BOM", "Theo định mức" thay "Đề xuất"…).
