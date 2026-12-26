@@ -274,7 +274,7 @@ public sealed class DashboardScreen : Screen
         var combined = p.ShortMaterials.Where(m => m.ShortCombined > 0).ToList();
         MasterDetail("Đơn đang thiếu NPL", $"{rows.Count} đơn thiếu · {p.ShortMaterials.Count} mã NPL", items,
             combined.Count == 0 ? null : $"Theo mã NPL ({combined.Count})",
-            () => Ui.Col(Ui.Hint("Cộng phần còn phải cấp của mọi đơn đang mở rồi trừ tồn kho – nhiều đơn dùng chung một mã có thể từng đơn đủ nhưng cộng lại thiếu."),
+            () => Ui.Col(Ui.Hint("Cộng phần còn phải cấp của mọi đơn đang mở rồi trừ tồn kho – nhiều đơn dùng chung một mã có thể từng đơn đủ nhưng cộng lại thiếu." + (X.Reports.ExcludedText() is { Length: > 0 } ex ? " " + ex + "." : "")),
                 Plain(new[] { "Mã NPL", "Tên", "ĐVT", "Tồn thực tế", "Còn phải cấp", "Thiếu", "Đơn cần" },
                     combined.Select(m => new[] { m.Code, m.Name, m.Unit, Ui.N(m.OnHand), Ui.N(m.RemainingNeed), Ui.N(m.ShortCombined), m.Orders.Replace(" thiếu ", ": ") }), new HashSet<int> { 3, 4, 5 }, 5)));
     }

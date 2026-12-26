@@ -144,7 +144,7 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             }
             var chk = stock.CheckOrder(o.Id, demand);
             var shortLines = chk.Lines.Where(l => !l.Incomplete && l.Shortage > 0).ToList();
-            foreach (var l in shortLines) ownShort[l.MaterialCode] = ownShort.GetValueOrDefault(l.MaterialCode) + l.Shortage;
+            if (o.Planned) foreach (var l in shortLines) ownShort[l.MaterialCode] = ownShort.GetValueOrDefault(l.MaterialCode) + l.Shortage;
             if (shortLines.Count > 0)
             {   // thiếu NPL khâu Cắt (chưa cắt thì cả chuyền chờ) hoặc còn ≤ 7 ngày đến hạn giao → Cần làm ngay
                 var cutMats = orders.LoadSnapshot(o.Id).Boms.Where(b => b.Type == IssueScopes.ToCat).SelectMany(b => b.Lines.Select(l => l.Material)).ToHashSet();
@@ -187,14 +187,14 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
         if (xs.Count == 0) return new();
         return new() { new TodoItem(CrossGroup, "warn", $"{xs.Count} mã NPL thiếu khi tính chung các đơn đang mở",
             string.Join(", ", xs.Take(5).Select(x => $"{x.Material} thiếu {AuditLog.N(x.Short)} {x.Unit} ({string.Join(", ", x.OtherOrders)})")) + (xs.Count > 5 ? " …" : "") +
-            " – từng đơn còn đủ nhưng cộng lại không đủ: báo khách giao bù.", "Xem tồn", Target: "stock") };
+            " – từng đơn còn đủ nhưng cộng lại không đủ: báo khách giao bù." + (new ReportService(c, orders, stock).ExcludedText() is { Length: > 0 } ex ? " " + ex + "." : ""), "Xem tồn", Target: "stock") };
     }
 
     /// <summary>NPL của khách tồn kho vượt phần các đơn đang mở còn phải cấp: trả khách hoặc chuyển sang đơn sau (mỗi khách một việc).</summary>
     List<TodoItem> IdleStock()
     {
         var rep = new ReportService(c, orders, stock);
-        var (need, unknown) = rep.OpenOrderNeed();
+        var all = rep.OpenPlan(all: true); var (need, unknown) = (all.Need, all.Unknown);   // mọi đơn mở, kể cả đơn chưa sản xuất: NPL của đơn đó không phải hàng thừa để trả khách
         var mats = Db.Query(c, "SELECT m.code,m.unit,COALESCE(k.code,'(chưa gán)') FROM material m LEFT JOIN customer k ON k.id=m.customer_id",
             r => (code: r.GetString(0), unit: r.GetString(1), cust: r.GetString(2))).ToDictionary(x => x.code);
         var idle = rep.OnHandAll().Where(kv => kv.Value > 0 && !unknown.Contains(kv.Key) && mats.ContainsKey(kv.Key))

@@ -550,6 +550,26 @@ Go("Đáp ứng đơn hàng"); RShot(Num() + "_dap_ung_don_hang");
 Go("Lịch sử giao dịch"); RShot(Num() + "_lich_su_giao_dich");
 Go("Lịch sử cấu hình"); Pick(All<ComboBox>().First(), "DH-0413"); RShot(Num() + "_lich_su_cau_hinh");
 Go("Kiểm tra đáp ứng"); Pick(All<ComboBox>().First(), "DH-0412"); RShot(Num() + "_man_kiem_tra_dap_ung");
+{   // mục 82: nhiều đơn của khách – bỏ tích / tích lại, bảng tính theo, xuất Excel; trả lại nguyên trạng để các bước sau không đổi số
+    Click("Nhiều đơn của khách");
+    var o412p = x.Q.Orders().First(o => o.No == "DH-0412"); var cust82 = o412p.CustomerId;
+    CheckBox PlanBox(string no) => All<CheckBox>().First(c => c.Classes.Contains("plan-order") && (string?)c.Tag == no);
+    Grid? Mx() => All<Grid>().FirstOrDefault(g => g.Classes.Contains("plan-matrix"));
+    bool InMx(string t) => Mx() is { } g && Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(g).OfType<TextBlock>().Any(b => b.Text == t);
+    var p0 = x.Reports.PlanCheck(cust82);
+    Expect(All<CheckBox>().Count(c => c.Classes.Contains("plan-order")) == p0.Orders.Count && p0.Orders.All(o => o.On) && InMx("DH-0412"), $"đáp ứng nhiều đơn: hiện {p0.Orders.Count} đơn mở, mặc định tính hết");
+    RShot("76_dap_ung_nhieu_don");
+    PlanBox("DH-0412").IsChecked = false; Pump();
+    Expect(!x.Q.Orders().First(o => o.No == "DH-0412").Planned && !InMx("DH-0412") && All<TextBlock>().Any(t => (t.Text ?? "").Contains("Không tính: DH-0412")), "đáp ứng nhiều đơn: bỏ tích DH-0412 → không còn cột, có ghi đơn không tính, lưu lại lựa chọn");
+    RShot("77_dap_ung_bo_tich");
+    var px = Path.Combine(repDir, "dap_ung_nhieu_don.xlsx"); Ui.NextPath = px; Click("Xuất Excel");
+    for (var k = 0; k < 400 && !File.Exists(px); k++) { Pump(); Thread.Sleep(5); }
+    Expect(File.Exists(px), "đáp ứng nhiều đơn: xuất Excel");
+    Go("Tồn hiện tại"); Go("Kiểm tra đáp ứng");
+    Expect(PlanBox("DH-0412").IsChecked == false, "đáp ứng nhiều đơn: mở lại màn vẫn nhớ đơn đã bỏ tích");
+    Click("Chọn tất cả"); Expect(x.Q.Orders(status: "OPEN").All(o => o.Planned) && InMx("DH-0412"), "đáp ứng nhiều đơn: Chọn tất cả tính lại mọi đơn");
+    Click("Một đơn"); Expect(All<ComboBox>().First().Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412")), "đáp ứng: quay lại chế độ một đơn");
+}
 {   // liên hệ nơi xuất / nơi nhận (in kèm trên phiếu); để trống một nơi để thấy dòng chấm ghi tay
     var ps = new PlaceService(x.C); var all = x.Q.Places();
     foreach (var pl in all.Skip(1)) ps.Update(pl.Id, pl.Name, pl.Kind == "XUAT" ? PlaceKind.Xuat : pl.Kind == "NHAN" ? PlaceKind.Nhan : PlaceKind.CaHai, "Lô B2, KCN Tân Bình, TP.HCM", "028 3815 " + (1000 + pl.Id));
@@ -1179,7 +1199,7 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     }
     Console.WriteLine("ảnh website: " + webDir);
     Crawl("Khách hàng");
-    Go("Kiểm tra đáp ứng"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))), "DH-0412");
+    Go("Kiểm tra đáp ứng"); Click("Một đơn"); Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412"))), "DH-0412");
     Expect(HasText("ĐVT khác nhau") && !All<TextBlock>().Any(t => (t.Text ?? "").StartsWith("Tổng ") && (t.Text ?? "").Contains("Nhu cầu:")),
         "kiểm tra đáp ứng: bảng có cột ĐVT, không cộng lẫn m / cái / cuộn");
     {   // mỗi dòng phải cân: Tồn = Đã nhập − Đã cấp − Bù hao hụt − Xuất khác; Cân đối = Đã cấp + Tồn − Giữ đơn khác − Nhu cầu

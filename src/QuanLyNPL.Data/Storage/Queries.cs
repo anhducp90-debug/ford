@@ -14,7 +14,11 @@ public sealed record VariantRow(long Id, string Code, string Name, string Group,
 public sealed record BomRow(long Id, string Name, string Type, bool PerSet, long? VariantId, string VariantCode, int VersionCount);
 public sealed record BomVersionRow(long Id, int No, DateTime CreatedAt);
 public sealed record BomLineRow(string Material, string MaterialName, string Size, decimal Usage, decimal Waste, string Part = "", decimal? Qty = null, decimal? Dim = null, string? DimUnit = null);
-public sealed record OrderRow(long Id, string No, long CustomerId, string CustomerCode, long ProductId, string ProductCode, DateTime OrderDate, DateTime? DueDate, string Status, decimal TotalSets);
+public sealed record OrderRow(long Id, string No, long CustomerId, string CustomerCode, long ProductId, string ProductCode, DateTime OrderDate, DateTime? DueDate, string Status, decimal TotalSets)
+{
+    /// <summary>Có tính vào nhu cầu chung (mục 82); false = đơn mở nhưng chưa sản xuất, đã bỏ tích ở Kiểm tra đáp ứng.</summary>
+    public bool Planned { get; init; } = true;
+}
 public sealed record DocRow(long Id, string Type, string DocNo, string Status, long? OrderId, string OrderNo, string CustomerCode, string? Scope, string? Kind, long? RefDocId, DateTime CreatedAt, DateTime? ConfirmedAt, string? Note,
     long? FromPlaceId = null, string FromPlace = "", long? ToPlaceId = null, string ToPlace = "", long? IssuePlaceId = null, string IssuePlace = "", string? SubKind = null, string? InvoiceNo = null, long? CancelledBy = null, long? ReversalOf = null, DateTime? DocDate = null, string Supplier = "", string? Deliverer = null, string? Receiver = null)
 {
@@ -109,11 +113,11 @@ public sealed class Queries(SqliteConnection c)
 
     public List<OrderRow> Orders(long? customerId = null, string? status = null) =>
         Db.Query(c, @"SELECT o.id,o.order_no,o.customer_id,k.code,o.product_id,p.code,o.order_date,o.due_date,o.status,
-                        COALESCE((SELECT group_concat(sets_qty,'|') FROM order_line WHERE order_id=o.id),'')
+                        COALESCE((SELECT group_concat(sets_qty,'|') FROM order_line WHERE order_id=o.id),''),o.plan_off
                       FROM ""order"" o JOIN customer k ON k.id=o.customer_id JOIN product p ON p.id=o.product_id
                       WHERE ($k IS NULL OR o.customer_id=$k) AND ($s IS NULL OR o.status=$s) ORDER BY o.id DESC",
             r => new OrderRow(r.GetInt64(0), r.GetString(1), r.GetInt64(2), r.GetString(3), r.GetInt64(4), r.GetString(5), Db.Date(r.GetString(6)), OptDate(r, 7), r.GetString(8),
-                r.GetString(9).Split('|', StringSplitOptions.RemoveEmptyEntries).Sum(Db.D)), null, ("$k", customerId), ("$s", status));
+                r.GetString(9).Split('|', StringSplitOptions.RemoveEmptyEntries).Sum(Db.D)) { Planned = r.GetInt32(10) == 0 }, null, ("$k", customerId), ("$s", status));
 
     public List<DocRow> Docs(string? type = null, long? orderId = null, string? status = null) =>
         Db.Query(c, @"SELECT d.id,d.type,d.doc_no,d.status,d.order_id,COALESCE(o.order_no,''),COALESCE(k.code,''),d.scope,d.kind,d.ref_doc_id,d.created_at,d.confirmed_at,d.note,

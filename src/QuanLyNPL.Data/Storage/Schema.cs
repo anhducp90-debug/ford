@@ -297,6 +297,10 @@ CREATE TABLE IF NOT EXISTS loss_writeoff(id INTEGER PRIMARY KEY, doc_no TEXT NOT
   material_id INTEGER NOT NULL REFERENCES material(id), qty TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL, reversal_of INTEGER, cancelled_by INTEGER);
 CREATE INDEX IF NOT EXISTS ix_loss_writeoff ON loss_writeoff(order_id);
 ALTER TABLE carry_ledger ADD COLUMN writeoff_id INTEGER;
+",
+@"
+-- Mục 82: đơn đang mở nhưng chưa sản xuất – bỏ tích ở Kiểm tra đáp ứng thì không tính vào nhu cầu chung (0 = có tính, mặc định).
+ALTER TABLE ""order"" ADD COLUMN plan_off INTEGER NOT NULL DEFAULT 0;
 "
     };
 }

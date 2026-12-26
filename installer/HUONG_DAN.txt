@@ -626,3 +626,11 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Phiếu cấp cho tổ may gộp một phiếu: Cấp để làm bao nhiêu sản phẩm, rồi từng NPL: Định mức, Cần dùng, Tổ đang giữ, Phải cấp, Thực cấp.
      Phải cấp = Cần dùng - NPL tổ đang giữ từ phiếu trước.
    - Phiếu nhập thành phẩm có tiến độ của đơn; phiếu xuất thành phẩm có đơn đặt, đã giao trước, giao lần này, còn phải giao theo size.
+
+52. Kiểm tra đáp ứng cho nhiều đơn của một khách (12/2026):
+   - Đơn hàng › Kiểm tra đáp ứng › bấm "Nhiều đơn của khách", chọn khách hàng. Mặc định mọi đơn đang mở đều được tính.
+   - Bỏ tích đơn chưa sản xuất: bảng tính lại ngay. Phần mềm nhớ lựa chọn; "Chọn tất cả" để tính lại hết.
+   - Mỗi dòng là một mã NPL: Tồn dùng được, Tổng còn cần, Thừa / thiếu, rồi từng đơn đủ hay thiếu bao nhiêu (đơn hạn giao sớm tính trước).
+   - Bấm Xuất Excel / Xuất PDF để gửi khách yêu cầu giao bù; tệp có ghi đơn nào không tính.
+   - Đơn bỏ tích vẫn là đơn mở. NPL đơn đó đang giữ (giữ kho, phiếu cấp nháp) vẫn trừ khỏi tồn dùng được. Lập phiếu cấp cho đơn đó thì đơn tự được tính lại.
+   - Tổng quan, Tồn hiện tại và Phiếu nhập cũng tính theo lựa chọn này.

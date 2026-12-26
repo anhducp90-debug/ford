@@ -7,7 +7,7 @@ using QuanLyNPL.Data;
 
 namespace QuanLyNPL.App.Screens;
 
-public sealed class CheckScreen : Screen
+public sealed partial class CheckScreen : Screen
 {
     /// <summary>"THIẾU NPL khâu Cắt: VAI thiếu 242,6 m · khâu Đóng gói: THE thiếu 400 cái" – thiếu NPL của BOM khâu nào báo đúng khâu đó.</summary>
     static string ShortBanner(List<AvailabilityLine> shortL, IReadOnlyDictionary<string, List<string>> byMat, Func<string, string> unit, MaxSetsSummary? max)
@@ -20,17 +20,22 @@ public sealed class CheckScreen : Screen
     }
 
     public override string Title => "Kiểm tra khả năng đáp ứng";
-    public override string Subtitle => "Cân đối = Đã cấp cho đơn + Tồn thực tế − Giữ cho đơn khác − Nhu cầu (dương = thừa, âm = thiếu). Các cột bên phải tự cân: Tồn thực tế = Đã nhập − Đã cấp cho đơn − Cấp thêm ngoài ĐM − Xuất khác / điều chỉnh. Thiếu BOM/định mức thì báo CHƯA ĐỦ DỮ LIỆU, không kết luận đủ.";
+    public override string Subtitle => _many ? "Tích các đơn cần sản xuất, phần mềm cộng NPL còn phải cấp của các đơn đó rồi so với tồn kho." : "Cân đối = Đã cấp cho đơn + Tồn thực tế − Giữ cho đơn khác − Nhu cầu (dương = thừa, âm = thiếu). Các cột bên phải tự cân: Tồn thực tế = Đã nhập − Đã cấp cho đơn − Cấp thêm ngoài ĐM − Xuất khác / điều chỉnh. Thiếu BOM/định mức thì báo CHƯA ĐỦ DỮ LIỆU, không kết luận đủ.";
     long? _order; bool _onlyShort; string? _mat; string _resQty = "";
 
-    public CheckScreen(long? orderId = null) { _order = orderId; }
+    /// <summary>Chế độ và khách đang xem (nhớ trong phiên làm việc); mở màn cho một đơn cụ thể thì luôn ở chế độ Một đơn.</summary>
+    static bool _manyLast; bool _many { get => _manyLast; set => _manyLast = value; }
+    static long? _cust;
+
+    public CheckScreen(long? orderId = null) { _order = orderId; if (orderId is not null) _many = false; }
 
     protected override Control Build()
     {
+        if (_many) return BuildMany();
         var orders = Opts.Orders();
         if (_order is null || orders.All(o => o.Value != _order)) _order = Opts.DefaultOrder(orders);
         var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; Opts.WorkingOrder = v; _mat = null; Reload(); });
-        if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Không có đơn đang mở.", "warn"));
+        if (_order is null) return Ui.Col(Ui.Row(Modes()), Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Không có đơn đang mở.", "warn"));
         var o = _order.Value;
         var r = X.Stock.CheckOrder(o, X.Orders);
         var d = X.Orders.CalculateDemand(o);
@@ -55,7 +60,8 @@ public sealed class CheckScreen : Screen
             cross.Count == 0 ? null : Ui.Banner((r.Status == FulfillStatus.Enough ? "ĐỦ cho đơn này nhưng " : "") + "THIẾU KHI TÍNH CHUNG các đơn đang mở: " +
                 string.Join(" · ", cross.Select(x => $"{x.Material} thiếu {Ui.N(x.Short)} {x.Unit} (cùng cần với {string.Join(", ", x.OtherOrders)}" +
                     (x.ShortByDue is decimal sd ? (sd == 0 ? "; ưu tiên theo hạn giao: đơn này ĐỦ" : $"; ưu tiên theo hạn giao: đơn này THIẾU {Ui.N(sd)}") : "") + ")")) +
-                " – báo khách giao bù trước khi cấp, kẻo đơn cấp sau bị thiếu.", "warn"));
+                " – báo khách giao bù trước khi cấp, kẻo đơn cấp sau bị thiếu.", "warn"),
+            X.Reports.ExcludedText() is { Length: > 0 } ex ? Ui.Banner(ex + " (chọn ở Nhiều đơn của khách).", "info") : null);
         var maxLine = max.Complete
             ? Ui.Banner(max.Stages is { Count: > 0 }
                 ? $"Theo cơ cấu size của đơn: {max.StageText}" + (max.ShortStagesText.Length > 0 ? $" – thiếu NPL {max.ShortStagesText}." : " – đủ NPL mọi khâu.")
@@ -66,8 +72,8 @@ public sealed class CheckScreen : Screen
         ReservationRow? selRes = null;
         var resQty = Ui.Input(100, "Số lượng", _resQty); resQty.TextChanged += (_, _) => _resQty = resQty.Text ?? "";
         return Ui.Col(
-            Ui.Row(Ui.Label("Đơn hàng"), orderCb, only,
-                Ui.Btn("Lập phiếu cấp cho đơn", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(o)))),
+            Ui.Row(Modes().Concat(new Control?[] { Ui.Label("Đơn hàng"), orderCb, only,
+                Ui.Btn("Lập phiếu cấp cho đơn", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(o))) }).ToArray()),
             banner, maxLine,
             Ui.Row(Ui.Btn("Xem số bộ tối đa theo từng size", () => App.Main.Open("Số bộ tối đa sản xuất được", new ReportScreen("max") { OrderId = o }))),
             Ui.Table(table, row => { var m = row?[0] as string; if (m is not null && m != _mat) { _mat = m; Reload(); } }),

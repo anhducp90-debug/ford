@@ -55,6 +55,7 @@ public sealed partial class IssueService
             ("$n", docNo), ("$o", orderId), ("$s", scope), ("$p", placeId), ("$v", string.Join(",", variants)), ("$d", Db.Date(DateTime.Now)), ("$ov", over));
         if (over is not null) AuditLog.Write(c, "stock_doc", "Cấp vượt đơn", docNo, null, "Cho phép cấp vượt số lượng đơn", over, null, tx);
         WriteLines(id, tx);
+        OrderService.PlanAgain(c, orderId, tx);
         AuditLog.Write(c, "stock_doc", "Lập phiếu nháp", docNo, null,
             $"Cấp phát · {Db.Scalar(c, "SELECT name FROM place WHERE id=$p", tx, ("$p", placeId))} · {IssueScopes.Label(scope)} · chủng loại {string.Join(",", variants)} · " +
             (st.Count > 0 ? string.Join("; ", st.Select(x => $"{x.DefaultSize}: {AuditLog.N(x.Sets)} bộ")) + " · " : "") + CellsText(rows), null, id, tx);

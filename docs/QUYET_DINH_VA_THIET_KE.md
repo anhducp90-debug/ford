@@ -1100,3 +1100,14 @@ Chủ dự án: "Thông tin trên phiếu chưa khoa học và hợp lý." Đã 
 - **Phiếu cấp NPL** (thay mục 74): bỏ trang "Phiếu cấp NPL theo định mức"; định mức / SP có cột riêng, vị trí và chủng loại / size dùng ghi dưới tên NPL. Trang **Phiếu cắt** chỉ có khi NPL phải cắt dài: số đoạn từng size, tổng đoạn, tổng mét, ô Đã cắt. Có trang cắt thì cả phiếu khổ ngang để in một lượt (giữ mục 79).
 - **Phiếu thành phẩm**: nhập có bảng chủng loại × size và tiến độ của đơn; xuất có thùng theo size và đối chiếu với đơn. Số "trước" tính theo các phiếu lập trước phiếu đang in, nên in lại phiếu cũ vẫn ra số lúc lập. Bản tiếng Nga cùng mẫu.
 - Chữ ký: "Người giao" / "Người nhận" thay "Bên giao" / "Bên nhận".
+
+## 82. Kiểm tra đáp ứng nhiều đơn, chọn đơn cần sản xuất (26/12/2026)
+
+Chủ dự án: "Có những đơn đang mở nhưng chưa sản xuất thì mình có thể loại bỏ nó bằng cách kích chọn những đơn đang mở và đang cần cho sản xuất để tính đáp ứng." Đã duyệt mẫu. Kiểm tra: `PlanCheckTests`, UiSmoke. Bổ sung cho mục 76, 77, 78.
+
+- Màn Kiểm tra đáp ứng có hai chế độ: **Một đơn** (như cũ) và **Nhiều đơn của khách** (tích đơn; bảng mã NPL × đơn, xếp theo hạn giao; xuất Excel / PDF).
+- Lựa chọn lưu theo đơn (`order.plan_off`, mặc định 0 = có tính). Đơn mới luôn được tính. Lập hoặc xác nhận phiếu cấp cho đơn đã bỏ tích thì đơn tự được tính lại. Không đổi trạng thái đơn, không đụng tồn kho; có ghi nhật ký.
+- Tồn dùng được = tồn thực tế − phiếu xuất nháp không theo đơn − NPL đơn không tính đang giữ (giữ kho, phiếu cấp nháp).
+- Chia cho từng đơn: phần đơn đã giữ thuộc về đơn đó, còn lại theo hạn giao. Tổng thiếu các đơn = thiếu chung.
+- Dùng chung (`ReportService.OpenPlan`, `PlanFree`): cảnh báo thiếu khi tính chung, Tổng quan theo mã NPL, Tồn hiện tại, Phiếu nhập; nơi nào cũng ghi đơn không tính.
+- **Không** áp dụng cho nhắc "Tồn kho không đơn nào cần": vẫn tính mọi đơn mở, để không nhắc trả khách NPL của đơn sắp làm. Cảnh báo thiếu của riêng từng đơn giữ nguyên.

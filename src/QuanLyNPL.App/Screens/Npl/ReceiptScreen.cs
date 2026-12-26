@@ -177,7 +177,7 @@ public sealed class ReceiptScreen : Screen
     {
         var anyAlt = _lines.Any(l => l.Mat is not null && mats.GetValueOrDefault(l.Mat)?.AltUnit is not null);
         // UX-11 (mục 77): mỗi dòng thấy các đơn mở còn cần bao nhiêu và sau phiếu này thừa (+) / thiếu (−) – không phải sang Kiểm tra đáp ứng
-        var nb = X.Reports.OpenNeedBalance();
+        var nb = X.Reports.OpenNeedBalance(); var excluded = X.Reports.ExcludedText(_cust);
         const int colDoc = 3, colQty = 4, colConv = 5;
         var colNeed = anyAlt ? 6 : 5;
         Grid NewGrid()
@@ -251,7 +251,7 @@ public sealed class ReceiptScreen : Screen
                 decimal add = 0;
                 try { if (!string.IsNullOrWhiteSpace(l.Qty)) add = Ui.Dec(l.Qty, "số lượng") * (l.Unit is not null && !string.IsNullOrWhiteSpace(l.Factor) ? Ui.Dec(l.Factor, "hệ số") : 1m); } catch (BusinessException) { }
                 var after = bal + add;
-                needTb.Text = x.Need == 0 ? (after > 0 ? $"không đơn nào cần · sau phiếu tồn {Ui.N(after)}" : "") : $"cần {Ui.N(x.Need)} · sau phiếu {(after >= 0 ? "+" : "")}{Ui.N(after)}";
+                needTb.Text = x.Need == 0 ? (after > 0 ? (excluded.Length > 0 ? "đơn đang tính không cần" : "không đơn nào cần") + $" · sau phiếu tồn {Ui.N(after)}" : "") : $"cần {Ui.N(x.Need)} · sau phiếu {(after >= 0 ? "+" : "")}{Ui.N(after)}";
                 needTb.Foreground = after < 0 ? Ui.Bad : Ui.Muted;
             }
             Need(); Doc(); Put(g, new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { needTb, note } }, colNeed);
@@ -303,6 +303,7 @@ public sealed class ReceiptScreen : Screen
                     Reload(); App.Main.Status(n > 0 ? $"Đã điền {n} dòng = phần các đơn mở đang thiếu – sửa theo số khách giao thật." : "Không có NPL nào đang thiếu.", n > 0 ? "ok" : "muted");
                 }) : null),
             _lines.Count == 0 ? Ui.Hint("Khách hàng chưa có NPL. Khai báo / nhập config NPL trước.") : null,
+            excluded.Length == 0 ? null : Ui.Hint(excluded + " (chọn ở Kiểm tra đáp ứng)."),
             head, rows);
     }
 

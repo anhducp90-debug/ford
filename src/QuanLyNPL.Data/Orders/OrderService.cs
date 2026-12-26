@@ -14,6 +14,19 @@ public sealed class OrderService(SqliteConnection c)
 {
     static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
+    /// <summary>Mục 82: tính / không tính đơn vào nhu cầu chung khi kiểm tra đáp ứng. Không đổi trạng thái đơn, không đụng tồn kho.</summary>
+    public void SetPlanned(long orderId, bool on) => SetPlanned(c, orderId, on, on ? "Tính vào đáp ứng" : "Không tính vào đáp ứng", null);
+
+    /// <summary>Đơn đã lập / xác nhận phiếu cấp là đã bắt đầu sản xuất: tự tính lại vào nhu cầu chung.</summary>
+    public static void PlanAgain(SqliteConnection c, long orderId, SqliteTransaction? tx) => SetPlanned(c, orderId, true, "Tính lại vào đáp ứng (đã lập phiếu cấp)", tx);
+
+    static void SetPlanned(SqliteConnection c, long orderId, bool on, string action, SqliteTransaction? tx)
+    {
+        if (Convert.ToInt32(Db.Scalar(c, "SELECT plan_off FROM \"order\" WHERE id=$o", tx, ("$o", orderId))) == (on ? 0 : 1)) return;
+        Db.Exec(c, "UPDATE \"order\" SET plan_off=$v WHERE id=$o", tx, ("$v", on ? 0 : 1), ("$o", orderId));
+        AuditLog.Write(c, "order", action, Db.Scalar(c, "SELECT order_no FROM \"order\" WHERE id=$o", tx, ("$o", orderId)) as string, entityId: orderId, tx: tx);
+    }
+
     /// <summary>Lập đơn: chọn mã hàng, khách hàng tự lấy theo mã hàng.</summary>
     public long CreateOrder(long productId, string orderNo, DateTime orderDate,
         IReadOnlyList<OrderLine> lines, DateTime? dueDate = null)

@@ -90,8 +90,8 @@ public sealed class OrderPulseService(SqliteConnection c, OrderService orders, S
                     if (rem <= 0 && l.Shortage <= 0) continue;
                     need.TryGetValue(l.MaterialCode, out var cur);
                     cur.orders ??= new();
-                    if (l.Shortage > 0) cur.orders.Add($"{o.No} thiếu {AuditLog.N(l.Shortage)}");
-                    need[l.MaterialCode] = (cur.remaining + rem, cur.shortByOrders + l.Shortage, cur.orders);
+                    if (l.Shortage > 0 && o.Planned) cur.orders.Add($"{o.No} thiếu {AuditLog.N(l.Shortage)}");
+                    need[l.MaterialCode] = (cur.remaining + (o.Planned ? rem : 0m), cur.shortByOrders + l.Shortage, cur.orders);
                 }
             }
 
@@ -157,11 +157,11 @@ public sealed class OrderPulseService(SqliteConnection c, OrderService orders, S
 
         var mats = Db.Query(c, "SELECT code,name,unit FROM material", r => (code: r.GetString(0), name: r.GetString(1), unit: r.GetString(2)))
             .ToDictionary(m => m.code, StringComparer.Ordinal);
-        var onHand = reports.OnHandAll();
+        var onHand = reports.OnHandAll(); var free = reports.PlanFree(reports.OpenPlan());
         var shortMats = need.Select(kv =>
             {
                 var oh = onHand.GetValueOrDefault(kv.Key);
-                var comb = Math.Max(0m, kv.Value.remaining - Math.Max(0m, oh));
+                var comb = Math.Max(0m, kv.Value.remaining - Math.Max(0m, free.GetValueOrDefault(kv.Key)));
                 var m = mats.GetValueOrDefault(kv.Key);
                 return new ShortMaterialRow(kv.Key, m.name ?? "", m.unit ?? "", oh, kv.Value.remaining, comb, kv.Value.shortByOrders, string.Join("; ", kv.Value.orders));
             })

@@ -34,6 +34,7 @@ public sealed class StockService(SqliteConnection c)
         foreach (var (m, q) in resolved)
             Db.Exec(c, "INSERT INTO stock_doc_line(doc_id,material_id,qty) VALUES($d,$m,$q)", tx,
                 ("$d", id), ("$m", m), ("$q", Db.D(q)));
+        if (type == "OUT" && orderId is long started) OrderService.PlanAgain(c, started, tx);
         AuditLog.Write(c, "stock_doc", "Lập phiếu nháp", docNo, null, $"{type} · KH {custCode} · " + string.Join("; ", lines.Select(l => $"{l.material}: {AuditLog.N(l.qty)}")), note, id, tx);
         tx.Commit();
         return id;
@@ -93,7 +94,8 @@ public sealed class StockService(SqliteConnection c)
             var missing = lines.Where(l => !l.entered).Select(l => l.code).ToList();
             if (missing.Count > 0) throw new BusinessException("Kho chưa nhập thực cấp cho: " + string.Join(", ", missing) + " (nhập 0 nếu không cấp).");
         }
-        else if (lines.All(l => l.qty == 0) && !isRecall) throw new BusinessException("Phiếu rỗng, không thể xác nhận.");
+        if ((isIssue || isSupplement) && doc.order is long started) OrderService.PlanAgain(c, started, tx);
+        if (!isIssue && lines.All(l => l.qty == 0) && !isRecall) throw new BusinessException("Phiếu rỗng, không thể xác nhận.");
         var sign = Sign[doc.type];
 
         if (sign < 0)
