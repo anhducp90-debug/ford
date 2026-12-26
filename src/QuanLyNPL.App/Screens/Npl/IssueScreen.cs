@@ -43,26 +43,28 @@ public sealed class IssueScreen : Screen
                 : Ui.Card($"Phiếu {_sel.DocNo} – {_sel.IssuePlace} · {DocText.Scope(_sel.Scope)} – đã xác nhận", QtyLine(_sel.Id), DocText.PlacesAndPrint(_sel, Reload), _sel.OrderId is long so ? MatrixBox(_sel.Id, so) : null, DocText.Lines(_sel.Id), CutBox(_sel.Id)));
     }
 
-    /// <summary>Chi tiết kèm phiếu, tách như phiếu in (mục 74): Phiếu Cắt NPL (dòng BOM có cắt dài) và Phiếu cấp NPL theo định mức (NPL không cắt).</summary>
+    /// <summary>Chi tiết theo vị trí của phiếu: Phiếu cắt (dòng BOM có cắt dài, in thành trang riêng) và NPL không cắt (trên phiếu in ghi ngay dưới tên NPL – mục 81).</summary>
     static Control? CutBox(long docId)
     {
-        var pages = VoucherPdf.DetailPages(App.X.C, docId);
-        if (pages.Count == 0) return null;
-        Control One(VoucherPdf.DetailPage pg)
+        var all = App.X.Issue.CutList(docId);
+        Control? One(bool cutting)
         {
-            var cuts = pg.Rows;
+            var cuts = all.Where(r => r.Dim is not null == cutting).ToList();
+            if (cuts.Count == 0) return null;
             var multi = cuts.Select(x => x.Variant).Distinct().Count() > 1;
             var rows = cuts.Select(r => new object?[] { r.Material, r.MaterialName, (multi ? r.Variant + " · " : "") + (r.Part.Length > 0 ? r.Part : "(chung)"), r.Spec, r.Products,
                 r.PerQty is null ? "" : Ui.N(r.Pieces) + (r.Dim is decimal d ? $" × {Ui.N(d)} {r.DimUnit}" : ""), $"{Ui.N(r.Usage)} {r.Unit}", r.Sizes }).ToList();
+            var name = cutting ? "Phiếu cắt NPL" : "Định mức theo vị trí";
             return new Expander
             {
-                Header = pg.Cutting ? $"Phiếu Cắt NPL ({cuts.Count} dòng) – NPL có cắt dài: cắt bao nhiêu đoạn, dài bao nhiêu" : $"Phiếu cấp NPL theo định mức ({cuts.Count} dòng) – NPL không cắt: cấp cho vị trí nào, bao nhiêu",
+                Header = cutting ? $"{name} ({cuts.Count} dòng) – cắt bao nhiêu đoạn, dài bao nhiêu" : $"{name} ({cuts.Count} dòng) – NPL không cắt: dùng ở vị trí nào, bao nhiêu",
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                Content = Ui.Col(Ui.Table(new ReportTable(pg.Cutting ? "Phiếu Cắt NPL" : "Phiếu cấp NPL theo định mức", Array.Empty<string>(), new[] { "Mã NPL", "Tên", "Vị trí", "Quy cách / SP", "Số SP", pg.Cutting ? "Số đoạn" : "Số chiếc", "Tổng", "Theo size (số SP)" }, rows), maxHeight: 420),
-                    Ui.Hint("Theo định mức × số sản phẩm của phiếu, chưa gồm hao hụt. Phiếu in (PDF) có trang riêng cho bảng này để giao cho tổ."))
+                Content = Ui.Col(Ui.Table(new ReportTable(name, Array.Empty<string>(), new[] { "Mã NPL", "Tên", "Vị trí", "Quy cách / SP", "Số SP", cutting ? "Số đoạn" : "Số chiếc", "Tổng", "Theo size (số SP)" }, rows), maxHeight: 420),
+                    Ui.Hint("Theo định mức × số sản phẩm của phiếu, chưa gồm hao hụt. " + (cutting ? "In kèm phiếu thành trang Phiếu cắt để giao người cắt." : "Trên phiếu in, định mức và vị trí ghi ngay ở dòng NPL.")))
             };
         }
-        return Ui.Col(pages.Select(One).ToArray());
+        var boxes = new[] { One(true), One(false) }.Where(x => x is not null).ToArray();
+        return boxes.Length == 0 ? null : Ui.Col(boxes);
     }
 
     /// <summary>Phạm vi cấp của phiếu (cả bộ / lẻ / gộp chủng loại).</summary>

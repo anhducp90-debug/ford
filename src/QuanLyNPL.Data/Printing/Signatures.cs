@@ -1,19 +1,19 @@
 namespace QuanLyNPL.Data;
 
 /// <summary>
-/// Chân chữ ký dùng chung cho mọi phiếu và báo cáo. Chức danh: Người lập / Thủ kho / Kế hoạch / P. TGĐ / Bên nhận;
+/// Chân chữ ký dùng chung cho mọi phiếu và báo cáo. Chức danh: Người lập / Thủ kho / Kế hoạch / P. TGĐ / Người giao / Người nhận;
 /// mỗi loại phiếu / báo cáo dùng bộ phù hợp (xem QUYET_DINH mục 57).
 /// </summary>
 public static class Signatures
 {
-    public const string NguoiLap = "Người lập", ThuKho = "Thủ kho", KeHoach = "Kế hoạch", PTgd = "P. TGĐ", BenNhan = "Bên nhận", BenGiao = "Bên giao";
+    public const string NguoiLap = "Người lập", ThuKho = "Thủ kho", KeHoach = "Kế hoạch", PTgd = "P. TGĐ", BenNhan = "Người nhận", BenGiao = "Người giao";
 
     // mục 77 (UX-20): chứng từ kho hằng ngày ký gọn – ở xưởng thủ kho là người lập phiếu, P. TGĐ không ký phiếu cấp hằng ngày (thay mục 57).
-    /// <summary>Phiếu xuất NPL (cấp phát, cấp bổ sung, xuất khác, chuyển NPL): Thủ kho · Bên nhận.</summary>
+    /// <summary>Phiếu xuất NPL (cấp phát, cấp bổ sung, xuất khác, chuyển NPL): Thủ kho · Người nhận.</summary>
     public static readonly string[] Issue = { ThuKho, BenNhan };
-    /// <summary>Phiếu nhập kho (nhập NPL, trả / thu hồi về kho, nhập thành phẩm), phiếu điều chỉnh: Bên giao · Thủ kho.</summary>
+    /// <summary>Phiếu nhập kho (nhập NPL, trả / thu hồi về kho, nhập thành phẩm), phiếu điều chỉnh: Người giao · Thủ kho.</summary>
     public static readonly string[] Receipt = { BenGiao, ThuKho };
-    /// <summary>Phiếu xuất thành phẩm giao khách: Thủ kho · Kế hoạch · Bên nhận.</summary>
+    /// <summary>Phiếu xuất thành phẩm giao khách: Thủ kho · Kế hoạch · Người nhận.</summary>
     public static readonly string[] FgShip = { ThuKho, KeHoach, BenNhan };
     /// <summary>Báo cáo (nhập – xuất – tồn, tổng hợp, giao hàng...).</summary>
     public static readonly string[] Report = { NguoiLap, ThuKho, KeHoach, PTgd };

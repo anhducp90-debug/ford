@@ -65,7 +65,7 @@ public sealed partial class IssueService
                 var m = mats.GetValueOrDefault(g.Key.mat);
                 var sizes = string.Join(", ", g.GroupBy(e => e.size).Select(z => $"{z.Key}: {AuditLog.N(z.Sum(e => e.products))}"));
                 return new CutRow(g.Key.mat, m?.Name ?? g.Key.mat, m?.Unit ?? "", g.Key.part, g.Key.variant, g.Key.q, g.Key.d, g.Key.u, g.Key.per,
-                    products, g.Key.q is decimal pq ? products * pq : 0m, Math.Round(g.Sum(e => e.products * e.per), 4), sizes);
+                    products, g.Key.q is decimal pq ? products * pq : 0m, Math.Round(g.Sum(e => e.products * e.per), 4), sizes) { BySize = g.GroupBy(e => e.size).ToDictionary(z => z.Key, z => z.Sum(e => e.products)) };
             }).ToList();
     }
 

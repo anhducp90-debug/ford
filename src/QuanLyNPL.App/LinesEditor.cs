@@ -21,8 +21,9 @@ public sealed class LineState
     /// <summary>Đơn vị nhập (null = đơn vị tồn) và hệ số quy đổi (vd. m/kg) khi nhập theo đơn vị phụ.</summary>
     public string? Unit { get; set; }
     public string Factor { get; set; } = "";
-    /// <summary>Kiểm nhận phiếu nhập: số lượng theo chứng từ và ghi chú chênh lệch (lỗi / thiếu / thừa).</summary>
+    /// <summary>Phiếu nhập (mục 81): số lượng theo chứng từ, theo đơn vị nhập. Trống = tự bằng số thực nhận; chỉ có giá trị khi thủ kho sửa.</summary>
     public string DocQty { get; set; } = "";
+    /// <summary>Ghi chú chênh lệch (thiếu / thừa / lỗi).</summary>
     public string Note { get; set; } = "";
 }
 

@@ -21,6 +21,8 @@ public sealed record IssuePreviewLine(string Material, string Name, string Unit,
 public sealed record CutRow(string Material, string MaterialName, string Unit, string Part, string Variant,
     decimal? PerQty, decimal? Dim, string? DimUnit, decimal PerUsage, decimal Products, decimal Pieces, decimal Usage, string Sizes)
 {
+    /// <summary>Số sản phẩm của phiếu theo từng size dùng dòng này (cùng nội dung với <see cref="Sizes"/>, dạng số để tính).</summary>
+    public IReadOnlyDictionary<string, decimal> BySize { get; init; } = new Dictionary<string, decimal>();
     public string Spec => Dim is not null ? BomQty.Text(PerQty, Dim, DimUnit) : PerQty is not null ? $"{AuditLog.N(PerQty.Value)} {Unit}" : $"{AuditLog.N(PerUsage)} {Unit}";
 }
 /// <summary>Một ô lưới cấp phát: số sản phẩm (chiếc) của chủng loại ở size.</summary>

@@ -87,7 +87,7 @@ public class FinishedGoodsTests
         FgDocRow Doc(long id) => fg.Docs(o).Single(d => d.Id == id);
         Assert.Null(FgVoucherPdf.ReasonLine(Doc(normal), false, FgVoucherPdf.Vi));
         var a = FgVoucherPdf.ReasonLine(Doc(over), false, FgVoucherPdf.Vi);
-        Assert.Equal("Lý do:", a?.Label); Assert.Contains("Nhập vượt số NPL đã cấp: Tổ tiết kiệm vải", a?.Text);
+        Assert.Equal("Lý do", a?.Label); Assert.Contains("Nhập vượt số NPL đã cấp: Tổ tiết kiệm vải", a?.Text);
         Assert.Contains("Xưởng gia công làm hộ", FgVoucherPdf.ReasonLine(Doc(other), false, FgVoucherPdf.Ru)?.Text);
         foreach (var id in new[] { over, other }) { using var ms = new MemoryStream(); FgVoucherPdf.Generate(f.C, fg, id, FgVoucherPdf.Vi, ms); Assert.True(ms.Length > 1000); }
     }

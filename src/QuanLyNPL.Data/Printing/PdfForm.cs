@@ -56,7 +56,6 @@ public static class PdfForm
         });
     }
 
-    /// <summary>Dòng "In lần N" ở góc phải đầu phiếu (lần 2 trở đi ghi "bản in lại").</summary>
     /// <summary>
     /// Khung "số lượng theo size" của phiếu: tiêu đề khung, rồi bảng – hàng tiêu đề là size, hàng dưới là số lượng, cột cuối Tổng.
     /// Nhiều size thì xuống hàng (mỗi hàng tối đa <paramref name="perRow"/> size, cột rộng đều) – không ép chữ nhỏ, đọc và đối chiếu thẳng cột.
@@ -90,55 +89,98 @@ public static class PdfForm
         });
     }
 
-    /// <summary>
-    /// Khung số lượng chủng loại × size (chiếc): mỗi dòng một chủng loại + cột Tổng, dòng "Tổng sản phẩm" theo size; dòng bộ (BOM theo bộ) nếu có.
-    /// Nhiều size: tách bảng mỗi <paramref name="perRow"/> size (tổng ở bảng cuối).
-    /// </summary>
-    public static void MatrixTable(ColumnDescriptor col, string title, IReadOnlyList<(string Code, string Label)> rows, IReadOnlyList<string> sizes,
-        Func<string, string, decimal?> value, (string Label, Func<string, decimal?> Value)? setRow = null, int perRow = 10)
-    {
-        if (sizes.Count == 0 || (rows.Count == 0 && setRow is null)) return;
-        static string N(decimal d) => AuditLog.N(d);
-        decimal Sum(IEnumerable<decimal?> xs) => xs.Where(x => x is not null).Sum(x => x!.Value);
-        var grand = Sum(rows.SelectMany(r => sizes.Select(z => value(r.Code, z))));
-        col.Item().PaddingTop(8).Border(0.6f).BorderColor(Colors.Grey.Darken1).Padding(6).Column(box =>
+    // ---------------- Khung chung của mọi phiếu nhập / xuất (mục 81): đơn vị + ô số phiếu · tên phiếu · thông tin · bảng số · chữ ký ----------------
+
+    /// <summary>Đầu phiếu: khối đơn vị bên trái; ô "Số phiếu" (số, ngày, lần in, tình trạng) bên phải.</summary>
+    public static void VoucherHeader(PageDescriptor p, CompanyInfo co, string docNo, DateTime date, int? printNo, string? status, bool ru = false) =>
+        p.Header().Row(r =>
         {
-            box.Item().Row(r => { r.RelativeItem().Text(title).SemiBold(); r.AutoItem().Text($"Tổng: {N(grand)} sản phẩm").Bold(); });
-            var chunks = sizes.Chunk(perRow).ToList();
-            for (var ci = 0; ci < chunks.Count; ci++)
+            r.RelativeItem().Column(col => Company(col, co, ru));
+            r.AutoItem().AlignTop().MinWidth(120).Border(0.8f).BorderColor(Colors.Grey.Darken3).PaddingVertical(4).PaddingHorizontal(12).Column(col =>
             {
-                var chunk = chunks[ci]; var last = ci == chunks.Count - 1;
-                box.Item().PaddingTop(4).AlignLeft().Table(t =>
+                col.Item().AlignCenter().Text(ru ? "№" : "Số phiếu").FontSize(8.5f).FontColor(Colors.Grey.Darken2);
+                col.Item().AlignCenter().Text(docNo).Bold().FontSize(12);
+                col.Item().AlignCenter().Text((ru ? "Дата: " + date.ToString("dd.MM.yyyy") : "Ngày " + date.ToString("dd/MM/yyyy"))).FontSize(9);
+                if (printNo is int n) col.Item().AlignCenter().Column(x => PrintMark(x, n, ru));
+                if (status is not null) col.Item().AlignCenter().Text(status).FontColor(Colors.Red.Medium).Bold().FontSize(8.5f);
+            });
+        });
+
+    /// <summary>Tên phiếu ở giữa, dòng dưới ghi mục đích (vd. "Cấp cho sản xuất · Khâu may").</summary>
+    public static void VoucherTitle(ColumnDescriptor col, string title, string? purpose, float size = 15)
+    {
+        col.Item().AlignCenter().Text(title).FontSize(size).Bold();
+        if (!string.IsNullOrWhiteSpace(purpose)) col.Item().AlignCenter().Text(purpose).FontColor(Colors.Grey.Darken3);
+    }
+
+    /// <summary>Một mục thông tin: nhãn, nội dung, dòng phụ (địa chỉ · điện thoại đã khai báo).</summary>
+    public sealed record InfoItem(string Label, string? Value, string? Sub = null);
+
+    /// <summary>Khối thông tin 2 cột; mục không có nội dung thì bỏ, không in nhãn trống hay dòng chấm.</summary>
+    public static void InfoBlock(ColumnDescriptor col, IEnumerable<InfoItem> items, float gap = 2, float label = 96)
+    {
+        var list = items.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToList();
+        if (list.Count == 0) return;
+        col.Item().PaddingTop(6).BorderTop(0.8f).BorderBottom(0.8f).BorderColor(Colors.Grey.Darken2).PaddingVertical(3).Table(t =>
+        {
+            t.ColumnsDefinition(cd => { cd.ConstantColumn(label); cd.RelativeColumn(); cd.ConstantColumn(label); cd.RelativeColumn(); });
+            foreach (var x in list)
+            {
+                t.Cell().PaddingVertical(gap).Text(x.Label).FontColor(Colors.Grey.Darken2);
+                t.Cell().PaddingVertical(gap).PaddingRight(10).Column(c =>
                 {
-                    t.ColumnsDefinition(cd => { cd.ConstantColumn(130); foreach (var _ in chunk) cd.ConstantColumn(40); if (last) cd.ConstantColumn(52); });
-                    IContainer C(bool head = false, bool tot = false) => t.Cell().Border(0.5f).BorderColor(Colors.Grey.Darken1)
-                        .Background(head ? Colors.Grey.Lighten3 : tot ? Colors.Grey.Lighten4 : Colors.White).PaddingVertical(2).PaddingHorizontal(3);
-                    C(true).Text("Chủng loại (chiếc)").SemiBold().FontSize(8.5f);
-                    foreach (var z in chunk) C(true).AlignCenter().Text(z).SemiBold().FontSize(8.5f);
-                    if (last) C(true).AlignCenter().Text("Tổng").SemiBold().FontSize(8.5f);
-                    foreach (var r in rows)
-                    {
-                        C().Text($"{r.Code} – {r.Label}").FontSize(8.5f);
-                        foreach (var z in chunk) C().AlignRight().Text(value(r.Code, z) is decimal q ? N(q) : "").FontSize(9);
-                        if (last) C(tot: true).AlignRight().Text(N(Sum(sizes.Select(z => value(r.Code, z))))).Bold().FontSize(9);
-                    }
-                    if (rows.Count > 0)
-                    {
-                        C(tot: true).Text("Tổng sản phẩm").SemiBold().FontSize(8.5f);
-                        foreach (var z in chunk) C(tot: true).AlignRight().Text(N(Sum(rows.Select(r => value(r.Code, z))))).Bold().FontSize(9);
-                        if (last) C(tot: true).AlignRight().Text(N(grand)).Bold().FontSize(9);
-                    }
-                    if (setRow is { } sr)
-                    {
-                        C().Text(sr.Label).FontSize(8.5f).Italic();
-                        foreach (var z in chunk) C().AlignRight().Text(sr.Value(z) is decimal q ? N(q) : "").FontSize(9);
-                        if (last) C(tot: true).AlignRight().Text(N(Sum(sizes.Select(sr.Value))) + " bộ").FontSize(9);
-                    }
+                    c.Item().Text(x.Value!.Trim()).SemiBold();
+                    if (!string.IsNullOrWhiteSpace(x.Sub)) c.Item().Text(x.Sub).FontSize(8.5f).FontColor(Colors.Grey.Darken2);
                 });
             }
         });
     }
 
+    public static IContainer Box(IContainer c, float pad = 3) => c.Border(0.5f).BorderColor(Colors.Grey.Darken1).PaddingVertical(pad).PaddingHorizontal(4).AlignMiddle();
+
+    /// <summary>Ô tiêu đề cột: nền xám, chữ đậm, dòng phụ nhỏ (vd. số sản phẩm của size).</summary>
+    public static void Head(TableCellDescriptor h, string text, string? sub = null) =>
+        h.Cell().Background(Colors.Grey.Lighten3).Border(0.5f).BorderColor(Colors.Grey.Darken1).PaddingVertical(3).PaddingHorizontal(2).AlignCenter().AlignMiddle().Text(t =>
+        {
+            t.AlignCenter(); t.Span(text).Bold().FontSize(9);
+            if (sub is not null) t.Span("\n" + sub).FontSize(7.5f).FontColor(Colors.Grey.Darken2);
+        });
+
+    public static void Section(ColumnDescriptor col, string title, float top = 9) => col.Item().PaddingTop(top).PaddingBottom(3).Text(title).Bold();
+
+    /// <summary>
+    /// Bảng số lượng theo size: mỗi dòng một chủng loại (hoặc một chỉ tiêu), mỗi size một cột, cột cuối Cộng, dòng cuối Cộng (nếu có <paramref name="totalRow"/>).
+    /// Nhiều size thì tách bảng mỗi <paramref name="perRow"/> size, cột Cộng ở bảng cuối.
+    /// </summary>
+    public static void SizeGrid(ColumnDescriptor col, string title, string head, IReadOnlyList<(string Label, Func<string, decimal?> Value)> rows, IReadOnlyList<string> sizes,
+        string totalLabel = "Cộng", bool totalRow = true, float pad = 3, int perRow = 10)
+    {
+        if (sizes.Count == 0 || rows.Count == 0) return;
+        static string N(decimal d) => AuditLog.N(d);
+        Section(col, title);
+        var chunks = sizes.Chunk(perRow).ToList();
+        for (var ci = 0; ci < chunks.Count; ci++)
+        {
+            var chunk = chunks[ci]; var last = ci == chunks.Count - 1;
+            col.Item().PaddingTop(ci == 0 ? 0 : 4).Table(t =>
+            {
+                t.ColumnsDefinition(cd => { cd.RelativeColumn(chunk.Length > 6 ? 2.2f : 2.8f); foreach (var _ in chunk) cd.RelativeColumn(); if (last) cd.RelativeColumn(1.1f); });
+                t.Header(h => { Head(h, head); foreach (var z in chunk) Head(h, z); if (last) Head(h, totalLabel); });
+                foreach (var r in rows)
+                {
+                    Box(t.Cell(), pad).Text(r.Label);
+                    foreach (var z in chunk) Box(t.Cell(), pad).AlignRight().Text(r.Value(z) is decimal q ? N(q) : "");
+                    if (last) Box(t.Cell(), pad).AlignRight().Text(N(sizes.Sum(z => r.Value(z) ?? 0))).Bold();
+                }
+                if (!totalRow || rows.Count < 2) return;
+                Box(t.Cell().Background(Colors.Grey.Lighten4), pad).Text(totalLabel).Bold();
+                foreach (var z in chunk) Box(t.Cell().Background(Colors.Grey.Lighten4), pad).AlignRight().Text(N(rows.Sum(r => r.Value(z) ?? 0))).Bold();
+                if (last) Box(t.Cell().Background(Colors.Grey.Lighten4), pad).AlignRight().Text(N(rows.Sum(r => sizes.Sum(z => r.Value(z) ?? 0)))).Bold();
+            });
+        }
+    }
+
+    /// <summary>Dòng "In lần N" (lần 2 trở đi ghi "bản in lại").</summary>
     public static void PrintMark(ColumnDescriptor col, int n, bool ru = false)
     {
         var t = ru ? $"Печать № {n}" + (n > 1 ? " (повторная)" : "") : $"In lần {n}" + (n > 1 ? " – bản in lại" : "");

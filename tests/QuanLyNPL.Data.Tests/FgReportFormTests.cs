@@ -74,8 +74,8 @@ public class FgReportFormTests
         Assert.Contains("Cộng", all);
         Assert.Equal(new[] { "Người lập", "Thủ kho", "Kế hoạch", "P. TGĐ" }, mv.Signers);
         foreach (var who in Signatures.Report) Assert.Contains(who, all);
-        Assert.DoesNotContain("Bên nhận", all);                                                  // báo cáo không có bên nhận
-        Assert.Equal(new[] { "Thủ kho", "Bên nhận" }, Signatures.Issue);   // mục 77 (UX-20): phiếu xuất NPL ký gọn (thay mục 57)
+        Assert.DoesNotContain("Người nhận", all);                                                  // báo cáo không có bên nhận
+        Assert.Equal(new[] { "Thủ kho", "Người nhận" }, Signatures.Issue);   // mục 77 (UX-20): phiếu xuất NPL ký gọn (thay mục 57)
         Assert.Equal("Зам. ген. директора", Signatures.Ru(Signatures.PTgd));
         Assert.Contains("(Ký, ghi rõ họ tên)", all);
         var sumCell = ws.CellsUsed().First(c => c.HasFormula);

@@ -1090,3 +1090,13 @@ Chủ dự án yêu cầu refactor toàn diện: số liệu đúng, nghiệp v�
 - **Menu**: "Dư – thiếu của tổ" gom Cân đối tổ, Trả NPL về kho, Cấp bổ sung, Thu hồi việc, Điều chuyển NPL dư; Tổng quan đơn hàng & NPL mở từ Việc cần làm.
 - **Quyết toán**: xếp theo thứ tự việc, nút Đóng đơn ở đầu màn.
 - **Mã nguồn**: `Screens/` chia theo phân hệ, mỗi màn một tệp; `QuanLyNPL.Data/` chia theo nghiệp vụ, `IssueService` và `FinishedGoodsService` tách nhiều tệp.
+
+## 81. Mẫu phiếu nhập / xuất (26/12/2026)
+
+Chủ dự án: "Thông tin trên phiếu chưa khoa học và hợp lý." Đã duyệt mẫu mới và ba đề xuất. Kiểm tra: `VoucherFormTests`, UiSmoke.
+
+- **Một khung cho mọi phiếu** (`PdfForm`): ô số phiếu góc phải · tên phiếu + dòng mục đích · khối ai giao / ai nhận · bảng số · chữ ký. Mục không có nội dung thì không in; địa chỉ, điện thoại chỉ in khi đã khai báo (bỏ dòng chấm).
+- **Phiếu nhập NPL**: Theo chứng từ · Thực nhận · Lệch · Ghi chú. "Theo chứng từ" tự bằng thực nhận, chỉ sửa khi lệch; tồn kho chỉ tính theo thực nhận. Phiếu cũ chưa có số chứng từ thì không in hai cột này. Cột dữ liệu `doc_qty`, `line_note` đã có sẵn, không đổi cấu trúc.
+- **Phiếu cấp NPL** (thay mục 74): bỏ trang "Phiếu cấp NPL theo định mức"; định mức / SP có cột riêng, vị trí và chủng loại / size dùng ghi dưới tên NPL. Trang **Phiếu cắt** chỉ có khi NPL phải cắt dài: số đoạn từng size, tổng đoạn, tổng mét, ô Đã cắt. Có trang cắt thì cả phiếu khổ ngang để in một lượt (giữ mục 79).
+- **Phiếu thành phẩm**: nhập có bảng chủng loại × size và tiến độ của đơn; xuất có thùng theo size và đối chiếu với đơn. Số "trước" tính theo các phiếu lập trước phiếu đang in, nên in lại phiếu cũ vẫn ra số lúc lập. Bản tiếng Nga cùng mẫu.
+- Chữ ký: "Người giao" / "Người nhận" thay "Bên giao" / "Bên nhận".

@@ -503,6 +503,27 @@ public sealed class StockService(SqliteConnection c)
         tx.Commit();
     }
 
+    /// <summary>
+    /// Số lượng theo chứng từ của khách + ghi chú chênh lệch từng dòng phiếu nhập (mục 81), theo ĐVT tồn. Chỉ để đối chiếu và in phiếu:
+    /// tồn kho luôn tính theo số thực nhận.
+    /// </summary>
+    public void SetDocQuantities(long docId, IReadOnlyList<(string material, decimal docQty, string? note)> lines)
+    {
+        var d = Db.Query(c, "SELECT status,type FROM stock_doc WHERE id=$i", r => (st: r.GetString(0), type: r.GetString(1)), null, ("$i", docId)).SingleOrDefault();
+        if (d == default) throw new BusinessException("Phiếu không tồn tại.");
+        if (d.type != "IN") throw new BusinessException("Chỉ phiếu nhập mới có số lượng theo chứng từ.");
+        if (d.st != "DRAFT") throw new BusinessException("Phiếu đã xác nhận, không sửa số lượng theo chứng từ.");
+        using var tx = Db.Begin(c);
+        foreach (var (m, q, note) in lines)
+        {
+            if (q < 0) throw new BusinessException($"{m}: số lượng theo chứng từ không được âm.");
+            if (Db.Exec(c, "UPDATE stock_doc_line SET doc_qty=$q, line_note=$n WHERE doc_id=$d AND material_id=(SELECT id FROM material WHERE code=$c)", tx,
+                    ("$q", Db.D(q)), ("$n", string.IsNullOrWhiteSpace(note) ? null : note.Trim()), ("$d", docId), ("$c", m)) == 0)
+                throw new BusinessException($"{m} không có trong phiếu.");
+        }
+        tx.Commit();
+    }
+
     public const string ReversalKind = "HUY";
 
     /// <summary>

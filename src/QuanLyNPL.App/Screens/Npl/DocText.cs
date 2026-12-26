@@ -78,6 +78,10 @@ internal static class DocText
             ("Mã NPL", l => l.Material, false), ("Tên", l => l.MaterialName, false), ("ĐVT", l => l.Unit, false),
             ("Đề xuất", l => l.Suggested is decimal s ? Ui.N(s) : "", true), ("Số lượng", l => l.Entered ? Ui.N(l.Qty) : "(chưa nhập)", true)
         };
+        if (lines.Any(l => l.DocQty is decimal q && q != l.Qty))
+        {
+            cols.Add(("Theo chứng từ", l => l.DocQty is decimal q ? Ui.N(q) : "", true)); cols.Add(("Ghi chú", l => l.LineNote ?? "", false));
+        }
         if (lines.Any(l => l.EntryUnit is not null)) cols.Add(("Nhập theo / quy đổi", l => l.EntryText, false));
         var subs = App.X.Q.Substitutes(docId);
         var list = Ui.List(lines, cols.ToArray(), maxHeight: 300);

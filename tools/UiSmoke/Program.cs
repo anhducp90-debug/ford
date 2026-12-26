@@ -148,7 +148,7 @@ if (clip is not null)
     var setT = clip.SetTextAsync("10\t\r\n\t5\r\n");
     for (var k = 0; k < 200 && !setT.IsCompleted; k++) Pump();
     sizeBoxes[0].Focus(); sizeBoxes[0].Paste();
-    for (var k = 0; k < 50; k++) Pump();
+    for (var k = 0; k < 500 && sizeBoxes[2].Text != "5"; k++) { Pump(); Thread.Sleep(5); }   // clipboard bất đồng bộ: chờ đến khi dán xong (tối đa ~3 giây)
     Expect(sizeBoxes[0].Text == "10" && sizeBoxes[2].Text == "5", $"dán Excel qua clipboard vào lưới size của đơn (ô 1 = {sizeBoxes[0].Text}, ô 3 = {sizeBoxes[2].Text})");
 }
 else Console.WriteLine("(bỏ qua: môi trường không có clipboard)");
@@ -1026,9 +1026,23 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
     Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("KH01"))), "KH01");
     TypeBox(All<TextBox>().First(t => t.Watermark as string == "0"), "3");
     TypeBox(All<TextBox>().First(t => t.Classes.Contains("receipt-invoice")), "HD-KH-778899");
+    // mục 81: "Theo chứng từ" tự bằng thực nhận; sửa khi lệch thì hiện ô ghi chú, tồn vẫn theo thực nhận
+    TextBox Rc(string cls, string mat) => All<TextBox>().First(t => t.Classes.Contains(cls) && t.Tag as string == mat);
+    TypeBox(Rc("rc-qty", "NUT"), "950");
+    Expect(Rc("rc-docqty", "NUT").Text == "950" && !Rc("rc-note", "NUT").IsVisible, "phiếu nhập: Theo chứng từ tự điền bằng thực nhận");
+    TypeBox(Rc("rc-docqty", "NUT"), "1.000"); TypeBox(Rc("rc-qty", "NUT"), "960");
+    Expect(Rc("rc-docqty", "NUT").Text == "1.000" && Rc("rc-note", "NUT").IsVisible, "phiếu nhập: đã sửa chứng từ thì không đổi theo thực nhận, lệch thì hiện ô ghi chú");
+    TypeBox(Rc("rc-note", "NUT"), "Khách giao bù");
+    TypeBox(Rc("rc-docqty", "NHAN"), "20");
+    Click("Lưu nháp");
+    Expect(HasTextAny("chưa nhập số thực nhận") && !x.Q.Docs("IN").Any(d => d.InvoiceNo == "HD-KH-778899"), "phiếu nhập: có số chứng từ mà quên thực nhận thì báo, không bỏ sót dòng");
+    TypeBox(Rc("rc-qty", "NHAN"), "0");
     RShot(Num() + "_phieu_nhap_so_hoa_don");
     Click("Lưu nháp");
     var rd = x.Q.Docs("IN").OrderByDescending(d => d.Id).First();
+    var rl = x.Q.DocLines(rd.Id).ToDictionary(l => l.Material);
+    Expect(rl["NUT"].Qty == 960 && rl["NUT"].DocQty == 1000 && rl["NUT"].LineNote == "Khách giao bù" && rl["NHAN"].Qty == 0 && rl["NHAN"].DocQty == 20 && rl.Values.Count(l => l.DocQty == l.Qty) == 1, "phiếu nhập: lưu số chứng từ, ghi chú lệch");
+    Expect(Rc("rc-docqty", "NUT").Text == "1.000" && Rc("rc-note", "NUT").Text == "Khách giao bù", "phiếu nhập: mở lại nháp còn số chứng từ và ghi chú");
     Expect(rd.InvoiceNo == "HD-KH-778899", "phiếu nhập: lưu số hóa đơn của khách hàng (" + rd.InvoiceNo + ")");
     // số lần in + thư mục tự xếp theo khách hàng
     var p1 = Path.Combine(outDir, "in_lan_1.pdf"); var p2 = Path.Combine(outDir, "in_lan_2.pdf");

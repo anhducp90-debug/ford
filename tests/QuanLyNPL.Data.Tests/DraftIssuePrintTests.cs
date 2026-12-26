@@ -47,20 +47,19 @@ public class DraftIssuePrintTests
         Assert.Equal(5m + f.Iss.CarryInfo(more)["VAI"].demand, v.Suggested);
     }
 
-    /// <summary>Phiếu in: trang Phiếu Cắt NPL chỉ có NPL có cắt dài; NPL không cắt sang trang riêng Phiếu cấp NPL theo định mức.</summary>
+    /// <summary>Phiếu in: chỉ thêm trang Phiếu cắt cho NPL có cắt dài; NPL không cắt không in trang riêng (mục 81 thay mục 74).</summary>
     [Fact]
-    public void Print_CutPageOnlyCutMaterials_OtherMaterialsOnOwnPage()
+    public void Print_OnlyCutMaterialsGetExtraPage()
     {
         var (f, o, to) = Setup();
         var sx = f.Iss.CreateIssueDraftCells(o, to, new[] { SX }, new[] { new IssueCell("AO", "110/56", 10) }, null, "PX1");
-        var pages = VoucherPdf.DetailPages(f.C, sx);
-        Assert.Equal(new[] { VoucherPdf.CutTitle, VoucherPdf.PlaceTitle }, pages.Select(p => p.Title));
-        Assert.Equal(new[] { "KHOA" }, pages[0].Rows.Select(r => r.Material).Distinct());
-        Assert.All(pages[0].Rows, r => Assert.NotNull(r.Dim));
-        Assert.Equal(new[] { "CHI" }, pages[1].Rows.Select(r => r.Material).Distinct());
+        var page = Assert.Single(VoucherPdf.DetailPages(f.C, sx));
+        Assert.Equal(VoucherPdf.CutTitle, page.Title);
+        Assert.Equal(new[] { "KHOA" }, page.Rows.Select(r => r.Material).Distinct());
+        Assert.All(page.Rows, r => Assert.NotNull(r.Dim));
         using var pdf = new MemoryStream(); VoucherPdf.Generate(f.C, sx, pdf); Assert.True(pdf.Length > 1000);
 
         var tc = f.Iss.CreateIssueDraftCells(o, f.Place("CAT"), new[] { TC }, new[] { new IssueCell("AO", "110/56", 10) }, null, "PX2");
-        Assert.Equal(new[] { VoucherPdf.PlaceTitle }, VoucherPdf.DetailPages(f.C, tc).Select(p => p.Title));   // không có NPL cắt dài: không in trang phiếu cắt
+        Assert.Empty(VoucherPdf.DetailPages(f.C, tc));   // không có NPL cắt dài: phiếu chỉ một trang
     }
 }

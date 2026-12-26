@@ -158,7 +158,7 @@ public class WorkshopFlowTests
         .Select(m => (double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture))).ToList();
 
     /// <summary>In một lượt: mọi trang của phiếu cấp cùng một chiều giấy; 9 dòng NPL vẫn gọn một trang (chữ ký không rơi sang trang trống).</summary>
-    [Theory, InlineData(2, 3), InlineData(8, 3), InlineData(22, 5)]
+    [Theory, InlineData(2, 2), InlineData(8, 2), InlineData(22, 3)]
     public void IssueVoucher_AllPagesSameOrientation(int n, int total)
     {
         using var f = new Fixture();
@@ -170,7 +170,7 @@ public class WorkshopFlowTests
         Assert.NotEmpty(VoucherPdf.DetailPages(f.C, id));
         using var ms = new MemoryStream(); VoucherPdf.Generate(f.C, id, ms);
         var pages = Pages(ms.ToArray());
-        Assert.Equal(total, pages.Count);   // 23 mã: phiếu 2 trang (dòng cuối đi liền chữ ký) + cắt 1 + theo định mức 2
+        Assert.Equal(total, pages.Count);   // 23 mã: phiếu 2 trang (dòng cuối đi liền chữ ký) + cắt 1
         Assert.Single(pages.Select(p => p.w > p.h).Distinct());
     }
 }

@@ -12,7 +12,7 @@ B1. Đơn hàng > Đơn hàng: lập đơn (hoặc file mẫu Excel: mỗi size 
 B2. Kho NPL > Phiếu nhập: mỗi dòng thấy các đơn mở còn cần bao nhiêu; "Điền phần các đơn mở đang thiếu".
 B3. Kho NPL > Cấp phát cho tổ: chọn nơi nhận (loại BOM tự tích theo khâu) -> lưới số lượng tự điền phần còn lại ->
     xem bảng "NPL sẽ cấp" -> Lập phiếu nháp -> soạn hàng, nhập thực cấp -> Xác nhận xuất (lúc này mới trừ tồn). In phiếu: phiếu xuất kho,
-    Phiếu Cắt NPL (NPL có cắt dài), Phiếu cấp NPL theo định mức (NPL không cắt).
+    kèm trang Phiếu cắt nếu có NPL phải cắt dài.
 B4. Kho NPL > Dư – thiếu của tổ: thẻ Cân đối tổ hiện mọi tổ đang dư / thiếu và nút xử lý ngay; các thẻ còn lại (Trả NPL về kho,
     Cấp bổ sung, Thu hồi việc, Điều chuyển NPL dư) để làm từng phần.
 B5. Kho thành phẩm: Nhập thành phẩm -> Đóng thùng / kiện (bộ/thùng cho mọi size) -> Xuất thành phẩm (in phiếu, packing list).
@@ -260,12 +260,12 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
 
 16. Phiếu cấp phát kèm CHI TIẾT CẮT THEO VỊ TRÍ (bản 2.2.0):
    - In phiếu (PDF) phiếu cấp cho tổ: trang 1 là phiếu cấp (dòng NPL xếp theo thứ tự trong BOM);
-     trang tiếp theo là "PHIẾU CẮT NPL" (NPL có cắt dài) và "PHIẾU CẤP NPL THEO ĐỊNH MỨC" (NPL không cắt): mỗi NPL, mỗi vị trí, mỗi quy cách một dòng:
-     Quy cách / SP (vd. 2 x 30 cm), Số SP, Số đoạn / chiếc (vd. 400 x 30 cm), Tổng theo ĐVT tồn, Theo size (số SP).
+     định mức và vị trí dùng ghi ngay ở dòng NPL. NPL phải cắt dài có thêm trang PHIẾU CẮT: mỗi vị trí một dòng, số đoạn từng size,
+     tổng đoạn, tổng mét, thực cấp và ô Đã cắt để đánh dấu.
      Kích thước khác nhau theo size thì tách dòng (vd. nách 100 đoạn x 43 cm cho chiều cao 176,
-     300 đoạn x 45 cm cho 182). NPL nhiều vị trí có dòng "Cộng ..." kèm số thực cấp để đối chiếu.
+     300 đoạn x 45 cm cho 182).
    - Tính theo định mức x số sản phẩm của phiếu (chưa gồm hao hụt). Trên màn Cấp phát cho tổ: mở mục
-     "Phiếu Cắt NPL" / "Phiếu cấp NPL theo định mức" để xem trước khi in (từ 12/2026 tách 2 trang, xem mục 45).
+     "Phiếu cắt NPL" / "Định mức theo vị trí" để xem trước khi in.
 
 17. Xóa dữ liệu khai báo (bản 2.3.0):
    - Nút "Xóa ... đang chọn" ở: Khách hàng, Nguyên phụ liệu, Lưới size, Mã hàng, Chủng loại,
@@ -578,7 +578,7 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
 45. Phiếu cấp nháp và phiếu cắt (12/2026):
    - Lập phiếu nháp: cột Thực cấp để trống – nhập số cấp thật (hoặc bấm "Thực cấp = đề xuất") rồi Xác nhận xuất.
    - Phiếu chỉ có NPL thuộc BOM của phiếu (phiếu BOM Sản xuất không có vải của BOM Tổ cắt).
-   - Phiếu in: trang Phiếu Cắt NPL chỉ có NPL có cắt dài (khóa, thun, dây viền…); NPL không cắt (chỉ, nút, nhãn…) in trang riêng Phiếu cấp NPL theo định mức.
+   - Phiếu in: trang Phiếu cắt chỉ có NPL có cắt dài (khóa, thun, dây viền…); NPL không cắt (chỉ, nút, nhãn…) nằm ngay trên phiếu (xem mục 51).
 
 46. File mẫu nhập đơn hàng loạt (12/2026): mỗi size của đơn một dòng, chỉ ghi size có trong đơn, ô Size chọn từ danh sách.
    Cột chủng loại (chiếc) để trống = số bộ x SL/bộ. File kiểu cũ (size dàn ngang) vẫn dùng được.
@@ -599,7 +599,7 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Cảnh báo vàng khi size của đơn chưa có định mức cho NPL khai theo size (vd. thun, mác size) - ghi 0 trong BOM nếu size đó không dùng.
    - Thực cấp vượt đề xuất (cấp tròn cây): phần vượt là DƯ của nơi nhận; xong đơn trả về kho, phần không trả được thì quản lý
      "Duyệt hao hụt..." (lý do + PIN).
-   - Phiếu in: chữ ký gọn (phiếu cấp: Thủ kho, Bên nhận; phiếu nhập / trả: Bên giao, Thủ kho; phiếu xuất thành phẩm: Thủ kho, Kế hoạch, Bên nhận).
+   - Phiếu in: chữ ký gọn (phiếu cấp: Thủ kho, Người nhận; phiếu nhập / trả: Người giao, Thủ kho; phiếu xuất thành phẩm: Thủ kho, Kế hoạch, Người nhận).
    - Kiểm kê: nạp danh sách NPL để trống ô thực đếm (dòng trống = chưa đếm); nhập số đếm từ chính file phiếu kiểm kê Excel.
    - File mẫu BOM: ô Mã NPL, Size, Đơn vị kích thước có danh sách chọn.
 
@@ -618,3 +618,11 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Tổng quan đơn hàng & NPL: mở bằng nút "Xem tổng quan mọi đơn & NPL" ở Việc cần làm.
    - Tổ đã nhận NPL thay thế thì khi trả dư, phần mềm trả đúng mã thay thế tổ đang giữ.
    - Không hủy được phiếu cấp khi tổ đã trả lại NPL của phiếu đó: phải hủy phiếu trả trước (thông báo ghi rõ số phiếu).
+
+51. Mẫu phiếu mới (12/2026):
+   - Mọi phiếu cùng một khung: số phiếu ở ô góc phải, ai giao / ai nhận ở trên, bảng số ở giữa, chữ ký ở dưới. Mục chưa có thông tin thì không in.
+   - Phiếu nhập NPL có cột Theo chứng từ, Thực nhận, Lệch, Ghi chú. Khi lập phiếu chỉ gõ Thực nhận; khách giao thiếu / thừa thì sửa ô
+     Theo chứng từ và ghi chú. Chứng từ có ghi mà không nhận được: ghi Thực nhận = 0. Tồn kho chỉ tính theo Thực nhận.
+   - Phiếu cấp cho tổ may gộp một phiếu: Cấp để làm bao nhiêu sản phẩm, rồi từng NPL: Định mức, Cần dùng, Tổ đang giữ, Phải cấp, Thực cấp.
+     Phải cấp = Cần dùng - NPL tổ đang giữ từ phiếu trước.
+   - Phiếu nhập thành phẩm có tiến độ của đơn; phiếu xuất thành phẩm có đơn đặt, đã giao trước, giao lần này, còn phải giao theo size.
