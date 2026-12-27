@@ -27,6 +27,8 @@ public sealed class HomeScreen : Screen
     {
         var list = new List<(string, TodoItem)>();
         foreach (var t in X.Flow.Safety()) list.Add((t.Severity == "bad" ? Urgent : Notice, t));
+        if (!Edition.IsLite && X.Phone.Waiting is > 0 and var pw)
+            list.Add((Pending, new TodoItem("Phiếu từ điện thoại", "warn", $"{pw} phiếu nhập trên điện thoại chờ xác nhận", "Chưa tính vào tồn kho. Kiểm tra số rồi bấm Xác nhận.", "Mở", Target: "phone")));
         if (!Edition.IsLite && Features.Has(Features.Npl))
             foreach (var t in X.Flow.Todos().Where(t => t.Group is not ("An toàn dữ liệu" or "Gói tính năng")))   // việc an toàn dữ liệu đã lấy ở trên
                 list.Add((t.Group == "Phiếu nháp chờ xác nhận" ? Pending : t.Severity == "bad" || t.Group == WorkflowService.DueGroup ? Urgent : Notice, t));
@@ -149,6 +151,7 @@ public sealed class HomeScreen : Screen
             case "settle": App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(t.OrderId)); break;
             case "fgship": App.Main.Open("Xuất thành phẩm", new FgShipScreen(t.OrderId)); break;
             case "fgpack": App.Main.Open("Đóng thùng / kiện", new FgPackScreen(t.OrderId)); break;
+            case "phone": App.Main.Go(PhoneScreen.ScreenTitle); break;
             case "fgdash": App.Main.Go("Tiến độ đóng gói"); break;
         }
     }

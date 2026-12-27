@@ -301,6 +301,15 @@ ALTER TABLE carry_ledger ADD COLUMN writeoff_id INTEGER;
 @"
 -- Mục 82: đơn đang mở nhưng chưa sản xuất – bỏ tích ở Kiểm tra đáp ứng thì không tính vào nhu cầu chung (0 = có tính, mặc định).
 ALTER TABLE ""order"" ADD COLUMN plan_off INTEGER NOT NULL DEFAULT 0;
+",
+@"
+-- Mục 83: phiếu nhập trên điện thoại. Điện thoại ghép bằng mã QR (mỗi máy một khóa); phiếu gửi về nằm ở hộp chờ, bấm Xác nhận mới thành phiếu kho.
+CREATE TABLE IF NOT EXISTS phone_device(id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, name TEXT NOT NULL, key TEXT NOT NULL, inst TEXT,
+  created_at TEXT NOT NULL, last_seen TEXT, revoked_at TEXT);
+CREATE TABLE IF NOT EXISTS phone_doc(id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, device_id INTEGER NOT NULL REFERENCES phone_device(id), rev INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('NPL','ISSUE','FG','COUNT')), payload TEXT NOT NULL, entered_at TEXT NOT NULL, received_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'WAIT' CHECK(status IN ('WAIT','DONE','REJ')), edited INTEGER NOT NULL DEFAULT 0, done_at TEXT, doc_no TEXT, stock_doc_id INTEGER, reason TEXT);
+CREATE INDEX IF NOT EXISTS ix_phone_doc_status ON phone_doc(status);
 "
     };
 }

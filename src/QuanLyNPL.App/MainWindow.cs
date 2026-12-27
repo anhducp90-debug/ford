@@ -87,7 +87,7 @@ public sealed class MainWindow : Window
     static Module[] Build() => new[]
     {
         new Module("Tổng quan", new NavItem[] { new("Việc cần làm", () => new HomeScreen()), new("Tổng quan đơn hàng & NPL", () => new DashboardScreen(), true, Npl),
-            new(DailyScreen.ScreenTitle, () => new DailyScreen()), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home", Core),
+            new(PhoneScreen.ScreenTitle, () => new PhoneScreen(), Edition.IsAdmin, ""), new(DailyScreen.ScreenTitle, () => new DailyScreen()), new("Tra cứu nhanh", () => new SearchScreen(), true) }, "home", Core),
         // Vòng đời đơn: lập đơn → kiểm tra đủ NPL → điều chỉnh → quyết toán & đóng.
         new Module("Đơn hàng", new NavItem[] { new("Đơn hàng", () => new OrderScreen()), new(OrderDetailScreen.ScreenTitle, () => new OrderDetailScreen(), true), new("Kiểm tra đáp ứng", () => new CheckScreen(), Feature: Npl),
             new("Điều chỉnh đơn", () => new AdjustScreen()), new("Quyết toán & đóng đơn", () => new SettleScreen(), Feature: Npl) }, "orders", Core),
@@ -199,7 +199,7 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(toggle, "Thu gọn / mở rộng menu");
         toggle.Click += (_, _) => { _collapsed = !_collapsed; ApplyScale(); Navigate(_mod, _item, _content.Content as Screen); };
         _bell.Click += (_, _) => Go("Việc cần làm");
-        ToolTip.SetTip(_bell, "Phiếu nháp chờ xác nhận – mở Việc cần làm");
+        ToolTip.SetTip(_bell, "Phiếu nháp và phiếu từ điện thoại chờ xác nhận – mở Việc cần làm");
         var topbar = new Border
         {
             Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(20, 9),
@@ -378,7 +378,7 @@ public sealed class MainWindow : Window
     /// <summary>Số phiếu nháp chờ xác nhận (chuông thông báo trên thanh trên).</summary>
     void RefreshBell()
     {
-        var n = Convert.ToInt32(QuanLyNPL.Data.Db.Scalar(App.X.C, "SELECT COUNT(*) FROM stock_doc WHERE status='DRAFT'"));
+        var n = Convert.ToInt32(QuanLyNPL.Data.Db.Scalar(App.X.C, "SELECT (SELECT COUNT(*) FROM stock_doc WHERE status='DRAFT')+(SELECT COUNT(*) FROM phone_doc WHERE status='WAIT')"));
         _bell.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = {
             NavIcon("bell", Ui.Navy, 16),
             new Border { Background = n > 0 ? Ui.Warn : Ui.Line, CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 1), Child = new TextBlock { Text = n.ToString(), Foreground = n > 0 ? Brushes.White : Ui.Muted, FontSize = 12, FontWeight = FontWeight.SemiBold } } } };
@@ -393,6 +393,17 @@ public sealed class MainWindow : Window
     }
 
     public string StatusText => _status.Text ?? "";
+
+    /// <summary>Điện thoại vừa gửi phiếu / vừa ghép: báo và vẽ lại màn Phiếu từ điện thoại nếu đang mở (không đụng khi đang sửa số).</summary>
+    public void PhoneChanged(int added)
+    {
+        RefreshBell();
+        var open = _content.Content as PhoneScreen;
+        open?.Arrived();
+        if (added <= 0) return;
+        if (open is not null) Status($"Vừa nhận {added} phiếu từ điện thoại.", "ok");
+        else StatusAction($"Vừa nhận {added} phiếu từ điện thoại, chờ xác nhận.", ("Mở phiếu từ điện thoại", () => { Go(PhoneScreen.ScreenTitle); return Task.CompletedTask; }));
+    }
 
     readonly StackPanel _statusFile = new() { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 12, 2), IsVisible = false };
 

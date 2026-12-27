@@ -78,7 +78,8 @@ public sealed class App : Application
             X = OpenData(dir, vault);
             Main = new MainWindow();
             desktop.MainWindow = Main;
-            desktop.ShutdownRequested += (_, _) => { X.TryExternalBackup(); X.C.Dispose(); };
+            PhoneLink.StartIfPaired();
+            desktop.ShutdownRequested += (_, _) => { PhoneLink.Stop(); X.TryExternalBackup(); X.C.Dispose(); };
             if (show) Main.Show();
         }
         catch (Exception ex) { StartFailed(desktop, ex); if (show) desktop.MainWindow?.Show(); }
