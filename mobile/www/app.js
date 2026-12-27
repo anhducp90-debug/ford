@@ -357,7 +357,7 @@
   }
   window.gskBack = () => { if (screen === 'home' && !closeAsk) return false; goBack(); return true; };
   window.gskWake = () => sync();                    // app mở lại / mạng vừa đổi
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); else { if (form && screen === 'edit') { clearTimeout(keepTimer); N.save('form', JSON.stringify(form)); } if (screen === 'scan') go('home'); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); else { if (form && screen === 'edit') { clearTimeout(keepTimer); N.save('form', JSON.stringify(form)); } if (screen === 'scan' && cam && cam.stream) go('home'); } });   // đang hỏi quyền máy ảnh thì chưa có hình: ở lại màn quét
   setInterval(() => { if (!document.hidden && pair && screen !== 'scan') sync(); }, 15000);
   render(); sync();
 })();

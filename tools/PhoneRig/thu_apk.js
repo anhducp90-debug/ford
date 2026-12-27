@@ -24,9 +24,11 @@ const type = (k, v) => js(`(()=>{const e=document.querySelector('.q[data-id="${k
 const shot = n => fs.writeFileSync(path.join(out, n + '.png'), sh('exec-out', 'screencap', '-p'));
 const start = async () => { sh('shell', `am start -n ${pkg}/.MainActivity`); await attach(); };
 (async () => {
-  const port = (await ready).ready; sh('shell', 'logcat -c'); sh('shell', 'pm clear ' + pkg); sh('shell', `pm grant ${pkg} android.permission.CAMERA`); await start();
+  const port = (await ready).ready; sh('shell', 'logcat -c'); sh('shell', 'pm clear ' + pkg); await start();
   ok(await until('Quét mã QR'), 'APK mở được, hiện màn ghép (WebView ' + (await js('navigator.userAgent')).match(/Chrome\/\d+/) + ')'); shot('1_mo_app');
-  await tap('Quét mã QR'); let v = 0; for (let i = 0; i < 20 && !v; i++) { await nap(1000); v = await js('(document.querySelector("video")||{}).videoWidth||0'); } ok(v > 0, 'máy ảnh mở được trong app (' + v + ' px)'); await js('gskBack()'); await nap(4000);
+  await tap('Quét mã QR'); let box = null;   // lần đầu Android hỏi quyền máy ảnh: bấm nút cho phép như người dùng
+  for (let i = 0; i < 12 && !box; i++) { await nap(2000); box = /permission_allow[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(sh('shell', 'uiautomator dump /sdcard/u.xml >/dev/null 2>&1; cat /sdcard/u.xml').toString()); }
+  ok(!!box, 'Android hỏi quyền dùng máy ảnh'); if (box) sh('shell', `input tap ${(+box[1] + +box[3]) >> 1} ${(+box[2] + +box[4]) >> 1}`); let v = 0; for (let i = 0; i < 20 && !v; i++) { await nap(1000); v = await js('(document.querySelector("video")||{}).videoWidth||0'); } ok(v > 0, 'máy ảnh mở được trong app (' + v + ' px)'); await js('gskBack()'); await nap(4000);
   const pr = await cmd('pair', 'Điện thoại máy ảo', '10.0.2.2'); const s = { pc: pr.pc, dev: pr.d, key: pr.k, hosts: pr.h, port: pr.p };
   await js(`GSK.save('pair',JSON.stringify(Object.assign(${JSON.stringify(s)},{inst:Core.id()})))`); sh('shell', 'am force-stop ' + pkg); await start();
   ok(await until('Đã đồng bộ'), 'APK gọi được máy tính qua mạng, lấy danh mục'); shot('3_chinh');
