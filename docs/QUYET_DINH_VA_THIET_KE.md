@@ -1111,3 +1111,16 @@ Chủ dự án: "Có những đơn đang mở nhưng chưa sản xuất thì mì
 - Chia cho từng đơn: phần đơn đã giữ thuộc về đơn đó, còn lại theo hạn giao. Tổng thiếu các đơn = thiếu chung.
 - Dùng chung (`ReportService.OpenPlan`, `PlanFree`): cảnh báo thiếu khi tính chung, Tổng quan theo mã NPL, Tồn hiện tại, Phiếu nhập; nơi nào cũng ghi đơn không tính.
 - **Không** áp dụng cho nhắc "Tồn kho không đơn nào cần": vẫn tính mọi đơn mở, để không nhắc trả khách NPL của đơn sắp làm. Cảnh báo thiếu của riêng từng đơn giữ nguyên.
+
+## 83. Nhập phiếu bằng điện thoại (27/12/2026)
+
+Chủ dự án: "Thủ kho dùng điện thoại hoặc ipad nhập số liệu. Số liệu lưu dạng chờ. Khi cùng mạng với máy tính sẽ tự đồng bộ." Đã duyệt mẫu. Kiểm tra: `PhoneTests`, UiSmoke, `tools/PhoneRig/thu_app.js`, `thu_apk.js`.
+
+- **Phạm vi đợt 1**: Nhập NPL, Thực cấp (theo phiếu nháp lập trên máy tính), Nhập thành phẩm, Kiểm kê NPL. Đóng thùng, xuất thành phẩm, in, BOM, đơn hàng vẫn làm trên máy tính. Chỉ bản Khách hàng.
+- **Phiếu điện thoại không đụng tồn kho**. Về máy tính nằm ở "Phiếu từ điện thoại"; bấm Xác nhận mới thành phiếu kho, qua đúng các dịch vụ và quy tắc chặn như nhập tay (thành phẩm vượt NPL đã cấp vẫn cần lý do + PIN).
+- **Không trùng**: mỗi phiếu một mã riêng, gửi lại bao nhiêu lần cũng là một phiếu. Máy tính đã sửa số hoặc đã xử lý thì bản sửa trên điện thoại không đè lên.
+- **Kiểm kê**: phiếu nhập / xuất ghi sau lúc đếm được cộng trừ vào số chốt; giờ đếm tính theo từng dòng, có hiệu chỉnh đồng hồ điện thoại lệch.
+- **Ngày chứng từ** mặc định là ngày nhập trên điện thoại.
+- **An toàn**: ghép bằng mã QR dùng một lần, hết hạn 10 phút; mỗi điện thoại một khóa riêng, gói tin mã hóa AES-256-GCM; chỉ nhận trong mạng nội bộ; không gửi số tồn kho xuống điện thoại; ngắt máy nào thì máy đó bị từ chối. Không qua Internet. Chưa ghép điện thoại thì phần mềm không mở cổng mạng.
+- **Giới hạn**: phần mềm trên máy tính phải đang mở; phiếu chưa gửi chỉ có trên điện thoại (gỡ app hoặc mất máy là mất phiếu chưa gửi).
+- Giao diện viết một lần (`mobile/www`), vỏ Android ở `mobile/android`. iPhone / iPad: cần tài khoản Apple Developer và máy Mac, chưa làm.

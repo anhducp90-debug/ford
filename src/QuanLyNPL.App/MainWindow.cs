@@ -29,8 +29,8 @@ public sealed class MainWindow : Window
     /// Kiến trúc menu theo phân hệ nghiệp vụ kho NPL (cùng cây cho hai bản; bản Khách hàng xem danh mục định mức, nhận từ gói cấu hình).
     /// Mỗi chức năng chỉ có một mục; tên mục giữ nguyên để Go/Open và kiểm thử tìm theo tên.
     /// </summary>
-    public static Module[] Modules => Edition.IsLite ? _lite ??= BuildLite() : _full ??= Build();
-    static Module[]? _full, _lite;
+    public static Module[] Modules => Edition.IsLite ? _lite ??= BuildLite() : Edition.IsAdmin ? _admin ??= Build() : _full ??= Build();
+    static Module[]? _full, _admin, _lite;
 
     /// <summary>
     /// Màn gom thẻ con: mục menu → các thẻ (mỗi thẻ là một màn gốc, mục ẩn cùng phân hệ). Mở một thẻ từ nút liên kết (Go / Open)

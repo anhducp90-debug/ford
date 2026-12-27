@@ -5,7 +5,7 @@ Ba lớp, lớp sau đỡ lớp trước:
 
 ## Lớp 1 – Chặn lỗi trước khi phát hành (bắt buộc)
 Chạy **`tools/kiem_tra_phat_hanh.sh`** trước MỖI lần đóng gói. Các bước không phụ thuộc nhau chạy song song (bước nâng cấp chia 4 phần, đếm đủ số tệp). Một bước không đạt = **không đóng gói**.
-Script tự kiểm: đủ 16 bước đã chạy và đều đạt (thiếu bước, script hỏng hay bị ngắt cũng là KHÔNG ĐẠT).
+Script tự kiểm: đủ 18 bước đã chạy và đều đạt (thiếu bước, script hỏng hay bị ngắt cũng là KHÔNG ĐẠT).
 
 | Bước | Bắt được gì |
 |---|---|
@@ -49,3 +49,10 @@ Bài kiểm tra ở lại mãi trong bộ kiểm thử: lỗi đã sửa không 
 3. Chép `app.ico`, `HUONG_DAN.txt` (Lite: `HUONG_DAN_LITE.txt` đổi tên) vào thư mục.
 4. `makensis -DVERSION=<v> [-DADMIN|-DLITE] -DSRC=<thư mục> -DOUT=<tệp .exe> installer/QuanLyNPL.nsi`
 5. Kiểm tra không có tệp khóa ký riêng (.pem) trong bộ cài. Bộ cài Quản trị không gửi khách.
+
+## App điện thoại (APK)
+
+1. `tools/PhoneRig/thu_app.js` nằm trong cổng phát hành (cần Node + Playwright).
+2. Thử trên máy ảo Android: `DEBUG=1 … mobile/android/build.sh` rồi `node tools/PhoneRig/thu_apk.js <adb> <thư mục ảnh>`. Bắt buộc khi sửa `mobile/`: trình duyệt máy tính không lộ lỗi của WebView cũ.
+3. Đóng gói: `ANDROID_HOME=… KEYSTORE=… KEYPASS_FILE=… mobile/android/build.sh <phiên bản> <tệp apk>`; tăng phiên bản mỗi lần gửi khách.
+4. Khóa ký không nằm trong repo, chủ dự án giữ. Mọi bản sau phải ký bằng đúng khóa này thì mới cài đè được.

@@ -635,3 +635,22 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Bấm Xuất Excel / Xuất PDF để gửi khách yêu cầu giao bù; tệp có ghi đơn nào không tính.
    - Đơn bỏ tích vẫn là đơn mở. NPL đơn đó đang giữ (giữ kho, phiếu cấp nháp) vẫn trừ khỏi tồn dùng được. Lập phiếu cấp cho đơn đó thì đơn tự được tính lại.
    - Tổng quan, Tồn hiện tại và Phiếu nhập cũng tính theo lựa chọn này.
+
+53. Nhập phiếu bằng điện thoại Android (bản 2.25.0):
+   Cài và ghép (làm một lần cho mỗi điện thoại):
+   - Chép tệp GarmentStock_Kho.apk vào điện thoại, bấm mở để cài. Android hỏi "nguồn không xác định" thì bấm Cho phép.
+   - Máy tính và điện thoại vào cùng mạng Wi-Fi của xưởng.
+   - Trên máy tính: Tổng quan > Phiếu từ điện thoại, đặt tên điện thoại, bấm Ghép điện thoại. Windows hỏi cho phép dùng mạng: tích Mạng riêng
+     (Private), bấm Cho phép (Allow).
+   - Trên điện thoại: mở app GarmentStock Kho, bấm Quét mã QR, đưa máy ảnh vào mã trên màn hình máy tính.
+   Dùng hằng ngày:
+   - Điện thoại có 4 việc: Nhập NPL, Thực cấp (theo phiếu nháp lập trên máy tính), Nhập thành phẩm, Kiểm kê. Nhập xong bấm Lưu phiếu chờ.
+   - Không có mạng vẫn nhập được. Khi cùng mạng với máy tính và cả hai phần mềm đang mở, phiếu tự gửi.
+   - Trên máy tính: mở Phiếu từ điện thoại, kiểm tra số, sửa nếu cần, bấm Xác nhận. Lúc đó mới tính vào tồn kho; điện thoại hiện "Đã vào kho".
+   - Phiếu sai thì bấm Không nhận và ghi lý do; điện thoại hiện lý do đó.
+   - Kiểm kê: chỉ ghi mã đã đếm. Có phiếu nhập / xuất ghi sau lúc đếm thì phần mềm tự cộng trừ và báo rõ.
+   Lưu ý:
+   - Phiếu "Chờ gửi" chỉ nằm trên điện thoại. Đừng gỡ app hay xóa dữ liệu app khi còn phiếu chờ gửi.
+   - Mất điện thoại: bấm Ngắt ở Phiếu từ điện thoại, máy đó không gửi và không lấy số liệu được nữa.
+   - Không thấy máy tính: kiểm tra cùng mạng Wi-Fi (không dùng mạng "khách"), phần mềm trên máy tính đang mở, Windows đã cho phép dùng mạng.
+     Đã lỡ bấm từ chối: Windows Security > Firewall & network protection > Allow an app through firewall > tích GarmentStock ở cột Private.

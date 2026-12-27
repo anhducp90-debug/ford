@@ -8,9 +8,9 @@ BT="$ANDROID_HOME/build-tools/35.0.0"; JAR="$ANDROID_HOME/platforms/android-35/a
 IFS=. read -r a b c <<<"$V"; CODE=$(( a * 10000 + b * 100 + c ))
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/assets/www" "$W/cls" "$W/dex"
-cp ../www/{index.html,app.css,core.js,app.js,jsQR.js} "$W/assets/www/"
+cp ../www/{index.html,app.css,core.js,app.js,jsQR.js,jsQR.LICENSE.txt} "$W/assets/www/"
 "$BT/aapt2" compile --dir res -o "$W/res.zip"
-"$BT/aapt2" link -o "$W/a.apk" -I "$JAR" --manifest AndroidManifest.xml -A "$W/assets" --version-code "$CODE" --version-name "$V" --min-sdk-version 24 --target-sdk-version 35 "$W/res.zip"
+"$BT/aapt2" link ${DEBUG:+--debug-mode} -o "$W/a.apk" -I "$JAR" --manifest AndroidManifest.xml -A "$W/assets" --version-code "$CODE" --version-name "$V" --min-sdk-version 24 --target-sdk-version 35 "$W/res.zip"
 javac -nowarn -encoding UTF-8 --release 11 -classpath "$JAR" -d "$W/cls" src/app/garmentstock/kho/*.java
 "$BT/d8" --release --min-api 24 --lib "$JAR" --output "$W/dex" $(find "$W/cls" -name '*.class')
 (cd "$W/dex" && zip -q "$W/a.apk" classes.dex)

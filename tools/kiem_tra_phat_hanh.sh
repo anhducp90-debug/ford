@@ -11,6 +11,7 @@
 #   4. UiTrial: dùng thử như người dùng thật từ máy trống, nhật ký lỗi phải trống
 #   5. AuditRun: đối chiếu số liệu tính tay
 #   6. Nâng cấp dữ liệu cũ: mở dữ liệu do 20 mức cấu trúc đã phát hành tạo ra (tests/fixtures/nang_cap) bằng bản mới –
+#      (nhóm 5 kèm bước app điện thoại: giao diện mobile/www nối với máy chủ nhận phiếu thật – mất mạng, gửi trùng, ngắt máy, quét mã)
 #      bản Quản trị và bản Khách hàng (mã hóa theo máy): nâng cấp đủ, không mất dòng, toàn vẹn, sao lưu trước, đi dạo mọi màn
 set -u
 cd "$(dirname "$0")/.."
@@ -19,7 +20,7 @@ OUT="${1:-$(mktemp -d -t kiem_tra_phat_hanh_XXXX)}"
 mkdir -p "$OUT"
 FAIL=0
 RESULT=()
-EXPECTED=16   # số bước phải chạy; thiếu bước nào (script hỏng, bị ngắt) cũng là KHÔNG ĐẠT
+EXPECTED=18   # số bước phải chạy; thiếu bước nào (script hỏng, bị ngắt) cũng là KHÔNG ĐẠT
 
 step() {   # step "tên" lệnh… – ghi nhật ký vào $OUT/<số>.log
   local name="$1"; shift
@@ -45,7 +46,7 @@ echo "Kết quả lưu ở: $OUT"
 step "Build bản Khách hàng"            build src/QuanLyNPL.App -c Release
 step "Build bản Quản trị"              build src/QuanLyNPL.App -c Release -p:Edition=Admin -o "$OUT/b_admin"
 step "Build bản Lite"                  build src/QuanLyNPL.App -c Release -p:Edition=Lite -o "$OUT/b_lite"
-for t in UiSmoke UiTrial AuditRun BomScreenCheck ImportCheck IssueDemo Perf; do
+for t in UiSmoke UiTrial AuditRun BomScreenCheck ImportCheck IssueDemo Perf PhoneRig; do
   step "Build công cụ $t"              build tools/$t -c Release
 done
 step "Test Core + Data"                dotnet test
@@ -85,6 +86,7 @@ bg "UiSmoke 1366×768 (+ đi dạo 3 bản)" ui_smoke 1366x768
 bg "UiSmoke 1440×900"                ui_smoke 1440x900
 bg "UiTrial (dùng thử từ máy trống)" dotnet run -c Release --no-build --project tools/UiTrial -- "$OUT/trial"
 bg "AuditRun (đối chiếu số liệu)"    timeout 900 dotnet run -c Release --no-build --project tools/AuditRun
+bg "App điện thoại (giao diện + đồng bộ)" env RIG=Release timeout 300 node tools/PhoneRig/thu_app.js "$OUT/dien_thoai"
 wait_bg
 bg "Nâng cấp dữ liệu cũ (20 mức cấu trúc)" nang_cap
 wait_bg

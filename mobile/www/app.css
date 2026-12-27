@@ -5,7 +5,7 @@ input,select,button{font:inherit;color:inherit}
 input{-webkit-user-select:text;user-select:text}
 #app{display:flex;flex-direction:column;height:100%}
 .old{padding:32px;color:#6b7086}
-header{display:flex;align-items:center;gap:6px;background:#fff;border-bottom:1px solid #e3e1da;padding:10px 16px;min-height:64px;flex:none}
+header{display:flex;align-items:center;background:#fff;border-bottom:1px solid #e3e1da;padding:10px 16px;min-height:64px;flex:none}
 header .t{flex:1;min-width:0}
 header h1{font-size:19px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 header p{margin:0;font-size:13.5px;color:#5b6177;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -13,6 +13,7 @@ header p{margin:0;font-size:13.5px;color:#5b6177;overflow:hidden;text-overflow:e
 .ico svg{width:24px;height:24px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 main{flex:1;overflow-y:auto;padding:14px;-webkit-overflow-scrolling:touch}
 main>*{max-width:760px;margin-left:auto;margin-right:auto}
+main>label.l{margin-left:auto;margin-right:auto}
 footer{flex:none;background:#fff;border-top:1px solid #e3e1da;padding:12px 14px}
 footer .in{max-width:760px;margin:auto}
 .sumline{display:flex;justify-content:space-between;font-size:14.5px;margin-bottom:8px;color:#5b6177}
@@ -24,7 +25,8 @@ footer .in{max-width:760px;margin:auto}
 .btn:active,.tile:active,.card.tap:active{opacity:.7}
 .card{background:#fff;border:1px solid #e3e1da;border-radius:12px;padding:12px 14px;margin-bottom:10px}
 .card.tap{width:100%;text-align:left;display:block}
-.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.row{display:flex;justify-content:space-between;align-items:center}
+.row>*+*{margin-left:10px}
 .row>.x{flex:1;min-width:0}
 .m{color:#5b6177;font-size:14px;display:block;margin-top:2px;overflow-wrap:anywhere}
 b{overflow-wrap:anywhere}
@@ -49,9 +51,9 @@ label.l{font-size:14px;color:#5b6177;display:block;margin:2px 0 4px}
 .sizes div{text-align:center;font-size:14px;color:#5b6177}.sizes .q{width:100%;text-align:center;margin:3px 0}
 .sizes strong{color:#1b2340;font-size:15px}
 video{width:100%;border-radius:12px;background:#000;max-height:60vh;object-fit:cover}
-.toast{position:fixed;left:16px;right:16px;bottom:96px;max-width:560px;margin:auto;background:#1b2340;color:#fff;border-radius:12px;padding:14px 16px;z-index:9;text-align:center}
+.toast{position:fixed;left:16px;right:16px;bottom:124px;pointer-events:none;max-width:560px;margin:auto;background:#1b2340;color:#fff;border-radius:12px;padding:14px 16px;z-index:7;text-align:center}
 .mask{position:fixed;inset:0;background:rgba(20,25,45,.5);display:flex;align-items:flex-end;justify-content:center;z-index:8}
 .sheet{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:20px 18px;max-height:85vh;overflow:auto}
 .sheet h2{font-size:18px}.sheet p{margin:0 0 16px;white-space:pre-line}
-.step{display:flex;gap:12px;margin-bottom:14px}.step i{font-style:normal;flex:none;width:28px;height:28px;border-radius:14px;background:#1b2340;color:#fff;text-align:center;line-height:28px;font-weight:700}
+.step{display:flex;margin-bottom:14px}.step i{font-style:normal;flex:none;width:28px;height:28px;border-radius:14px;background:#1b2340;color:#fff;text-align:center;line-height:28px;font-weight:700;margin-right:12px}
 @media(min-width:700px){.mask{align-items:center}.sheet{border-radius:18px}.tiles{grid-template-columns:repeat(4,1fr)}}

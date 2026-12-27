@@ -29,6 +29,8 @@
     for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
     return e;
   }
+  /** Thay toàn bộ nội dung (không dùng hàm có sẵn của trình duyệt mới: điện thoại cũ không có). */
+  function fill(e, kids) { while (e.firstChild) e.removeChild(e.firstChild); for (const c of [kids].flat(9)) if (c) e.append(c); }
   const icon = p => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); const x = document.createElementNS('http://www.w3.org/2000/svg', 'path'); x.setAttribute('d', p); s.append(x); return s; };
   const two = n => String(n).padStart(2, '0');
   const hm = t => { const d = new Date(t); return two(d.getHours()) + ':' + two(d.getMinutes()); };
@@ -38,6 +40,7 @@
   function ask(title, text, buttons) {
     return new Promise(res => {
       if (closeAsk) closeAsk(null);
+      document.querySelectorAll('.toast').forEach(x => x.remove());
       const m = h('div', { class: 'mask' }, h('div', { class: 'sheet', role: 'dialog' }, h('h2', null, title), h('p', null, text),
         buttons.map(([t, cls], i) => h('button', { class: 'btn ' + (cls || (i ? 's' : '')), onclick: () => closeAsk(i) }, t))));
       closeAsk = v => { m.remove(); closeAsk = null; res(v); };
@@ -45,11 +48,11 @@
     });
   }
   function page(title, sub, body, foot, back) {
-    app.replaceChildren(...[h('header', null,
+    fill(app, [h('header', null,
       back ? h('button', { class: 'ico', 'aria-label': 'Quay lại', onclick: goBack }, icon('M15 5l-7 7 7 7')) : null,
       h('div', { class: 't' }, h('h1', null, title), sub ? h('p', { id: 'sub' }, sub) : null),
       !back && pair ? h('button', { class: 'ico', 'aria-label': 'Kết nối máy tính', onclick: () => go('link') }, icon('M4 5h16v11H4zM9 20h6M12 16v4')) : null),
-    h('main', null, body), foot ? h('footer', null, h('div', { class: 'in' }, foot)) : null].filter(Boolean));
+    h('main', null, body), foot ? h('footer', null, h('div', { class: 'in' }, foot)) : null]);
   }
   function go(s, a) { stopCam(); screen = s; arg = a; filter = ''; render(); }
   function render() { ({ home, link, scan, issues, edit, view })[screen](); }
@@ -78,7 +81,7 @@
     if (c && c.npl) can.push(['COUNT', 'Đếm tồn NPL']);
     page('GarmentStock Kho', c ? (c.org ? c.org + ' · ' : '') + 'danh mục lấy lúc ' + day(cat.at) : pair.name || '', [
       banner(),
-      form ? h('div', { class: 'card warn' }, h('b', null, 'Phiếu ' + KIND[form.kind].toLowerCase() + ' đang nhập dở'), h('span', { class: 'm' }, 'Nhập từ ' + day(form.at) + '. Chưa lưu nên chưa gửi.'),
+      form ? h('div', { class: 'card warn' }, h('b', null, 'Đang nhập dở: ' + KIND[form.kind]), h('span', { class: 'm' }, 'Nhập từ ' + day(form.at) + '. Chưa lưu nên chưa gửi.'),
         h('div', { style: 'height:10px' }), h('button', { class: 'btn', onclick: () => go('edit') }, 'Nhập tiếp')) : null,
       c ? h('div', { class: 'tiles' }, can.map(([k, s]) => h('button', { class: 'tile', 'data-k': k, onclick: () => k === 'ISSUE' ? go('issues') : start(k) }, KIND[k], h('span', { class: 'm' }, s))))
         : h('div', { class: 'card' }, 'Chưa có danh mục. Đưa điện thoại vào cùng mạng Wi-Fi với máy tính đang mở phần mềm.'),
@@ -127,6 +130,7 @@
     pair = { pc: q.pc, dev: q.dev, key: q.key, hosts: q.hosts, port: q.port, inst: C.id() };
     if (!keep || keep.pc !== q.pc) cat = null;
     go('home'); net = { state: 'busy', at: 0, err: '' }; render();
+    while (running) await running;               // lượt đồng bộ cũ (khóa cũ) còn dở: chờ xong mới gọi bằng khóa mới
     const ok = await sync(true);
     if (ok) { save('pair', pair); toast('Đã ghép với máy tính.'); return; }
     // chưa liên lạc được: vẫn giữ mã để tự thử lại (đang ghép lần đầu) hoặc quay về máy đã ghép
@@ -152,7 +156,7 @@
   }
   async function start(kind, iss) {
     if (form) {
-      const a = await ask('Có phiếu đang nhập dở', 'Phiếu ' + KIND[form.kind].toLowerCase() + ' từ ' + day(form.at) + ' chưa lưu.', [['Nhập tiếp phiếu đó'], ['Bỏ phiếu đó, lập phiếu mới', 'd'], ['Quay lại', 's']]);
+      const a = await ask('Có phiếu đang nhập dở', 'Phiếu ' + KIND[form.kind] + ' từ ' + day(form.at) + ' chưa lưu.', [['Nhập tiếp phiếu đó'], ['Bỏ phiếu đó, lập phiếu mới', 'd'], ['Quay lại', 's']]);
       if (a === 0) return go('edit'); if (a !== 1) return;
     }
     const c = cat.cat, f = { kind, at: Date.now(), q: {}, d: {}, t: {} };
@@ -201,7 +205,7 @@
         const list = h('div');
         const draw = () => {
           const all = c.mat.filter(m => m[3] === f.cust), hit = all.filter(m => !filter || C.match(filter, m[0], m[1])), lim = 80;
-          list.replaceChildren(...hit.slice(0, lim).map(m => matRow(m, f)));
+          fill(list, hit.slice(0, lim).map(m => matRow(m, f)));
           if (hit.length > lim) list.append(h('div', { class: 'card' }, 'Còn ' + (hit.length - lim) + ' mã nữa. Gõ mã hoặc tên để tìm.'));
           if (!hit.length) list.append(h('div', { class: 'card' }, all.length ? 'Không thấy mã nào khớp "' + filter + '". NPL mới cần khai báo trên máy tính trước.' : 'Khách hàng này chưa có NPL trong danh mục.'));
         };
@@ -240,10 +244,10 @@
     const diff = h('span', { class: 'red' }), extra = h('div');
     const upd = () => { const q = C.parse(f.q[m[0]]), d = C.parse(f.d[m[0]]), x = q != null && d != null ? C.sub(q, d) : '0'; diff.textContent = x !== '0' ? ' lệch ' + (x[0] === '-' ? '' : '+') + C.fmt(x) : ''; };
     const doc = () => {
-      if (f.d[m[0]] != null || extra.dataset.open) extra.replaceChildren(h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'x m' }, 'Theo chứng từ của khách'), qBox(m[0], f.d, upd)));
-      else extra.replaceChildren(h('button', { class: 'lnk', onclick: () => { extra.dataset.open = 1; doc(); extra.querySelector('input').focus(); } }, 'Chứng từ ghi số khác?'));
+      if (f.d[m[0]] != null || extra.dataset.open) fill(extra, h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'x m' }, 'Theo chứng từ của khách'), qBox(m[0], f.d, upd)));
+      else fill(extra, h('button', { class: 'lnk', onclick: () => { extra.dataset.open = 1; doc(); extra.querySelector('input').focus(); } }, 'Chứng từ ghi số khác?'));
     };
-    const show = () => { upd(); if (f.q[m[0]] != null || f.d[m[0]] != null) { if (!extra.childNodes.length) doc(); } else if (!extra.dataset.open) extra.replaceChildren(); };
+    const show = () => { upd(); if (f.q[m[0]] != null || f.d[m[0]] != null) { if (!extra.childNodes.length) doc(); } else if (!extra.dataset.open) fill(extra, []); };
     const card = h('div', { class: 'card' }, h('div', { class: 'row' }, h('span', { class: 'x' }, h('b', null, m[0] + ' · ' + m[1]), h('span', { class: 'm' }, m[2], diff)), qBox(m[0], f.q, show)), extra);
     show(); return card;
   }
@@ -286,7 +290,7 @@
   // ---------- Xem phiếu ----------
   function reopen(d, copy) { const f = { kind: d.kind, at: Date.now(), cust: d.data.cust, order: d.raw.order, place: d.raw.place, q: Object.assign({}, d.raw.q), d: Object.assign({}, d.raw.d), t: Object.assign({}, d.raw.t), lines: d.raw.lines, doc: d.data.doc, no: d.title }; if (d.kind === 'ISSUE') f.no = d.title; if (!copy) f.uid = d.uid; form = f; save('form', form); go('edit'); }
   async function editDoc(d, copy) {
-    if (form && await ask('Có phiếu đang nhập dở', 'Phiếu ' + KIND[form.kind].toLowerCase() + ' chưa lưu sẽ bị bỏ nếu sửa phiếu này.', [['Quay lại'], ['Bỏ phiếu dở, sửa phiếu này', 'd']]) !== 1) return;
+    if (form && await ask('Có phiếu đang nhập dở', 'Phiếu ' + KIND[form.kind] + ' chưa lưu sẽ bị bỏ nếu sửa phiếu này.', [['Quay lại'], ['Bỏ phiếu dở, sửa phiếu này', 'd']]) !== 1) return;
     reopen(d, copy);
   }
   function view() {

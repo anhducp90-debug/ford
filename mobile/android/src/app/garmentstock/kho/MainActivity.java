@@ -61,6 +61,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);   // chỉ bản thử (DEBUG=1 build.sh)
         web = new WebView(this);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);

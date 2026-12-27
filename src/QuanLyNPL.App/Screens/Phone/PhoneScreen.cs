@@ -11,7 +11,7 @@ public sealed class PhoneScreen : Screen
 {
     public const string ScreenTitle = "Phiếu từ điện thoại";
     public override string Title => ScreenTitle;
-    public override string Subtitle => "Phiếu tự về khi điện thoại cùng mạng với máy tính. Bấm Xác nhận thì mới tính vào tồn kho.";
+    public override string Subtitle => "Phiếu nhập trên điện thoại chờ ở đây, bấm Xác nhận mới tính vào tồn kho.";
     const int Shown = 40;
 
     long? _sel; DateTime? _date; bool _recount;
@@ -169,7 +169,7 @@ public sealed class PhoneScreen : Screen
         var name = Ui.Input(240, "vd. Điện thoại Kho 1", _name); name.TextChanged += (_, _) => _name = name.Text ?? ""; name.Classes.Add("phone-name");
         return Ui.Card("Điện thoại đã ghép",
             devs.Count == 0 ? Ui.Hint("Chưa có điện thoại nào. Điện thoại Android cài tệp GarmentStock_Kho.apk do nhà cung cấp gửi.") : DeviceList(devs),
-            Ui.Row(Ui.Label("Ghép thêm điện thoại, đặt tên"), name, Ui.Btn("Ghép điện thoại", ShowPair)),
+            Ui.Row(Ui.Label("Ghép thêm điện thoại, đặt tên"), name, Ui.Btn("Ghép điện thoại", () => { _name = name.Text ?? ""; ShowPair(); })),
             Ui.Hint("Phiếu chỉ về khi phần mềm trên máy tính đang mở và điện thoại cùng mạng. Mất điện thoại thì bấm Ngắt: máy đó không gửi, không lấy số liệu được nữa."));
     }
 
@@ -190,13 +190,13 @@ public sealed class PhoneScreen : Screen
 
     void ShowPair()
     {
-        PhoneLink.Start();
-        var hosts = PhoneServer.Addresses();
+        var hosts = PhoneLink.Hosts();
         if (hosts.Count == 0) throw new BusinessException("Máy tính chưa vào mạng nội bộ nào. Nối Wi-Fi hoặc dây mạng của xưởng rồi bấm lại.");
-        var pair = X.Phone.Pair(_name); PhoneLink.PairingUid = pair.DeviceUid;
-        var img = new Image { Source = PhoneLink.QrImage(PhoneLink.QrText(pair)), Width = 300, Height = 300 };
+        var pair = X.Phone.Pair(_name); PhoneLink.Start(); PhoneLink.PairingUid = pair.DeviceUid;
+        App.Main.Status("Đang chờ điện thoại quét mã…", "muted");
+        var img = new Image { Source = PhoneLink.QrImage(PhoneLink.QrText(pair)), Width = 370, Height = 370 };
         RenderOptions.SetBitmapInterpolationMode(img, Avalonia.Media.Imaging.BitmapInterpolationMode.None); img.Classes.Add("phone-qr");
-        TextBlock Step(string t) => new() { Text = t, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Ink, MaxWidth = 460, LineHeight = 21 };
+        TextBlock Step(string t) => new() { Text = t, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Ink, MaxWidth = 440, LineHeight = 21 };
         App.Main.ShowModal($"Ghép {_name.Trim()}", $"Mã dùng một lần cho một điện thoại, hết hạn sau {PhoneService.PairMinutes} phút. Không chụp gửi cho người khác.",
             new WrapPanel { Children = { new Border { Background = Brushes.White, Padding = new Thickness(6), Margin = new Thickness(0, 0, 24, 0), Child = img },
                 new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Children = {

@@ -45,8 +45,11 @@ public static class PhoneLink
     /// <summary>Mã đang hiện trên màn hình chờ quét.</summary>
     public static string? PairingUid { get; set; }
 
+    /// <summary>Địa chỉ máy tính trong mạng nội bộ (máy kiểm thử không có mạng: địa chỉ mẫu).</summary>
+    public static List<string> Hosts() => PhoneServer.Addresses() is var a && a.Count == 0 && Environment.GetEnvironmentVariable("QLNPL_UITEST") == "1" ? new() { "192.168.1.20" } : a;
+
     /// <summary>Nội dung mã QR: địa chỉ máy tính trong mạng, cổng, khóa riêng của điện thoại.</summary>
-    public static string QrText(PhonePairing p) => JsonSerializer.Serialize(new { g = "gsk1", pc = App.X.Phone.PcId, d = p.DeviceUid, k = PhoneCrypto.B64Url(p.Key), h = PhoneServer.Addresses(), p = Port });
+    public static string QrText(PhonePairing p) => JsonSerializer.Serialize(new { g = "gsk1", pc = App.X.Phone.PcId, d = p.DeviceUid, k = PhoneCrypto.B64Url(p.Key), h = Hosts(), p = Port });
 
     public static Bitmap QrImage(string text)
     {

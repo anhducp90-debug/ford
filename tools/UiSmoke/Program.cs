@@ -1163,6 +1163,44 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     InstallLicense(new[] { new FeatureGrant(Features.Core, null), new FeatureGrant(Features.Npl, null), new FeatureGrant(Features.Tp, null) }, "tn2.qlnpl");
     Click("Cài gói tính năng");
     Expect(Features.Has(Features.Npl) && !x.Fg.Standalone, "gói tính năng đủ: Kho NPL dùng được, kho TP nhập theo NPL đã cấp");
+    // ---- Phiếu từ điện thoại (mục 83): ghép bằng nút thật, gửi qua cổng mạng thật, sửa số, xác nhận, không nhận, ngắt ----
+    {
+        MachineLock.Reset(); w.RefreshMachineLock();   // dữ liệu thử có gói cấp cho máy khác → đang CHỈ XEM
+        PhoneLink.StartIfPaired(); Expect(!PhoneLink.Running, "điện thoại: chưa ghép máy nào thì phần mềm không mở cổng mạng");
+        Expect(MainWindow.Modules[0].Items.Any(i => i.Title == "Phiếu từ điện thoại" && !i.Hidden), "điện thoại: bản Khách hàng có mục Phiếu từ điện thoại trong Tổng quan");
+        Go("Phiếu từ điện thoại"); RShot(Num() + "_dien_thoai_chua_ghep");
+        Click("Ghép điện thoại"); Expect((Dialog.LastMessage ?? "").Contains("tên") || w.StatusText.Contains("tên"), "điện thoại: chưa đặt tên thì nhắc (" + Dialog.LastMessage + ")");
+        All<TextBox>().First(t => t.Classes.Contains("phone-name")).Text = "Điện thoại Kho 1"; Click("Ghép điện thoại"); Pump(); RShot(Num() + "_dien_thoai_ma_qr");
+        Expect(PhoneLink.Running && All<Image>().Any(i => i.Classes.Contains("phone-qr")), "điện thoại: hiện mã QR, mở cổng nhận");
+        var uid = PhoneLink.PairingUid!; var key = Convert.FromBase64String((string)Db.Scalar(x.C, "SELECT key FROM phone_device WHERE uid=$u", null, ("$u", uid))!);
+        System.Text.Json.Nodes.JsonNode? Send(string? doc, string kind = "NPL", object? data = null, double hoursAgo = 0)
+        {
+            var rid = Guid.NewGuid().ToString("N"); var J = (object o) => System.Text.Json.JsonSerializer.SerializeToNode(o)!;
+            var at = new DateTimeOffset(DateTime.Now.AddHours(-hoursAgo)).ToUnixTimeMilliseconds();
+            var req = J(new { rid, inst = "kiem-thu-ui-1", now = DateTimeOffset.Now.ToUnixTimeMilliseconds(), hash = "", docs = doc is null ? Array.Empty<object>() : new object[] { new { uid = doc, rev = 1, kind, at, data } }, ask = doc is null ? Array.Empty<string>() : new[] { doc } });
+            var body = PhoneCrypto.Seal(key, System.Text.Encoding.UTF8.GetBytes(req.ToJsonString()), PhoneCrypto.ReqAad(uid)); var port = PhoneLink.Port;
+            var t = Task.Run(async () => { using var h = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(20) }; using var m = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}/gsk/1") { Content = new ByteArrayContent(body) }; m.Headers.Add("X-GSK-Device", uid); var r = await h.SendAsync(m); return r.IsSuccessStatusCode ? await r.Content.ReadAsByteArrayAsync() : null; });
+            while (!t.IsCompleted) { Pump(); Thread.Sleep(5); }
+            Pump(); return t.Result is { } b ? System.Text.Json.Nodes.JsonNode.Parse(PhoneCrypto.Open(key, b, PhoneCrypto.ResAad(uid, rid))!) : null;
+        }
+        var hello = Send(null); Expect(hello?["cat"]?["mat"]?.AsArray().Count > 0 && !w.IsLocked && w.StatusText.Contains("Đã ghép Điện thoại Kho 1"), "điện thoại: ghép xong khung mã QR tự đóng, có danh mục");
+        var cust = x.Q.Customers().First(c => c.Code == "KH01").Id; decimal before = x.Stock.OnHand("CHI"), nut = x.Stock.OnHand("NUT");
+        Go("Việc cần làm"); Send("ui-phieu-1", "NPL", new { cust, lines = new object[] { new { m = "CHI", q = "95.5", d = "100" }, new { m = "NUT", q = "300" } } }, 26);
+        Expect(w.StatusText.Contains("1 phiếu từ điện thoại") && All<Button>().Any(b => b.Content as string == "Mở phiếu từ điện thoại"), "điện thoại: phiếu về thì báo ở thanh trạng thái, có nút mở");
+        Go("Việc cần làm"); Expect(HasText("nhập trên điện thoại chờ xác nhận"), "điện thoại: hiện trong Việc cần làm");
+        var order = x.Q.Orders().First(o => o.No == "DH-0412").Id; Send("ui-phieu-2", "COUNT", new { cust, lines = new object[] { new { m = "KHOA", q = "7", t = DateTimeOffset.Now.ToUnixTimeMilliseconds() } } });
+        Go("Phiếu từ điện thoại"); RShot(Num() + "_dien_thoai_phieu_cho"); Expect(x.Phone.Waiting == 2 && x.Stock.OnHand("CHI") == before, "điện thoại: 2 phiếu chờ, tồn kho chưa đổi");
+        void Row(string cls, string kind) { var docs = x.Phone.Docs(true); All<Button>().Where(b => b.Classes.Contains(cls)).ElementAt(docs.FindIndex(d => d.Kind == kind)).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); }
+        Row("phone-view", "NPL"); RShot(Num() + "_dien_thoai_xem_phieu"); foreach (var o in LayoutAudit(w)) errors.Add("điện thoại: " + o);
+        var qb = All<TextBox>().First(t => t.Classes.Contains("phone-qty")); qb.Text = "96"; Pump(); Send("ui-phieu-3", "NPL", new { cust, lines = new object[] { new { m = "NUT", q = "5" } } });
+        Expect(All<TextBox>().First(t => t.Classes.Contains("phone-qty")).Text == "96", "điện thoại: đang sửa số mà có phiếu mới về, số đang gõ không mất");
+        All<Button>().Last(b => b.Content as string == "Xác nhận").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+        var nk = x.Q.Docs("IN").First(); Expect(x.Stock.OnHand("CHI") == before + 96 && x.Stock.OnHand("NUT") == nut + 300 && nk.Date.Date == DateTime.Today.AddDays(-1) | nk.Date.Date == DateTime.Today.AddDays(-2), $"điện thoại: xác nhận theo số đã sửa, ngày chứng từ là ngày nhập ({nk.DocNo} {nk.Date:dd/MM})");
+        Expect((string?)Send("ui-phieu-1", "NPL", new { cust, lines = new object[] { new { m = "CHI", q = "95.5" } } })?["st"]?["ui-phieu-1"]?["s"] == "DONE" && x.Stock.OnHand("CHI") == before + 96, "điện thoại: gửi lại phiếu đã xác nhận không vào kho lần hai");
+        Row("phone-ok", "COUNT"); Expect(x.Stock.OnHand("KHOA") == 7, "điện thoại: xác nhận kiểm kê ngay ở dòng");
+        Row("phone-view", "NPL"); Click("Không nhận…"); Expect(x.Phone.Waiting == 0 && x.Stock.OnHand("NUT") == nut + 300, "điện thoại: không nhận thì không vào kho"); RShot(Num() + "_dien_thoai_xong");
+        Click("Ngắt"); Expect(Send(null) is null && !x.Phone.HasDevices, "điện thoại: ngắt rồi thì máy đó bị từ chối"); PhoneLink.Stop(); Expect(!PhoneLink.Running, "điện thoại: đóng cổng");
+    }
     Go("Nguyên phụ liệu"); Expect(HasBtn("Lưu NPL mới") && !HasText("KHÓA TÍNH NĂNG"), "gói tính năng Kho NPL: tự khai báo NPL");
     Go("BOM & định mức"); Expect(!HasText("chỉ xem – nhận từ gói cấu hình"), "gói tính năng Kho NPL: tự khai báo BOM & định mức");
     RShot(Num() + "_tinh_nang_khai_bao_bom");
