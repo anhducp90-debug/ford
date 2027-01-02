@@ -73,7 +73,7 @@ if (inDir is not null)
     // Thiếu BOM theo size: tích cả 3 loại BOM (Tổ cắt / Đóng gói không có → bỏ qua), size thiếu BOM không tự điền, gõ số → cảnh báo ngay
     var pc = All<ComboBox>().FirstOrDefault(c => c.Items.Cast<object>().Any(o => o.ToString()!.Contains("TO1")));
     if (pc is not null) { pc.SelectedItem = pc.Items.Cast<object>().First(o => o.ToString()!.Contains("TO1")); Pump(); }
-    foreach (var t in new[] { "BOM Tổ cắt", "BOM Sản xuất", "BOM Đóng gói" })
+    foreach (var t in new[] { "Tổ cắt", "Sản xuất", "Đóng gói" })
     { var cb = All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == t); if (cb.IsChecked != true) Timed("Tích " + t, () => cb.IsChecked = true); }
     string Banners() => string.Join(" ‖ ", All<TextBlock>().Select(t => t.Text ?? "").Where(t => t.Contains("thiếu dữ liệu BOM") || t.Contains("Không lập được") || t.Contains("chưa có BOM Tổ") || t.Contains("chưa có BOM Đóng")).Distinct());
     var missSizes = x.Issue.MissingBySize(oid, IssueScopes.Types, x.Issue.Variants(oid).Select(v => v.Code).ToList());

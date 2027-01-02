@@ -197,7 +197,7 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(keysBtn, "Bảng phím tắt thao tác nhanh (F1)");
         var toggle = new Button { Content = NavIcon("menu", Ui.Navy, 18), Padding = new Thickness(8, 6), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Classes = { "ghost" } };
         ToolTip.SetTip(toggle, "Thu gọn / mở rộng menu");
-        toggle.Click += (_, _) => { _collapsed = !_collapsed; ApplyScale(); Navigate(_mod, _item, _content.Content as Screen); };
+        toggle.Click += (_, _) => { var want = !_collapsed; _userMenu = want == AutoCollapse ? null : want; ApplyScale(); };
         _bell.Click += (_, _) => Go("Việc cần làm");
         ToolTip.SetTip(_bell, "Phiếu nháp và phiếu từ điện thoại chờ xác nhận – mở Việc cần làm");
         var topbar = new Border
@@ -353,15 +353,22 @@ public sealed class MainWindow : Window
             : w < 1450 ? 1.0 : w < 1750 ? 1.1 : w < 2300 ? 1.2 : 1.4;
         _scaleHost.LayoutTransform = Math.Abs(Scale - 1) < 0.001 ? null : new ScaleTransform(Scale, Scale);
         var effective = w / Scale;
-        if (_left is not null) _left.Width = _collapsed ? 64 : effective < 1200 ? 220 : effective >= 1600 ? 264 : 248;
+        _wide = effective >= 1560;
+        var was = _collapsed; _collapsed = _userMenu ?? AutoCollapse;
+        if (was != _collapsed && _nav.Children.Count > 0) RenderNav();
+        if (_left is not null) _left.Width = _collapsed ? RailWidth : effective < 1200 ? 220 : effective >= 1600 ? 264 : 248;
         _search.Width = effective < 1200 ? 250 : 360;   // cửa sổ hẹp: ô tra cứu ngắn lại, chừa chỗ cho đường dẫn
         _search.Watermark = effective < 1200 ? "Tra cứu đơn, phiếu…   Ctrl+K" : "Tra cứu đơn, NPL, phiếu, hóa đơn…   Ctrl+K";
         if (_brandText is not null) _brandText.IsVisible = !_collapsed;
-        if (_brand is not null) _brand.Margin = _collapsed ? new Thickness(13, 18, 8, 6) : new Thickness(18, 18, 12, 6);
+        if (_brand is not null) _brand.Margin = _collapsed ? new Thickness(19, 14, 8, 6) : new Thickness(18, 18, 12, 6);
         _chip.IsVisible = !_collapsed;
         if (_foot is not null) _foot.IsVisible = !_collapsed;
     }
 
+    const double RailWidth = 78;
+    /// <summary>Người dùng tự thu / mở menu (null = tự động: màn nhập liệu trên cửa sổ hẹp thì thu gọn).</summary>
+    bool? _userMenu; bool _wide;
+    bool AutoCollapse => !_wide && _content.Content is Screen { Wider: true };
     bool _collapsed; Control? _brandText; StackPanel? _brand; Border? _foot;
 
     /// <summary>Nút biểu tượng trên thanh trên (nét mảnh) kèm chữ ngắn.</summary>
@@ -462,12 +469,12 @@ public sealed class MainWindow : Window
         var layout = new DockPanel();
         DockPanel.SetDock(head, Avalonia.Controls.Dock.Top); DockPanel.SetDock(foot, Avalonia.Controls.Dock.Bottom);
         layout.Children.Add(head); layout.Children.Add(foot); layout.Children.Add(new ScrollViewer { Content = body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
-        var w = Math.Max(600, ClientSize.Width / Scale - (_collapsed ? 64 : 248) - 64);
+        var w = Math.Max(600, ClientSize.Width / Scale - (_collapsed ? RailWidth : 248) - 64);
         _modalLayer.Child = new Border
         {
             Background = Ui.Surface, CornerRadius = new CornerRadius(14), Padding = new Thickness(22, 18), BoxShadow = Ui.CardShadow,
             Width = Math.Min(1120, w), MaxHeight = Math.Max(400, ClientSize.Height / Scale - 80),
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(_collapsed ? 64 : 248, 0, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(_collapsed ? RailWidth : 248, 0, 0, 0),
             Child = layout
         };
         _modalLayer.IsVisible = true;
@@ -483,9 +490,35 @@ public sealed class MainWindow : Window
         if (ModalOpen) CloseModal();
         if (module != _mod || item != _item) Status("Sẵn sàng.", "muted");   // không để thông báo của màn trước nằm lại
         _mod = module; _item = item;
-        RefreshBrand();
+        RefreshBrand(); RefreshBell();
+        _crumbMod.Text = Modules[module].Title;
+        _crumbItem.Text = Modules[module].Items[item].Title;
+        _crumbMod.IsVisible = _crumbSep.IsVisible = _crumbMod.Text != _crumbItem.Text;   // không lặp "Cấp phát cho tổ / Cấp phát cho tổ"
+        var s = screen ?? Modules[module].Items[item].Make();
+        s.Feature = Modules[module].FeatureOf(Modules[module].Items[item]);
+        s.NavTitle = Modules[module].Items[item].Title;
+        s.Reload();
+        _content.Content = s;
+        _collapsed = _userMenu ?? AutoCollapse;
+        ApplyScale(); RenderNav();
+    }
+
+    /// <summary>Menu thu gọn: số việc đang chờ của phân hệ gắn cạnh biểu tượng.</summary>
+    static Control WithCount(Control icon, int n)
+    {
+        if (n == 0) return icon;
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
+        var badge = new Border { Background = Ui.Warn, CornerRadius = new CornerRadius(8), MinWidth = 16, Height = 16, Padding = new Thickness(4, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -4, 2, 0),
+            Child = new TextBlock { Text = n > 99 ? "99+" : n.ToString(), Foreground = Brushes.White, FontSize = 10, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+        badge.Classes.Add("nav-badge");
+        return new Panel { Children = { icon, badge } };
+    }
+
+    /// <summary>Menu trái: đầy đủ, hoặc thu gọn (biểu tượng + tên; bấm mở bảng mục con).</summary>
+    void RenderNav()
+    {
+        int module = _mod, item = _item;
         _nav.Children.Clear();
-        RefreshBell();
         var loads = Flow.Loads();
         if (!_collapsed) { var mh = Ui.Overline("Không gian làm việc"); mh.Margin = new Thickness(10, 6, 0, 6); mh.FontSize = 10.5; _nav.Children.Add(mh); }
         for (var i = 0; i < Modules.Length; i++)
@@ -494,17 +527,36 @@ public sealed class MainWindow : Window
             var icon = NavIcon(Modules[i].Icon, open ? Ui.TealDark : Brush.Parse("#667085"));
             var mb = new Button
             {
-                Content = _collapsed ? icon : new DockPanel { Children = {
+                Content = _collapsed ? new StackPanel { Spacing = 3, Children = { WithCount(icon, Modules[i].Items.Sum(it => Flow.Steps.FirstOrDefault(st => st.NavTitle == it.Title) is { } fst ? loads.GetValueOrDefault(fst.No)?.Pending ?? 0 : 0)),
+                    new TextBlock { Text = Modules[i].Title == "Kho thành phẩm" ? "Kho TP" : Modules[i].Title, FontSize = 11, FontWeight = open ? FontWeight.SemiBold : FontWeight.Normal, Foreground = open ? Ui.TealDark : Ui.Muted, HorizontalAlignment = HorizontalAlignment.Center } } } : new DockPanel { Children = {
                     Dock(new TextBlock { Text = open ? "▾" : "▸", Foreground = Brush.Parse(open ? "#0B8C7F" : "#98A2B3"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center }, Avalonia.Controls.Dock.Right),
                     Dock(new Border { Width = 26, Child = icon }, Avalonia.Controls.Dock.Left),
                     new TextBlock { Text = Modules[i].Title, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) } } },
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = _collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Stretch,
-                Padding = _collapsed ? new Thickness(0, 10) : new Thickness(10, 9), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, i == 0 ? 0 : 2, 0, 0)
+                Padding = _collapsed ? new Thickness(0, 7) : new Thickness(10, 9), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, i == 0 ? 0 : 2, 0, 0)
             };
             ToolTip.SetTip(mb, Modules[i].Title);
             mb.Classes.Add("nav"); mb.Classes.Add("mod");
             if (open && _collapsed) mb.Classes.Add("active");
-            mb.Click += (_, _) => Navigate(mi, 0);
+            if (!_collapsed) mb.Click += (_, _) => Navigate(mi, 0);
+            else
+            {   // menu thu gọn: bấm phân hệ mở bảng mục con ngay cạnh – không mất đường tới màn nào
+                var list = new MenuFlyout { Placement = PlacementMode.RightEdgeAlignedTop };
+                for (var j = 0; j < Modules[i].Items.Length; j++)
+                {
+                    if (Modules[i].Items[j].Hidden) continue;
+                    var ij = j; var pend = Flow.Steps.FirstOrDefault(st => st.NavTitle == Modules[mi].Items[ij].Title) is { } st0 && loads.GetValueOrDefault(st0.No) is { Pending: > 0 } l0 ? $"  ({l0.Pending} {l0.PendingText})" : "";
+                    var it = new MenuItem { Header = Modules[i].Items[j].Title + pend };
+                    if (Modules[i].FeatureOf(Modules[i].Items[j]) is string lf && !QuanLyNPL.Data.Features.Has(lf)) { it.Opacity = 0.55; it.Classes.Add("feature-locked"); ToolTip.SetTip(it, QuanLyNPL.Data.Features.LockText(lf)); }
+                    it.Click += (_, _) => Navigate(mi, ij);
+                    list.Items.Add(it);
+                }
+                if (list.Items.Count > 0 && list.Items.OfType<MenuItem>().All(x => x.Classes.Contains("feature-locked")))
+                {   // cả phân hệ chưa cấp phép: mờ như ở menu đầy đủ
+                    mb.Opacity = 0.55; mb.Classes.Add("feature-locked"); ToolTip.SetTip(mb, Modules[i].Title + " – chưa được cấp phép hoặc đã hết hạn");
+                }
+                mb.Flyout = list;
+            }
             _nav.Children.Add(mb);
             if (!open || _collapsed) continue;
             var items = new StackPanel { Spacing = 1, Margin = new Thickness(6, 2, 0, 8) };
@@ -542,14 +594,6 @@ public sealed class MainWindow : Window
             }
             _nav.Children.Add(items);
         }
-        _crumbMod.Text = Modules[module].Title;
-        _crumbItem.Text = Modules[module].Items[item].Title;
-        _crumbMod.IsVisible = _crumbSep.IsVisible = _crumbMod.Text != _crumbItem.Text;   // không lặp "Cấp phát cho tổ / Cấp phát cho tổ"
-        var s = screen ?? Modules[module].Items[item].Make();
-        s.Feature = Modules[module].FeatureOf(Modules[module].Items[item]);
-        s.NavTitle = Modules[module].Items[item].Title;
-        s.Reload();
-        _content.Content = s;
     }
 
     /// <summary>Phím tắt toàn cục: (phím, mô tả) – hiện ở bảng F1 và hướng dẫn sử dụng.</summary>

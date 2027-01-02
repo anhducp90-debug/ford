@@ -1146,3 +1146,16 @@ Chủ dự án: "tối ưu hoá thao tác nhập liệu cho user bằng cách s�
 - Hộp thoại: Enter đồng ý, Esc bỏ. Hộp thoại xóa không nhận Enter; Enter trong 0,4 giây đầu không tính.
 - Thanh nút của phiếu ghi sẵn phím tắt, lấy từ chính các nút trên thanh.
 - Sửa kèm: Phiếu nhập gõ từng chữ số ở Thực nhận thì "Theo chứng từ" dừng ở chữ số đầu, sinh lệch giả trên phiếu (có từ 2.24.0; tồn kho không sai). Bài thử phải gõ **từng phím**, không gán cả số một lần.
+
+## 86. Bố cục màn nhập liệu (02/01/2027)
+
+Chủ dự án: "hiển thị các thông tin trên màn hình một cách khoa học, dễ kiểm tra, dễ thao tác"; duyệt mẫu `docs/mockup/bo_cuc_nhap_lieu_01-2027.html` rồi yêu cầu đưa vào phần mềm. Mã: `WorkPage.cs`. Áp dụng cho 6 màn: Phiếu nhập, Cấp phát cho tổ, Nhập thành phẩm, Đóng thùng / kiện, Xuất thành phẩm, Kiểm kê.
+
+- **Khung chung:** đầu phiếu một hàng ghim trên; bảng số cuộn ở giữa; thanh tổng kết + nút ghim đáy, luôn thấy. Cuộn bảng dài thì hàng tên cột đứng yên.
+- Các màn này không có dòng mô tả (chuyển vào dấu "?" cạnh tên màn) và không có dải quy trình (còn ở Việc cần làm). Số việc đang chờ vẫn thấy trên menu, kể cả khi menu thu gọn.
+- **Menu trái tự thu gọn** ở các màn này khi cửa sổ hẹp hơn 1560 px; người dùng tự mở / thu thì giữ theo ý người dùng. Menu thu gọn có tên phân hệ, bấm ra danh sách màn.
+- **Phiếu nhập:** Thực nhận đứng trước Theo chứng từ; thêm cột Lệch; "Đơn mở cần" và "Dư / thiếu sau" là hai cột số riêng. Dòng lệch có nền màu và mở ô ghi chú.
+- **Cấp phát:** mỗi lúc một phiếu. Lập phiếu mới: trái là lưới số lượng, phải là NPL sẽ cấp, mã thiếu tồn lên đầu. Đơn có phiếu nháp thì mở phiếu nháp trước; nút "Phiếu mới" và từng phiếu nháp nằm ở góc phải trên. Cửa sổ hẹp thì hai khung tự xếp dọc. Nơi xuất và Ngày chọn ngay lúc lập (trước: nơi xuất chỉ sửa ở phiếu nháp, không chọn được ngày); ngày sai thì báo trước khi lập. Trên phiếu nháp, chọn ngày là lưu ngay.
+- **Kiểm kê:** thanh đáy đếm số dòng đã đếm và chưa đếm.
+- Cách tính, dữ liệu và quyền không đổi.
+- Kiểm tra: UiSmoke `WorkAudit` (đầu phiếu ≤ 128 px, thanh nút ở đáy, không tràn ngang) và `LongTable` (30 mã NPL, thấy từ 11 dòng ở 1366×768).

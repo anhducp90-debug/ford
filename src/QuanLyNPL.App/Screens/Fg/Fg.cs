@@ -16,7 +16,7 @@ static class Fg
     {
         var opts = Opts.Orders();
         var id = current is long c && opts.Any(o => o.Value == c) ? current : Opts.DefaultOrder(opts);
-        return (Ui.Combo(opts, id, 380, v => { Opts.WorkingOrder = v; changed(v); }), id);
+        return (Ui.Combo(opts, id, 300, v => { Opts.WorkingOrder = v; changed(v); }), id);
     }
 
     public static string SetsText(IEnumerable<FgSizeSets> l) => string.Join(" · ", l.Where(x => x.Sets != 0).Select(x => $"{x.Size}: {Ui.N(x.Sets)}"));

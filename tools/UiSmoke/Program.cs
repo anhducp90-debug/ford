@@ -41,6 +41,7 @@ var docRoot = Path.Combine(outDir, "tai_lieu"); x.Company.ExportRoot = docRoot; 
 var errors = new List<string>();
 var layout = new List<string>();
 var align = new List<string>();
+var workPages = 0;
 for (var m = 0; m < MainWindow.Modules.Length; m++)
     for (var i = 0; i < MainWindow.Modules[m].Items.Length; i++)
     {
@@ -54,6 +55,7 @@ for (var m = 0; m < MainWindow.Modules.Length; m++)
         foreach (var o in AlignAudit(w)) align.Add($"{name}: {o}");
         if (TopbarAudit(w, MainWindow.Modules[m].Items[i].Title) is string tb) errors.Add($"{name}: {tb}");
         foreach (var o in HeaderAudit(w)) errors.Add($"{name}: {o}");
+        foreach (var o in WorkAudit(w)) errors.Add($"{name}: {o}");
         if (All<TextBlock>().FirstOrDefault(t => t.Classes.Contains("screen-sub")) is { } sub && sub.TextLayout.TextLines.Any(l => l.HasCollapsed))
             errors.Add($"{name}: dòng mô tả đầu màn bị cắt \"…\" ({sub.Text})");
         Console.WriteLine("ok " + name);
@@ -63,6 +65,7 @@ if (Environment.GetEnvironmentVariable("QLNPL_SMOKE_WALK_ONLY") == "1")
     Console.WriteLine(errors.Count == 0 ? "KHÔNG CÓ LỖI (chỉ lượt mở mọi màn)" : "LỖI:\n" + string.Join("\n", errors));
     return errors.Count == 0 ? 0 : 1;
 }
+if (workPages != 6) errors.Add($"bố cục nhập liệu (mục 86): cần đủ 6 màn, đang có {workPages}");
 // ---------- Thao tác thật trên giao diện ----------
 Environment.SetEnvironmentVariable("QLNPL_UITEST", "1");   // bật hook kiểm thử (bản chạy thật không có)
 Dialog.AutoAnswer = true;
@@ -70,6 +73,25 @@ void Go(string title) { if (MainWindow.FindItem(title) is null) throw new Except
 IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<T>();
 void PickRadio(string text) { var rb = All<RadioButton>().First(r => (r.Content as string) == text); rb.IsChecked = true; Pump(); }
 void Click(string text, int nth = 0) { var b = All<Button>().Where(b => (b.Content as string) == text).ElementAtOrDefault(nth) ?? throw new Exception("Không thấy nút: " + text); b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); }
+
+// ---- Bố cục màn nhập liệu (mục 86): đầu phiếu một hàng, thanh nút luôn thấy ở đáy, bảng số không tràn ngang ----
+List<string> WorkAudit(MainWindow win)
+{
+    var res = new List<string>();
+    if (win.CurrentScreen is not { Wider: true } s) return res;
+    if (s.Content is not WorkPage p) { res.Add("màn nhập liệu chưa dùng khung mới"); return res; }
+    workPages++;
+    if (p.Scroll.Extent.Width > p.Scroll.Viewport.Width + 1) res.Add($"bảng tràn ngang {p.Scroll.Extent.Width:0} > {p.Scroll.Viewport.Width:0}");
+    var at = Avalonia.VisualExtensions.TranslatePoint(p.Scroll, default, p)!.Value;
+    if (at.Y > 128) res.Add($"đầu phiếu cao {at.Y:0} px (quá một hàng ô)");
+    var bar = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(p).OfType<Border>().FirstOrDefault(b => b.Classes.Contains("action-bar") && KeyNav.CardOf(b) == p);
+    if (bar is not null)
+    {
+        var y = Avalonia.VisualExtensions.TranslatePoint(bar, default, win)!.Value.Y + bar.Bounds.Height;
+        if (y > win.ClientSize.Height || bar.Bounds.Height > 64 || Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(bar).Contains(p.Scroll)) res.Add($"thanh nút không ghim đáy (đáy {y:0}, cao {bar.Bounds.Height:0})");
+    }
+    return res;
+}
 
 // ---- Bàn phím (mục 85) và BOM mới cho đơn đang mở (mục 84): bấm PHÍM THẬT qua cửa sổ, không gọi thẳng hàm ----
 void Press(Avalonia.Input.Key k, Avalonia.Input.RawInputModifiers m = Avalonia.Input.RawInputModifiers.None, Window? on = null)
@@ -97,8 +119,8 @@ void KeyboardAndBom(string shotDir)
     Keys("7"); Press(Avalonia.Input.Key.Down); Expect(Foc() == qtys[2], "phím: mũi tên xuống → dòng dưới, cùng cột");
     Press(Avalonia.Input.Key.Up); Expect(Foc() == qtys[1] && qtys[1].Text == "7", "phím: mũi tên lên → dòng trên");
     Keys("8"); Expect(qtys[1].Text == "8", "phím: vào ô đã có số là bôi đen – gõ số mới thay số cũ");
-    Press(Avalonia.Input.Key.Left); Expect(qtys[1].CaretIndex == 0 && Foc() == qtys[1], "phím: mũi tên trái giữa chữ số chỉ dời con trỏ trong ô");
-    Press(Avalonia.Input.Key.Left); Expect(Foc() is TextBox dq0 && dq0.Classes.Contains("rc-docqty") && (string?)dq0.Tag == (string?)qtys[1].Tag, "phím: ở mép ô, mũi tên trái → ô Theo chứng từ cùng dòng");
+    Press(Avalonia.Input.Key.Left); Expect(qtys[1].CaretIndex == 0 && Foc() == qtys[1], "phím: mũi tên trái giữa chữ số chỉ dời con trỏ trong ô"); Press(Avalonia.Input.Key.Right);
+    Press(Avalonia.Input.Key.Right); Expect(Foc() is TextBox dq0 && dq0.Classes.Contains("rc-docqty") && (string?)dq0.Tag == (string?)qtys[1].Tag, "phím: ở mép ô, mũi tên phải → ô Theo chứng từ cùng dòng");
     qtys[^1].Focus(); Pump(); Press(K);
     Expect(Foc() is Button { Content: "Xác nhận nhập" } && x.Q.Docs("IN").Count == docs0, "phím: Enter ở ô cuối → đứng ở nút Xác nhận nhập, chưa thực hiện");
     Shot(w, shotDir + "_phim_phieu_nhap");
@@ -134,6 +156,8 @@ void KeyboardAndBom(string shotDir)
     Press(Avalonia.Input.Key.Up); Expect(Foc() == cells[0], "phím: mũi tên lên trong lưới size");
     var qs = All<TextBox>().First(t => t.Classes.Contains("quick-sets")); qs.Focus(); Pump(); Keys("12");
     Press(K); Expect(cells[0].Text == "12" && Foc() is TextBox q2 && q2.Classes.Contains("quick-sets"), "phím: Điền nhanh theo bộ gõ 12, Enter → mọi chủng loại 12, sang size kế tiếp");
+    Expect(All<TextBlock>().First(t => t.Classes.Contains("issue-summary")).Text!.Contains(" mã NPL"), "cấp phát: thanh đáy ghi số mã NPL của phiếu");
+    var back = DateTime.Today.AddDays(-2); All<CalendarDatePicker>().First().SelectedDate = back; Pump();
     cells[^1].Focus(); Pump(); Press(K);
     Expect(Foc() is Button { Content: "Lập phiếu nháp" }, "phím: Enter ở ô cuối của lưới → nút Lập phiếu nháp (bỏ qua ô điền nhanh)");
     qs = All<TextBox>().First(t => t.Classes.Contains("quick-sets")); qs.Focus(); Pump(); Keys("15"); Press(K, Ctrl);   // Ctrl+Enter ngay khi đang gõ dở: số vừa gõ phải vào phiếu
@@ -141,6 +165,10 @@ void KeyboardAndBom(string shotDir)
     Expect(dq0id > 0 && Convert.ToDecimal(Db.Scalar(x.C, "SELECT MIN(qty) FROM issue_qty WHERE doc_id=$d AND size_code=$s", null, ("$d", dq0id), ("$s", sz[0]))) == 15, "phím: Ctrl+Enter khi đang gõ dở ô điền nhanh → phiếu có đúng số vừa gõ");
     Shot(w, shotDir + "_phim_lap_nhap");
     Expect(Foc() is TextBox fa && fa.Classes.Contains("issue-actual"), "phím: lập phiếu nháp xong → đứng sẵn ở ô thực cấp đầu tiên");
+    Expect(x.Q.Docs("OUT", oid).First(d => d.Id == dq0id) is { } bd && bd.DocDate?.Date == back && bd.FromPlaceId == x.Places.DefaultOutFrom, "cấp phát: ngày và nơi xuất chọn lúc lập vào đúng phiếu nháp");
+    All<CalendarDatePicker>().First().SelectedDate = DateTime.Today; Pump();
+    Expect(x.Q.Docs("OUT", oid).First(d => d.Id == dq0id).DocDate is null, "cấp phát: đổi ngày trên phiếu nháp là lưu ngay (hôm nay = theo ngày xác nhận)");
+    All<TextBox>().First(t => t.Classes.Contains("issue-actual")).Focus(); Pump();
     Press(Avalonia.Input.Key.D, Ctrl);
     Expect(All<TextBox>().Where(t => t.Classes.Contains("issue-actual")).All(t => !string.IsNullOrEmpty(t.Text)), "phím: Ctrl+D điền thực cấp = đề xuất");
     Expect(All<TextBlock>().Any(t => t.Classes.Contains("key-hint") && t.Text!.Contains("Ctrl+Enter Xác nhận xuất")), "phím: thanh nút có dòng nhắc phím tắt");
@@ -181,6 +209,36 @@ void KeyboardAndBom(string shotDir)
     { Press(k); Expect(w.CurrentScreen?.NavTitle == t, $"phím: {k} mở {t} ({w.CurrentScreen?.NavTitle})"); }
     Go("Tồn hiện tại"); Press(Avalonia.Input.Key.F, Ctrl); Expect(Foc() is TextBox ff && ff.Watermark?.StartsWith("Tìm") == true, "phím: Ctrl+F đến ô tìm của màn");
     x.Stock.DeleteDraft(did, "kiểm thử"); x.Delete.DeleteOrder(oid);
+    LongTable(shotDir);
+}
+// ---- Bảng dài (mục 86): thấy từ 11 dòng không phải cuộn; cuộn thì tên cột và thanh nút vẫn đứng yên; ô đang gõ không bị che ----
+void LongTable(string shotDir)
+{
+    var kh = x.Cat.AddCustomer("KH_DAI", "Khách nhiều NPL"); var mats = Enumerable.Range(1, 30).Select(n => $"DAI_{n:00}").ToList();
+    foreach (var m in mats) x.Cat.AddMaterial(m, "Nguyên phụ liệu " + m, "cái", kh);
+    Go("Phiếu nhập"); Pick(All<ComboBox>().First(c => c.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("KH_DAI"))), "KH_DAI");
+    var sv = w.CurrentScreen!.Scroller!; var q = All<TextBox>().Where(t => t.Classes.Contains("rc-qty")).ToList();
+    var head = All<Border>().First(b => b.Classes.Contains("sticky-head"));
+    double Y(Control c) => Avalonia.VisualExtensions.TranslatePoint(c, default, sv)!.Value.Y;
+    var seen = q.Count(t => Y(t) >= 0 && Y(t) + t.Bounds.Height <= sv.Viewport.Height);
+    Expect(q.Count == 30 && seen >= 11, $"bố cục: Phiếu nhập thấy {seen} dòng NPL không phải cuộn (cửa sổ {w.ClientSize.Width:0}×{w.ClientSize.Height:0}, cần ≥ 11)");
+    KeyNav.Focus(q[0]); Pump();
+    foreach (var _ in Enumerable.Range(0, 24)) { Keys("5"); Press(Avalonia.Input.Key.Enter); }
+    Expect(Foc() == q[24] && sv.Offset.Y > 0 && Y(q[24]) + q[24].Bounds.Height <= sv.Viewport.Height, "bố cục: gõ tới dòng 25 màn tự cuộn theo, ô đang đứng không bị thanh nút che");
+    Expect(Math.Abs(Y(head)) < 1, $"bố cục: cuộn bảng dài, hàng tên cột vẫn ở trên đầu (lệch {Y(head):0})");
+    Expect(HasTextAny("24 / 30 dòng có số lượng"), "bố cục: thanh đáy đếm dòng ngay khi gõ");
+    Shot(w, shotDir + "_bang_dai_cuon");
+    foreach (var _ in Enumerable.Range(0, 24)) Press(Avalonia.Input.Key.Up);
+    Expect(Foc() == q[0] && Y(q[0]) >= head.Bounds.Height - 1, "bố cục: mũi tên lên về dòng đầu, ô không khuất sau tên cột");
+    // đối chiếu chứng từ: sửa số chứng từ → cột Lệch, nền màu, ô ghi chú, thanh đáy báo
+    var dq = All<TextBox>().Where(t => t.Classes.Contains("rc-docqty")).ToList(); KeyNav.Focus(dq[1]); Pump(); Keys("8");
+    Expect(HasTextAny("1 dòng lệch chứng từ") && w.GetVisualDescendantsTexts().Contains("-3") && All<TextBox>().Count(t => t.Classes.Contains("rc-note") && t.IsEffectivelyVisible) == 1,
+        "phiếu nhập: thực nhận 5, chứng từ 8 → Lệch -3, mở ô ghi chú đúng dòng đó");
+    Shot(w, shotDir + "_bang_dai_lech");
+    Go("Cấp phát cho tổ");   // menu: màn cần rộng tự thu gọn khi cửa sổ hẹp, sang màn thường thì mở lại; người dùng tự chọn thì giữ theo ý người dùng
+    var auto = w.MenuCollapsed; Go("Tồn hiện tại"); var back = w.MenuCollapsed;
+    Expect(auto && !back, "menu: tự thu gọn ở màn nhập liệu, mở lại ở màn khác");
+    x.Delete.DeleteUnusedMaterials(kh); x.Delete.DeleteCustomer(kh);
 }
 decimal? Num2(string? t) { try { return string.IsNullOrWhiteSpace(t) ? null : Ui.Dec(t, "số"); } catch (BusinessException) { return null; } }
 if (Environment.GetEnvironmentVariable("QLNPL_SMOKE_KEYS_ONLY") == "1")
@@ -454,17 +512,18 @@ TextBox? CellBox(string variant, string size) => All<TextBox>().FirstOrDefault(t
 ComboBox ComboWith(string item, int nth = 0) => All<ComboBox>().Where(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith(item)) && !cb.Items.Cast<object>().Any(o => o.ToString() == "(chưa chọn)")).ElementAt(nth);   // bỏ qua ô nơi xuất/nhận của phiếu nháp
 void Check(string content, bool on) { var cb = All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == content); cb.IsChecked = on; Pump(); }
 var dh0 = x.Q.Orders().First(o => o.No == "DH-0412").Id;
-Pick(ComboWith("TO-CAT-2"), "TO-CAT-2");
+void NewIssue() { if (All<Button>().Any(b => b.Classes.Contains("doc-tab") && b.Classes.Contains("active") && (b.Content as string) != "Phiếu mới")) Click("Phiếu mới"); }   // đang ở phiếu nháp → sang phiếu mới (mục 86)
+NewIssue(); Pick(ComboWith("TO-CAT-2"), "TO-CAT-2");
 Shot(w, "901b_phieu_cap_to_cat_ca_bo");
-Expect(All<TextBlock>().Any(t => (t.Text ?? "").Contains("lập phiếu nháp được, chưa xác nhận") || (t.Text ?? "").Contains("đủ tồn cho phiếu này")) && All<DataGrid>().Any(),
+Expect(All<TextBlock>().Any(t => (t.Text ?? "").Contains("lập phiếu nháp được, chưa xác nhận") || (t.Text ?? "").Contains("đủ tồn cho phiếu này")) && HasTextAny("NPL sẽ cấp") && HasTextAny("Sau cấp"),
     "cấp phát: bảng NPL sẽ cấp hiện trước khi lập phiếu (mục 77 UX-14)");
 { var h0 = w.Height; w.Height = 2300; Pump(); Shot(w, "901b2_npl_se_cap"); w.Height = h0; Pump(); }
 Click("Lập phiếu nháp");
 var pxCat2 = x.Q.Docs("OUT", dh0).FirstOrDefault(d => d.IssuePlace == "Tổ cắt 2" && d.Status == "DRAFT");
 Expect(pxCat2 is not null && x.Issue.DocQuantities(pxCat2.Id).Sum(q => q.Qty) == 150m, "phiếu tổ cắt 2 cả bộ phần size còn lại (3 chủng loại × 50)");
 Expect(x.Issue.Objects(dh0, IssueScopes.ToCat).All(ob => ob.Sizes.All(p => p.Remaining == 0)), "tổ cắt đã nhận đủ số lượng đơn");
-Pick(ComboWith("CHUYEN-2"), "CHUYEN-2");
-Check("BOM Tổ cắt", false); Check("BOM Sản xuất", true);
+NewIssue(); Pick(ComboWith("CHUYEN-2"), "CHUYEN-2");
+Check("Tổ cắt", false); Check("Sản xuất", true);
 Click("Xóa số lượng");
 var aoCell = CellBox("AO_DO", "110/56");
 Expect(aoCell is not null && w.GetVisualDescendantsTexts().Any(t => t == "còn 0"), "lưới cấp phát: ô áo đỏ 110/56 hiện còn 0 (chuyền 1 đã nhận đủ)");
@@ -474,16 +533,16 @@ Click("Lập phiếu nháp");
 var overDraft = x.Q.Docs("OUT", dh0).FirstOrDefault(d => d.IssuePlace == "Chuyền may 2" && d.Status == "DRAFT");
 Expect(overDraft is not null && (Db.Scalar(x.C, "SELECT over_reason FROM stock_doc WHERE id=$i", null, ("$i", overDraft.Id)) as string) == "Kiểm thử tự động",
     "cấp vượt ô: hỏi lý do + PIN quản lý, ghi lý do lên phiếu");
-if (overDraft is not null) { x.Stock.DeleteDraft(overDraft.Id, "kiểm thử"); Go("Kiểm tra đáp ứng"); Go("Cấp phát cho tổ"); Pick(ComboWith("CHUYEN-2"), "CHUYEN-2"); }
+if (overDraft is not null) { x.Stock.DeleteDraft(overDraft.Id, "kiểm thử"); Go("Kiểm tra đáp ứng"); Go("Cấp phát cho tổ"); NewIssue(); Pick(ComboWith("CHUYEN-2"), "CHUYEN-2"); }
 Click("Xóa số lượng");
-Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("Điền phần còn lại của chủng loại"))), "Điền phần còn lại của chủng loại QUAN_DEN");
+Pick(All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("Điền chủng loại"))), "Điền chủng loại QUAN_DEN");
 Shot(w, "901c_phieu_cap_san_xuat_le_chung_loai");
 Click("Lập phiếu nháp");
 Expect(x.Q.Docs("OUT", dh0).Any(d => d.IssuePlace == "Chuyền may 2" && d.Status == "DRAFT"), "lập phiếu chuyền may 2 lẻ chủng loại quần (120 quần)");
 // Trọn gói A–Z cho tổ hoàn thiện ở đơn mới lập trên giao diện
 Pick(All<ComboBox>().First(), x.Q.Orders().First(o => o.No != "DH-0412").No);
-Pick(ComboWith("HT"), "HT");
-Check("BOM Tổ cắt", true); Check("BOM Sản xuất", true); Check("BOM Đóng gói", true);
+NewIssue(); Pick(ComboWith("HT"), "HT");
+Check("Tổ cắt", true); Check("Sản xuất", true); Check("Đóng gói", true);
 Shot(w, "901d_phieu_cap_tron_goi_A_Z");
 Expect(w.GetVisualDescendantsTexts().Contains("Bộ (BOM theo bộ)"), "trọn gói có Đóng gói (theo bộ) → lưới có dòng bộ");
 // Chủng loại chưa có BOM: hiện ⚠, cảnh báo và chặn lập phiếu (không bỏ qua âm thầm)
@@ -495,8 +554,8 @@ x.Bom.AddVersion(x.Bom.CreateBom(aoTt, BomType.SanXuat), new DateTime(2026, 1, 5
 x.Orders.CreateOrder(mh5, "DH-0414", new DateTime(2026, 4, 5), new[] { new OrderLine("110/56", 10) });
 Go("Kiểm tra đáp ứng"); Go("Cấp phát cho tổ");
 Pick(All<ComboBox>().First(), "DH-0414");
-Pick(ComboWith("CHUYEN-2"), "CHUYEN-2");
-Check("BOM Tổ cắt", false); Check("BOM Sản xuất", true);
+NewIssue(); Pick(ComboWith("CHUYEN-2"), "CHUYEN-2");
+Check("Tổ cắt", false); Check("Sản xuất", true);
 Shot(w, "901e_canh_bao_chung_loai_chua_co_BOM");
 Expect(w.GetVisualDescendantsTexts().Any(t => t.StartsWith("QUAN_TT – Quần thể thao") && t.EndsWith("⚠")), "hiện chủng loại thiếu BOM kèm ⚠");
 Expect(w.GetVisualDescendantsTexts().Any(t => t.Contains("QUAN_TT chưa có BOM Sản xuất")) && CellBox("QUAN_TT", "110/56") is null, "chủng loại thiếu BOM: cảnh báo, ô không nhập được (không bỏ qua âm thầm)");
@@ -1120,13 +1179,12 @@ bool HasTextAny(string t) => All<TextBlock>().Any(b => (b.Text ?? "").Contains(t
         All<Button>().First(b => b.Classes.Contains("status-action") && b.Content as string == "In phiếu (tiếng Việt)").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
         Expect(w.LastFile is string xf && File.Exists(xf) && xf.Contains("Phiếu xuất thành phẩm"), "xuất thành phẩm: bấm In phiếu vừa xuất → PDF lưu vào thư mục đơn (" + w.LastFile + ")");
     }
-    // dải quy trình: màn Đóng thùng đứng ở bước Đóng thùng; bấm bước Xuất hàng mở màn Xuất thành phẩm; menu có số việc chờ
-    Go("Đóng thùng / kiện");
+    // dải quy trình ở Việc cần làm: bấm bước Xuất hàng mở màn Xuất thành phẩm; màn nhập liệu không có dải (mục 86), menu có số việc chờ
+    Go("Việc cần làm");
     var steps = All<Button>().Where(b => b.Classes.Contains("flow-step")).ToList();
-    Expect(steps.Count == 5 && steps.Count(b => b.Classes.Contains("current")) == 1 && HasTextAny("Đóng thùng") , "dải quy trình: 5 bước, đứng ở bước Đóng thùng");
+    Expect(steps.Count == 5, "dải quy trình: 5 bước ở Việc cần làm");
     steps.Last().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
-    Expect(w.Content is not null && All<Button>().Any(b => b.Classes.Contains("flow-step") && b.Classes.Contains("current") && ToolTip.GetTip(b) is string tt && tt.Contains("Xuất hàng")),
-        "dải quy trình: bấm bước Xuất hàng → mở Xuất thành phẩm");
+    Expect(w.CurrentScreen is QuanLyNPL.App.Screens.FgShipScreen && !All<Button>().Any(b => b.Classes.Contains("flow-step")), "dải quy trình: bấm bước Xuất hàng → mở Xuất thành phẩm, màn nhập liệu không có dải");
     Expect(All<Border>().Any(b => b.Classes.Contains("nav-badge")), "menu: bước đang ùn việc có số việc chờ");
 
     // phiếu cấp: số lượng ở khung riêng chủng loại × size (chiếc) + tổng, không dồn một dòng chữ
@@ -1252,6 +1310,12 @@ File.WriteAllLines(Path.Combine(outDir, "bo_cuc.txt"), layout);
     Expect(HasText("KHÓA TÍNH NĂNG") && All<Button>().Where(b => (b.Content as string ?? "").StartsWith("Lưu") || (b.Content as string ?? "").StartsWith("Xác nhận")).All(b => !b.IsEnabled)
         && All<Button>().Any(b => b.Classes.Contains("primary") && !b.IsEnabled)
         && All<Button>().Any(b => b.Classes.Contains("feature-locked")), "gói tính năng: chưa cài → menu vẫn hiện (mờ), màn hình chỉ xem, nút thao tác bị khóa");
+    if (x.Q.Docs("OUT").FirstOrDefault(d => d.Status == "DRAFT" && d.OrderId is not null && d.Scope is not null && d.RefDocId is null) is { } lockedDraft)
+    {
+        w.Open("Cấp phát cho tổ", new QuanLyNPL.App.Screens.IssueScreen(lockedDraft.OrderId!.Value, lockedDraft.Id)); Pump();
+        Expect(HasText("Phiếu nháp " + lockedDraft.DocNo) && All<CalendarDatePicker>().All(c => !c.IsEnabled), "gói tính năng: chưa cài → không đổi được ngày của phiếu nháp");
+    }
+    else Expect(false, "gói tính năng: cần có phiếu cấp nháp để thử khóa ô ngày");
     RShot(Num() + "_tinh_nang_chua_cai");
     Go("Tồn thành phẩm");
     Expect(All<Button>().Where(b => b.Classes.Contains("view-toggle")).All(b => b.IsEnabled) && All<Button>().Any(b => b.Classes.Contains("view-toggle")),
@@ -1693,7 +1757,7 @@ static List<string> LayoutAudit(Window w)
 {
     var res = new List<string>();
     var screen = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<Screen>().FirstOrDefault();
-    if (screen?.Content is not ScrollViewer sv) return res;
+    if (screen?.Scroller is not { } sv) return res;
     var width = sv.Viewport.Width;
     foreach (var c in Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(sv).OfType<Control>())
     {

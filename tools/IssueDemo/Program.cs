@@ -72,7 +72,7 @@ x.Stock.Confirm(inDoc);
 // ---------- Cấp phát trên giao diện ----------
 Go("Cấp phát cho tổ");
 Pick(Combo("SX1"), "SX1");
-Check("BOM Tổ cắt", false); Check("BOM Sản xuất", true);
+Check("Tổ cắt", false); Check("Sản xuất", true);
 Shot("lap_phieu_cap_to_san_xuat_1");
 Click("Lập phiếu nháp");
 var doc = x.Q.Docs("OUT", order).Single();

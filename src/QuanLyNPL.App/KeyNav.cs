@@ -26,7 +26,7 @@ public static class KeyNav
 
     static bool IsCell(Control c) => c is TextBox { HorizontalContentAlignment: HorizontalAlignment.Right };
     static bool Usable(Control c) => c.IsEffectivelyVisible && c.IsEffectivelyEnabled && c.Focusable && c is not TextBox { IsReadOnly: true };
-    static Border? CardOf(Visual v) => v.GetVisualAncestors().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("card"));
+    public static Border? CardOf(Visual v) => v.GetVisualAncestors().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("card"));
 
     /// <summary>Ô nhập chứa phần tử đang có con trỏ (ô ngày: ô chữ bên trong → cả ô ngày).</summary>
     static Control? InputOf(object? source)
@@ -46,6 +46,7 @@ public static class KeyNav
         if (c is CalendarDatePicker d && d.GetVisualDescendants().OfType<TextBox>().FirstOrDefault() is { } t) c = t;
         c.Focus(NavigationMethod.Tab);   // như bấm Tab: bôi đen số cũ, gõ là thay
         if (c is TextBox tb) tb.SelectAll();
+        if (c.Bounds.Height > 0) c.BringIntoView(new Rect(0, -64, c.Bounds.Width, c.Bounds.Height + 84));   // không để ô nằm khuất sau tiêu đề cột dính trên đầu
     }
 
     /// <summary>Xử lý phím di chuyển; true = đã xử lý.</summary>
@@ -75,7 +76,7 @@ public static class KeyNav
         if (cur.Classes.Contains(OwnEnter) || cur is TextBox { AcceptsReturn: true } || cur is ComboBox { IsDropDownOpen: true } || cur is AutoCompleteBox { IsDropDownOpen: true }) return false;
         if (CardOf(cur) is not { } card) return false;
         if (!back && cur.GetValue(OnEnterProperty)?.Invoke() == true) return true;
-        var all = Inputs(card);
+        var all = Inputs(card).Where(c => c == cur || CardOf(c) == card).ToList();   // không nhảy vào khung khác lồng bên trong (danh sách phiếu…)
         var at = all.IndexOf(cur);
         bool Take(Control c) => c is not TextBox { IsTabStop: false } && (!c.Classes.Contains(Skip) || cur.Classes.Contains(Skip));
         var rest = (back ? all.Take(Math.Max(0, at)).Reverse() : all.Skip(at + 1)).Where(Take).ToList();
@@ -94,7 +95,7 @@ public static class KeyNav
     /// <summary>Nút chính của khung: "Xác nhận…" → nút chính ở thanh thao tác → nút chính khác (trừ Xuất Excel của bảng).</summary>
     public static Button? MainButton(Visual card)
     {
-        var bs = card.GetVisualDescendants().OfType<Button>().Where(b => !b.Classes.Contains("view-toggle") && b.IsEffectivelyEnabled && b.IsEffectivelyVisible).ToList();
+        var bs = card.GetVisualDescendants().OfType<Button>().Where(b => CardOf(b) == card && !b.Classes.Contains("view-toggle") && b.IsEffectivelyEnabled && b.IsEffectivelyVisible).ToList();
         var main = bs.Where(b => b.Classes.Contains("primary") && !((b.Content as string) ?? "").StartsWith("Xuất Excel")).ToList();
         return bs.FirstOrDefault(b => InActionBar(b) && ((b.Content as string) ?? "").StartsWith("Xác nhận")) ?? main.LastOrDefault(InActionBar) ?? main.FirstOrDefault();
     }

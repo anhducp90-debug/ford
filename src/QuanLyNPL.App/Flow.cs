@@ -10,7 +10,7 @@ namespace QuanLyNPL.App;
 /// <summary>
 /// Dải quy trình kho: Nhận NPL → Cấp phát → Nhập thành phẩm → Đóng thùng → Xuất hàng, nối bằng đường "chỉ may".
 /// Mỗi bước: số việc đang chờ (nháp chưa xác nhận, thùng chờ đóng, thùng chờ xuất) và số phiếu hôm nay; bấm để mở màn của bước.
-/// Hiện ở đầu các màn nghiệp vụ và ở Bàn làm việc – luôn biết mình đang ở bước nào, bước nào đang ùn việc.
+/// Hiện ở Việc cần làm; các màn nhập liệu dành chỗ cho bảng số (mục 86) – số việc đang chờ vẫn thấy trên menu trái.
 /// </summary>
 public static class Flow
 {
@@ -28,8 +28,6 @@ public static class Flow
 
     /// <summary>Các bước của bản đang chạy (Lite: chỉ thành phẩm; gói chưa có: ẩn bước của gói đó).</summary>
     public static List<Step> Visible() => Steps.Where(s => (!Edition.IsLite || s.Feature == Features.Tp) && (!Features.Enforced || Features.Has(s.Feature))).ToList();
-
-    public static bool IsFlowScreen(string? navTitle) => navTitle is not null && Steps.Any(s => s.NavTitle == navTitle);
 
     /// <summary>Số liệu từng bước: (việc đang chờ, chữ mô tả việc chờ, phiếu hôm nay).</summary>
     public sealed record StepLoad(int Pending, string PendingText, int Today);

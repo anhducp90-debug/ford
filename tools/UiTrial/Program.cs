@@ -37,8 +37,8 @@ int NthFor(string owner, string button)
 void FillVariant(string code)
 {   // lưới cấp phát: xóa số lượng rồi điền phần còn lại của một chủng loại (thay cho bỏ tích "Cả bộ" + tích chủng loại)
     Click("Xóa số lượng");
-    var cb = All<ComboBox>().First(c => c.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("Điền phần còn lại của chủng loại")));
-    Pick(cb, "Điền phần còn lại của chủng loại " + code);
+    var cb = All<ComboBox>().First(c => c.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("Điền chủng loại")));
+    Pick(cb, "Điền chủng loại " + code);
 }
 void Note(string s) { log.Add("- " + s); Console.WriteLine("   " + s); }
 int fails = 0;
@@ -51,7 +51,10 @@ void Click(string text, int nth = 0) { actions++; var b = All<Button>().Where(b 
 TextBox Box(string wm, int nth = 0) => All<TextBox>().Where(t => t.Watermark == wm).ElementAt(nth);
 void Type(string wm, string text, int nth = 0) { actions++; Box(wm, nth).Text = text; Pump(); }
 void TypeBox(TextBox b, string text) { actions++; b.Text = text; Pump(); }
-ComboBox Place(string item) => All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith(item)) && !cb.Items.Cast<object>().Any(o => o.ToString() == "(chưa chọn)"));
+ComboBox Place(string item) { NewIssue(); return PlaceBox(item); }
+// đang đứng ở phiếu nháp: bấm "Phiếu mới" ở góc phải để lập phiếu cho nơi khác (mục 86)
+void NewIssue() { if (All<Button>().Any(b => b.Classes.Contains("doc-tab") && b.Classes.Contains("active") && (b.Content as string) != "Phiếu mới")) Click("Phiếu mới"); }
+ComboBox PlaceBox(string item) => All<ComboBox>().First(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith(item)) && !cb.Items.Cast<object>().Any(o => o.ToString() == "(chưa chọn)"));
 ComboBox ComboWith(string item, int nth = 0) => All<ComboBox>().Where(cb => cb.Items.Cast<object>().Any(o => o.ToString()!.StartsWith(item))).ElementAt(nth);
 void Pick(ComboBox cb, string startsWith) { actions++; cb.SelectedItem = cb.Items.Cast<object>().First(o => o.ToString()!.StartsWith(startsWith)); Pump(); }
 void Check(string content, bool on) { actions++; var cb = All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == content || (c.Content as string) == content); cb.IsChecked = on; Pump(); }
@@ -201,7 +204,7 @@ var pdf = Path.Combine(outDir, "phieu_cap_nha_cat.pdf"); using (var fs = File.Cr
 // ---------------- 8. Cấp các tổ may ----------------
 Step("8. Cấp tổ may 1 (áo) và tổ may 2 (quần) – BOM Sản xuất, lẻ chủng loại");
 Pick(Place("MAY1"), "MAY1");
-Check("BOM Tổ cắt", false); Check("BOM Sản xuất", true);
+Check("Tổ cắt", false); Check("Sản xuất", true);
 FillVariant("AO");
 Click("Cấp ngay");   // nút không đủ tồn → hệ thống giữ phiếu nháp và báo lý do
 var may1 = x.Q.Docs("OUT", oid).First(d => d.IssuePlace == "Tổ may 1");
@@ -222,9 +225,9 @@ Note($"Tồn nút sau cấp: {Ui.N(x.Stock.OnHand("AP-NUT"))}");
 // Lần cấp sau cho tổ may 2: chỉ chọn nơi nhận là tự tích lại BOM Sản xuất + quần
 Go("Kiểm tra đáp ứng"); actions--; Go("Cấp phát cho tổ"); actions--;
 Pick(Place("MAY2"), "MAY2"); actions--;
-Ok(All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "BOM Sản xuất").IsChecked == true
+Ok(All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "Sản xuất").IsChecked == true
    && All<TextBox>().Where(t => t.Classes.Contains("cell-input") && !string.IsNullOrWhiteSpace(t.Text)).All(t => (t.Tag as string ?? "").StartsWith("QUAN|"))
-   && All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "BOM Tổ cắt").IsChecked != true, "hồ sơ nơi nhận: chọn tổ may 2 → tự tích BOM Sản xuất, lưới chỉ điền quần như lần trước");
+   && All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "Tổ cắt").IsChecked != true, "hồ sơ nơi nhận: chọn tổ may 2 → tự tích BOM Sản xuất, lưới chỉ điền quần như lần trước");
 
 // ---------------- 9. Nhập bổ sung + bù thiếu ----------------
 Step("9. Nhập bổ sung nút, xuất bù thiếu cho tổ may 1 (một nút)");
@@ -262,7 +265,7 @@ Shot("tra_npl");
 // ---------------- 11. Đóng gói ----------------
 Step("11. Cấp đóng gói cho tổ hoàn thiện");
 Go("Cấp phát cho tổ");
-Pick(Place("HT"), "HT"); Check("BOM Tổ cắt", false); Check("BOM Đóng gói", true);
+Pick(Place("HT"), "HT"); Check("Tổ cắt", false); Check("Đóng gói", true);
 Click("Cấp ngay");
 var ht = x.Q.Docs("OUT", oid).First(d => d.IssuePlace == "Tổ hoàn thiện");
 Ok(ht.Status == "CONFIRMED", "cấp đóng gói – Cấp ngay");
@@ -280,7 +283,7 @@ Ok(htAfter.CancelledBy is not null && x.Stock.OnHand("AP-TUI") > nutBefore, "h�
 Ok(x.Q.Audit().Any(a => (a.Action ?? "").Contains("Hủy phiếu")), "nhật ký ghi lần hủy kèm lý do");
 Go("Cấp phát cho tổ");
 Pick(Place("HT"), "HT");
-Ok(All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "BOM Đóng gói").IsChecked == true, "hồ sơ tổ hoàn thiện tự tích BOM Đóng gói");
+Ok(All<CheckBox>().First(c => (c.Content as TextBlock)?.Text == "Đóng gói").IsChecked == true, "hồ sơ tổ hoàn thiện tự tích BOM Đóng gói");
 Click("Cấp ngay");
 Ok(x.Q.Docs("OUT", oid).Count(d => d.IssuePlace == "Tổ hoàn thiện" && d.Status == "CONFIRMED" && d.CancelledBy is null && d.ReversalOf is null) == 1, "cấp lại đóng gói sau khi hủy");
 // ---------------- 11c. Kho thành phẩm ----------------
@@ -449,8 +452,8 @@ Step("T2. Cắt theo đợt: đợt 1 chỉ size S, M; đợt 2 size L, XL (cắ
 Go("Cấp phát cho tổ");
 Pick(Place("CAT"), "CAT");
 Click("Xóa số lượng");
-Pick(ComboWith("Điền phần còn lại của size"), "Điền phần còn lại của size S");
-Pick(ComboWith("Điền phần còn lại của size"), "Điền phần còn lại của size M");
+Pick(ComboWith("Điền size"), "Điền size S");
+Pick(ComboWith("Điền size"), "Điền size M");
 Ok(CellBox("AO", "S").Text == "20" && CellBox("QUAN", "M").Text == "30" && string.IsNullOrWhiteSpace(CellBox("AO", "L").Text), "điền nhanh theo size: chỉ ô S, M có số; ô L, XL trống");
 Shot("t_cap_le_size");
 Click("Cấp ngay");
@@ -471,7 +474,7 @@ Ok(CellRemain(o3.Id, IssueScopes.ToCat, "AO", "L") == -2, "lũy kế cắt áo L
 
 Step("T3. Giao gia công quần, chuyền nội bộ làm áo");
 Go("Cấp phát cho tổ");
-Pick(Place("GC"), "GC"); Check("BOM Tổ cắt", false); Check("BOM Sản xuất", true);
+Pick(Place("GC"), "GC"); Check("Tổ cắt", false); Check("Sản xuất", true);
 FillVariant("QUAN");
 Click("Cấp ngay");
 var gcDoc = x.Q.Docs("OUT", o3.Id).FirstOrDefault(d => d.IssuePlace == "Xưởng gia công Minh Anh" && d.Status == "CONFIRMED");
@@ -606,7 +609,7 @@ Step("16d. Nhà cắt nhận nguyên cây → trả về kho → duyệt hao h�
     Ok(x.Q.Docs("IN").First() is { OrderNo: "DH-79", Status: "CONFIRMED" }, "phiếu nhập ghi số đơn (không bắt buộc)");
     Go("Phiếu nhập"); Ok(All<ComboBox>().First(cb => cb.Classes.Contains("rc-order")).SelectedItem?.ToString()?.StartsWith("(nhập chung") == true, "phiếu nhập mới: mặc định nhập chung");
     w.Open("Cấp phát cho tổ", new IssueScreen(o79)); Pump();
-    Pick(Place("CAT"), "CAT"); Check("BOM Tổ cắt", true);
+    Pick(Place("CAT"), "CAT"); Check("Tổ cắt", true);
     Ok(All<Button>().First(b => (b.Content as string) == "Lập phiếu nháp").Classes.Contains("primary") && !All<Button>().First(b => (b.Content as string) == "Cấp ngay").Classes.Contains("primary"), "cấp phát: nút chính là Lập phiếu nháp");
     Shot("79_cap_phat_nut_chinh");
     Click("Lập phiếu nháp");

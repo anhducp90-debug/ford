@@ -38,11 +38,17 @@ internal static class DocText
     {
         if (d.Status != "DRAFT" || d.Kind == TransferService.Kind)
             return Ui.Row(Ui.Text($"Nơi xuất: {(d.FromPlace.Length > 0 ? d.FromPlace : "—")}   ·   Nơi nhận: {(d.ToPlace.Length > 0 ? d.ToPlace : "—")}", Ui.Muted), PrintButton(d.Id), ReverseButton(d, reload), HardDeleteButton(d, reload));
-        var from = Ui.Combo(PlaceOpts(true), d.FromPlaceId, 240);
-        var to = Ui.Combo(PlaceOpts(false), d.ToPlaceId, 240);
-        return Ui.Row(Ui.Label("Nơi xuất"), from, Ui.Label("Nơi nhận"), to,
+        return Ui.Row(PlacesAndPrintItems(d, reload));
+    }
+
+    /// <summary>Phiếu nháp: các ô nơi xuất / nơi nhận + nút lưu, in – để ghép vào hàng đầu phiếu.</summary>
+    public static Control?[] PlacesAndPrintItems(DocRow d, Action reload)
+    {
+        var from = Ui.Combo(PlaceOpts(true), d.FromPlaceId, 230);
+        var to = Ui.Combo(PlaceOpts(false), d.ToPlaceId, 230);
+        return new Control?[] { Ui.Label("Nơi xuất"), from, Ui.Label("Nơi nhận"), to,
             Ui.NoShortcut(Ui.Btn("Lưu nơi xuất/nhận", () => Ui.Try(() => { App.X.Places.SetDocPlaces(d.Id, Ui.Sel<long?>(from), Ui.Sel<long?>(to)); reload(); }, "Đã lưu nơi xuất / nơi nhận."))),
-            PrintButton(d.Id));
+            PrintButton(d.Id) };
     }
 
     /// <summary>Xóa hẳn phiếu đã xác nhận không thuộc luồng đơn (nhập, điều chỉnh, chuyển NPL): lý do + PIN, sao lưu trước, tồn hoàn lại.</summary>

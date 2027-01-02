@@ -9,6 +9,7 @@ namespace QuanLyNPL.App.Screens;
 /// <summary>Nhập thành phẩm từ nơi nhận NPL: lưới chủng loại × size, không vượt số đã cấp.</summary>
 public sealed class FgReceiptScreen : Screen
 {
+    public override bool Wider => true;
     public override string Title => "Nhập thành phẩm";
     public override string Subtitle => Edition.IsLite ? "Nhập theo nơi giao, chủng loại, size. Lũy kế cả đơn không vượt số lượng đơn của từng chủng loại × size; nhập vượt cần lý do + PIN quản lý. Phần còn thiếu hiện ở Tiến độ đóng gói."
         : "Nhập theo nơi xuất (nơi đã nhận NPL của đơn), chủng loại, size. Mỗi ô hiện số còn phải nộp theo NPL đã cấp; nộp vượt số đã cấp, hoặc nhập từ nơi chưa nhận NPL của đơn (nguồn khác: làm hộ, gia công), cần lý do + PIN quản lý.";
@@ -21,7 +22,7 @@ public sealed class FgReceiptScreen : Screen
     {
         var (orderBox, oid) = Fg.OrderBox(_order, v => { _order = v; _place = null; _q.Clear(); Reload(); });
         _order = oid;
-        if (_order is not long o) return Ui.Col(Ui.Banner("Không có đơn đang mở.", "warn"));
+        if (_order is not long o) return new WorkPage(Title, null, null, "", Subtitle, null, null, null, Ui.Banner("Không có đơn đang mở.", "warn"));
         var lite = Edition.IsLite;
         var sources = lite ? X.Q.Places(forFrom: true, activeOnly: true).Select(x => new FgSource(x.Id, x.Name, 0, 0)).Prepend(new FgSource(0, "(không ghi nơi giao)", 0, 0)).ToList() : Fg.S.Sources(o);
         var otherIds = new HashSet<long>();
@@ -32,15 +33,15 @@ public sealed class FgReceiptScreen : Screen
             sources = sources.Concat(others.Select(x => new FgSource(x.Id, x.Name, 0, 0))).ToList();
         }
         if (sources.Count == 0)
-            return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderBox),
+            return new WorkPage(Title, null, null, "", Subtitle, null, Ui.Row(Ui.Label("Đơn hàng"), orderBox), null,
                 Ui.Empty("Đơn chưa cấp NPL khâu Sản xuất (hoặc Cắt) cho nơi nhận nào – chưa có thành phẩm để nhập.", "box"));
         if (_place is null || sources.All(s => s.PlaceId != _place)) _place = lite ? sources.Skip(1).FirstOrDefault()?.PlaceId ?? 0 : (sources.FirstOrDefault(s => s.Remaining > 0) ?? sources[0]).PlaceId;
         var p = _place!.Value;
         long? placeArg = lite && p == 0 ? null : p;
         if (_no.Length == 0) _no = X.Q.NextNo("NTP");
         var placeBox = Ui.Combo(sources.Select(s => new Opt<long?>(lite ? s.Place : otherIds.Contains(s.PlaceId) ? $"{s.Place} (nguồn khác – cần duyệt)" : $"{s.Place} – còn {Ui.N(s.Remaining)} / {Ui.N(s.Issued)} chiếc", s.PlaceId)), _place, 320, v => { _place = v; if (!lite) _q.Clear(); Reload(); });
-        var no = Ui.Input(140, "Số phiếu", _no); no.TextChanged += (_, _) => _no = no.Text ?? "";
-        var note = Ui.Input(260, "Ghi chú (không bắt buộc)", _note); note.TextChanged += (_, _) => _note = note.Text ?? "";
+        var no = Ui.Input(120, "Số phiếu", _no); no.TextChanged += (_, _) => _no = no.Text ?? "";
+        var note = Ui.Input(210, "Ghi chú (không bắt buộc)", _note); note.TextChanged += (_, _) => _note = note.Text ?? "";
 
         var otherSrc = !lite && otherIds.Contains(p);
         var cells = otherSrc
@@ -132,12 +133,11 @@ public sealed class FgReceiptScreen : Screen
                     Reload();
                     App.Main.StatusAction($"Đã nhập thành phẩm phiếu {rno}.", ("In phiếu vừa nhập", () => Fg.Pdf(Fg.S.Docs(o, "IN").First(d => d.Id == rid), FgVoucherPdf.Vi)));
                 }, primary: true));
-        var form = Ui.Form($"Phiếu nhập thành phẩm · {_no}", "Đang lập", "muted", actions,
-            Ui.Section("Thông tin phiếu",
-            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label(lite ? "Nơi giao" : "Nơi xuất (nơi đã nhận NPL)", true), placeBox, Ui.Label("Số phiếu", true), no, Ui.Label("Ghi chú"), note)),
-            Ui.Section("Số lượng nhập theo chủng loại × size",
-            left <= 0 ? Ui.Banner(lite ? "Đơn đã nhập đủ số lượng đặt (nhập thêm là vượt đơn: cần lý do + PIN quản lý)." : "Nơi này đã nhập đủ số thành phẩm tương ứng số NPL đã cấp.", "ok") : null,
-            new ScrollViewer { Content = grid, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled }));
-        return Ui.Col(form, Ui.Card("Phiếu nhập thành phẩm của đơn", Fg.DocList(o, "IN", Reload)));
+        return new WorkPage(Title, _no, "Đang lập", "muted", Subtitle, null,
+            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label(lite ? "Nơi giao" : "Nơi xuất (nơi đã nhận NPL)", true), placeBox, Ui.Label("Số phiếu", true), no, Ui.Label("Ghi chú"), note), actions,
+            WorkPage.Panel("Số lượng nhập theo chủng loại × size", Ui.Hint("ô trống = không nhập"),
+                left <= 0 ? Ui.Banner(lite ? "Đơn đã nhập đủ số lượng đặt (nhập thêm là vượt đơn: cần lý do + PIN quản lý)." : "Nơi này đã nhập đủ số thành phẩm tương ứng số NPL đã cấp.", "ok") : null,
+                new ScrollViewer { Content = grid, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled }),
+            Ui.Card("Phiếu nhập thành phẩm của đơn", Fg.DocList(o, "IN", Reload)));
     }
 }

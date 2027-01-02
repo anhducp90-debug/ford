@@ -169,3 +169,10 @@ Không có kho nguyên phụ liệu, BOM, cấp phát. Dữ liệu riêng, khôn
      Mục chưa có thông tin thì không in.
    - Phiếu nhập có bảng chủng loại x size và tiến độ của đơn; phiếu xuất có đơn đặt, đã giao trước, giao lần này, còn phải giao.
      In lại phiếu cũ vẫn ra số lúc lập phiếu đó.
+
+20. Nhập liệu nhanh hơn (bản 2.26.0):
+   - Nhập thành phẩm, Đóng thùng, Xuất thành phẩm: thông tin phiếu một hàng trên cùng; tổng kết và nút xác nhận luôn nằm ở thanh dưới cùng.
+   - Menu trái tự thu gọn để bảng số rộng hơn: bấm biểu tượng phân hệ để chọn màn; nút ba gạch góc trên để mở đủ.
+   - F7 Nhập thành phẩm · F8 Đóng thùng · F9 Xuất thành phẩm · F2 Việc cần làm · F1 bảng phím tắt.
+   - Gõ số rồi Enter sang ô kế tiếp, Shift+Enter về ô trước, mũi tên đi trong bảng số. Hết ô cuối con trỏ đứng ở nút chính, Enter lần nữa mới lưu.
+   - Ô chọn: gõ vài chữ để tìm, Enter để chọn. Ctrl+D điền nhanh · Ctrl+S lưu · Ctrl+Enter xác nhận · Ctrl+F đến ô tìm.

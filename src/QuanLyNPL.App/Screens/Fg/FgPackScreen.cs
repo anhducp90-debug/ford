@@ -9,6 +9,7 @@ namespace QuanLyNPL.App.Screens;
 /// <summary>Đóng thùng / kiện: khai báo nhiều dòng (dãy số, size, số bộ), xác nhận đã đóng theo dòng – chặn đóng quá số đã khai và sai quy cách.</summary>
 public sealed class FgPackScreen : Screen
 {
+    public override bool Wider => true;
     public override string Title => "Đóng thùng / kiện";
     public override string Subtitle => "Bảng theo size: tồn chưa đóng, bộ / thùng (nhớ theo mã hàng), số thùng đóng được, đánh số tự tiếp / dãy / cố định – một nút Đóng thùng (hoặc chỉ khai báo trước để in checklist cho tổ đóng gói). Thùng nhiều size quy cách riêng: Khai báo nâng cao. Thùng đã khai báo trước: xác nhận nhanh theo dãy.";
     long? _order; string _fixKind = FinishedGoodsService.Thung, _fixNums = "";
@@ -26,7 +27,7 @@ public sealed class FgPackScreen : Screen
     /// Bảng đóng thùng theo size: tồn chưa đóng, bộ / thùng (nhớ theo mã hàng × size), đóng được, lẻ, số thùng lần này, cách đánh số;
     /// tùy chọn gom phần lẻ vào thùng ghép size; một nút "Đóng thùng" (khai báo + xác nhận đóng) hoặc chỉ khai báo trước.
     /// </summary>
-    Control PlanCard(long o, Control orderBox)
+    (Control fields, Control? actions, Control body) PlanCard(long o, Control orderBox)
     {
         var info = X.FgPlan.Sizes(o);
         if (_planFor != o) { _plan.Clear(); _planFor = o; }
@@ -37,7 +38,7 @@ public sealed class FgPackScreen : Screen
                 if (z.Remembered is decimal pp) { r.PerPack = Ui.N(pp); var n = FgPlanSize.CanPack(z.Available(_packNow), pp); r.Count = n > 0 ? n.ToString() : ""; }
                 _plan[z.Size] = r;
             }
-        if (info.Count == 0) return Ui.Card("1. Đóng thùng theo size", Ui.Row(Ui.Label("Đơn hàng", true), orderBox),
+        if (info.Count == 0) return (Ui.Row(Ui.Label("Đơn hàng", true), orderBox), null,
             Ui.Banner(Edition.IsLite ? "Đơn chưa có số lượng ở size nào." : "Đơn chưa cấp NPL Sản xuất (hoặc Cắt) và chưa nhập thành phẩm ở size nào – chưa đóng thùng được.", "info"));
 
         static decimal D(string t) => Num.TryDec(t, out var d) ? d : 0;
@@ -107,7 +108,7 @@ public sealed class FgPackScreen : Screen
         var grp = Ui.Group("pn");
         foreach (var (v, label) in new[] { (true, "Đóng ngay (khai báo + xác nhận đã đóng)"), (false, "Chỉ khai báo trước (chưa đóng, để in checklist đóng gói)") })
         {
-            var rb = new RadioButton { Content = label, GroupName = grp, IsChecked = _packNow == v, Margin = new Thickness(0, 0, 16, 0) };
+            var rb = new RadioButton { Content = label, GroupName = grp, IsChecked = _packNow == v, MinHeight = 34, Margin = new Thickness(0, 0, 16, 0) };
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true && _packNow != v) { _packNow = v; foreach (var x in _plan.Values) x.CountTouched = false; Reload(); } };
             mode.Children.Add(rb);
         }
@@ -135,11 +136,8 @@ public sealed class FgPackScreen : Screen
                     App.Main.Status($"Đã {(_packNow ? "đóng" : "khai báo")} {n} {FinishedGoodsService.KindLabel(_planKind).ToLowerInvariant()}: {FinishedGoodsService.Ranges(plan.Packs.Select(p => p.No))}.", "ok");
                     _plan.Clear(); Reload();
                 }, primary: true));
-        return Ui.Form("1. Đóng thùng theo size", _packNow ? "Đóng ngay" : "Khai báo trước", _packNow ? "ok" : "muted", actions,
-            Ui.Section("Đơn hàng & cách đóng",
-            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label("Loại"), Ui.Combo(Fg.Kinds(), _planKind, 120, v => { _planKind = v ?? FinishedGoodsService.Thung; Reload(); })),
-            mode),
-            Ui.Section("Bảng đóng theo size",
+        return (Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label("Loại"), Ui.Combo(Fg.Kinds(), _planKind, 120, v => { _planKind = v ?? FinishedGoodsService.Thung; Reload(); }), Ui.Label("Cách đóng"), mode), actions,
+            WorkPage.Panel("1. Đóng thùng theo size", null,
             allRow,
             new ScrollViewer { Content = g, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
             Ui.Row(mix, _mix ? Ui.Label("Sức chứa thùng ghép") : null, _mix ? cap : null, _mix ? Ui.Hint("bỏ trống = bộ / thùng lớn nhất") : null),
@@ -151,7 +149,7 @@ public sealed class FgPackScreen : Screen
     {
         var (orderBox, oid) = Fg.OrderBox(_order, v => { _order = v; _decl.Clear(); _conf.Clear(); Reload(); });
         _order = oid;
-        if (_order is not long o) return Ui.Col(Ui.Banner("Không có đơn đang mở.", "warn"));
+        if (_order is not long o) return new WorkPage(Title, null, null, "", Subtitle, null, null, null, Ui.Banner("Không có đơn đang mở.", "warn"));
         var sizes = Fg.S.SizeStock(o);
         var active = Fg.S.ActiveSizes(o);
         var packs = Fg.S.Packs(o);
@@ -281,7 +279,8 @@ public sealed class FgPackScreen : Screen
         var list = Ui.Card("Danh sách thùng / kiện", packs.Count == 0 ? Ui.Hint("Chưa khai báo thùng / kiện cho đơn này.") : Ui.Table(Fg.S.PackList(o)),
             packs.Any(p => p.PackedAt is not null) ? Ui.Col(Fg.PackingButtons(o), Ui.Hint("Packing list in mọi thùng / kiện đã đóng của đơn (kể cả đã xuất), gom dãy số cùng quy cách, cột số bộ theo size.")) : null);
         declare.PropertyChanged += (_, e) => { if (e.Property == Expander.IsExpandedProperty) _adv = declare.IsExpanded; };
-        return Ui.Col(PlanCard(o, orderBox), Ui.Card(null, declare), confirm, ChecklistCard(o), list, fix);
+        var (fields, actions, plan) = PlanCard(o, orderBox);
+        return new WorkPage(Title, null, _packNow ? "Đóng ngay" : "Khai báo trước", _packNow ? "ok" : "muted", Subtitle, null, fields, actions, plan, Ui.Card(null, declare), confirm, ChecklistCard(o), list, fix);
     }
 
     bool _ckAll;

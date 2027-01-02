@@ -12,7 +12,6 @@ public sealed class HomeScreen : Screen
     public override string Subtitle => Edition.IsLite ? "Mở máy là biết việc cần làm ngay, việc đang dở dang và việc cần lưu ý của kho thành phẩm. Bấm nút bên phải mỗi việc để mở đúng màn hình, dữ liệu điền sẵn."
         : "Mở máy là biết việc cần làm ngay, việc đang dở dang và việc cần lưu ý – cả kho NPL và kho thành phẩm. Bấm nút bên phải mỗi việc để mở đúng phiếu / màn hình, dữ liệu điền sẵn.";
 
-    protected override bool ShowFlow => false;   // dải quy trình bản lớn nằm trong thân màn
 
     public const string Urgent = "Cần làm ngay", Pending = "Đang dở dang", Notice = "Cần lưu ý";
     /// <summary>Mỗi nhóm hiện trước bấy nhiêu việc (quan trọng nhất); bấm "Xem tất cả" để hiện hết – xưởng nhiều đơn không bị ngợp, màn mở nhanh.</summary>

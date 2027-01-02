@@ -10,6 +10,10 @@ namespace QuanLyNPL.App;
 public abstract class Screen : UserControl
 {
     protected static Ctx X => App.X;
+    /// <summary>Vùng cuộn của màn (màn thường: cả màn; màn nhập liệu: phần bảng số giữa đầu phiếu và thanh nút).</summary>
+    public ScrollViewer? Scroller => Content as ScrollViewer ?? (Content as WorkPage)?.Scroll;
+    /// <summary>Màn nhập liệu cần bề rộng: menu trái tự thu gọn khi cửa sổ hẹp (mục 86).</summary>
+    public virtual bool Wider => false;
     public abstract string Title { get; }
     public virtual string Subtitle => "";
     protected abstract Control Build();
@@ -21,8 +25,6 @@ public abstract class Screen : UserControl
     public string? NavTitle { get; set; }
     /// <summary>Nhúng trong màn có thẻ con (TabsScreen): không tiêu đề, không thanh cuộn riêng.</summary>
     public bool Embedded { get; set; }
-    /// <summary>Hiện dải quy trình ở đầu màn (mặc định: các màn của 5 bước quy trình).</summary>
-    protected virtual bool ShowFlow => Flow.IsFlowScreen(NavTitle);
     public bool FeatureLocked => !QuanLyNPL.Data.Features.Has(Feature);
 
     /// <summary>Chỉ hiện ở bản Quản trị (khai báo / sửa dữ liệu khai báo).</summary>
@@ -74,8 +76,8 @@ public abstract class Screen : UserControl
         var mark = KeyNav.Remember(this);
         if (mark is not null)
         {
-            var at = (Content as ScrollViewer)?.Offset;
-            KeyNav.RestoreLater(this, mark, () => { if (at is { } o && Content is ScrollViewer sv) sv.Offset = o; });
+            var at = Scroller?.Offset;
+            KeyNav.RestoreLater(this, mark, () => { if (at is { } o && Scroller is { } sv) sv.Offset = o; });
         }
         Control body;
         try { body = Build(); }
@@ -91,9 +93,10 @@ public abstract class Screen : UserControl
             LockControls(body);
             var bar = Ui.Banner("KHÓA TÍNH NĂNG – " + QuanLyNPL.Data.Features.LockText(f) + " Màn hình chỉ để xem: không lập / sửa chứng từ được (vẫn lọc, xem, xuất Excel / PDF). " +
                 "Liên hệ nhà cung cấp để mua / gia hạn gói tính năng (Thiết lập › Gói cấu hình mã hàng).", "warn");
-            bar.Margin = new Thickness(0, 0, 0, 12);
-            body = Ui.Col(bar, body);
+            if (body is WorkPage locked) locked.Notice(bar);
+            else { bar.Margin = new Thickness(0, 0, 0, 12); body = Ui.Col(bar, body); }
         }
+        if (body is WorkPage) { Content = body; return; }   // màn nhập liệu: tự có đầu phiếu, vùng cuộn và thanh nút ghim đáy
         if (Embedded)
         {   // thẻ con: chỉ một dòng mô tả của màn gốc + nội dung
             var note = Subtitle.Length > 0 ? Ui.Hint(Subtitle) : null;
@@ -113,7 +116,6 @@ public abstract class Screen : UserControl
         }
         var head = Ui.Col(Ui.H1(Title), sub);
         head.Spacing = 3; head.Margin = new Thickness(0, 0, 0, 16);
-        if (ShowFlow) { var rb = Flow.Ribbon(NavTitle); rb.Margin = new Thickness(0, 10, 0, 0); head.Children.Add(rb); }
         Content = new ScrollViewer
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,   // nội dung co theo cửa sổ; bảng tự cuộn ngang

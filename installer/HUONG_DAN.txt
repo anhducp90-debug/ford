@@ -9,7 +9,7 @@ B0. Thiết lập một lần (Thiết lập): máy mới đã có sẵn "KHO - 
     NPL & định mức: Nguyên phụ liệu (file mẫu có cả thông tin kho), BOM & định mức (file mẫu có danh sách chọn).
 B1. Đơn hàng > Đơn hàng: lập đơn (hoặc file mẫu Excel: mỗi size một dòng). Kiểm tra đáp ứng: đủ / thiếu,
     kể cả "thiếu khi tính chung các đơn đang mở" (ưu tiên đơn hạn giao sớm).
-B2. Kho NPL > Phiếu nhập: mỗi dòng thấy các đơn mở còn cần bao nhiêu; "Điền phần các đơn mở đang thiếu".
+B2. Kho NPL > Phiếu nhập: mỗi dòng thấy các đơn mở còn cần bao nhiêu; "Điền phần đơn mở đang thiếu".
 B3. Kho NPL > Cấp phát cho tổ: chọn nơi nhận (loại BOM tự tích theo khâu) -> lưới số lượng tự điền phần còn lại ->
     xem bảng "NPL sẽ cấp" -> Lập phiếu nháp -> soạn hàng, nhập thực cấp -> Xác nhận xuất (lúc này mới trừ tồn). In phiếu: phiếu xuất kho,
     kèm trang Phiếu cắt nếu có NPL phải cắt dài.
@@ -538,7 +538,7 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Cấp phát cho tổ: chọn nơi nhận, tích loại BOM, rồi gõ số SẢN PHẨM (chiếc) vào lưới chủng loại × size.
      Mỗi ô hiện "còn X"; ô trống = không cấp. Ví dụ: 100 SP size 92 của 1275 và 166 SP size 128 của 1374 trên một phiếu.
    - Điền nhanh: "Điền nhanh theo bộ" (gõ số bộ một size → điền mọi chủng loại), "Điền tất cả phần còn lại",
-     "Điền phần còn lại của chủng loại…", "Điền phần còn lại của size…". Đơn đặt lệch (166/167): điền phần còn lại ra đúng từng ô.
+     "Điền một chủng loại…", "Điền một size…". Đơn đặt lệch (166/167): điền phần còn lại ra đúng từng ô.
    - Gõ vượt "còn": ô đỏ "vượt +n", khi cấp hỏi lý do + PIN quản lý. BOM Đóng gói khai theo bộ: dòng "Bộ" (trống = tự tính).
    - Phiếu nháp: mở "Sửa số lượng phiếu nháp" để sửa lưới; NPL tính lại.
    - Chi tiết đơn: bảng chủng loại × size có Tổng sản phẩm theo size / chủng loại / cả đơn; tiến độ theo ô từng khâu
@@ -594,7 +594,7 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
 
 48. Đơn giản hoá thao tác - Đợt 2 (12/2026):
    - Cấp phát: dưới lưới số lượng có bảng "NPL sẽ cấp" (đề xuất, tồn, đủ / thiếu) - xem trước khi bấm Cấp ngay.
-   - Phiếu nhập: mỗi dòng thấy các đơn mở còn cần bao nhiêu và sau phiếu thừa / thiếu; nút "Điền phần các đơn mở đang thiếu".
+   - Phiếu nhập: mỗi dòng thấy các đơn mở còn cần bao nhiêu và sau phiếu thừa / thiếu; nút "Điền phần đơn mở đang thiếu".
    - Cảnh báo vàng khi size của đơn chưa có định mức cho NPL khai theo size (vd. thun, mác size) - ghi 0 trong BOM nếu size đó không dùng.
    - Thực cấp vượt đề xuất (cấp tròn cây): phần vượt là DƯ của nơi nhận; xong đơn trả về kho, phần không trả được thì quản lý
      "Duyệt hao hụt..." (lý do + PIN).
@@ -666,3 +666,16 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Lưu BOM mới thì phần mềm liệt kê các đơn đang mở còn dùng BOM cũ và hỏi có áp dụng không.
    - Áp dụng: phần chưa cấp và phiếu nháp tính theo BOM mới; thực cấp đã nhập và phiếu đã xác nhận giữ nguyên.
    - Không áp dụng: màn của đơn hiện "ĐƠN ĐANG TÍNH THEO BOM CŨ". Khi cần thì bấm "Áp dụng BOM mới cho đơn".
+
+55. Màn nhập liệu mới (bản 2.26.0):
+   Áp dụng cho Phiếu nhập, Cấp phát cho tổ, Nhập thành phẩm, Đóng thùng, Xuất thành phẩm, Kiểm kê.
+   - Thông tin phiếu nằm một hàng trên cùng. Thanh dưới cùng luôn hiện tổng kết và nút Lưu / Xác nhận, không phải cuộn để tìm.
+   - Cuộn danh sách NPL dài thì tên cột vẫn đứng yên trên đầu.
+   - Menu trái tự thu gọn để bảng số rộng hơn: bấm biểu tượng phân hệ để chọn màn. Muốn mở đủ thì bấm nút ba gạch góc trên.
+   - Dấu "?" cạnh tên màn: rê chuột vào để xem giải thích.
+   - Phiếu nhập: gõ Thực nhận trước, Theo chứng từ tự điền bằng; khác thì sửa. Cột Lệch hiện số lệch, dòng đổi màu và có ô ghi chú.
+     "Dư / thiếu sau" = tồn dùng được + phiếu này - phần các đơn đang mở còn cần.
+   - Cấp phát: bên trái gõ số lượng, bên phải thấy ngay NPL sẽ cấp, mã thiếu tồn nằm trên cùng.
+     Đơn đã có phiếu nháp thì mở phiếu nháp để nhập thực cấp. Lập phiếu cho tổ khác: bấm "Phiếu mới" ở góc phải trên.
+     Chọn được Nơi xuất và Ngày ngay khi lập phiếu (lùi ngày tối đa 31 ngày, có ghi nhật ký).
+   - Kiểm kê: thanh dưới cùng cho biết còn bao nhiêu dòng chưa đếm.

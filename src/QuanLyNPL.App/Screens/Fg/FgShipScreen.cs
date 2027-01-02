@@ -9,6 +9,7 @@ namespace QuanLyNPL.App.Screens;
 /// <summary>Xuất thành phẩm cho khách hàng theo dòng: mỗi dòng một size và dãy số thùng / kiện đã đóng; xuất lẻ là ngoại lệ (lý do + PIN).</summary>
 public sealed class FgShipScreen : Screen
 {
+    public override bool Wider => true;
     public override string Title => "Xuất thành phẩm";
     public override string Subtitle => "Nơi nhận là khách hàng của đơn. Gõ số thùng / kiện dạng 1-120 hoặc 1,4,9,11,99 (không cần chọn size; chọn size để đối chiếu nếu muốn). Xuất lẻ bộ chưa đóng thùng cần lý do và PIN. In phiếu PDF tiếng Việt / tiếng Nga.";
     long? _order; string _no = "", _note = ""; bool _loose;
@@ -41,15 +42,15 @@ public sealed class FgShipScreen : Screen
     {
         var (orderBox, oid) = Fg.OrderBox(_order, v => { _order = v; _dlv = null; _rows.Clear(); _looseQ.Clear(); Reload(); });
         _order = oid;
-        if (_order is not long o) return Ui.Col(Ui.Banner("Không có đơn đang mở.", "warn"));
+        if (_order is not long o) return new WorkPage(Title, null, null, "", Subtitle, null, null, null, Ui.Banner("Không có đơn đang mở.", "warn"));
         if (_no.Length == 0) _no = X.Q.NextNo("XTP");
         var dlvBox = DeliveryBox(o, _dlv, v => { _dlv = v; Reload(); });
         var packs = Fg.S.Packs(o);
         var ready = packs.Where(p => p.Status == "Đã đóng").ToList();
         var sizes = Fg.S.SizeStock(o);
         var readySizes = ready.SelectMany(p => p.Lines).Select(l => l.Size).Distinct().OrderBy(z => sizes.FindIndex(s => s.Size == z)).ToList();
-        var no = Ui.Input(140, "Số phiếu", _no); no.TextChanged += (_, _) => _no = no.Text ?? "";
-        var note = Ui.Input(260, "Ghi chú (không bắt buộc)", _note); note.TextChanged += (_, _) => _note = note.Text ?? "";
+        var no = Ui.Input(120, "Số phiếu", _no); no.TextChanged += (_, _) => _no = no.Text ?? "";
+        var note = Ui.Input(210, "Ghi chú (không bắt buộc)", _note); note.TextChanged += (_, _) => _note = note.Text ?? "";
         var ct = Contacts.OfCustomer(X.C, Fg.S.CustomerOf(o));
         var customer = new StackPanel { MinWidth = 220, VerticalAlignment = VerticalAlignment.Center, Children = {
             new TextBlock { Text = Fg.S.CustomerName(o), FontWeight = FontWeight.SemiBold, Foreground = Ui.Navy },
@@ -109,14 +110,9 @@ public sealed class FgShipScreen : Screen
                         ("Packing list", () => Fg.Packing(o, FgVoucherPdf.Vi, Doc())));
                 }, primary: true),
                 Ui.Btn(_loose ? "Bỏ xuất lẻ" : "Xuất lẻ bộ chưa đóng thùng…", () => { _loose = !_loose; _looseQ.Clear(); Reload(); }));
-        var form = Ui.Form($"Phiếu xuất thành phẩm · {_no}", "Đang lập", "muted", actions,
-            Ui.Section("Thông tin phiếu",
-            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label("Nơi nhận (khách hàng)"), customer, Ui.Label("Số phiếu", true), no, Ui.Label("Ghi chú"), note),
-            dlvBox),
-            Ui.Section("Thùng / kiện xuất",
-            Ui.Hint(readyText),
-            ready.Count == 0 ? null : rowsUi,
-            looseBox));
-        return Ui.Col(form, Ui.Card("Phiếu xuất thành phẩm của đơn", Fg.DocList(o, "OUT", Reload)));
+        return new WorkPage(Title, _no, "Đang lập", "muted", Subtitle, null,
+            Ui.Row(Ui.Label("Đơn hàng", true), orderBox, Ui.Label("Nơi nhận (khách hàng)"), customer, Ui.Label("Số phiếu", true), no, Ui.Label("Ghi chú"), note), actions,
+            WorkPage.Panel("Thùng / kiện xuất", null, dlvBox, Ui.Hint(readyText), ready.Count == 0 ? null : rowsUi, looseBox),
+            Ui.Card("Phiếu xuất thành phẩm của đơn", Fg.DocList(o, "OUT", Reload)));
     }
 }

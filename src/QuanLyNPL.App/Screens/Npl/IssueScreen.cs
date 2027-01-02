@@ -7,9 +7,11 @@ namespace QuanLyNPL.App.Screens;
 
 public sealed class IssueScreen : Screen
 {
+    public override bool Wider => true;
     public override string Title => "Cấp phát cho tổ";
     public override string Subtitle => "Chọn nơi nhận → loại BOM, chủng loại tự theo lần cấp trước, lưới chủng loại × size tự điền phần còn lại → Lập phiếu nháp → soạn hàng → nhập thực cấp → Xác nhận xuất (lúc này mới trừ tồn). Hệ thống tính NPL theo BOM, đề xuất = nhu cầu − số dư của đúng nơi nhận; ô cấp vượt số lượng đơn cần lý do + PIN quản lý.";
-    long? _order; long? _place; DocRow? _sel;
+    DateTime? _date; long? _from = App.X.Places.DefaultOutFrom;   // ngày chứng từ (null = hôm nay), nơi xuất của phiếu đang lập
+    long? _order; long? _place; DocRow? _sel; bool _new;   // _new: đang đứng ở "Phiếu mới" dù đơn có phiếu nháp
     readonly HashSet<string> _types = new() { IssueScopes.ToCat };
     readonly Dictionary<string, string> _actual = new();
 
@@ -23,25 +25,40 @@ public sealed class IssueScreen : Screen
     {
         var orders = Opts.Orders();
         if (_order is null || orders.All(o => o.Value != _order)) _order = Opts.DefaultOrder(orders);
-        var orderCb = Ui.Combo(orders, _order, 380, v => { _order = v; Opts.WorkingOrder = v; _sel = null; _actual.Clear(); _lastKey = null; Reload(); });
-        if (_order is null) return Ui.Col(Ui.Row(Ui.Label("Đơn hàng"), orderCb), Ui.Banner("Không có đơn đang mở.", "warn"));
+        var orderCb = Ui.Combo(orders, _order, 240, v => { _order = v; Opts.WorkingOrder = v; _sel = null; _new = false; _actual.Clear(); _lastKey = null; Reload(); });
+        if (_order is null) return new WorkPage(Title, null, null, "", Subtitle, null, Ui.Row(Ui.Label("Đơn hàng"), orderCb), null, Ui.Banner("Không có đơn đang mở.", "warn"));
         var o = _order.Value;
         var places = Keys.Receivers();
         if (_place is null || places.All(p => p.Value != _place)) _place = places.FirstOrDefault()?.Value;
         var docs = X.Q.Docs("OUT", o).Where(d => d.Scope is not null && d.RefDocId is null).ToList();
-        _sel = _sel is not null ? docs.FirstOrDefault(d => d.Id == _sel.Id) : docs.FirstOrDefault(d => d.Status == "DRAFT");
-        // Phiếu nháp đang chọn hiện NGAY dưới ô đơn hàng (không phải cuộn tìm ô thực cấp)
-        var draft = _sel is { Status: "DRAFT" } ? DraftCard(_sel) : null;
-        return Ui.Col(
-            Ui.Row(Ui.Label("Đơn hàng"), orderCb, Ui.Btn("Xem đơn & các chặng", () => OrderScreen.OpenDetail(o))),
-            BomNotice.For(o, () => { _lastKey = null; _actual.Clear(); _editFor = null; Reload(); }),
-            draft,
-            places.Count == 0
-                ? Ui.Banner("Chưa có nơi nhận. Khai báo ở Hệ thống › Nơi xuất / Nơi nhận (ví dụ Nhà cắt, Tổ may 1, Tổ hoàn thiện).", "warn")
-                : NewCard(o, places),
-            Ui.Card("Phiếu cấp phát của đơn", Ui.SearchList("issue-docs", docs, DocText.OrderCols, d => { if (d is not null && d.Id != _sel?.Id) { _sel = d; _actual.Clear(); Reload(); } }, 240, d => d.Id == _sel?.Id)),
+        _sel = _sel is not null ? docs.FirstOrDefault(d => d.Id == _sel.Id) : _new ? null : docs.FirstOrDefault(d => d.Status == "DRAFT");
+        // mỗi lúc một phiếu: lập phiếu mới, hoặc nhập thực cấp của một phiếu nháp; chuyển qua lại ở góc phải (mục 86)
+        var drafts = docs.Where(d => d.Status == "DRAFT").ToList();
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        if (drafts.Count > 0)
+        {
+            void Tab(string text, bool on, Action go)
+            {
+                var b = Ui.Btn(text, go); b.Padding = new Avalonia.Thickness(10, 5); b.Classes.Add("view-toggle"); b.Classes.Add("doc-tab");
+                if (on) { b.Classes.Remove("sec"); b.Classes.Add("primary"); b.Classes.Add("active"); }
+                right.Children.Add(b);
+            }
+            Tab("Phiếu mới", _sel is not { Status: "DRAFT" }, () => { _sel = null; _new = true; _actual.Clear(); Reload(); });
+            foreach (var d in drafts.Take(4)) Tab($"Nháp {d.DocNo} · {d.IssuePlace}", _sel?.Id == d.Id, () => { _sel = d; _new = false; _actual.Clear(); Reload(); });
+            if (drafts.Count > 4) right.Children.Add(Ui.Text($"+{drafts.Count - 4} ở danh sách dưới", Ui.Muted));
+        }
+        right.Children.Add(Ui.Btn("Xem đơn & các chặng", () => OrderScreen.OpenDetail(o)));
+        var notice = BomNotice.For(o, () => { _lastKey = null; _actual.Clear(); _editFor = null; Reload(); });
+        var below = new Control?[]
+        {
+            Ui.Card("Phiếu cấp phát của đơn", Ui.SearchList("issue-docs", docs, DocText.OrderCols, d => { if (d is not null && d.Id != _sel?.Id) { _sel = d; _new = false; _actual.Clear(); Reload(); } }, 240, d => d.Id == _sel?.Id)),
             _sel is null || _sel.Status == "DRAFT" ? null
-                : Ui.Card($"Phiếu {_sel.DocNo} – {_sel.IssuePlace} · {DocText.Scope(_sel.Scope)} – đã xác nhận", QtyLine(_sel.Id), DocText.PlacesAndPrint(_sel, Reload), _sel.OrderId is long so ? MatrixBox(_sel.Id, so) : null, DocText.Lines(_sel.Id), CutBox(_sel.Id)));
+                : Ui.Card($"Phiếu {_sel.DocNo} – {_sel.IssuePlace} · {DocText.Scope(_sel.Scope)} – đã xác nhận", QtyLine(_sel.Id), DocText.PlacesAndPrint(_sel, Reload), _sel.OrderId is long so ? MatrixBox(_sel.Id, so) : null, DocText.Lines(_sel.Id), CutBox(_sel.Id))
+        };
+        if (_sel is { Status: "DRAFT" }) return DraftPage(_sel, orderCb, right, notice, below);
+        if (places.Count == 0)
+            return new WorkPage(Title, null, null, "", Subtitle, right, Ui.Row(Ui.Label("Đơn hàng"), orderCb), null, new[] { notice, Ui.Banner("Chưa có nơi nhận. Khai báo ở Hệ thống › Nơi xuất / Nơi nhận (ví dụ Nhà cắt, Tổ may 1, Tổ hoàn thiện).", "warn") }.Concat(below).ToArray());
+        return NewPage(o, places, orderCb, right, notice, below);
     }
 
     /// <summary>Chi tiết theo vị trí của phiếu: Phiếu cắt (dòng BOM có cắt dài, in thành trang riêng) và NPL không cắt (trên phiếu in ghi ngay dưới tên NPL – mục 81).</summary>
@@ -130,20 +147,28 @@ public sealed class IssueScreen : Screen
         return l.Count == 0 ? null : l;   // trống hết = tự tính đồng bộ của các ô
     }
 
-    Control NewCard(long o, List<Opt<long?>> places)
+    static readonly string BackDateTip = $"Ngày chứng từ. Lùi ngày tối đa {StockService.MaxBackDays} ngày; lùi ngày được ghi nhật ký.";
+    /// <summary>Ngày sai (tương lai, quá cũ, kỳ đã khóa) thì báo trước khi lập – không để lại phiếu nháp dở.</summary>
+    void CheckDate()
+    {
+        if (_date is not DateTime d) return;
+        StockService.ValidateDocDate(d); PeriodLockService.EnsureOpen(X.C, d, "lập phiếu");
+    }
+
+    Control NewPage(long o, List<Opt<long?>> places, Control orderCb, Control right, Control? notice, Control?[] below)
     {
         // UX-15 (mục 76): nơi đang có phiếu nháp → không hiện khung lập phiếu mới điền sẵn cho chính nơi đó (dễ lập trùng); nhắc xử lý phiếu nháp
         if (_place is long dp && X.Q.Docs("OUT", o).FirstOrDefault(d => d.Status == "DRAFT" && d.Scope is not null && d.RefDocId is null && d.IssuePlaceId == dp) is { } pend)
-            return Ui.Card("Lập phiếu cấp",
-                Ui.Row(Ui.Label("Nơi nhận", true), Ui.Combo(places, _place, 300, v => { _place = v; _profileFor = null; ApplyProfile(o); Reload(); })),
-                Ui.Banner($"{pend.IssuePlace} đang có phiếu nháp {pend.DocNo} – nhập thực cấp rồi Xác nhận xuất (hoặc Hủy phiếu nháp) trước khi lập phiếu mới cho nơi này. Chọn nơi nhận khác để lập phiếu cho nơi khác.", "warn"),
-                _sel?.Id == pend.Id ? null : Ui.Row(Ui.Btn($"Mở phiếu nháp {pend.DocNo}", () => { _sel = pend; _actual.Clear(); Reload(); }, primary: true)));
+            return new WorkPage(Title, "Phiếu mới", null, "", Subtitle, right,
+                Ui.Row(Ui.Label("Đơn hàng"), orderCb, Ui.Label("Nơi nhận", true), Ui.Combo(places, _place, 230, v => { _place = v; _profileFor = null; ApplyProfile(o); Reload(); })), null,
+                new[] { notice, Ui.Banner($"{pend.IssuePlace} đang có phiếu nháp {pend.DocNo} – nhập thực cấp rồi Xác nhận xuất (hoặc Hủy phiếu nháp) trước khi lập phiếu mới cho nơi này. Chọn nơi nhận khác để lập phiếu cho nơi khác.", "warn"),
+                    Ui.Row(Ui.Btn($"Mở phiếu nháp {pend.DocNo}", () => { _sel = pend; _new = false; _actual.Clear(); Reload(); }, primary: true)) }.Concat(below).ToArray());
         ApplyProfile(o);
         var types = IssueScopes.Types.Where(_types.Contains).ToList();
         var typeRow = new WrapPanel();
         foreach (var t in IssueScopes.Types)
         {
-            var cb = new CheckBox { Content = new TextBlock { Text = "BOM " + IssueScopes.Label(t) }, IsChecked = _types.Contains(t), Margin = new Avalonia.Thickness(0, 0, 18, 0) };
+            var cb = new CheckBox { Content = new TextBlock { Text = IssueScopes.Label(t) }, MinHeight = 34, IsChecked = _types.Contains(t), Margin = new Avalonia.Thickness(0, 0, 10, 0) };
             cb.IsCheckedChanged += (_, _) => { if (cb.IsChecked == true) _types.Add(t); else _types.Remove(t); Reload(); };
             typeRow.Children.Add(cb);
         }
@@ -165,7 +190,7 @@ public sealed class IssueScreen : Screen
             if (rows.Count == 0) foreach (var c in setCells.Where(c => c.Remaining > 0)) _setVals[c.Size] = Ui.N(c.Remaining);   // chỉ BOM theo bộ (Đóng gói)
         }
         List<IssueCell> Cells() => CellMatrix.Read(_cells).Where(c => cap.ContainsKey((c.Variant, c.Size))).ToList();
-        string Summary()
+        string Summary(bool bar = false)   // bar: thanh đáy – nơi nhận, loại BOM đã có ở đầu phiếu nên không lặp lại
         {
             var cs = Cells(); var st = ReadSets(_setVals);
             var bySize = cs.GroupBy(c => c.Size).OrderBy(g => sizes.IndexOf(g.Key)).Select(g => $"size {g.Key}: {Ui.N(g.Sum(x => x.Qty))}").ToList();
@@ -173,29 +198,32 @@ public sealed class IssueScreen : Screen
             var what = new List<string>();   // chỉ BOM theo bộ (Đóng gói): ghi số bộ, không ghi "0 chủng loại · 0 sản phẩm" (BUG-07)
             if (cs.Count > 0 || st is null) what.Add($"{cs.Select(c => c.Variant).Distinct().Count()} chủng loại · {Ui.N(cs.Sum(c => c.Qty))} sản phẩm" + (bySize.Count is > 0 and <= 4 ? $" ({string.Join(" · ", bySize)})" : ""));
             if (st is not null) what.Add($"{Ui.N(st.Sum(x => x.Sets))} bộ" + (cs.Count == 0 ? " (đóng gói theo bộ)" : ""));
-            return $"{place} · {(types.Count == IssueScopes.Types.Length ? "Trọn gói A–Z" : "BOM " + string.Join(" + ", types.Select(IssueScopes.Label)))} · " + string.Join(" · ", what);
+            return bar ? string.Join(" · ", what) : $"{place} · {(types.Count == IssueScopes.Types.Length ? "Trọn gói A–Z" : "BOM " + string.Join(" + ", types.Select(IssueScopes.Label)))} · " + string.Join(" · ", what);
         }
-        string SummaryText() { try { return Summary(); } catch (BusinessException) { return "Số lượng chưa hợp lệ."; } }
-        var summaryText = new TextBlock { Text = SummaryText(), Foreground = Ui.Navy, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 560 };
+        string SummaryText() { try { return Summary(true); } catch (BusinessException) { return "Số lượng chưa hợp lệ."; } }
+        int nMat = 0, nMiss = 0;
+        var summaryText = new TextBlock { Text = SummaryText(), Foreground = Ui.Navy, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 760 };
         summaryText.Classes.Add("issue-summary");
         // UX-14 (mục 77): "NPL sẽ cấp" ngay dưới lưới – cập nhật khi gõ, không phải lập phiếu nháp chỉ để xem; dòng thiếu tồn tô đỏ
         var previewHost = new ContentControl();
-        void UpdatePreview()
+        void UpdatePreview() { nMat = nMiss = 0; Preview(); summaryText.Text = SummaryText() + (nMat == 0 ? "" : $" · {nMat} mã NPL" + (nMiss > 0 ? $" · {nMiss} mã thiếu tồn" : "")); summaryText.Foreground = nMiss > 0 ? Ui.Bad : Ui.Navy; }
+        void Preview()
         {
             if (_place is not long pl) { previewHost.Content = null; return; }
             List<IssuePreviewLine> pv;
             try { pv = X.Issue.PreviewCells(o, pl, types, Cells(), ReadSets(_setVals)); } catch (BusinessException) { previewHost.Content = Ui.Hint("Số lượng chưa hợp lệ – chưa tính được NPL."); return; }
             if (pv.Count == 0) { previewHost.Content = Ui.Hint("Chưa có số lượng cấp."); return; }
-            var t = new ReportTable("NPL sẽ cấp", Array.Empty<string>(), new[] { "Mã NPL", "Tên", "ĐVT", "Nhu cầu", "Tổ đang dư (+) / thiếu (−)", "Đề xuất cấp", "Tồn khả dụng", "Đủ / thiếu" },
-                pv.Select(x => new object?[] { x.Material, x.Name, x.Unit, x.Demand, x.Previous == 0 ? null : x.Previous, x.Suggested, x.Available,
-                    x.Short ? $"THIẾU {Ui.N(x.Suggested - x.Available)}" : "Đủ" }).ToList());
-            var nShort = pv.Count(x => x.Short);
-            previewHost.Content = Ui.Col(Ui.Table(t, maxHeight: 300),
+            // thiếu tồn lên đầu, có nền màu – nhìn là thấy, không phải dò cả bảng
+            var nShort = pv.Count(x => x.Short); nMat = pv.Count; nMiss = nShort;
+            previewHost.Content = Ui.Col(WorkPage.Table(new[] { ("Mã NPL", false), ("Tên", false), ("ĐVT", false), ("Nhu cầu", true), ("Tổ dư / thiếu", true), ("Đề xuất", true), ("Tồn", true), ("Sau cấp", true) },
+                    pv.OrderByDescending(x => x.Short).Select(x => (x.Short ? WorkPage.Tone.Warn : WorkPage.Tone.None, new (string, Avalonia.Media.IBrush?, bool)[] { (x.Material, null, true), (x.Name, null, false), (x.Unit, Ui.Muted, false),
+                        (Ui.N(x.Demand), null, false), (x.Previous == 0 ? "–" : (x.Previous > 0 ? "dư " : "thiếu ") + Ui.N(Math.Abs(x.Previous)), x.Previous < 0 ? Ui.Warn : Ui.Muted, false), (Ui.N(x.Suggested), null, true), (Ui.N(x.Available), null, false),
+                        x.Short ? ($"thiếu {Ui.N(x.Suggested - x.Available)}", Ui.Bad, true) : (Ui.N(x.Available - x.Suggested), Ui.Ok, false) }))),
                 nShort == 0 ? Ui.Hint($"{pv.Count} mã NPL – đủ tồn cho phiếu này.") : Ui.Banner($"{nShort} mã NPL thiếu tồn – lập phiếu nháp được, chưa xác nhận xuất được; nhập thêm NPL hoặc sửa thực cấp ở phiếu nháp.", "warn"));
         }
         UpdatePreview();
         var grid = rows.Count == 0 && setCells.Count == 0 ? null
-            : CellMatrix.Input(rows, sizes, _cells, cap, setCells.Count == 0 ? null : _setVals, setCells.Count == 0 ? null : setCap, () => { summaryText.Text = SummaryText(); UpdatePreview(); }, quickSets: rows.Count > 0);
+            : CellMatrix.Input(rows, sizes, _cells, cap, setCells.Count == 0 ? null : _setVals, setCells.Count == 0 ? null : setCap, UpdatePreview, quickSets: rows.Count > 0);
         var gaps = X.Orders.CalculateDemand(o).Gaps;   // UX-02: NPL theo size thiếu định mức ở size của đơn
         async Task<string?> OverReason()
         {   // ô gõ vượt phần còn lại → quản lý duyệt
@@ -210,12 +238,12 @@ public sealed class IssueScreen : Screen
             var n = pick.Where(c => c.Remaining > 0).Sum(c => c.Remaining);
             App.Main.Status(n > 0 ? $"Đã điền phần còn lại: {Ui.N(n)} sản phẩm – kiểm tra rồi lập phiếu." : "Không còn phần nào để cấp ở các ô này (đã cấp đủ số lượng đơn).", n > 0 ? "ok" : "muted");
         }
-        var byVariant = Ui.Combo(rows.Where(r => r.Missing is null).Select(r => new Opt<string>("Điền phần còn lại của chủng loại " + r.Code, r.Code)).ToList(), null, 300,
+        var byVariant = Ui.Combo(rows.Where(r => r.Missing is null).Select(r => new Opt<string>("Điền chủng loại " + r.Code, r.Code)).ToList(), null, 200,
             v => { if (v is not null) FillRemaining(c => c.Variant == v); });
-        byVariant.PlaceholderText = "Điền phần còn lại của chủng loại…";
-        var bySize = Ui.Combo(sizes.Select(sz => new Opt<string>("Điền phần còn lại của size " + sz, sz)).ToList(), null, 260,
+        byVariant.PlaceholderText = "Điền một chủng loại…";
+        var bySize = Ui.Combo(sizes.Select(sz => new Opt<string>("Điền size " + sz, sz)).ToList(), null, 170,
             v => { if (v is not null) FillRemaining(c => c.Size == v); });
-        bySize.PlaceholderText = "Điền phần còn lại của size…"; byVariant.Classes.Add(KeyNav.Skip); bySize.Classes.Add(KeyNav.Skip);
+        bySize.PlaceholderText = "Điền một size…"; byVariant.Classes.Add(KeyNav.Skip); bySize.Classes.Add(KeyNav.Skip);
         var fillButtons = grid is null || rows.Count == 0 ? null : Ui.Row(Ui.Btn("Điền tất cả phần còn lại", () => FillRemaining(_ => true)), byVariant, bySize);
         var actions = grid is null ? null : Ui.ActionBar(summaryText,
                 Ui.BtnAsync("Lập phiếu nháp", async () =>
@@ -223,9 +251,10 @@ public sealed class IssueScreen : Screen
                     var place = _place ?? throw new BusinessException("Chọn nơi nhận.");
                     var cs = Cells(); var st = ReadSets(_setVals);
                     string? over; try { over = await OverReason(); } catch (OperationCanceledException) { return; }
+                    CheckDate();
                     var id = X.Issue.CreateIssueDraftCells(o, place, types, cs, st, X.Q.NextNo("PX"), over);
                     X.Issue.SaveProfile(place, types, cs.Select(c => c.Variant).Distinct());   // thực cấp để trống: kho nhập số cấp thật (mục 74)
-                    X.Places.SetDocPlaces(id, X.Places.DefaultOutFrom == place ? null : X.Places.DefaultOutFrom, place);
+                    X.Places.SetDocPlaces(id, _from == place ? null : _from, place); X.Stock.SetDocDate(id, _date); _date = null;
                     _sel = X.Q.Docs("OUT", o).First(d => d.Id == id); _actual.Clear(); _lastKey = null; Reload(); KeyNav.FocusEntryLater(this, "issue-actual");
                     App.Main.Status("Đã lập phiếu nháp – nhập thực cấp (hoặc bấm \"Thực cấp = đề xuất\") rồi Xác nhận xuất.", "ok");
                 }, primary: true),
@@ -235,11 +264,13 @@ public sealed class IssueScreen : Screen
                     var cs = Cells(); var st = ReadSets(_setVals);
                     string? over; try { over = await OverReason(); } catch (OperationCanceledException) { return; }
                     if (!await Dialog.Confirm("Cấp ngay", $"Cấp cho {Summary()}?\nHệ thống tính NPL theo BOM, thực cấp = đề xuất và xác nhận xuất kho luôn.\nCần cấp khác đề xuất thì dùng \"Lập phiếu nháp\".", "Cấp ngay")) return;
+                    CheckDate();
                     var no = X.Q.NextNo("PX");
                     try
                     {
                         var id = X.Issue.IssueNowCells(o, place, types, cs, st, no, over,
-                            d => X.Places.SetDocPlaces(d, X.Places.DefaultOutFrom == place ? null : X.Places.DefaultOutFrom, place));
+                            d => { X.Places.SetDocPlaces(d, _from == place ? null : _from, place); X.Stock.SetDocDate(d, _date); });
+                        _date = null;
                         _sel = X.Q.Docs("OUT", o).First(d => d.Id == id);
                         App.Main.StatusAction($"Đã cấp và xác nhận phiếu {no}.", ("In phiếu vừa cấp", () => DocText.Print(id)));
                     }
@@ -252,22 +283,29 @@ public sealed class IssueScreen : Screen
                 }),
                 Ui.Btn("Xóa số lượng", () => { _cells.Clear(); _setVals.Clear(); Reload(); }));
         var missing = rows.Where(r => r.Missing is not null).Select(r => r.Missing!).ToList();
-        return Ui.Form("Lập phiếu cấp", "Mới", "muted", actions,
-            Ui.Section("Nơi nhận & loại BOM",
-            Ui.Row(Ui.Label("Nơi nhận", true), Ui.Combo(places, _place, 300, v => { _place = v; ApplyProfile(o); Reload(); }),
-                _place is long pp && X.Issue.Profile(pp).types.Count > 0 ? Ui.Hint("Đã tự chọn loại BOM và điền sẵn chủng loại theo lần cấp trước của nơi này.") : null),
-            Ui.Row(Ui.Label("Loại BOM", true), typeRow),
-            types.Where(IssueScopes.Optional).Where(t => X.Issue.Objects(o, t).Count == 0).ToList() is { Count: > 0 } skip
-                ? Ui.Hint($"Đơn không có BOM {string.Join(", ", skip.Select(IssueScopes.Label))} – bỏ qua (BOM Tổ cắt / Đóng gói không bắt buộc).") : null,
+        var hint = Ui.Hint("Ô trống = không cấp. Gõ vượt phần còn lại thì ô đỏ \"vượt +n\", khi cấp cần lý do + PIN quản lý. \"Điền nhanh theo bộ\": gõ số bộ một size → điền mọi chủng loại. Ctrl+D: điền tất cả phần còn lại." +
+            (setCells.Count > 0 ? " Dòng \"Bộ\": số bộ cấp NPL khai theo bộ (Đóng gói…); để trống = tự tính số bộ đồng bộ của các ô." : ""));
+        hint.MaxWidth = 440; hint.HorizontalAlignment = HorizontalAlignment.Left;
+        if (fillButtons is not null) { fillButtons.MaxWidth = 440; fillButtons.HorizontalAlignment = HorizontalAlignment.Left; }
+        var skip = types.Where(IssueScopes.Optional).Where(t => X.Issue.Objects(o, t).Count == 0).ToList();
+        var body = new List<Control?>
+        {
+            notice,
+            skip.Count > 0 ? Ui.Hint($"Đơn không có BOM {string.Join(", ", skip.Select(IssueScopes.Label))} – bỏ qua (BOM Tổ cắt / Đóng gói không bắt buộc).") : null,
             missing.Count > 0 ? Ui.Banner(string.Join("\n", missing) + "\nDòng ⚠ không nhập được: khai báo BOM rồi cập nhật cấu hình đơn (Điều chỉnh đơn), hoặc bỏ tích loại BOM đó.", "warn") : null,
-            errs.Count > 0 ? Ui.Banner(string.Join("\n", errs), "bad") : null),
-            grid is null ? null : Ui.Section("Số lượng cấp – chủng loại × size (chiếc)",
-                grid, fillButtons,
-                Ui.Hint("Gõ số sản phẩm vào ô cần cấp; ô trống = không cấp. Mỗi ô hiện phần còn cấp được; gõ vượt thì ô đỏ \"vượt +n\" và khi cấp cần lý do + PIN quản lý. " +
-                        "\"Điền nhanh theo bộ\": gõ số bộ một size → điền mọi chủng loại (bộ × SL/bộ)." +
-                        (setCells.Count > 0 ? " Dòng \"Bộ\": số bộ cấp NPL khai theo bộ (Đóng gói…); để trống = tự tính số bộ đồng bộ của các ô." : ""))),
-            grid is null ? null : Ui.Section("NPL sẽ cấp (theo định mức × số lượng trên)",
-                gaps.Count == 0 ? null : Ui.Banner(OrderService.GapText(gaps), "warn"), previewHost));
+            errs.Count > 0 ? Ui.Banner(string.Join("\n", errs), "bad") : null,
+            gaps.Count == 0 || grid is null ? null : Ui.Banner(OrderService.GapText(gaps), "warn"),
+            grid is null ? null : new SplitPanel(WorkPage.Panel("1 · Số lượng cấp – chủng loại × size (chiếc)", null, grid, fillButtons, hint), WorkPage.Panel("2 · NPL sẽ cấp", Ui.Hint("đổi ngay theo số lượng cấp · dòng thiếu lên đầu"), previewHost))
+        };
+        body.AddRange(below);
+        var fromCb = Ui.Combo(DocText.PlaceOpts(true), _from, 230, v => _from = v); fromCb.Classes.Add("issue-from");
+        var dateBox = Ui.DateBox(_date ?? DateTime.Today); dateBox.SelectedDateChanged += (_, _) => _date = dateBox.SelectedDate;
+        ToolTip.SetTip(dateBox, BackDateTip);
+        var placeCb = Ui.Combo(places, _place, 200, v => { _place = v; ApplyProfile(o); Reload(); });
+        if (_place is long pp && X.Issue.Profile(pp).types.Count > 0) ToolTip.SetTip(placeCb, "Đã tự chọn loại BOM và điền sẵn chủng loại theo lần cấp trước của nơi này.");
+        return new WorkPage(Title, "Phiếu mới", null, "", Subtitle, right,
+            Ui.Row(Ui.Label("Đơn hàng"), orderCb, Ui.Label("Nơi nhận", true), placeCb, Ui.Label("Loại BOM", true), typeRow,
+                Ui.Label("Nơi xuất"), fromCb, Ui.Label("Ngày"), dateBox), actions, body.ToArray());
     }
 
     /// <summary>Khung số lượng của phiếu: chủng loại × size (chiếc) + tổng; dòng bộ nếu phiếu có BOM theo bộ.</summary>
@@ -326,11 +364,24 @@ public sealed class IssueScreen : Screen
         };
     }
 
-    Control DraftCard(DocRow d)
+    /// <summary>Ngày của phiếu nháp: chọn là lưu ngay (hôm nay = theo ngày xác nhận).</summary>
+    Control DraftDate(DocRow d)
+    {
+        var box = Ui.DateBox(d.DocDate ?? DateTime.Today); ToolTip.SetTip(box, BackDateTip);
+        box.IsEnabled = !FeatureLocked;   // ô này lưu ngay khi chọn: khóa tính năng thì không cho đổi
+        box.SelectedDateChanged += (_, _) =>
+        {
+            if (box.SelectedDate is not DateTime v || v.Date == (d.DocDate ?? DateTime.Today).Date) return;
+            Ui.Try(() => X.Stock.SetDocDate(d.Id, v), $"Đã đặt ngày phiếu {d.DocNo}: {v:dd/MM/yyyy}."); Reload();
+        };
+        return box;
+    }
+
+    Control DraftPage(DocRow d, Control orderCb, Control right, Control? notice, Control?[] below)
     {
         var order = X.Issue.MaterialOrder(d.Id);
         var lines = X.Q.DocLines(d.Id).OrderBy(l => order.IndexOf(l.Material) is var i && i >= 0 ? i : int.MaxValue).ThenBy(l => l.Material, StringComparer.Ordinal).ToList();   // theo thứ tự BOM
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("150,220,100,110,100,110,130,*"), RowDefinitions = new RowDefinitions() };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("130,*,100,110,100,110,130,150"), RowDefinitions = new RowDefinitions() };
         var carry = X.Issue.CarryInfo(d.Id);
         // cột số (nhu cầu, dư / thiếu, đề xuất, tồn khả dụng): căn phải cả tiêu đề lẫn số liệu – dễ đối chiếu với ô thực cấp
         void Cell(Control c, int row, int col)
@@ -372,8 +423,8 @@ public sealed class IssueScreen : Screen
                 warns.AddRange(X.Issue.SetActual(d.Id, m, Ui.Dec(v, "thực cấp " + m)));
             return warns;
         }
-        var draftSummary = new TextBlock { Text = $"{lines.Count} mã NPL · nơi nhận {d.IssuePlace} – nhập thực cấp rồi Xác nhận xuất", Foreground = Ui.Navy, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 460 };
-        var card = Ui.Form($"Phiếu nháp {d.DocNo} · {d.IssuePlace} · BOM {DocText.Scope(d.Scope)}", "Nháp – chưa ghi sổ", "warn", Ui.ActionBar(draftSummary,
+        var draftSummary = new TextBlock { Text = $"{lines.Count} mã NPL · nơi nhận {d.IssuePlace} – nhập thực cấp rồi Xác nhận xuất", Foreground = Ui.Navy, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 460, HorizontalAlignment = HorizontalAlignment.Left };
+        var actions = Ui.ActionBar(draftSummary,
                 Ui.Btn("Thực cấp = đề xuất", () =>
                 {
                     foreach (var l in lines) _actual[l.Material] = Ui.N(l.Suggested ?? 0);
@@ -399,11 +450,13 @@ public sealed class IssueScreen : Screen
                 {
                     if (!await Dialog.Confirm("Hủy phiếu nháp", $"Hủy phiếu nháp {d.DocNo}? Số lượng trên phiếu được trả lại phần còn cấp.", "Hủy phiếu", danger: true)) return;
                     X.Stock.DeleteDraft(d.Id, "Hủy phiếu xuất nháp"); _sel = null; _actual.Clear(); Reload();
-                }, danger: true)),
-            Ui.Section("Thông tin phiếu", QtyLine(d.Id), DocText.PlacesAndPrint(d, Reload)), d.OrderId is long od ? MatrixBox(d.Id, od) : null, d.OrderId is null ? null : EditBox(d),
-            Ui.Section("NPL cấp – nhập thực cấp", new ScrollViewer { Content = grid, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled }),   // cửa sổ hẹp: cuộn ngang, không tràn khung
-            SubstBox(d, lines), CutBox(d.Id));
-        card.BorderBrush = Ui.Teal; card.BorderThickness = new Avalonia.Thickness(1.5);   // phiếu đang làm dở: viền chỉ teal
-        return card;
+                }, danger: true));
+        var table = WorkPage.Panel("NPL cấp – nhập thực cấp", Ui.Hint("để trống = chưa nhập · khác đề xuất thì ghi chú cuối dòng"), grid);
+        table.BorderBrush = Ui.Teal; table.BorderThickness = new Avalonia.Thickness(1.5);   // phiếu đang làm dở: viền chỉ teal
+        var body = new List<Control?> { notice, table,
+            WorkPage.Panel(null, null, QtyLine(d.Id), d.OrderId is long od ? MatrixBox(d.Id, od) : null, d.OrderId is null ? null : EditBox(d), SubstBox(d, lines), CutBox(d.Id)) };
+        body.AddRange(below);
+        return new WorkPage(Title, $"Phiếu nháp {d.DocNo} · {d.IssuePlace} · BOM {DocText.Scope(d.Scope)}", "Nháp – chưa ghi sổ", "warn", Subtitle, right,
+            Ui.Row(new Control?[] { Ui.Label("Đơn hàng"), orderCb }.Concat(new Control?[] { Ui.Label("Ngày"), DraftDate(d) }).Concat(DocText.PlacesAndPrintItems(d, Reload)).ToArray()), actions, body.ToArray());
     }
 }

@@ -133,3 +133,11 @@ Lỗi tìm ra và đã sửa:
 - *Cửa sổ 1024 px*: đường dẫn trên thanh trên nằm dưới ô tra cứu (mọi màn); dải quy trình ở Việc cần làm mất bước 5; bảng thực cấp phiếu nháp tràn khung → ô tra cứu ngắn lại, đường dẫn rút gọn "…"; dải quy trình dùng bản gọn khi vùng nội dung < 880 px; bảng thực cấp cuộn ngang.
 - *Nút không phản hồi*: "Điền tất cả phần còn lại" (cấp phát), "Điền đủ phần còn lại" (nhập TP), "Điền tất cả theo tồn", "Bỏ trống" (đóng thùng), "Nạp lại từ phiên bản đang xem" (BOM) không báo gì khi không còn gì để điền → báo kết quả / lý do ở thanh trạng thái.
 - *Nhập thành phẩm*: cột "Cộng" → "Cộng (chiếc)"; thêm dòng "Tổng sản phẩm" theo size (như lưới cấp phát).
+
+## Màn nhập liệu (01/2027 – quyết định mục 86)
+
+- Dùng `WorkPage(tên, số phiếu, nhãn, …, góc phải, hàng ô, thanh nút, nội dung…)` với `Wider => true`. Không dùng `Ui.Form` cho phiếu chính của màn nhập liệu.
+- Khung nội dung bên trong dùng `WorkPage.Panel` (không phải `card` riêng, để phím tắt tính theo cả phiếu). Danh sách phiếu bên dưới vẫn dùng `Ui.Card`.
+- Bảng nhập dài: bọc bằng `WorkPage.Sticky(tiêu đề, các dòng)`. Hai khung cạnh nhau: `SplitPanel`, tự xếp dọc khi hẹp.
+- Thứ tự cột: số phải gõ trước, số đối chiếu cạnh bên, số để kiểm tra sau cùng. Mỗi cột một con số.
+- Enter = ô kế tiếp (không bấm nút chính) – xem quyết định mục 85.
