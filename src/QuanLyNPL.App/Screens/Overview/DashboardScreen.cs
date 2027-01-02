@@ -323,12 +323,12 @@ public sealed class DashboardScreen : Screen
         MasterDetail("Quá hạn / sắp hạn giao", $"Đơn đã quá hạn hoặc còn ≤ {OrderPulseService.DueSoonDays} ngày mà chưa cấp đủ.", rows.OrderBy(o => o.Due).Select(o =>
         {
             var days = (int)((o.Due ?? DateTime.Today).Date - DateTime.Today).TotalDays;
-            return new Item($"{o.No} · {o.Product}", $"Hạn {Ui.D(o.Due ?? DateTime.Today)} · {o.IssuedText}", days < 0 ? $"quá {-days} ngày" : $"còn {days} ngày", days < 0 ? "bad" : "warn", () =>
+            return new Item($"{o.No} · {o.Product}", $"Hạn giao {Ui.D(o.Due ?? DateTime.Today)}", days < 0 ? $"quá {-days} ngày" : $"còn {days} ngày", days < 0 ? "bad" : "warn", () =>
             {
                 var t = Ui.Form(X.Reports.IssueProgress(o.Id), o.Id);
                 var open = t.Rows.Where(r => r[6] is decimal rem && rem > 0);
-                var body = Plain(new[] { "Loại BOM", "Chủng loại", "Size", "Số lượng đơn", "Đã cấp", "Còn lại" },
-                    open.Select(r => new[] { Ui.Cell(r[0]), Ui.Cell(r[1]), Ui.Cell(r[2]), Ui.Cell(r[3]), Ui.Cell(r[4]), Ui.Cell(r[6]) }), new HashSet<int> { 3, 4, 5 }, 5, Ui.Warn);
+                var body = Ui.Col(Ui.Hint("Đã cấp – " + o.IssuedText), Plain(new[] { "Loại BOM", "Chủng loại", "Size", "Số lượng đơn", "Đã cấp", "Còn lại" },
+                    open.Select(r => new[] { Ui.Cell(r[0]), Ui.Cell(r[1]), Ui.Cell(r[2]), Ui.Cell(r[3]), Ui.Cell(r[4]), Ui.Cell(r[6]) }), new HashSet<int> { 3, 4, 5 }, 5, Ui.Warn));
                 return new Detail($"Đơn {o.No}", "Các size còn phải cấp", body,
                     Act("Mở Tiến độ theo size", () => App.Main.Open("Tiến độ cấp phát theo size", new ReportScreen("progress") { OrderId = o.Id })),
                     Act("Cấp phát", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(o.Id)), true));

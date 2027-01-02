@@ -136,7 +136,7 @@ void KeyboardAndBom(string shotDir)
 
     // ----- Gõ để tìm trong ô chọn: chưa Enter thì chưa đổi -----
     var prod = x.Q.Products().First(p => p.Code == "MH-2204"); var sz = x.Q.ProductSizes(prod.Id);
-    var oid = x.Orders.CreateOrder(prod.Id, "DH-PHIM", DateTime.Today, new[] { new OrderLine(sz[0], 20), new OrderLine(sz[1], 30) });
+    var oid = x.Orders.CreateOrder(prod.Id, "DH-PHIM", DateTime.Today, new[] { new OrderLine(sz[0], 20), new OrderLine(sz[1], 30) }, DateTime.Today.AddDays(3));
     Go("Cấp phát cho tổ");
     var cbO = All<ComboBox>().First(c => c.Items.Count > 1 && c.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412")));
     Pick(cbO, "DH-0412"); cbO = All<ComboBox>().First(c => c.SelectedItem?.ToString()?.StartsWith("DH-0412") == true);
@@ -191,6 +191,10 @@ void KeyboardAndBom(string shotDir)
         "chi tiết đơn, chặng 4: ghi riêng từng khâu, khâu có phiếu nháp → nói rõ phiếu nào chờ xác nhận, có nút mở phiếu");
     All<Button>().First(b => b.Content as string == "Mở phiếu nháp").BringIntoView(); Pump(); Shot(w, shotDir + "_chang4_phieu_nhap");
     Click("Mở phiếu nháp"); Expect(w.CurrentScreen is QuanLyNPL.App.Screens.IssueScreen && All<TextBox>().Any(t => t.Classes.Contains("issue-actual")), "chi tiết đơn: nút Mở phiếu nháp mở đúng phiếu để nhập thực cấp");
+    Go("Tổng quan đơn hàng & NPL"); All<QuanLyNPL.App.Screens.DashboardScreen>().First().OpenAlert("Quá hạn / sắp hạn giao"); Pump(); Shot(w, shotDir + "_sap_han_theo_khau");
+    var khau = All<TextBlock>().Where(t => t.IsEffectivelyVisible && (t.Text ?? "").Contains("Tổ cắt: ") && t.Text!.Contains("Đóng gói: ")).ToList();
+    Expect(khau.Count > 0 && khau.All(t => !t.TextLayout.TextLines.Any(l => l.HasCollapsed)), "tổng quan, sắp hạn giao: thấy đủ cả ba khâu đã cấp, không bị cắt chữ");
+    w.CloseModal(); Pump();
     QuanLyNPL.App.Screens.OrderScreen.OpenDetail(oid); Pump();
     Click("Áp dụng BOM mới cho đơn");
     var now = x.Q.DocLines(did).ToDictionary(l => l.Material);
