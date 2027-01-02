@@ -214,7 +214,7 @@ public sealed class OrderDetailScreen : Screen
                 new TextBlock { Text = st.Detail, Foreground = Ui.Ink, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap } } };
             var target = o; var action = st.Action;
             if (action is not null && o.Status == "OPEN")
-                box.Children.Add(Ui.Btn(action switch { "bom" => "Khai báo BOM", "check" => "Kiểm tra", "receipt-short" => "Nhập phần thiếu", "issue" => "Cấp phát", "settle" => "Quyết toán", "close" => "Đóng đơn", _ => "Mở" }, () =>
+                box.Children.Add(Ui.Btn(action switch { "bom" => "Khai báo BOM", "check" => "Kiểm tra", "receipt-short" => "Nhập phần thiếu", "issue" => "Cấp phát", "issue-draft" => "Mở phiếu nháp", "settle" => "Quyết toán", "close" => "Đóng đơn", _ => "Mở" }, () =>
                 {
                     switch (action)
                     {
@@ -222,6 +222,7 @@ public sealed class OrderDetailScreen : Screen
                         case "check": App.Main.Open("Kiểm tra đáp ứng", new CheckScreen(target.Id)); break;
                         case "receipt-short": App.Main.Open("Phiếu nhập", new ReceiptScreen(shortForOrder: target.Id)); break;
                         case "issue": App.Main.Open("Cấp phát cho tổ", new IssueScreen(target.Id)); break;
+                        case "issue-draft": App.Main.Open("Cấp phát cho tổ", new IssueScreen(target.Id, st.DocId)); break;
                         case "settle": App.Main.Open("Quyết toán & đóng đơn", new SettleScreen(target.Id)); break;
                         case "close": _ = SettleScreen.CloseFlow(target.Id, target.No, Reload); break;
                     }

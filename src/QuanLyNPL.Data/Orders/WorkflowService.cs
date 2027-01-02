@@ -10,7 +10,7 @@ public sealed record TodoItem(string Group, string Severity, string Title, strin
 public sealed record SetupStep(string Title, bool Done, string Screen, string Hint);
 
 /// <summary>Một chặng trong vòng đời đơn hàng: trạng thái done / active / warn / bad / todo.</summary>
-public sealed record OrderStage(string Name, string State, string Detail, string? Action = null);
+public sealed record OrderStage(string Name, string State, string Detail, string? Action = null, long? DocId = null);
 
 /// <summary>
 /// Dẫn đường vận hành: việc cần làm hằng ngày và vòng đời 7 chặng của đơn hàng
@@ -248,11 +248,20 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             : new("Đáp ứng", "warn", $"Thiếu {shortLines.Count} mã NPL", "check"));
         var prog = issue.Progress(orderId);
         var ordered = prog.Sum(p => p.P.Ordered); var issued = prog.Sum(p => Math.Min(p.P.Issued, p.P.Ordered)); var drafts = prog.Sum(p => p.P.Draft);
-        var pct = Num.PctDone(issued, ordered, 0);   // chưa cấp đủ thì không hiện 100% / không "xong"
+        var pct = Num.PctDone(issued, ordered, 1);   // chưa cấp đủ thì không hiện 100% / không "xong"; một số lẻ để đợt cấp nhỏ không thành 0%
         var draftDocs = Count($"SELECT COUNT(*) FROM stock_doc WHERE order_id={orderId} AND status='DRAFT' AND type<>'IN'");   // phiếu nhập nháp ghi số đơn không phải phiếu cấp
+        // phiếu cấp nháp chưa trừ tồn nên chưa tính vào %: nói rõ phiếu nào, của tổ nào đang chờ – không chỉ "Đã cấp 0%"
+        var wait = Db.Query(c, @"SELECT d.id,d.doc_no,COALESCE(p.name,'') FROM stock_doc d LEFT JOIN place p ON p.id=d.issue_place_id
+                                 WHERE d.order_id=$o AND d.status='DRAFT' AND d.type='OUT' AND d.scope IS NOT NULL ORDER BY d.id",
+            r => (id: r.GetInt64(0), no: r.GetString(1), place: r.GetString(2)), null, ("$o", orderId));
+        var pctText = issued > 0 && pct == 0 ? "Đã cấp dưới 0,1%" : $"Đã cấp {AuditLog.N(pct)}%";
+        var waitText = wait.Count == 0 ? (draftDocs > 0 ? $"{draftDocs} phiếu nháp" : "")
+            : string.Join(", ", wait.Take(2).Select(w => w.no + (w.place.Length > 0 ? $" ({w.place})" : ""))) + (wait.Count > 2 ? $" và {wait.Count - 2} phiếu khác" : "") + " chờ xác nhận xuất";
         list.Add(ordered == 0 ? new("Cấp phát", "todo", "")
             : pct >= 100 && draftDocs == 0 ? new("Cấp phát", "done", "Đã cấp 100% số lượng")
-            : new("Cấp phát", issued + drafts == 0 ? "todo" : "active", $"Đã cấp {AuditLog.N(pct)}%" + (draftDocs > 0 ? $" · {draftDocs} phiếu nháp" : ""), "issue"));
+            : new("Cấp phát", issued + drafts == 0 && wait.Count == 0 ? "todo" : "active",
+                issued == 0 && wait.Count > 0 ? "Chưa xuất kho: " + waitText : pctText + (waitText.Length > 0 ? " · " + waitText : ""),
+                wait.Count > 0 ? "issue-draft" : "issue", wait.Count > 0 ? wait[0].id : null));
         var settle = issue.Settlement(orderId);
         var dư = settle.Where(s => s.Due > 0).ToList(); var thiếu = settle.Where(s => s.Due < 0).ToList();
         list.Add(settle.Count == 0 ? new("Cân đối", "todo", "")

@@ -187,6 +187,11 @@ void KeyboardAndBom(string shotDir)
     Shot(w, shotDir + "_bom_cu_canh_bao");
     w.Open("Kiểm tra đáp ứng", new QuanLyNPL.App.Screens.CheckScreen(oid)); Pump(); Expect(All<Button>().Any(b => b.Classes.Contains("bom-apply")), "BOM: màn Kiểm tra đáp ứng cũng báo");
     QuanLyNPL.App.Screens.OrderScreen.OpenDetail(oid); Pump(); Expect(All<Button>().Any(b => b.Classes.Contains("bom-apply")), "BOM: màn Chi tiết đơn cũng báo");
+    Expect(w.GetVisualDescendantsTexts().Any(t => t.StartsWith("Chưa xuất kho: ") && t.EndsWith("chờ xác nhận xuất")) && All<Button>().Any(b => b.Content as string == "Mở phiếu nháp"),
+        "chi tiết đơn, chặng 4: phiếu còn nháp → nói rõ phiếu nào chờ xác nhận, có nút mở phiếu");
+    All<Button>().First(b => b.Content as string == "Mở phiếu nháp").BringIntoView(); Pump(); Shot(w, shotDir + "_chang4_phieu_nhap");
+    Click("Mở phiếu nháp"); Expect(w.CurrentScreen is QuanLyNPL.App.Screens.IssueScreen && All<TextBox>().Any(t => t.Classes.Contains("issue-actual")), "chi tiết đơn: nút Mở phiếu nháp mở đúng phiếu để nhập thực cấp");
+    QuanLyNPL.App.Screens.OrderScreen.OpenDetail(oid); Pump();
     Click("Áp dụng BOM mới cho đơn");
     var now = x.Q.DocLines(did).ToDictionary(l => l.Material);
     Expect(x.BomApply.Outdated(orderId: oid).Count == 0 && !All<Button>().Any(b => b.Classes.Contains("bom-apply")) && now.Any(kv => old.TryGetValue(kv.Key, out var ol) && kv.Value.Suggested > ol.Suggested),
