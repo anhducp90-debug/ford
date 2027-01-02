@@ -23,7 +23,7 @@ public sealed class OrderDetailScreen : Screen
     {
         var o = _id is long id ? X.Q.Orders().FirstOrDefault(x => x.Id == id) : null;
         if (o is null) return Ui.Empty("Chưa chọn đơn hàng – chọn một đơn trong danh sách đơn hàng.", "orders", Ui.Btn("Danh sách đơn hàng", () => App.Main.Go("Đơn hàng"), primary: true));
-        return DetailCard(o);
+        return Ui.Col(o.Status == "OPEN" ? BomNotice.For(o.Id, Reload) : null, DetailCard(o));
     }
 
     string _prog = "IN";

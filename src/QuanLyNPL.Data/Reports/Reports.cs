@@ -296,7 +296,7 @@ public sealed partial class ReportService(SqliteConnection c, OrderService order
     public (ReportTable Summary, ReportTable Detail, IReadOnlyList<string> Issues) PerSetNorm(long productId, DateTime? asOf = null)
     {
         var at = asOf ?? DateTime.Now;
-        var snap = orders.BuildSnapshot(productId, at);
+        var snap = orders.BuildSnapshot(productId, asOf);
         var sizes = new Queries(c).ProductSizes(productId);
         var bomNames = snap.Boms.ToDictionary(b => b.Id, b => b.Name);
         var perSize = new Dictionary<string, Dictionary<string, decimal>>();

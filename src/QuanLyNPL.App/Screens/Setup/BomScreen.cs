@@ -65,7 +65,7 @@ public sealed class BomScreen : Screen
                     var (n, notes) = X.Bom.CopyFromProduct(from, p.Id, DateTime.Now);
                     _version = null; _editFor = null; Reload();
                     if (notes.Count > 0) await Dialog.Info("Đã chép BOM", $"Đã chép {n} BOM.\n" + string.Join("\n", notes));
-                    App.Main.Status($"Đã chép {n} BOM sang {p.Code}.", "ok");
+                    await BomNotice.Ask(p.Id, $"Đã chép {n} BOM sang {p.Code}.");
                 }), Ui.Hint("Cùng khách hàng; size không có ở lưới đích được bỏ và báo lại.")),
             typeRow, scopeRow,
             Ui.Hint(_perSet ? "Số lượng tính theo số bộ; định mức nhập cho 1 bộ." : "Số lượng tính theo số sản phẩm của chủng loại; định mức nhập cho 1 sản phẩm."));
@@ -182,12 +182,13 @@ public sealed class BomScreen : Screen
                 LinesTable(mats, sizes),
                 Ui.Row(
                     Ui.Btn("+ Thêm dòng", () => { _lines.Add(new LineEdit()); _flt = ""; _page = Math.Max(0, (_lines.Count - 1) / PageSize); Reload(); }),
-                    Ui.Btn("Lưu phiên bản mới", () => Ui.Try(() =>
+                    Ui.BtnAsync("Lưu phiên bản mới", async () =>
                     {
                         var (lines, rows) = Collect();
                         _version = X.Bom.AddVersion(bomId, DateTime.Now, lines, rows);
                         _editFor = null; Reload();
-                    }, "Đã lưu phiên bản BOM mới."), primary: true),
+                        await BomNotice.Ask(p.Id, "Đã lưu phiên bản BOM mới."); Reload();
+                    }, primary: true),
                     _version is long v2 ? Ui.Btn("Nạp lại từ phiên bản đang xem", () => { LoadLines(v2); Reload(); App.Main.Status("Đã nạp lại dòng định mức từ phiên bản đang xem (bỏ phần sửa chưa lưu).", "muted"); }) : null,
                     Ui.BtnAsync("Tải file mẫu Excel (kèm định mức hiện có)", async () =>
                     {
@@ -202,7 +203,7 @@ public sealed class BomScreen : Screen
                         if (path is null) return;
                         await using (var fs = ExcelFile.OpenRead(path)) _version = BomExcel.Import(X.Bom, bomId, fs, DateTime.Now);
                         _editFor = null; Reload();
-                        App.Main.Status("Đã nhập BOM từ Excel thành phiên bản mới.", "ok");
+                        await BomNotice.Ask(p.Id, "Đã nhập BOM từ Excel thành phiên bản mới.");
                     }))));
     }
 

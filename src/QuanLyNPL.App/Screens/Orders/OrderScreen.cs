@@ -36,7 +36,7 @@ public sealed class OrderScreen : Screen
         var items = X.Cat.ProductSizeItems(p.Id);
         var sizes = items.Select(i => i.Code).ToList();
         // Size đặt mà BOM thiếu dữ liệu → cảnh báo ngay khi gõ số bộ (size không đặt thì không cảnh báo)
-        var snapNow = X.Orders.BuildSnapshot(p.Id, DateTime.Today);
+        var snapNow = X.Orders.BuildSnapshot(p.Id);
         var (warnView, warnUpdate) = Edition.IsLite ? SizeMatrix.BomWarning(_sets, new Dictionary<string, List<string>>(), null, "")
             : SizeMatrix.BomWarning(_sets, OrderService.MissingBySize(snapNow, sizes), OrderService.GlobalBomIssues(snapNow),
             "Khai báo BOM cho size đó trước khi cấp phát (lưu đơn vẫn được, nhưng size này chưa cấp phát được).", OrderService.GapsBySize(snapNow, sizes));
@@ -53,7 +53,7 @@ public sealed class OrderScreen : Screen
                 var lines = VariantQty.Lines(sizes, _sets, _pieces, _byVariant);
                 var orderDate = date.SelectedDate ?? DateTime.Today;
                 // Kiểm tra BOM TRƯỚC khi lưu: thiếu định mức thì hỏi lại (đơn thiếu dữ liệu sẽ không cấp phát được)
-                var snapAt = X.Orders.BuildSnapshot(p.Id, orderDate);
+                var snapAt = X.Orders.BuildSnapshot(p.Id);
                 var preview = OrderService.Calculate(snapAt, lines);
                 var notes = OrderService.PieceNotes(snapAt, lines);
                 if (!Edition.IsLite && notes.Count > 0 && !await Dialog.Confirm("Số chiếc lệch số bộ", string.Join("\n", notes) + "\n\nVẫn lưu đơn?", "Vẫn lưu đơn")) return;
@@ -83,7 +83,7 @@ public sealed class OrderScreen : Screen
         {
             var bomNote = Edition.IsLite ? null : _imp.Orders.ToDictionary(o => o.No, o =>
             {
-                var d = OrderService.Calculate(X.Orders.BuildSnapshot(o.ProductId, o.OrderDate), o.Lines);
+                var d = OrderService.Calculate(X.Orders.BuildSnapshot(o.ProductId), o.Lines);
                 return d.IsComplete ? "" : "BOM chưa đủ – chưa cấp phát được";
             });
             var t = new ReportTable($"Đơn đọc từ {_impFile}", Array.Empty<string>(),

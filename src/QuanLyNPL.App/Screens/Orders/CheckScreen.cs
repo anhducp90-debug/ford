@@ -74,7 +74,7 @@ public sealed partial class CheckScreen : Screen
         return Ui.Col(
             Ui.Row(Modes().Concat(new Control?[] { Ui.Label("Đơn hàng"), orderCb, only,
                 Ui.Btn("Lập phiếu cấp cho đơn", () => App.Main.Open("Cấp phát cho tổ", new IssueScreen(o))) }).ToArray()),
-            banner, maxLine,
+            BomNotice.For(o, Reload), banner, maxLine,
             Ui.Row(Ui.Btn("Xem số bộ tối đa theo từng size", () => App.Main.Open("Số bộ tối đa sản xuất được", new ReportScreen("max") { OrderId = o }))),
             Ui.Table(table, row => { var m = row?[0] as string; if (m is not null && m != _mat) { _mat = m; Reload(); } }),
             _mat is null ? Ui.Hint("Chọn một mã NPL để xem nhu cầu đến từ BOM / chủng loại / size nào và để giữ kho.") :

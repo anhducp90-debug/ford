@@ -40,7 +40,7 @@ public sealed class OrderService(SqliteConnection c)
         if (lines.Count == 0) throw new BusinessException("Đơn hàng chưa có dòng nào.");
         ValidateLines(prod.grid, lines, productId);
 
-        var snapshot = BuildSnapshot(productId, orderDate);
+        var snapshot = BuildSnapshot(productId);   // luôn BOM mới nhất lúc lập đơn, kể cả ngày đặt ghi lùi (mục 84)
 
         using var tx = Db.Begin(c);
         var id = Db.Insert(c, "INSERT INTO \"order\"(customer_id,product_id,order_no,order_date,due_date) VALUES($c,$p,$n,$d,$du)", tx,
@@ -118,8 +118,8 @@ public sealed class OrderService(SqliteConnection c)
         if (errs.Count > 0) throw new BusinessException(string.Join("\n", errs));
     }
 
-    /// <summary>Chụp cấu hình bộ, quy đổi và phiên bản BOM hiệu lực tại ngày lập đơn.</summary>
-    public OrderSnapshot BuildSnapshot(long productId, DateTime orderDate)
+    /// <summary>Chụp cấu hình bộ và BOM của mã hàng: phiên bản MỚI NHẤT của mỗi BOM; có <paramref name="asOf"/> thì phiên bản hiệu lực tại ngày đó.</summary>
+    public OrderSnapshot BuildSnapshot(long productId, DateTime? asOf = null)
     {
         var variants = Db.Query(c, "SELECT id,code,qty_per_set FROM variant WHERE product_id=$p ORDER BY code",
             r => (id: r.GetInt64(0), code: r.GetString(1), qty: Db.D(r.GetString(2))), null, ("$p", productId));
@@ -135,7 +135,8 @@ public sealed class OrderService(SqliteConnection c)
         {
             var versions = Db.Query(c, "SELECT id,version_no,created_at FROM bom_version WHERE bom_id=$b",
                 r => (id: r.GetInt64(0), no: r.GetInt32(1), at: Db.Date(r.GetString(2))), null, ("$b", b.id));
-            var pick = BomVersioning.Pick(versions.Select(v => new BomVersion(b.id.ToString(), v.no, v.at)), orderDate);
+            var all = versions.Select(v => new BomVersion(b.id.ToString(), v.no, v.at));
+            var pick = asOf is DateTime at ? BomVersioning.Pick(all, at) : all.MaxBy(v => v.VersionNo);   // theo số phiên bản: không phụ thuộc đồng hồ máy
             var scope = b.scope is long s ? code[s] : null;
             if (pick is null) { boms.Add(new(b.id.ToString(), b.name, scope, null, null, new(), b.perSet, b.type)); continue; }
             var vid = versions.First(v => v.no == pick.VersionNo).id;

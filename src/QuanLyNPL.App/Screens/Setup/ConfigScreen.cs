@@ -106,7 +106,7 @@ public sealed class ConfigScreen : Screen
                 BackupBefore();
                 var done = X.Config.Apply(_pv);
                 _pv = null; Reload(); App.Main.RefreshMachineLock();
-                App.Main.Status($"Đã cài gói {done.Data.Id} phiên bản {done.Data.Version}: thêm {done.Adds.Count}, cập nhật {done.Updates.Count}.", "ok");
+                await BomNotice.Ask(null, $"Đã cài gói {done.Data.Id} phiên bản {done.Data.Version}: thêm {done.Adds.Count}, cập nhật {done.Updates.Count}.");
             }, primary: true)));
     }
 
@@ -165,7 +165,7 @@ public sealed class ConfigScreen : Screen
                 BackupBefore();
                 var done = X.Config.ApplyMany(b.Items);
                 _bpv = null; Reload(); App.Main.RefreshMachineLock();
-                App.Main.Status($"Đã cài {done.Count} mã hàng: thêm {done.Sum(d => d.Adds.Count)}, cập nhật {done.Sum(d => d.Updates.Count)}.", "ok");
+                await BomNotice.Ask(null, $"Đã cài {done.Count} mã hàng: thêm {done.Sum(d => d.Adds.Count)}, cập nhật {done.Sum(d => d.Updates.Count)}.");
             }, primary: true)));
     }
 

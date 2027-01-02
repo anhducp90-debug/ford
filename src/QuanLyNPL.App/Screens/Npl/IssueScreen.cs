@@ -34,6 +34,7 @@ public sealed class IssueScreen : Screen
         var draft = _sel is { Status: "DRAFT" } ? DraftCard(_sel) : null;
         return Ui.Col(
             Ui.Row(Ui.Label("Đơn hàng"), orderCb, Ui.Btn("Xem đơn & các chặng", () => OrderScreen.OpenDetail(o))),
+            BomNotice.For(o, () => { _lastKey = null; _actual.Clear(); _editFor = null; Reload(); }),
             draft,
             places.Count == 0
                 ? Ui.Banner("Chưa có nơi nhận. Khai báo ở Hệ thống › Nơi xuất / Nơi nhận (ví dụ Nhà cắt, Tổ may 1, Tổ hoàn thiện).", "warn")

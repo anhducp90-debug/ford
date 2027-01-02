@@ -203,8 +203,10 @@ public class ReportTests
     {
         var (f, o) = Setup();
         f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 100m), ("CHI", 100m) }));
-        // đơn thứ hai không có BOM hiệu lực (ngày lập đơn trước phiên bản BOM)
-        f.Orders.CreateOrder(f.Prod, "DH0", new DateTime(2025, 1, 1), new[] { new OrderLine("110/56", 1) });
+        // đơn thứ hai lập khi mã hàng chưa khai BOM (bản chụp của đơn không có phiên bản BOM nào)
+        var o0 = f.Orders.CreateOrder(f.Prod, "DH0", new DateTime(2025, 1, 1), new[] { new OrderLine("110/56", 1) });
+        Db.Exec(f.C, "UPDATE order_snapshot SET config_json=$j WHERE order_id=$o", null, ("$o", o0),
+            ("$j", System.Text.Json.JsonSerializer.Serialize(f.Orders.BuildSnapshot(f.Prod, new DateTime(2025, 1, 1)))));
         var rep = Rep(f).Fulfillment();
         Assert.Equal("ĐỦ NPL", rep.Rows.Single(r => (string)r[0]! == "DH1")[4]);
         Assert.Equal("CHƯA ĐỦ DỮ LIỆU", rep.Rows.Single(r => (string)r[0]! == "DH0")[4]);

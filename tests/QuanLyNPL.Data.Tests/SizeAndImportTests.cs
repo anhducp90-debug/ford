@@ -127,6 +127,7 @@ public class BomScopeDataTests
         // Không bắt buộc phủ mọi size của lưới khi lưu BOM
         var partial = f.Bom.AddVersion(b, DateTime.Now, new[] { new BomLineInput("VAI", "V:110", 1m) });
         Assert.Null(f.Bom.Resolve(partial).Single(r => r.Size == "120/60").Usage);
+        f.Bom.AddVersion(b, DateTime.Now, new[] { new BomLineInput("VAI", "V:110", 1.1m), new BomLineInput("VAI", "V:120", 1.2m) });   // đơn lấy bản mới nhất (mục 84)
         f.Bom.AddVersion(f.Bom.CreateBom(f.VQuan, BomType.ToCat), new DateTime(2026, 1, 1), new[] { new BomLineInput("VAI", "*", 1m) });
         var o = f.Orders.CreateOrder(f.Prod, "DH", new DateTime(2026, 2, 1), new[] { new OrderLine("110/56", 10), new OrderLine("120/60", 10) });
         var d = f.Orders.CalculateDemand(o);

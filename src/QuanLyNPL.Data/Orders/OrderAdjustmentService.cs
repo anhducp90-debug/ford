@@ -118,7 +118,7 @@ public sealed class OrderAdjustmentService(SqliteConnection c, OrderService orde
         if (o == default) throw new BusinessException("Đơn hàng không tồn tại.");
         if (o.st != "OPEN") throw new BusinessException("Đơn đã đóng, không điều chỉnh.");
         orders.ValidateLines(o.grid, newLines, o.prod);
-        var snap = rebind ? orders.BuildSnapshot(o.prod, asOf ?? DateTime.Now) : orders.LoadSnapshot(orderId);
+        var snap = rebind ? orders.BuildSnapshot(o.prod, asOf) : orders.LoadSnapshot(orderId);
         return (o.prod, o.cust, o.st, snap);
     }
 
