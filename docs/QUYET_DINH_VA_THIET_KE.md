@@ -1172,3 +1172,4 @@ Trước đây 3 loại BOM cộng chung thành một số (cấp đủ Sản xu
 - Chi tiết đơn, chặng 4: mỗi khâu một dòng – "Tổ cắt: chưa cấp (PX-0003 chờ xác nhận)", "Sản xuất: đủ 100%", "Đóng gói: 12,5%". Khâu đơn không có BOM thì không hiện.
 - Tổng quan đơn hàng (đơn thiếu NPL, quá hạn / sắp hạn) và Việc cần làm (hạn giao) ghi cùng kiểu, dùng chung một phép tính (`StageIssued`).
 - Chặng chỉ xong khi mọi khâu đủ và không còn phiếu nháp – như cũ. Không bắt cấp Tổ cắt trước Sản xuất.
+- Cùng lần này sửa lỗi cũ: bảng "Các size còn phải cấp" ở cảnh báo Quá hạn / sắp hạn giao lệch một cột và chỉ liệt kê size đang có phiếu nháp; nay đủ mọi size chưa cấp đủ, Còn lại = số lượng đơn − đã xác nhận.

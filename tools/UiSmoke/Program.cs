@@ -194,6 +194,13 @@ void KeyboardAndBom(string shotDir)
     Go("Tổng quan đơn hàng & NPL"); All<QuanLyNPL.App.Screens.DashboardScreen>().First().OpenAlert("Quá hạn / sắp hạn giao"); Pump(); Shot(w, shotDir + "_sap_han_theo_khau");
     var khau = All<TextBlock>().Where(t => t.IsEffectivelyVisible && (t.Text ?? "").Contains("Tổ cắt: ") && t.Text!.Contains("Đóng gói: ")).ToList();
     Expect(khau.Count > 0 && khau.All(t => !t.TextLayout.TextLines.Any(l => l.HasCollapsed)), "tổng quan, sắp hạn giao: thấy đủ cả ba khâu đã cấp, không bị cắt chữ");
+    {   // bảng "Các size còn phải cấp": đủ mọi dòng chưa cấp đủ, đúng cột (trước đây lệch một cột: "chiếc" nằm ở Số lượng đơn, và chỉ hiện dòng có phiếu nháp)
+        var open = x.Issue.Progress(oid).Where(p => p.P.Ordered > p.P.Issued).ToList();
+        var got = All<TextBlock>().Where(t => t.Parent is Grid && t.IsEffectivelyVisible).GroupBy(t => (t.Parent, Grid.GetRow(t))).Select(g => string.Join("|", g.OrderBy(Grid.GetColumn).Select(t => t.Text))).ToHashSet();
+        var want = open.Select(p => string.Join("|", IssueScopes.Label(p.Type), p.Obj.Label, p.P.Size, Ui.N(p.P.Ordered), Ui.N(p.P.Issued), Ui.N(p.P.Ordered - p.P.Issued))).ToList();
+        var miss = want.Where(r => !got.Contains(r)).ToList();
+        Expect(open.Count > 0 && miss.Count == 0, $"tổng quan, sắp hạn giao: bảng đủ {open.Count} dòng, đúng cột" + (miss.Count > 0 ? $" – sai {miss.Count}, vd. {miss[0]}" : ""));
+    }
     w.CloseModal(); Pump();
     QuanLyNPL.App.Screens.OrderScreen.OpenDetail(oid); Pump();
     Click("Áp dụng BOM mới cho đơn");
