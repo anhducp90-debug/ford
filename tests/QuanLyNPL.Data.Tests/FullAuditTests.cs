@@ -99,8 +99,8 @@ public class FullAuditTests
         f.Iss.IssueNowCells(o, f.Place("CHUYEN1"), new[] { SX }, new[] { new IssueCell("AO", "110/56", 999), new IssueCell("QUAN", "110/56", 1000) }, null, "PX1");
         var due = new WorkflowService(f.C, f.Orders, f.Stock, f.Iss).Todos().SingleOrDefault(t => t.Group == WorkflowService.DueGroup && t.OrderId == o);
         Assert.NotNull(due);
-        Assert.DoesNotContain("100%", due!.Title);
-        Assert.Contains("99,9%", due.Title);
+        Assert.DoesNotContain("100%", due!.Title + due.Detail);
+        Assert.Contains("Sản xuất: 99,9%", due.Detail);
     }
 
     /// <summary>"cắt được …%" ở Kiểm tra đáp ứng / Việc cần làm: thiếu 1 / 2.000 bộ không được hiện 100% (làm tròn xuống như mục 70).</summary>

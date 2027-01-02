@@ -679,3 +679,8 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
      Đơn đã có phiếu nháp thì mở phiếu nháp để nhập thực cấp. Lập phiếu cho tổ khác: bấm "Phiếu mới" ở góc phải trên.
      Chọn được Nơi xuất và Ngày ngay khi lập phiếu (lùi ngày tối đa 31 ngày, có ghi nhật ký).
    - Kiểm kê: thanh dưới cùng cho biết còn bao nhiêu dòng chưa đếm.
+
+56. Chi tiết đơn hàng, chặng 4 Cấp phát (bản 2.26.1):
+   - Ghi riêng từng khâu: Tổ cắt, Sản xuất, Đóng gói. Mỗi khâu là "chưa cấp", số % đã cấp, hoặc "đủ 100%".
+   - Chỉ phiếu đã xác nhận xuất mới tính. Phiếu còn nháp thì ghi "chờ xác nhận"; bấm "Mở phiếu nháp" để nhập thực cấp rồi xác nhận.
+   - Tổng quan và Việc cần làm cũng ghi riêng từng khâu như vậy.

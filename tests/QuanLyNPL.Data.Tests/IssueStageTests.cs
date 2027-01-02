@@ -22,12 +22,11 @@ public class IssueStageTests
         var (f, o) = Setup(10);
         var id = f.Iss.CreateIssueDraftCells(o, f.Place("TO1"), new[] { IssueScopes.ToCat }, new[] { new IssueCell("AO", "110/56", 10) }, null, "PX-1");
         var s = Stage(f, o);
-        Assert.Equal("active", s.State); Assert.DoesNotContain("0%", s.Detail);
-        Assert.Contains("PX-1", s.Detail); Assert.Contains("Tổ TO1", s.Detail); Assert.Contains("chờ xác nhận", s.Detail);
+        Assert.Equal("active", s.State); Assert.Equal("Tổ cắt: chưa cấp (PX-1 chờ xác nhận)", s.Detail);
         Assert.Equal("issue-draft", s.Action); Assert.Equal(id, s.DocId);
         f.Iss.FillActualFromSuggested(id); f.Stock.Confirm(id);
         s = Stage(f, o);
-        Assert.Contains("Đã cấp 50%", s.Detail); Assert.DoesNotContain("chờ xác nhận", s.Detail); Assert.Equal("issue", s.Action); Assert.Null(s.DocId);
+        Assert.Equal("Tổ cắt: 50%", s.Detail); Assert.Equal("issue", s.Action); Assert.Null(s.DocId);
     }
 
     /// <summary>Đơn lớn, đợt đầu cấp ít: dưới 1% vẫn phải thấy là đã cấp.</summary>
@@ -36,6 +35,35 @@ public class IssueStageTests
     {
         var (f, o) = Setup(5000);
         f.Iss.IssueNowCells(o, f.Place("TO1"), new[] { IssueScopes.ToCat }, new[] { new IssueCell("AO", "110/56", 40) }, null, "PX-1");   // 40 / 10.000
-        Assert.Contains("Đã cấp 0,4%", Stage(f, o).Detail);
+        Assert.Equal("Tổ cắt: 0,4%", Stage(f, o).Detail);
+        var (g, p) = Setup(50000);
+        g.Iss.IssueNowCells(p, g.Place("TO1"), new[] { IssueScopes.ToCat }, new[] { new IssueCell("AO", "110/56", 40) }, null, "PX-1");   // 40 / 100.000
+        Assert.Equal("Tổ cắt: dưới 0,1%", Stage(g, p).Detail);
+    }
+
+    /// <summary>"Có 3 loại BOM, chỉ cấp cho sản xuất mà chưa cấp cho tổ cắt thì mục 4 tính thế nào?" → ghi riêng từng khâu, không gộp một số; Tổng quan và Việc cần làm ghi cùng kiểu.</summary>
+    [Fact]
+    public void EachStage_IsReportedSeparately_EverywhereTheSame()
+    {
+        using var f = new Fixture(); var d = new DateTime(2026, 1, 1); var line = new[] { new BomLineInput("VAI", "*", 1m) };
+        f.BomAll(d, line);
+        foreach (var v in new[] { f.VAo, f.VQuan }) f.Bom.AddVersion(f.Bom.CreateBom(v, BomType.SanXuat), d, line);
+        f.Bom.AddVersion(f.Bom.CreateSetBom(f.Prod, BomType.DongGoi), d, line);
+        var o = f.Orders.CreateOrder(f.Prod, "DH1", d, new[] { new OrderLine("110/56", 100) }, DateTime.Today.AddDays(-1));
+        f.Stock.Confirm(f.Stock.CreateDraft("IN", "N1", new[] { ("VAI", 10000m) }));
+        Assert.Equal(("todo", "Tổ cắt: chưa cấp\nSản xuất: chưa cấp\nĐóng gói: chưa cấp"), (Stage(f, o).State, Stage(f, o).Detail));
+
+        f.Iss.IssueNowCells(o, f.Place("MAY1"), new[] { IssueScopes.SanXuat }, new[] { new IssueCell("AO", "110/56", 100), new IssueCell("QUAN", "110/56", 100) }, null, "PX-1");
+        f.Iss.CreateIssueDraftCells(o, f.Place("TO1"), new[] { IssueScopes.ToCat }, new[] { new IssueCell("AO", "110/56", 10) }, null, "PX-2");
+        f.Iss.CreateIssueDraftCells(o, f.Place("TO2"), new[] { IssueScopes.ToCat }, new[] { new IssueCell("AO", "110/56", 10) }, null, "PX-3");
+        var s = Stage(f, o);
+        Assert.Equal("active", s.State);
+        Assert.Equal("Tổ cắt: chưa cấp (2 phiếu nháp chờ xác nhận)\nSản xuất: đủ 100%\nĐóng gói: chưa cấp", s.Detail);
+
+        const string same = "Tổ cắt: chưa cấp · Sản xuất: đủ 100% · Đóng gói: chưa cấp";
+        var row = new OrderPulseService(f.C, f.Orders, f.Stock, f.Iss, new ReportService(f.C, f.Orders, f.Stock)).Load(null, d, DateTime.Today).Orders.Single();
+        Assert.Equal(same, row.IssuedText);
+        var todo = new WorkflowService(f.C, f.Orders, f.Stock, f.Iss).Todos().Single(t => t.Title.Contains("quá hạn giao"));
+        Assert.Contains(same, todo.Detail); Assert.DoesNotContain("%", todo.Title);
     }
 }

@@ -32,7 +32,7 @@ public class FlowAuditTests
         Assert.Equal("bad", t.Severity);
         Assert.Equal("issue", t.Target);
         Assert.Contains("quá hạn", t.Title);
-        Assert.Contains("0%", t.Title);
+        Assert.Contains("chưa cấp đủ", t.Title); Assert.Contains("Sản xuất: chưa cấp", t.Detail);
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public class FlowAuditTests
         f.Iss.IssueNowCells(o, f.Place("MAY1"), new[] { SX }, new[] { new IssueCell("AO", A, 10) }, null, "PX1");   // mới cấp áo
         var t = Assert.Single(Wf(f).Todos(), x => x.Group == "Hạn giao" && x.OrderId == o);
         Assert.Equal("warn", t.Severity);
-        Assert.Contains("50%", t.Title);
+        Assert.Contains("Sản xuất: 50%", t.Detail);
         f.Iss.IssueNowCells(o, f.Place("MAY2"), new[] { SX }, new[] { new IssueCell("QUAN", A, 10) }, null, "PX2");
         Assert.DoesNotContain(Wf(f).Todos(), x => x.Group == "Hạn giao");                              // cấp đủ: phần còn lại là việc của kho thành phẩm
         var (g, o2) = Setup(DateTime.Today.AddDays(30));

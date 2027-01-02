@@ -1165,3 +1165,10 @@ Chủ dự án: "hiển thị các thông tin trên màn hình một cách khoa 
 Chủ dự án: "đã làm lệnh cấp phát cho tổ nhưng mục 4 hiện Đã cấp 0%". Phần trăm chỉ tính phiếu **đã xác nhận xuất** (phiếu nháp chưa trừ tồn) – giữ nguyên cách tính, sửa cách báo:
 - Mọi phiếu còn nháp: "Chưa xuất kho: PX-0001 (Tổ may 1) chờ xác nhận xuất", nút **Mở phiếu nháp** vào thẳng phiếu đó.
 - Phần trăm có một số lẻ (làm tròn xuống); đã cấp mà dưới 0,1% thì ghi "dưới 0,1%", không ghi 0%.
+
+## 88. Tiến độ cấp phát ghi riêng từng khâu (02/01/2027, chủ dự án duyệt)
+
+Trước đây 3 loại BOM cộng chung thành một số (cấp đủ Sản xuất, chưa cấp Tổ cắt và Đóng gói → "Đã cấp 40%"), lẫn chiếc với bộ. Nay thay cách báo ở mục 87:
+- Chi tiết đơn, chặng 4: mỗi khâu một dòng – "Tổ cắt: chưa cấp (PX-0003 chờ xác nhận)", "Sản xuất: đủ 100%", "Đóng gói: 12,5%". Khâu đơn không có BOM thì không hiện.
+- Tổng quan đơn hàng (đơn thiếu NPL, quá hạn / sắp hạn) và Việc cần làm (hạn giao) ghi cùng kiểu, dùng chung một phép tính (`StageIssued`).
+- Chặng chỉ xong khi mọi khâu đủ và không còn phiếu nháp – như cũ. Không bắt cấp Tổ cắt trước Sản xuất.

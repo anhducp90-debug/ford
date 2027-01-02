@@ -35,13 +35,6 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
         return inUse ? fg.OpenWork(orderId) : new();
     }
 
-    /// <summary>Tỉ lệ đã cấp (%) của đơn: Σ min(đã cấp, đơn) / Σ đơn theo loại BOM × chủng loại × size – như Tổng quan.</summary>
-    static decimal IssuedPct(List<(string Type, IssuableObject Obj, SizeProgress P)> prog)
-    {
-        var ordered = prog.Sum(p => p.P.Ordered);
-        return Num.PctDone(prog.Sum(p => Math.Min(p.P.Issued, p.P.Ordered)), ordered, 1);   // làm tròn xuống: còn thiếu thì không thành 100%
-    }
-
     public List<SetupStep> Setup() => MasterData.Locked ? new()
     {   // bản Khách hàng: dữ liệu khai báo đến từ gói cấu hình
         new("Khai báo nơi nhận (nhà cắt, tổ may, tổ hoàn thiện…) và kho", Count("SELECT COUNT(*) FROM place WHERE kind<>'XUAT'") > 0, "Nơi xuất / Nơi nhận", "Thiết lập › Nơi xuất / Nơi nhận"),
@@ -130,15 +123,15 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
                 continue;
             }
             var prog = issue.Progress(o.Id);
-            if (o.DueDate is DateTime due && prog.Count > 0 && IssuedPct(prog) is var pct && pct < 100)
+            if (o.DueDate is DateTime due && StageIssued.Of(prog) is var byStage && byStage.Any(s => !s.Done))
             {   // đơn quá hạn / sắp đến hạn giao mà chưa cấp đủ NPL: phần còn lại chưa vào chuyền được
                 var days = (int)(due.Date - now.Date).TotalDays;
                 if (days <= DueSoonDays)
                 {
                     var open = prog.Where(p => p.P.Ordered - p.P.Issued > 0).GroupBy(p => p.P.Size).ToList();
                     items.Add(new(DueGroup, days < 0 ? "bad" : "warn",
-                        $"{label}: " + (days < 0 ? $"quá hạn giao {due:dd/MM} ({-days} ngày)" : days == 0 ? "hạn giao hôm nay" : $"còn {days} ngày đến hạn giao {due:dd/MM}") + $" – mới cấp {AuditLog.N(pct)}%",
-                        "Còn phải cấp: " + string.Join(", ", open.Take(6).Select(g => $"size {g.Key} {AuditLog.N(g.Max(p => p.P.Ordered - p.P.Issued))}")) + (open.Count > 6 ? " …" : ""),
+                        $"{label}: " + (days < 0 ? $"quá hạn giao {due:dd/MM} ({-days} ngày)" : days == 0 ? "hạn giao hôm nay" : $"còn {days} ngày đến hạn giao {due:dd/MM}") + " – chưa cấp đủ",
+                        StageIssued.Line(byStage) + ". Còn phải cấp: " + string.Join(", ", open.Take(6).Select(g => $"size {g.Key} {AuditLog.N(g.Max(p => p.P.Ordered - p.P.Issued))}")) + (open.Count > 6 ? " …" : ""),
                         "Cấp phát", o.Id, Target: "issue"));
                 }
             }
@@ -247,20 +240,21 @@ public sealed class WorkflowService(SqliteConnection c, OrderService orders, Sto
             : shortLines.Count == 0 ? new("Đáp ứng", "done", "Tồn khả dụng đủ cho phần chưa cấp")
             : new("Đáp ứng", "warn", $"Thiếu {shortLines.Count} mã NPL", "check"));
         var prog = issue.Progress(orderId);
-        var ordered = prog.Sum(p => p.P.Ordered); var issued = prog.Sum(p => Math.Min(p.P.Issued, p.P.Ordered)); var drafts = prog.Sum(p => p.P.Draft);
-        var pct = Num.PctDone(issued, ordered, 1);   // chưa cấp đủ thì không hiện 100% / không "xong"; một số lẻ để đợt cấp nhỏ không thành 0%
+        var byStage = StageIssued.Of(prog);
         var draftDocs = Count($"SELECT COUNT(*) FROM stock_doc WHERE order_id={orderId} AND status='DRAFT' AND type<>'IN'");   // phiếu nhập nháp ghi số đơn không phải phiếu cấp
-        // phiếu cấp nháp chưa trừ tồn nên chưa tính vào %: nói rõ phiếu nào, của tổ nào đang chờ – không chỉ "Đã cấp 0%"
-        var wait = Db.Query(c, @"SELECT d.id,d.doc_no,COALESCE(p.name,'') FROM stock_doc d LEFT JOIN place p ON p.id=d.issue_place_id
-                                 WHERE d.order_id=$o AND d.status='DRAFT' AND d.type='OUT' AND d.scope IS NOT NULL ORDER BY d.id",
-            r => (id: r.GetInt64(0), no: r.GetString(1), place: r.GetString(2)), null, ("$o", orderId));
-        var pctText = issued > 0 && pct == 0 ? "Đã cấp dưới 0,1%" : $"Đã cấp {AuditLog.N(pct)}%";
-        var waitText = wait.Count == 0 ? (draftDocs > 0 ? $"{draftDocs} phiếu nháp" : "")
-            : string.Join(", ", wait.Take(2).Select(w => w.no + (w.place.Length > 0 ? $" ({w.place})" : ""))) + (wait.Count > 2 ? $" và {wait.Count - 2} phiếu khác" : "") + " chờ xác nhận xuất";
-        list.Add(ordered == 0 ? new("Cấp phát", "todo", "")
-            : pct >= 100 && draftDocs == 0 ? new("Cấp phát", "done", "Đã cấp 100% số lượng")
-            : new("Cấp phát", issued + drafts == 0 && wait.Count == 0 ? "todo" : "active",
-                issued == 0 && wait.Count > 0 ? "Chưa xuất kho: " + waitText : pctText + (waitText.Length > 0 ? " · " + waitText : ""),
+        // phiếu cấp nháp chưa trừ tồn nên chưa tính vào %: ghi ở đúng khâu phiếu đó cấp
+        var wait = Db.Query(c, "SELECT id,doc_no,scope FROM stock_doc WHERE order_id=$o AND status='DRAFT' AND type='OUT' AND scope IS NOT NULL AND ref_doc_id IS NULL ORDER BY id",
+            r => (id: r.GetInt64(0), no: r.GetString(1), types: IssueScopes.Split(r.GetString(2))), null, ("$o", orderId));
+        string Waiting(string type)
+        {
+            var w = wait.Where(x => x.types.Contains(type)).ToList();
+            return w.Count == 0 ? "" : w.Count == 1 ? $" ({w[0].no} chờ xác nhận)" : $" ({w.Count} phiếu nháp chờ xác nhận)";
+        }
+        var detail = string.Join("\n", byStage.Select(s => s.Text + Waiting(s.Type)));
+        if (draftDocs > wait.Count) detail += $"\n{draftDocs - wait.Count} phiếu nháp khác";
+        list.Add(byStage.Count == 0 ? new("Cấp phát", "todo", "")
+            : byStage.All(s => s.Done) && draftDocs == 0 ? new("Cấp phát", "done", detail)
+            : new("Cấp phát", byStage.All(s => s.Issued == 0) && wait.Count == 0 ? "todo" : "active", detail,
                 wait.Count > 0 ? "issue-draft" : "issue", wait.Count > 0 ? wait[0].id : null));
         var settle = issue.Settlement(orderId);
         var dư = settle.Where(s => s.Due > 0).ToList(); var thiếu = settle.Where(s => s.Due < 0).ToList();

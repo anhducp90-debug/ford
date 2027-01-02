@@ -60,3 +60,21 @@ public sealed record WriteOffRow(long Id, string DocNo, long PlaceId, string Pla
 
 /// <summary>Đóng đơn khi còn thiếu (chưa cấp hết số lượng đơn hoặc nơi nhận còn thiếu NPL) cần người dùng xác nhận.</summary>
 public sealed class ShortageOnCloseException(string message) : BusinessException(message);
+
+/// <summary>
+/// Tiến độ cấp của MỘT khâu (Tổ cắt / Sản xuất / Đóng gói). Mỗi khâu báo riêng, không cộng gộp: Đóng gói đếm theo bộ, hai khâu kia theo chiếc (mục 88).
+/// Chỉ tính phiếu đã xác nhận. Chi tiết đơn, Tổng quan, Việc cần làm cùng dùng để số liệu khớp nhau.
+/// </summary>
+public sealed record StageIssued(string Type, decimal Ordered, decimal Issued)
+{
+    public bool Done => Issued >= Ordered;
+    /// <summary>"chưa cấp" / "40%" / "đủ 100%" – làm tròn xuống: còn thiếu không thành 100%, đã cấp không thành 0%.</summary>
+    public string State => Done ? "đủ 100%" : Issued <= 0 ? "chưa cấp" : Num.PctDone(Issued, Ordered) is > 0 and var p ? AuditLog.N(p) + "%" : "dưới 0,1%";
+    public string Text => $"{IssueScopes.Label(Type)}: {State}";
+
+    /// <summary>Các khâu đơn có dùng, theo thứ tự Tổ cắt → Sản xuất → Đóng gói.</summary>
+    public static List<StageIssued> Of(IEnumerable<(string Type, IssuableObject Obj, SizeProgress P)> progress) =>
+        progress.GroupBy(p => p.Type).Select(g => new StageIssued(g.Key, g.Sum(p => p.P.Ordered), g.Sum(p => Math.Min(p.P.Issued, p.P.Ordered))))
+            .Where(s => s.Ordered > 0).ToList();
+    public static string Line(IEnumerable<StageIssued> stages) => string.Join(" · ", stages.Select(s => s.Text));
+}

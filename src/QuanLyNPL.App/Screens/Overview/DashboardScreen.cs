@@ -263,7 +263,8 @@ public sealed class DashboardScreen : Screen
             var byMat = X.Reports.StagesByMaterial(o.Id);
             lines = lines.OrderBy(l => Array.IndexOf(OrderStages.Order, OrderStages.Earliest(byMat, new[] { l.MaterialCode }) ?? "")).ThenByDescending(l => l.Shortage).ToList();
             var body = Ui.Col(
-                Stats(new[] { Stat("Số bộ đơn", Ui.N(o.OrderedSets)) }.Concat(StageStats(o)).Append(Stat("Đã cấp", Ui.N(o.IssuedPct) + "%")).Append(Stat("Mã thiếu", Ui.N(lines.Count), o.ShortSeverity is "warn" ? Ui.Warn : Ui.Bad)).ToArray()),
+                Stats(new[] { Stat("Số bộ đơn", Ui.N(o.OrderedSets)) }.Concat(StageStats(o)).Append(Stat("Mã thiếu", Ui.N(lines.Count), o.ShortSeverity is "warn" ? Ui.Warn : Ui.Bad)).ToArray()),
+                Ui.Hint("Đã cấp – " + o.IssuedText),
                 Plain(new[] { "Mã NPL", "Tên", "ĐVT", "Khâu", "Còn phải cấp", "Tồn dùng được cho đơn", "Thiếu" },
                     lines.Select(l => new[] { l.MaterialCode, mats.GetValueOrDefault(l.MaterialCode).name ?? "", mats.GetValueOrDefault(l.MaterialCode).unit ?? "", OrderStages.Text(byMat, l.MaterialCode),
                         Ui.N(Math.Max(0, l.Demand - l.Issued)), Ui.N(Math.Max(0, l.Demand - l.Issued - l.Shortage)), Ui.N(l.Shortage) }), new HashSet<int> { 4, 5, 6 }, 6));   // Thiếu = Còn phải cấp − Tồn dùng được (tồn thực tế − giữ cho đơn khác; phiếu nháp của chính đơn không trừ)
@@ -322,7 +323,7 @@ public sealed class DashboardScreen : Screen
         MasterDetail("Quá hạn / sắp hạn giao", $"Đơn đã quá hạn hoặc còn ≤ {OrderPulseService.DueSoonDays} ngày mà chưa cấp đủ.", rows.OrderBy(o => o.Due).Select(o =>
         {
             var days = (int)((o.Due ?? DateTime.Today).Date - DateTime.Today).TotalDays;
-            return new Item($"{o.No} · {o.Product}", $"Hạn {Ui.D(o.Due ?? DateTime.Today)} · đã cấp {Ui.N(o.IssuedPct)}%", days < 0 ? $"quá {-days} ngày" : $"còn {days} ngày", days < 0 ? "bad" : "warn", () =>
+            return new Item($"{o.No} · {o.Product}", $"Hạn {Ui.D(o.Due ?? DateTime.Today)} · {o.IssuedText}", days < 0 ? $"quá {-days} ngày" : $"còn {days} ngày", days < 0 ? "bad" : "warn", () =>
             {
                 var t = Ui.Form(X.Reports.IssueProgress(o.Id), o.Id);
                 var open = t.Rows.Where(r => r[6] is decimal rem && rem > 0);

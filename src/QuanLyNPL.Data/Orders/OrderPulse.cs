@@ -8,7 +8,7 @@ public sealed record OrderPulseRow(long Id, string No, string Customer, string P
     decimal IssuedPct, int SizesOpen, string SizesText, decimal? MaxSets, string Limiting,
     int ShortMaterials, string ShortText, int PlacesShort, int PlacesSurplus, string PlaceText,
     int LossLines, decimal LossQtyMaxPct, int OverIssues, bool Incomplete, string Status, string Severity, int Risk,
-    string ShortStage = "", MaxSetsSummary? Max = null, string ShortSeverity = "", string ShortStatus = "")
+    string ShortStage = "", MaxSetsSummary? Max = null, string ShortSeverity = "", string ShortStatus = "", string IssuedText = "")
 {
     /// <summary>Khâu quyết định số bộ làm hết được ("" = đủ mọi khâu hoặc chưa tính được).</summary>
     public string LimitStage => Max?.Binding?.Name ?? "";
@@ -152,7 +152,7 @@ public sealed class OrderPulseService(SqliteConnection c, OrderService orders, S
                 maxSets, limiting, shortLines.Count,
                 ShortByStage(byMat, shortLines),
                 pShort, pSurplus, placeText, lossN, lossPct, overN, incomplete, status, sev, risk + (cannotFinish ? 5 : 0), shortStage, max,
-                shortLines.Count > 0 ? shortSev : "", shortLines.Count > 0 ? shortStatus : ""));
+                shortLines.Count > 0 ? shortSev : "", shortLines.Count > 0 ? shortStatus : "", StageIssued.Line(StageIssued.Of(prog))));
         }
 
         var mats = Db.Query(c, "SELECT code,name,unit FROM material", r => (code: r.GetString(0), name: r.GetString(1), unit: r.GetString(2)))
