@@ -268,7 +268,7 @@ public sealed class MainWindow : Window
         {
             if (e.Key == Key.K && e.KeyModifiers.HasFlag(KeyModifiers.Control) && !_lockLayer.IsVisible) { e.Handled = true; _search.Focus(); _search.SelectAll(); }
             if (e.Key == Key.Escape && ModalOpen) { e.Handled = true; CloseModal(); }
-            if (!_lockLayer.IsVisible && !e.Handled && Shortcut(e.Key, e.KeyModifiers)) e.Handled = true;
+            if (!_lockLayer.IsVisible && !e.Handled && (Shortcut(e.Key, e.KeyModifiers) || KeyNav.Handle(e))) e.Handled = true;
         }, RoutingStrategies.Tunnel);
         _search.KeyDown += (_, e) =>
         {
@@ -557,11 +557,18 @@ public sealed class MainWindow : Window
     {
         ("F1", "Bảng phím tắt này"),
         ("F2", "Việc cần làm (việc cần làm ngay, đang dở dang)"),
+        ("F3", "Mở Phiếu nhập NPL, đứng sẵn ở ô số lượng đầu tiên"),
+        ("F6", "Mở Cấp phát cho tổ"),
+        ("F7 · F8 · F9", "Mở Nhập thành phẩm · Đóng thùng / kiện · Xuất thành phẩm"),
+        ("Ctrl + F", "Đến ô lọc / tìm của màn hình đang mở"),
         ("Ctrl + K", "Tra cứu nhanh: số đơn, mã NPL, số phiếu, số hóa đơn"),
         ("Alt + 1 … 9", "Mở phân hệ thứ 1 … 9 trên menu"),
         ("Ctrl + S", "Lưu (nút \"Lưu…\" đầu tiên của màn hình, vd. Lưu nháp)"),
         ("Ctrl + Enter", "Xác nhận (nút \"Xác nhận…\" của màn hình, không có thì nút chính)"),
-        ("Enter (trong ô nhập)", "Bấm nút chính của khung đang nhập"),
+        ("Enter", "Sang ô kế tiếp; ở ô cuối thì đứng tại nút chính, bấm Enter lần nữa mới thực hiện. Shift + Enter: về ô trước"),
+        ("↑ ↓ ← →", "Trong bảng số lượng: sang ô bên cạnh như Excel"),
+        ("Gõ chữ ở ô chọn", "Tìm khách hàng, đơn, mã NPL… (không cần dấu); Enter chọn, Esc bỏ. F4: mở danh sách"),
+        ("Ctrl + D", "Điền nhanh: phần còn lại của đơn / thực cấp = đề xuất"),
         ("Ctrl + P", "In phiếu / in PDF của màn hình"),
         ("Ctrl + E", "Xuất Excel bảng đầu tiên của màn hình"),
         ("F5", "Tải lại màn hình (cập nhật số liệu)"),
@@ -583,6 +590,17 @@ public sealed class MainWindow : Window
         ShowModal("Phím tắt", "Dùng được ở mọi màn hình (trừ khi đang khóa PIN). Nút bị khóa / mờ thì phím tắt không bấm được.", g);
     }
 
+    /// <summary>
+    /// Ctrl+Enter: nút chính của ĐÚNG phiếu đang đứng (Xác nhận… → nút chính ở thanh thao tác). Không bao giờ bấm Xuất Excel của bảng,
+    /// và đang lập phiếu mới thì không bấm "Xác nhận xuất" của phiếu nháp khác trên cùng màn.
+    /// </summary>
+    bool ClickMain()
+    {
+        if (FocusManager?.GetFocusedElement() is Visual f && Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(f).OfType<Border>().FirstOrDefault(x => x.Classes.Contains("card")) is { } card && KeyNav.MainButton(card) is { } own)
+            return ClickFirst((b, _) => b == own);
+        return ClickFirst((_, t) => t.StartsWith("Xác nhận")) || ClickFirst((b, _) => KeyNav.InActionBar(b) && b.Classes.Contains("primary")) || ClickFirst((b, t) => b.Classes.Contains("primary") && !b.Classes.Contains("view-toggle") && !t.StartsWith("Xuất Excel"));
+    }
+
     /// <summary>Bấm nút đầu tiên của màn hình đang mở thỏa điều kiện (đang hiện, đang bật).</summary>
     bool ClickFirst(Func<Button, string, bool> pick)
     {
@@ -593,11 +611,36 @@ public sealed class MainWindow : Window
         // ưu tiên khung (card) đang nhập liệu – màn có nhiều khung thì bấm đúng nút của khung đó
         var card = FocusManager?.GetFocusedElement() is Visual f ? Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(f).OfType<Border>().FirstOrDefault(x => x.Classes.Contains("card")) : null;
         var b = (card is null ? null : Find(card)) ?? Find(root);
-        b?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        return b is not null;
+        if (b is null) return false;
+        // chốt ô đang gõ như khi rời ô (điền nhanh theo bộ, ô ngày, số theo chứng từ), đợi số vào bảng xong rồi mới bấm nút
+        if (FocusManager?.GetFocusedElement() is TextBox typing) typing.RaiseEvent(new RoutedEventArgs(LostFocusEvent));
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (b.IsEffectivelyVisible && b.IsEffectivelyEnabled && !IsLocked) b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }, Avalonia.Threading.DispatcherPriority.Background);
+        return true;
     }
 
     bool Found(bool ok) { if (!ok) Status("Màn hình này không có nút cho phím tắt vừa bấm (hoặc nút đang khóa).", "muted"); return true; }
+
+    /// <summary>Nút điền nhanh (Ctrl+D).</summary>
+    public static bool IsFill(string t) => t is "Điền tất cả phần còn lại" or "Điền đủ phần còn lại" or "Thực cấp = đề xuất";
+
+    /// <summary>Mở màn nhập liệu bằng phím: đứng sẵn ở ô nhập số đầu tiên.</summary>
+    bool Entry(string title)
+    {
+        if (ModalOpen) return true;
+        if (FindItem(title) is null) { Status($"Bản này không có màn {title}.", "muted"); return true; }
+        Go(title);
+        if (_content.Content is Screen s) KeyNav.FocusEntryLater(s);
+        return true;
+    }
+
+    bool FocusFilter()
+    {
+        if (_content.Content is not Visual v) return false;
+        var box = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(v).OfType<TextBox>()
+            .FirstOrDefault(t => t.IsEffectivelyVisible && t.IsEffectivelyEnabled && t.Watermark is { } m && (m.StartsWith("Lọc") || m.StartsWith("Tìm")));
+        if (box is null) return false;
+        KeyNav.Focus(box); return true;
+    }
 
     /// <summary>Xử lý phím tắt; true = đã xử lý.</summary>
     public bool Shortcut(Key key, KeyModifiers mods)
@@ -610,7 +653,14 @@ public sealed class MainWindow : Window
             case Key.F5 when _content.Content is Screen s: s.Reload(); Status("Đã tải lại màn hình.", "muted"); return true;
             case Key.L when ctrl: Lock(); return true;
             case Key.S when ctrl: return Found(ClickFirst((b, t) => t.StartsWith("Lưu") && !b.Classes.Contains("no-shortcut")) || ClickFirst((_, t) => t.StartsWith("Lưu")));
-            case Key.Enter when ctrl: return Found(ClickFirst((_, t) => t.StartsWith("Xác nhận")) || ClickFirst((b, _) => b.Classes.Contains("primary")));
+            case Key.Enter when ctrl: return Found(ClickMain());
+            case Key.D when ctrl: return Found(ClickFirst((_, t) => IsFill(t)));
+            case Key.F when ctrl: return Found(FocusFilter());
+            case Key.F3: return Entry("Phiếu nhập");
+            case Key.F6: return Entry("Cấp phát cho tổ");
+            case Key.F7: return Entry("Nhập thành phẩm");
+            case Key.F8: return Entry("Đóng thùng / kiện");
+            case Key.F9: return Entry("Xuất thành phẩm");
             case Key.P when ctrl: return Found(ClickFirst((_, t) => t.StartsWith("In ")));
             case Key.E when ctrl: return Found(ClickFirst((_, t) => t.StartsWith("Xuất Excel")));
         }

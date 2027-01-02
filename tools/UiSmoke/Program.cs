@@ -71,6 +71,125 @@ IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescend
 void PickRadio(string text) { var rb = All<RadioButton>().First(r => (r.Content as string) == text); rb.IsChecked = true; Pump(); }
 void Click(string text, int nth = 0) { var b = All<Button>().Where(b => (b.Content as string) == text).ElementAtOrDefault(nth) ?? throw new Exception("Không thấy nút: " + text); b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump(); }
 
+// ---- Bàn phím (mục 85) và BOM mới cho đơn đang mở (mục 84): bấm PHÍM THẬT qua cửa sổ, không gọi thẳng hàm ----
+void Press(Avalonia.Input.Key k, Avalonia.Input.RawInputModifiers m = Avalonia.Input.RawInputModifiers.None, Window? on = null)
+{
+    var t = on ?? w; t.KeyPress(k, m, Avalonia.Input.PhysicalKey.None, null); Pump(); if (t.IsVisible) t.KeyRelease(k, m, Avalonia.Input.PhysicalKey.None, null); Pump();
+}
+void Keys(string s) { foreach (var ch in s) { w.KeyTextInput(ch.ToString()); Pump(); } }
+Control? Foc() => w.FocusManager?.GetFocusedElement() as Control;
+void KeyboardAndBom(string shotDir)
+{
+    const Avalonia.Input.RawInputModifiers Ctrl = Avalonia.Input.RawInputModifiers.Control;
+    var K = Avalonia.Input.Key.Enter;
+    Expect(KeyNav.Match(new[] { "VAI_DO – Vải đỏ", "CHI – Chỉ đen", "VAI_DEN – Vải đen" }, "den") == 1 && KeyNav.Match(new[] { "VAI_DO – Vải đỏ", "VAI_DEN – Vải đen" }, "vai_de") == 1
+        && KeyNav.Match(new[] { "A" }, "zz") == -1, "phím: tìm trong ô chọn không cần dấu, khớp đầu dòng rồi đầu từ");
+
+    // ----- Phiếu nhập: F3 → gõ số, Enter xuống dòng, không tự lưu -----
+    Go("Việc cần làm"); var docs0 = x.Q.Docs("IN").Count;
+    Press(Avalonia.Input.Key.F3);
+    var qtys = All<TextBox>().Where(t => t.Classes.Contains("rc-qty")).ToList();
+    Expect(w.CurrentScreen is QuanLyNPL.App.Screens.ReceiptScreen && qtys.Count >= 3 && Foc() == qtys[0], "phím: F3 mở Phiếu nhập, đứng ở ô thực nhận đầu tiên");
+    Keys("12"); Press(K);
+    Expect(qtys[0].Text == "12" && Foc() == qtys[1] && x.Q.Docs("IN").Count == docs0, "phím: gõ 12, Enter → xuống ô dòng kế, KHÔNG lưu phiếu");
+    TextBox DocOf(TextBox q) => All<TextBox>().First(t => t.Classes.Contains("rc-docqty") && (string?)t.Tag == (string?)q.Tag);
+    Expect(DocOf(qtys[0]).Text == "12" && !All<TextBox>().Any(t => t.Classes.Contains("rc-note") && t.IsEffectivelyVisible), "phiếu nhập: gõ từng chữ số 1, 2 ở Thực nhận → Theo chứng từ cũng là 12, không báo lệch giả (trước đây dừng ở 1)");
+    Keys("7"); Press(Avalonia.Input.Key.Down); Expect(Foc() == qtys[2], "phím: mũi tên xuống → dòng dưới, cùng cột");
+    Press(Avalonia.Input.Key.Up); Expect(Foc() == qtys[1] && qtys[1].Text == "7", "phím: mũi tên lên → dòng trên");
+    Keys("8"); Expect(qtys[1].Text == "8", "phím: vào ô đã có số là bôi đen – gõ số mới thay số cũ");
+    Press(Avalonia.Input.Key.Left); Expect(qtys[1].CaretIndex == 0 && Foc() == qtys[1], "phím: mũi tên trái giữa chữ số chỉ dời con trỏ trong ô");
+    Press(Avalonia.Input.Key.Left); Expect(Foc() is TextBox dq0 && dq0.Classes.Contains("rc-docqty") && (string?)dq0.Tag == (string?)qtys[1].Tag, "phím: ở mép ô, mũi tên trái → ô Theo chứng từ cùng dòng");
+    qtys[^1].Focus(); Pump(); Press(K);
+    Expect(Foc() is Button { Content: "Xác nhận nhập" } && x.Q.Docs("IN").Count == docs0, "phím: Enter ở ô cuối → đứng ở nút Xác nhận nhập, chưa thực hiện");
+    Shot(w, shotDir + "_phim_phieu_nhap");
+    var no0 = All<TextBox>().First(t => t.Text?.StartsWith("NK") == true); no0.Focus(); Pump(); Press(K);
+    Expect(x.Q.Docs("IN").Count == docs0 && Foc() != no0, "phím: Enter ở ô Số phiếu → ô kế tiếp, không lưu phiếu (trước đây bấm luôn nút Xác nhận nhập)");
+    qtys[0].Focus(); Pump(); Press(Avalonia.Input.Key.S, Ctrl);
+    var made = x.Q.Docs("IN").FirstOrDefault(d => d.Status == "DRAFT" && x.Q.DocLines(d.Id).Count == 2);
+    Expect(x.Q.Docs("IN").Count == docs0 + 1 && made is not null, "phím: Ctrl+S lưu nháp phiếu nhập 2 dòng");
+    Expect(made is not null && x.Q.DocLines(made.Id).All(l => l.DocQty is null || l.DocQty == l.Qty), "phiếu nhập: lưu xong số theo chứng từ = thực nhận ở mọi dòng");
+    Expect(Foc() is TextBox ft && ft.Classes.Contains("rc-qty") && ft.Text == "12", "phím: lưu xong màn vẽ lại, con trỏ vẫn ở đúng ô đang làm");
+    Press(Avalonia.Input.Key.Enter, Ctrl);
+    Expect(made is not null && x.Q.Docs("IN").First(d => d.Id == made.Id).Status == "CONFIRMED", "phím: Ctrl+Enter xác nhận nhập");
+
+    // ----- Gõ để tìm trong ô chọn: chưa Enter thì chưa đổi -----
+    var prod = x.Q.Products().First(p => p.Code == "MH-2204"); var sz = x.Q.ProductSizes(prod.Id);
+    var oid = x.Orders.CreateOrder(prod.Id, "DH-PHIM", DateTime.Today, new[] { new OrderLine(sz[0], 20), new OrderLine(sz[1], 30) });
+    Go("Cấp phát cho tổ");
+    var cbO = All<ComboBox>().First(c => c.Items.Count > 1 && c.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("DH-0412")));
+    Pick(cbO, "DH-0412"); cbO = All<ComboBox>().First(c => c.SelectedItem?.ToString()?.StartsWith("DH-0412") == true);
+    var target = cbO.Items.Cast<object>().Select(o => o.ToString()!).First(s => !s.StartsWith("DH-0412")); var code = target.Split(' ')[0];
+    cbO.Focus(); Pump(); Keys(code.ToLowerInvariant());
+    Expect(cbO.IsDropDownOpen && cbO.SelectedItem?.ToString()?.StartsWith("DH-0412") == true, "phím: gõ chữ ở ô đơn hàng → mở danh sách, chưa đổi đơn");
+    Press(K);
+    Expect(All<ComboBox>().Any(c => c.SelectedItem?.ToString() == target), $"phím: Enter chọn đúng đơn vừa gõ ({code})");
+    Expect(Foc() is ComboBox { SelectedItem: { } si } && si.ToString() == target, "phím: chọn đơn xong màn vẽ lại, con trỏ vẫn ở ô đơn hàng");
+
+    // ----- Cấp phát: lưới chủng loại × size, điền nhanh, lập nháp → đứng ở thực cấp -----
+    w.Open("Cấp phát cho tổ", new QuanLyNPL.App.Screens.IssueScreen(oid)); Pump();
+    var cells = All<TextBox>().Where(t => t.Classes.Contains("cell-input")).ToList();
+    Expect(cells.Count >= 4, "phím: lưới cấp phát có ô nhập");
+    cells[0].Focus(); Pump(); cells[0].SelectAll(); Press(Avalonia.Input.Key.Right); Expect(Foc() == cells[1], "phím: mũi tên phải → size kế tiếp");
+    Press(K); Expect(Foc() == cells[2], "phím: Enter ở size cuối → chủng loại dưới");
+    Press(Avalonia.Input.Key.Up); Expect(Foc() == cells[0], "phím: mũi tên lên trong lưới size");
+    var qs = All<TextBox>().First(t => t.Classes.Contains("quick-sets")); qs.Focus(); Pump(); Keys("12");
+    Press(K); Expect(cells[0].Text == "12" && Foc() is TextBox q2 && q2.Classes.Contains("quick-sets"), "phím: Điền nhanh theo bộ gõ 12, Enter → mọi chủng loại 12, sang size kế tiếp");
+    cells[^1].Focus(); Pump(); Press(K);
+    Expect(Foc() is Button { Content: "Lập phiếu nháp" }, "phím: Enter ở ô cuối của lưới → nút Lập phiếu nháp (bỏ qua ô điền nhanh)");
+    qs = All<TextBox>().First(t => t.Classes.Contains("quick-sets")); qs.Focus(); Pump(); Keys("15"); Press(K, Ctrl);   // Ctrl+Enter ngay khi đang gõ dở: số vừa gõ phải vào phiếu
+    var dq0id = x.Q.Docs("OUT", oid).FirstOrDefault(d => d.Status == "DRAFT")?.Id ?? 0;
+    Expect(dq0id > 0 && Convert.ToDecimal(Db.Scalar(x.C, "SELECT MIN(qty) FROM issue_qty WHERE doc_id=$d AND size_code=$s", null, ("$d", dq0id), ("$s", sz[0]))) == 15, "phím: Ctrl+Enter khi đang gõ dở ô điền nhanh → phiếu có đúng số vừa gõ");
+    Shot(w, shotDir + "_phim_lap_nhap");
+    Expect(Foc() is TextBox fa && fa.Classes.Contains("issue-actual"), "phím: lập phiếu nháp xong → đứng sẵn ở ô thực cấp đầu tiên");
+    Press(Avalonia.Input.Key.D, Ctrl);
+    Expect(All<TextBox>().Where(t => t.Classes.Contains("issue-actual")).All(t => !string.IsNullOrEmpty(t.Text)), "phím: Ctrl+D điền thực cấp = đề xuất");
+    Expect(All<TextBlock>().Any(t => t.Classes.Contains("key-hint") && t.Text!.Contains("Ctrl+Enter Xác nhận xuất")), "phím: thanh nút có dòng nhắc phím tắt");
+    Press(Avalonia.Input.Key.S, Ctrl);   // lưu thực cấp để phần BOM dưới kiểm "giữ thực cấp đã nhập"
+
+    // ----- Sửa BOM: hỏi áp dụng; từ chối thì báo trên màn của đơn; bấm áp dụng thì phiếu nháp tính lại -----
+    var did = x.Q.Docs("OUT", oid).First(d => d.Status == "DRAFT").Id; var old = x.Q.DocLines(did).ToDictionary(l => l.Material);
+    Expect(x.BomApply.Outdated(orderId: oid).Count == 0, "BOM: đơn mới lập dùng BOM mới nhất");
+    Go("BOM & định mức"); Pick(All<ComboBox>().First(c => c.Items.Cast<object>().Any(o => o.ToString()!.StartsWith("MH-2204"))), "MH-2204");
+    foreach (var t in All<TextBox>().Where(t => t.Classes.Contains("bom-qty")).ToList()) if (Num2(t.Text) is decimal q0) t.Text = Ui.N(q0 * 2);
+    Pump(); Dialog.AutoAnswer = false; Click("Lưu phiên bản mới");
+    Expect((Dialog.LastMessage ?? "").Contains("DH-PHIM") && x.BomApply.Outdated(orderId: oid).Count == 1 && w.StatusText.Contains("vẫn tính theo BOM cũ"), "BOM: lưu bản mới → hỏi áp dụng cho đơn đang mở; từ chối thì nói rõ đơn vẫn theo BOM cũ");
+    Dialog.AutoAnswer = true;
+    w.Open("Cấp phát cho tổ", new QuanLyNPL.App.Screens.IssueScreen(oid)); Pump();
+    Expect(w.GetVisualDescendantsTexts().Any(t => t.StartsWith("ĐƠN ĐANG TÍNH THEO BOM CŨ")), "BOM: màn Cấp phát báo đơn đang tính theo BOM cũ");
+    Shot(w, shotDir + "_bom_cu_canh_bao");
+    w.Open("Kiểm tra đáp ứng", new QuanLyNPL.App.Screens.CheckScreen(oid)); Pump(); Expect(All<Button>().Any(b => b.Classes.Contains("bom-apply")), "BOM: màn Kiểm tra đáp ứng cũng báo");
+    QuanLyNPL.App.Screens.OrderScreen.OpenDetail(oid); Pump(); Expect(All<Button>().Any(b => b.Classes.Contains("bom-apply")), "BOM: màn Chi tiết đơn cũng báo");
+    Click("Áp dụng BOM mới cho đơn");
+    var now = x.Q.DocLines(did).ToDictionary(l => l.Material);
+    Expect(x.BomApply.Outdated(orderId: oid).Count == 0 && !All<Button>().Any(b => b.Classes.Contains("bom-apply")) && now.Any(kv => old.TryGetValue(kv.Key, out var ol) && kv.Value.Suggested > ol.Suggested),
+        "BOM: bấm áp dụng → hết cảnh báo, phiếu nháp có đề xuất theo BOM mới");
+    Expect(now.All(kv => !old.ContainsKey(kv.Key) || kv.Value.Qty == old[kv.Key].Qty && kv.Value.Entered), "BOM: thực cấp đã nhập trên phiếu nháp giữ nguyên");
+
+    // ----- Hộp thoại: Esc bỏ; Enter đồng ý; Enter còn giữ tay không tính; nút nguy hiểm không nhận Enter -----
+    Dialog.AutoAnswer = null;
+    Window Dlg() => w.OwnedWindows.Single();
+    var d1 = Dialog.Confirm("Thử", "Đồng ý?"); Pump(); Press(K, on: Dlg()); Expect(!d1.IsCompleted, "phím: Enter trong 0,4 giây đầu (còn giữ từ lần trước) không tính là đồng ý");
+    Thread.Sleep(450); Press(K, Ctrl, Dlg()); Expect(!d1.IsCompleted, "phím: Ctrl+Enter còn giữ không tính là đồng ý");
+    Press(K, on: Dlg()); Expect(d1.IsCompleted && d1.Result, "phím: Enter = đồng ý");
+    var d2 = Dialog.Confirm("Thử", "Đồng ý?"); Pump(); Press(Avalonia.Input.Key.Escape, on: Dlg()); Expect(d2.IsCompleted && !d2.Result, "phím: Esc = bỏ");
+    var d3 = Dialog.Confirm("Xóa", "Xóa?", "Xóa", danger: true); Pump(); Thread.Sleep(450); Press(K, on: Dlg()); Expect(!d3.IsCompleted, "phím: hộp thoại xóa không nhận Enter");
+    Press(Avalonia.Input.Key.Escape, on: Dlg()); Dialog.AutoAnswer = true;
+    Expect(w.OwnedWindows.Count == 0, "phím: hộp thoại đóng hết");
+
+    // ----- Các phím mở màn -----
+    foreach (var (k, t) in new[] { (Avalonia.Input.Key.F6, "Cấp phát cho tổ"), (Avalonia.Input.Key.F7, "Nhập thành phẩm"), (Avalonia.Input.Key.F8, "Đóng thùng / kiện"), (Avalonia.Input.Key.F9, "Xuất thành phẩm") })
+    { Press(k); Expect(w.CurrentScreen?.NavTitle == t, $"phím: {k} mở {t} ({w.CurrentScreen?.NavTitle})"); }
+    Go("Tồn hiện tại"); Press(Avalonia.Input.Key.F, Ctrl); Expect(Foc() is TextBox ff && ff.Watermark?.StartsWith("Tìm") == true, "phím: Ctrl+F đến ô tìm của màn");
+    x.Stock.DeleteDraft(did, "kiểm thử"); x.Delete.DeleteOrder(oid);
+}
+decimal? Num2(string? t) { try { return string.IsNullOrWhiteSpace(t) ? null : Ui.Dec(t, "số"); } catch (BusinessException) { return null; } }
+if (Environment.GetEnvironmentVariable("QLNPL_SMOKE_KEYS_ONLY") == "1")
+{   // chạy nhanh khi sửa phím tắt (cổng phát hành chạy cùng khối này trong lượt đầy đủ)
+    KeyboardAndBom("k"); errors.AddRange(logErrors);
+    Console.WriteLine(errors.Count == 0 ? "KHÔNG CÓ LỖI (chỉ phần bàn phím)" : "LỖI:\n" + string.Join("\n", errors));
+    return errors.Count == 0 ? 0 : 1;
+}
+
 // ---- Chế độ KIỂM TRA NÂNG CẤP: mở dữ liệu do các bản đã phát hành tạo ra (tests/fixtures/nang_cap) bằng bản mới ----
 if (Environment.GetEnvironmentVariable("QLNPL_UPGRADE_DIR") is { Length: > 0 } upDir)
 {
@@ -1370,6 +1489,7 @@ Expect(!w.GetVisualDescendantsTexts().Any(t => t.Contains(dataDir) || t.Contains
 Crawl("Quản trị");
 ClickCrawl("Quản trị");
 
+KeyboardAndBom("990");
 // ---- Lưới an toàn: lỗi bất ngờ không làm tắt phần mềm, màn lỗi tự phục hồi được ----
 {
     var before = logErrors.Count;

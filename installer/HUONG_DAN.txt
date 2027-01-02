@@ -495,9 +495,7 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
      * Đang dở dang: phiếu nháp chưa xác nhận, thùng đã khai báo chưa đóng, thùng đã đóng chờ xuất.
      * Cần lưu ý: nơi nhận dư, đơn thiếu NPL, đơn sẵn sàng đóng, sao lưu, gói tính năng...
      Bấm nút bên phải mỗi việc để mở đúng phiếu / màn hình.
-   - Phím tắt (bấm F1 hoặc nút "Phím tắt (F1)" để xem bảng): F2 Việc cần làm · Ctrl+K tra cứu · Alt+1..9 mở phân hệ ·
-     Ctrl+S lưu · Ctrl+Enter xác nhận · Enter (trong ô nhập) bấm nút chính · Ctrl+P in · Ctrl+E xuất Excel ·
-     F5 tải lại · Ctrl+L khóa ngay · Esc đóng cửa sổ nổi.
+   - Phím tắt: bấm F1 hoặc nút "Phím tắt" góc trên để xem bảng. Cách dùng: mục 54.
    - Lần đầu mở: chọn "Thư mục lưu tài liệu". Mọi phiếu / báo cáo xuất ra tự lưu vào thư mục này, chia theo
      Khách hàng > Mã hàng > Đơn hàng > loại tài liệu (Phiếu nhập NPL, Phiếu xuất NPL, Phiếu nhập / xuất thành phẩm,
      Packing list, Checklist đóng gói, Kiểm kê, Báo cáo, Mẫu Excel). Không hỏi nơi lưu; thanh dưới cùng có nút
@@ -654,3 +652,17 @@ Mỗi ngày: mở Tổng quan > Việc cần làm – việc gấp, việc dở 
    - Mất điện thoại: bấm Ngắt ở Phiếu từ điện thoại, máy đó không gửi và không lấy số liệu được nữa.
    - Không thấy máy tính: kiểm tra cùng mạng Wi-Fi (không dùng mạng "khách"), phần mềm trên máy tính đang mở, Windows đã cho phép dùng mạng.
      Đã lỡ bấm từ chối: Windows Security > Firewall & network protection > Allow an app through firewall > tích GarmentStock ở cột Private.
+
+54. Nhập liệu bằng bàn phím và sửa BOM:
+   Nhập liệu:
+   - F3 Phiếu nhập · F6 Cấp phát · F7 Nhập thành phẩm · F8 Đóng thùng · F9 Xuất thành phẩm · F2 Việc cần làm.
+   - Gõ số rồi bấm Enter để sang ô kế tiếp. Shift+Enter về ô trước. Mũi tên đi trong bảng số như Excel.
+   - Hết ô cuối, con trỏ đứng ở nút chính. Bấm Enter lần nữa mới lưu / xác nhận.
+   - Ô chọn khách hàng, đơn, NPL: gõ vài chữ (không cần dấu) để tìm, Enter để chọn, Esc để bỏ.
+   - Ctrl+D điền nhanh (phần còn lại, hoặc thực cấp = đề xuất) · Ctrl+S lưu · Ctrl+Enter xác nhận · Ctrl+F đến ô tìm.
+   - Ctrl+K tra cứu · Alt+1..9 mở phân hệ · Ctrl+P in · Ctrl+E xuất Excel · F5 tải lại · Ctrl+L khóa · Esc đóng cửa sổ.
+   - Hộp thoại: Enter đồng ý, Esc bỏ. Hộp thoại xóa phải bấm đúng nút, không nhận Enter.
+   Sửa BOM:
+   - Lưu BOM mới thì phần mềm liệt kê các đơn đang mở còn dùng BOM cũ và hỏi có áp dụng không.
+   - Áp dụng: phần chưa cấp và phiếu nháp tính theo BOM mới; thực cấp đã nhập và phiếu đã xác nhận giữ nguyên.
+   - Không áp dụng: màn của đơn hiện "ĐƠN ĐANG TÍNH THEO BOM CŨ". Khi cần thì bấm "Áp dụng BOM mới cho đơn".

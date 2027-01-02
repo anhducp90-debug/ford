@@ -114,11 +114,17 @@ public sealed class LinesEditor
                 App.Main?.Status($"Đã dán {n} dòng từ Excel." + (unknown.Count > 0 ? $" Không thấy NPL: {string.Join(", ", unknown.Take(8))}" : ""), unknown.Count > 0 ? "warn" : "ok");
                 return true;
             });
-            q.KeyDown += (_, e) =>
-            {   // Enter ở dòng cuối: thêm dòng mới
-                if (e.Key != Avalonia.Input.Key.Enter || _lines.LastOrDefault() != l) return;
-                e.Handled = true; _lines.Add(new LineState { Size = _sizes is null ? null : "*" }); Render();
-            };
+            q.SetValue(KeyNav.OnEnterProperty, () =>
+            {   // Enter ở dòng cuối: thêm dòng mới, đứng sẵn ở ô chọn NPL của dòng đó (dòng cuối còn trống thì thôi – sang nút chính)
+                if (_lines.LastOrDefault() != l || string.IsNullOrWhiteSpace(q.Text)) return false;
+                l.Qty = q.Text ?? "";
+                _lines.Add(new LineState { Size = _sizes is null ? null : "*" }); Render();
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(_rows).OfType<ComboBox>().LastOrDefault(c => c.Classes.Contains("line-mat")) is { } c) KeyNav.Focus(c);
+                }, Avalonia.Threading.DispatcherPriority.Background);
+                return true;
+            });
             if (_waste) { var w = Ui.Input(100, "0", l.Waste); w.TextChanged += (_, _) => l.Waste = w.Text ?? ""; w.HorizontalContentAlignment = HorizontalAlignment.Right; Add(w); }
             TextBlock? conv = null;
             void Conv()

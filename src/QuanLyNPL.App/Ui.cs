@@ -190,21 +190,12 @@ public static class Ui
         if (title is not null) { var h = H3(title); h.Classes.Add("card-title"); s.Children.Insert(0, h); }
         var card = new Border { Classes = { "card" }, Child = s, Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(22, 18), Margin = new Thickness(0, 0, 0, 16),
             BoxShadow = CardShadow };
-        // Enter trong ô nhập = bấm nút chính của khung (Lưu / Tạo phiếu…)
-        card.AddHandler(Avalonia.Input.InputElement.KeyDownEvent, (_, e) =>
-        {
-            if (e.Key != Avalonia.Input.Key.Enter || e.Handled || e.Source is not TextBox { AcceptsReturn: false }) return;
-            var primary = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(card).OfType<Button>().FirstOrDefault(b => b.Classes.Contains("primary") && b.IsEffectivelyEnabled);
-            if (primary is null) return;
-            e.Handled = true;
-            primary.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        }, Avalonia.Interactivity.RoutingStrategies.Bubble);
         return card;
     }
 
     /// <summary>
     /// Khung phiếu nghiệp vụ: đầu khung (tên phiếu + nhãn trạng thái), các khu nội dung, thanh thao tác ở đáy khung
-    /// (tóm tắt bên trái – nút bên phải, nút chính ngoài cùng bên phải). Vẫn là một "card" (Enter = nút chính, phím tắt theo khung).
+    /// (tóm tắt bên trái – nút bên phải, nút chính ngoài cùng bên phải). Vẫn là một "card" (phím tắt theo khung).
     /// </summary>
     public static Border Form(string title, string? chip, string chipKind, Control? actions, params Control?[] sections)
     {
@@ -267,6 +258,7 @@ public static class Ui
         foreach (var c in ordered) { c.Margin = new Thickness(8, 3, 0, 3); right.Children.Add(c); }
         var dock = new DockPanel();
         DockPanel.SetDock(right, Dock.Right); dock.Children.Add(right);
+        if (KeyHint(ordered) is { } keys) summary = summary is null ? keys : new StackPanel { Spacing = 3, Children = { summary, keys } };
         if (summary is not null) { summary.VerticalAlignment = VerticalAlignment.Center; summary.HorizontalAlignment = HorizontalAlignment.Left; summary.Margin = new Thickness(0, 0, 16, 0); dock.Children.Add(summary); }
         var bar = new Border
         {
@@ -275,6 +267,22 @@ public static class Ui
         };
         bar.Classes.Add("action-bar");
         return bar;
+    }
+
+    /// <summary>Dòng nhắc phím tắt của thanh thao tác, lấy từ chính các nút trên thanh (nút nào phím nào bấm đúng nút đó).</summary>
+    static TextBlock? KeyHint(List<Control> bar)
+    {
+        var bs = bar.OfType<Button>().Where(b => b.Content is string).Select(b => (b, t: (string)b.Content!)).ToList();
+        var parts = new List<string>();
+        void Add(string key, string? t) { if (t is not null) parts.Add($"{key} {t.TrimEnd('…')}"); }
+        Add("Ctrl+D", bs.FirstOrDefault(x => MainWindow.IsFill(x.t)).t);
+        Add("Ctrl+S", bs.FirstOrDefault(x => x.t.StartsWith("Lưu") && !x.b.Classes.Contains("no-shortcut")).t);
+        var main = bs.FirstOrDefault(x => x.t.StartsWith("Xác nhận")).t ?? bs.FirstOrDefault(x => x.b.Classes.Contains("primary")).t;
+        if (main is not null && !main.StartsWith("Lưu")) Add("Ctrl+Enter", main);
+        if (parts.Count == 0) return null;
+        var h = new TextBlock { Text = "Phím tắt:  Enter ô kế tiếp  ·  " + string.Join("  ·  ", parts), FontSize = 11.5, Foreground = Muted, TextWrapping = TextWrapping.Wrap };
+        h.Classes.Add("key-hint");
+        return h;
     }
 
     public static readonly BoxShadows CardShadow = BoxShadows.Parse("0 1 2 0 #0A14213D, 0 4 14 0 #0614213D");
@@ -340,6 +348,7 @@ public static class Ui
         {
             if (cb.SelectedItem is Opt<T> o && !EqualityComparer<T>.Default.Equals(o.Value, last!)) { last = o.Value; onChange(o.Value); }
         };
+        KeyNav.TypeToFind(cb);
         return cb;
     }
 

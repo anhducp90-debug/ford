@@ -70,6 +70,13 @@ public abstract class Screen : UserControl
 
     public void Reload()
     {
+        // vẽ lại màn: con trỏ trở về đúng ô đang làm, giữ vị trí cuộn (mục 85)
+        var mark = KeyNav.Remember(this);
+        if (mark is not null)
+        {
+            var at = (Content as ScrollViewer)?.Offset;
+            KeyNav.RestoreLater(this, mark, () => { if (at is { } o && Content is ScrollViewer sv) sv.Offset = o; });
+        }
         Control body;
         try { body = Build(); }
         catch (Exception ex)

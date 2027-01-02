@@ -5,7 +5,7 @@
 | # | Vấn đề | Quyết định |
 |---|--------|-----------|
 | 1 | Quy đổi size | **Không quy đổi size trong hệ thống.** Mỗi mã hàng có một lưới size; mọi chủng loại và BOM dùng lưới đó. Định mức theo quy ước size khác (ví dụ áo S M L) phải được người dùng quy đổi sang size của mã hàng ngoài hệ thống trước khi khai báo BOM. |
-| 2 | Phiên bản BOM | Mỗi lần sửa BOM tạo phiên bản mới với `created_at`. Khi lập đơn, chọn phiên bản có `created_at` lớn nhất mà <= ngày lập đơn, ghi cố định vào snapshot của đơn. |
+| 2 | Phiên bản BOM | Mỗi lần sửa BOM tạo phiên bản mới với `created_at`. Khi lập đơn, lấy phiên bản **mới nhất** (không theo ngày đặt – sửa 01/2027, mục 84), ghi vào snapshot của đơn. Sửa BOM sau đó thì hỏi áp dụng cho đơn đang mở. |
 | 3 | Làm tròn | Tính bằng `decimal` đủ độ chính xác, làm tròn half-up 2 chữ số thập phân ở **tổng nhu cầu mỗi mã NPL** (không làm tròn từng dòng trung gian). Các dòng chi tiết hiển thị 2 số lẻ, có ghi chú "tổng có thể lệch do làm tròn hiển thị". |
 | 4 | Bảo mật | Không đăng nhập. Khóa PIN (lưu hash PBKDF2 + salt), tự khóa sau N phút không thao tác (mặc định 5, cấu hình được). Thao tác nhạy cảm (xác nhận xuất, phục hồi DB) không đòi PIN lại, trừ khi ứng dụng đang khóa. |
 
@@ -1124,3 +1124,25 @@ Chủ dự án: "Thủ kho dùng điện thoại hoặc ipad nhập số liệu.
 - **An toàn**: ghép bằng mã QR dùng một lần, hết hạn 10 phút; mỗi điện thoại một khóa riêng, gói tin mã hóa AES-256-GCM; chỉ nhận trong mạng nội bộ; không gửi số tồn kho xuống điện thoại; ngắt máy nào thì máy đó bị từ chối. Không qua Internet. Chưa ghép điện thoại thì phần mềm không mở cổng mạng.
 - **Giới hạn**: phần mềm trên máy tính phải đang mở; phiếu chưa gửi chỉ có trên điện thoại (gỡ app hoặc mất máy là mất phiếu chưa gửi).
 - Giao diện viết một lần (`mobile/www`), vỏ Android ở `mobile/android`. iPhone / iPad: cần tài khoản Apple Developer và máy Mac, chưa làm.
+
+## 84. Sửa BOM phải có tác dụng (02/01/2027)
+
+Chủ dự án: "khi điều chỉnh BOM thì hệ thống ko áp dụng số liệu của BOM mới mà vẫn sử dụng BOM phiên bản cũ." Kiểm tra: `BomApplyTests`, UiSmoke (`KeyboardAndBom`).
+
+- Nguyên nhân 1 (lỗi): đơn ghi lùi ngày đặt lấy phiên bản BOM có trước ngày đó. Nay đơn mới luôn lấy phiên bản mới nhất. Thay quy tắc ở dòng 2 bảng đầu tài liệu.
+- Nguyên nhân 2 (quy tắc cũ, không ai báo): đơn đang mở giữ BOM đã chụp, chỉ đổi được bằng một ô tích trong Điều chỉnh đơn. Nay lưu BOM, nhập BOM từ Excel, sao chép BOM, cài gói cấu hình đều **hỏi áp dụng cho các đơn đang mở**. Không áp dụng thì Chi tiết đơn, Kiểm tra đáp ứng, Cấp phát báo "ĐƠN ĐANG TÍNH THEO BOM CŨ" kèm nút áp dụng.
+- Áp dụng (`BomApplyService.Apply`): giữ chủng loại, SL/bộ của đơn; nhu cầu và phiếu cấp nháp tính lại, **thực cấp đã nhập giữ nguyên**; ghi nhật ký Điều chỉnh. BOM mới thiếu dữ liệu hơn thì từ chối.
+- Phiếu đã xác nhận và sổ dư / thiếu **không tính lại**.
+
+## 85. Nhập liệu bằng bàn phím (02/01/2027)
+
+Chủ dự án: "tối ưu hoá thao tác nhập liệu cho user bằng cách sử dụng phím tắt thay vì phải liên tục dùng chuột." Mã: `KeyNav.cs`. Kiểm tra: UiSmoke `KeyboardAndBom` bấm phím thật (chạy riêng: `QLNPL_SMOKE_KEYS_ONLY=1`).
+
+- **Enter không còn bấm nút chính.** Enter = ô kế tiếp; ô cuối thì đứng ở nút chính, Enter lần nữa mới thực hiện. Riêng khung chỉ có một ô thì Enter làm luôn. Shift+Enter = ô trước.
+- Mũi tên đi trong bảng số như Excel; trái / phải chỉ sang ô khi con trỏ ở mép chữ.
+- Ô chọn: gõ để tìm, không cần dấu; Enter mới đổi lựa chọn.
+- Ctrl+Enter = nút chính của **đúng phiếu đang đứng**, không bao giờ là Xuất Excel hay phiếu nháp khác. Trước khi bấm, số đang gõ dở được chốt vào phiếu. Ctrl+D = điền nhanh. Ctrl+F = ô tìm. F3, F6, F7, F8, F9 mở thẳng màn nhập.
+- Màn vẽ lại thì con trỏ và vị trí cuộn trở về đúng ô đang làm.
+- Hộp thoại: Enter đồng ý, Esc bỏ. Hộp thoại xóa không nhận Enter; Enter trong 0,4 giây đầu không tính.
+- Thanh nút của phiếu ghi sẵn phím tắt, lấy từ chính các nút trên thanh.
+- Sửa kèm: Phiếu nhập gõ từng chữ số ở Thực nhận thì "Theo chứng từ" dừng ở chữ số đầu, sinh lệch giả trên phiếu (có từ 2.24.0; tồn kho không sai). Bài thử phải gõ **từng phím**, không gán cả số một lần.

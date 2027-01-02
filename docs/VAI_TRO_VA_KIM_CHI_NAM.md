@@ -44,7 +44,7 @@
 | Lưới size | Danh sách size (size chữ hoặc vóc/chiều cao) | Không quy đổi size trong hệ thống; đã dùng thì chỉ thêm size mới |
 | Mã hàng | Sản phẩm của khách, dùng một lưới size | Một mã hàng có nhiều chủng loại |
 | Chủng loại | Thành phần của một bộ (áo, quần…) với **SL / bộ** | |
-| BOM | Định mức NPL: loại **Tổ cắt / Sản xuất / Đóng gói**; khai **theo chủng loại** hoặc **theo bộ** | Mỗi lần sửa = phiên bản mới; đơn chụp phiên bản hiệu lực lúc lập (snapshot) |
+| BOM | Định mức NPL: loại **Tổ cắt / Sản xuất / Đóng gói**; khai **theo chủng loại** hoặc **theo bộ** | Mỗi lần sửa = phiên bản mới; đơn chụp phiên bản mới nhất lúc lập (snapshot); sửa BOM thì hỏi áp dụng cho đơn đang mở |
 | Đơn hàng | Số bộ theo size; có thể đặt **số chiếc riêng theo chủng loại** | Đơn = trần cấp phát và nhập thành phẩm |
 | Nơi nhận / nơi xuất | Kho, tổ cắt, chuyền may, tổ hoàn thiện, xưởng gia công | Sổ cân đối NPL tính riêng từng nơi nhận |
 
@@ -65,7 +65,7 @@ Mỗi bước ghi: **Ai làm · Người dùng nhập gì · Phần mềm tự l
 
 ### B1. Nhận đơn hàng
 - Người dùng: chọn mã hàng, số đơn, ngày đặt, hạn giao; gõ **số bộ theo size** (lưới ma trận); khi khách đặt lệch thì bật "số lượng khác nhau theo chủng loại" và gõ số chiếc riêng. Có thể nhập đơn hàng loạt từ Excel; chia **lịch giao theo đợt**.
-- Phần mềm: chụp BOM hiệu lực vào đơn; tính nhu cầu NPL; hiện **tổng sản phẩm theo size, theo chủng loại, cả đơn** và số bộ đồng bộ.
+- Phần mềm: chụp BOM mới nhất vào đơn; tính nhu cầu NPL; hiện **tổng sản phẩm theo size, theo chủng loại, cả đơn** và số bộ đồng bộ.
 - Chặn: thiếu BOM / thiếu định mức ở size của đơn → báo "CHƯA ĐỦ DỮ LIỆU" đúng NPL / size, hỏi lại khi lưu.
 - Sửa đơn: màn Điều chỉnh đơn, bắt buộc lý do, xem trước chênh lệch nhu cầu NPL; có lịch sử.
 
@@ -128,7 +128,7 @@ Mỗi bước ghi: **Ai làm · Người dùng nhập gì · Phần mềm tự l
 | R3 | Chứng từ đã xác nhận là khóa; sửa = hủy bằng phiếu đảo (lý do + PIN), có lịch sử. |
 | R4 | Sổ cân đối NPL tính theo **đơn × nơi nhận × mã NPL**; không bù chéo giữa nơi nhận. |
 | R5 | NPL của khách nào chỉ dùng cho đơn của khách đó; dùng chéo phải qua phiếu chuyển NPL giữa khách hàng. |
-| R6 | Đơn dùng phiên bản BOM đã chụp; đổi BOM chỉ ảnh hưởng phiếu cấp sau (điều chỉnh đơn mới áp dụng BOM mới). |
+| R6 | Đơn mới luôn dùng BOM mới nhất (kể cả khi ghi lùi ngày đặt). Sửa BOM thì phần mềm hỏi áp dụng cho các đơn đang mở; đơn chưa áp dụng phải có cảnh báo trên màn của đơn. Áp dụng: phần chưa cấp và phiếu nháp tính lại, phiếu đã xác nhận giữ nguyên (mục 84). |
 | R7 | Không quy đổi size trong hệ thống. |
 | R8 | Thiếu định mức không bao giờ âm thầm tính 0: báo "CHƯA ĐỦ DỮ LIỆU" đúng NPL / size; không lập phiếu cấp khi chưa biết nhu cầu. |
 | R9 | Làm tròn: tổng nhu cầu mỗi mã NPL 2 số lẻ; NPL đếm được đề xuất làm tròn lên, bỏ dư lẻ < 1 khi cân đối. |

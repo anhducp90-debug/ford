@@ -119,7 +119,29 @@ public static class Dialog
         return result;
     }
 
-    static Window Make(string title, string message) { var w = MakeWindow(title, message); MainWindow.TrackIdle(w); return w; }
+    static Window Make(string title, string message) { var w = MakeWindow(title, message); MainWindow.TrackIdle(w); Keys(w); return w; }
+
+    /// <summary>
+    /// Hộp thoại dùng bằng phím: Enter = ô kế tiếp còn trống rồi nút chính; Esc = bỏ. Nút nguy hiểm (xóa, hủy) không nhận Enter.
+    /// Enter còn giữ từ lần bấm trước (Ctrl+Enter, hoặc trong 0,4 giây đầu) không được tính là đồng ý.
+    /// </summary>
+    public static void Keys(Window w)
+    {
+        var opened = DateTime.MaxValue;
+        IEnumerable<T> All<T>() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(w).OfType<T>();
+        w.Opened += (_, _) => { opened = DateTime.Now; if (All<TextBox>().FirstOrDefault(t => t.IsEffectivelyVisible) is { } t) t.Focus(); };
+        w.AddHandler(Avalonia.Input.InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.Escape) { if (w.FocusManager?.GetFocusedElement() is ComboBoxItem) return; e.Handled = true; w.Close(); return; }
+            if (e.Key != Avalonia.Input.Key.Enter) return;
+            var f = w.FocusManager?.GetFocusedElement();
+            if (e.KeyModifiers != Avalonia.Input.KeyModifiers.None || DateTime.Now - opened < TimeSpan.FromMilliseconds(400)) { e.Handled = true; return; }
+            if (f is Button or ComboBox or ComboBoxItem) return;
+            e.Handled = true;
+            if (f is TextBox cur && All<TextBox>().SkipWhile(t => t != cur).Skip(1).FirstOrDefault(t => t.IsEffectivelyVisible && string.IsNullOrEmpty(t.Text)) is { } next) { next.Focus(); return; }
+            All<Button>().LastOrDefault(b => b.Classes.Contains("primary") && b.IsEffectivelyEnabled)?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
 
     static Window MakeWindow(string title, string message) => new()
     {

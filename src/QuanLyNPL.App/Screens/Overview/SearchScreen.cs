@@ -34,7 +34,7 @@ public sealed class SearchScreen : Screen
             }
         }
         box.TextChanged += (_, _) => { Text = box.Text ?? ""; Fill(); };
-        box.KeyDown += (_, e) => { if (e.Key == Key.Enter && hits.Count > 0) { e.Handled = true; Ui.Try(() => Go(hits[0])); } };
+        box.Classes.Add(KeyNav.OwnEnter); box.KeyDown += (_, e) => { if (e.Key == Key.Enter && hits.Count > 0) { e.Handled = true; Ui.Try(() => Go(hits[0])); } };
         Fill();
         Ui.FocusLater(box);
         return Ui.Col(box, results);

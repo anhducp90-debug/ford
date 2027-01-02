@@ -213,10 +213,9 @@ public sealed class ReceiptScreen : Screen
             var dq = Ui.Input(110, null, l.DocQty.Length > 0 ? l.DocQty : l.Qty); dq.HorizontalContentAlignment = HorizontalAlignment.Right; dq.Classes.Add("rc-docqty"); dq.Tag = l.Mat; dq.IsTabStop = false;
             ToolTip.SetTip(dq, "Số ghi trên chứng từ của khách. Tự bằng số thực nhận – chỉ sửa khi giao thiếu / thừa. Tồn kho chỉ tính theo thực nhận.");
             var note = Ui.Input(200, "Ghi chú phần lệch", l.Note); note.HorizontalAlignment = HorizontalAlignment.Left; note.Margin = default; note.Classes.Add("rc-note"); note.Tag = l.Mat; note.TextChanged += (_, _) => l.Note = note.Text ?? "";
-            var syncing = false;
             void Doc()
             {   // ô đang theo thực nhận thì cập nhật theo; lệch thì tô màu và mở ô ghi chú
-                if (l.DocQty.Length == 0 && dq.Text != l.Qty) { syncing = true; dq.Text = l.Qty; syncing = false; }
+                if (l.DocQty.Length == 0 && dq.Text != l.Qty) dq.Text = l.Qty;
                 note.IsVisible = DocDiffers(l); dq.Foreground = note.IsVisible ? Ui.Bad : Ui.Ink;
             }
             TextBlock? conv = null; TextBox? f = null;
@@ -256,7 +255,8 @@ public sealed class ReceiptScreen : Screen
             }
             Need(); Doc(); Put(g, new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { needTb, note } }, colNeed);
             q.TextChanged += (_, _) => { l.Qty = q.Text ?? ""; Doc(); Conv(); count(); Need(); };
-            dq.TextChanged += (_, _) => { if (syncing) return; l.DocQty = (dq.Text ?? "").Trim(); note.IsVisible = DocDiffers(l); dq.Foreground = note.IsVisible ? Ui.Bad : Ui.Ink; count(); };
+            // TextChanged đến TRỄ (sau khi hàm Doc đã xong): nhận biết "ô tự theo thực nhận" bằng giá trị, không bằng cờ – cờ làm số chứng từ dừng ở chữ số đầu khi gõ 12
+            dq.TextChanged += (_, _) => { if (l.DocQty.Length == 0 && (dq.Text ?? "") == l.Qty) return; l.DocQty = (dq.Text ?? "").Trim(); note.IsVisible = DocDiffers(l); dq.Foreground = note.IsVisible ? Ui.Bad : Ui.Ink; count(); };
             dq.LostFocus += (_, _) => Doc();   // xóa trống = lại theo số thực nhận
             Paste.Hook(q, text =>
             {   // dán cột số / bảng "mã | số" từ Excel

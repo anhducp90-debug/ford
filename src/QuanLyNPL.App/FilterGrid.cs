@@ -135,7 +135,7 @@ public sealed class FilterGrid
         _pager = Ui.Row(_pageSize, _prev, _pageText, _next);
         if (onSelect is not null) _dg.SelectionChanged += (_, _) => onSelect((_dg.SelectedItem as GridRow)?.Tag);
 
-        _search = Ui.Input(260, searchHint, _st.Search);
+        _search = Ui.Input(260, searchHint, _st.Search); _search.Classes.Add(KeyNav.Skip);
         _search.TextChanged += (_, _) => { _st.Search = _search.Text ?? ""; _st.Page = 0; Apply(); };
         _clear = Ui.Btn("Xóa mọi bộ lọc", () => { _st.Clear(); _search.Text = ""; Apply(); });
         // Một thanh công cụ duy nhất cho bảng: Tìm · số dòng · Xuất Excel · Xuất PDF (bảng báo cáo) · Cột – xuất đúng các dòng đang lọc

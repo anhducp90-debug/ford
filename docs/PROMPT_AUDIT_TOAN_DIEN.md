@@ -75,7 +75,7 @@ Kiểm tra bằng code, test và kịch bản tái hiện:
 2. **Nhu cầu và hao hụt:**
    - công thức `qty × usage × (1 + waste/100)`;
    - làm tròn half-up 2 số lẻ ở tổng mỗi mã NPL, không làm tròn từng dòng.
-3. **Phiên bản BOM:** đơn dùng phiên bản mới nhất có ngày ≤ ngày lập đơn; snapshot không đổi khi sửa BOM sau đó.
+3. **Phiên bản BOM:** đơn mới dùng phiên bản mới nhất; sửa BOM sau đó thì phải hỏi áp dụng cho đơn đang mở và cảnh báo đơn còn theo BOM cũ (mục 84).
 4. **Tồn kho:**
    - tồn = tổng giao dịch đã xác nhận;
    - phiếu nháp không đổi tồn;

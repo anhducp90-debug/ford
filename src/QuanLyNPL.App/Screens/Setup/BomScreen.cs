@@ -232,7 +232,7 @@ public sealed class BomScreen : Screen
         var pages = Math.Max(1, (shown.Count + PageSize - 1) / PageSize);
         _page = Math.Clamp(_page, 0, pages - 1);
         var box = Ui.Input(240, "Lọc: mã NPL, vị trí, size…", _flt);
-        box.KeyUp += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { _flt = box.Text ?? ""; _page = 0; Reload(); } };
+        box.Classes.Add(KeyNav.OwnEnter); box.KeyUp += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { _flt = box.Text ?? ""; _page = 0; Reload(); } };
         box.LostFocus += (_, _) => { if ((box.Text ?? "") != _flt) { _flt = box.Text ?? ""; _page = 0; Reload(); } };
         var bar = Ui.Row(box, Ui.Text($"{_lines.Count(l => !l.Empty)} dòng định mức" + (flt.Length > 0 ? $" · lọc còn {shown.Count}" : ""), Ui.Muted),
             pages <= 1 ? null : Ui.Btn("◀", () => { _page--; Reload(); }),

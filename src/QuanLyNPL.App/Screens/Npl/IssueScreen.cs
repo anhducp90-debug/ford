@@ -215,7 +215,7 @@ public sealed class IssueScreen : Screen
         byVariant.PlaceholderText = "Điền phần còn lại của chủng loại…";
         var bySize = Ui.Combo(sizes.Select(sz => new Opt<string>("Điền phần còn lại của size " + sz, sz)).ToList(), null, 260,
             v => { if (v is not null) FillRemaining(c => c.Size == v); });
-        bySize.PlaceholderText = "Điền phần còn lại của size…";
+        bySize.PlaceholderText = "Điền phần còn lại của size…"; byVariant.Classes.Add(KeyNav.Skip); bySize.Classes.Add(KeyNav.Skip);
         var fillButtons = grid is null || rows.Count == 0 ? null : Ui.Row(Ui.Btn("Điền tất cả phần còn lại", () => FillRemaining(_ => true)), byVariant, bySize);
         var actions = grid is null ? null : Ui.ActionBar(summaryText,
                 Ui.BtnAsync("Lập phiếu nháp", async () =>
@@ -226,7 +226,7 @@ public sealed class IssueScreen : Screen
                     var id = X.Issue.CreateIssueDraftCells(o, place, types, cs, st, X.Q.NextNo("PX"), over);
                     X.Issue.SaveProfile(place, types, cs.Select(c => c.Variant).Distinct());   // thực cấp để trống: kho nhập số cấp thật (mục 74)
                     X.Places.SetDocPlaces(id, X.Places.DefaultOutFrom == place ? null : X.Places.DefaultOutFrom, place);
-                    _sel = X.Q.Docs("OUT", o).First(d => d.Id == id); _actual.Clear(); _lastKey = null; Reload();
+                    _sel = X.Q.Docs("OUT", o).First(d => d.Id == id); _actual.Clear(); _lastKey = null; Reload(); KeyNav.FocusEntryLater(this, "issue-actual");
                     App.Main.Status("Đã lập phiếu nháp – nhập thực cấp (hoặc bấm \"Thực cấp = đề xuất\") rồi Xác nhận xuất.", "ok");
                 }, primary: true),
                 Ui.BtnAsync("Cấp ngay", async () =>

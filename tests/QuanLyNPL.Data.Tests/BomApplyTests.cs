@@ -26,7 +26,7 @@ public class BomApplyTests
         var o2 = f.Orders.CreateOrder(f.Prod, "DH2", new DateTime(2026, 2, 20), new[] { new OrderLine("110/56", 10) });
         Assert.Equal(30m, f.Orders.CalculateDemand(o2).TotalByMaterial["VAI"]);
     }
-    static BomApplyService Svc(Fixture f) => new(f.C, f.Orders, f.Stock, f.Iss);
+    static BomApplyService Svc(Fixture f) => new(f.C, f.Orders, f.Iss);
 
     [Fact]
     public void Outdated_ListsOpenOrdersOnOldBom_ClearsAfterApply()

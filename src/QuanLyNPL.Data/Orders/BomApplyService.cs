@@ -15,7 +15,7 @@ public sealed record OutdatedOrder(long OrderId, string OrderNo, string ProductC
 /// phần mềm phải chỉ ra đơn nào đang dùng BOM cũ và cho áp dụng một lần bấm. Số lượng đơn và phiếu đã xác nhận không đổi;
 /// phần chưa cấp và phiếu cấp nháp tính theo BOM mới.
 /// </summary>
-public sealed class BomApplyService(SqliteConnection c, OrderService orders, StockService stock, IssueService issue)
+public sealed class BomApplyService(SqliteConnection c, OrderService orders, IssueService issue)
 {
     /// <summary>Các đơn ĐANG MỞ chưa dùng phiên bản BOM mới nhất (lọc theo mã hàng / một đơn).</summary>
     public List<OutdatedOrder> Outdated(long? productId = null, long? orderId = null)

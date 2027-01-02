@@ -157,7 +157,7 @@ public static class CellMatrix
             {
                 var s = sizes[i];
                 if (!rows.Any(r => r.Missing is null && cap.TryGetValue((r.Code, s), out var c0) && c0.ordered + c0.remaining > 0)) { Put(g, new Control(), row, i + 1); continue; }
-                var q = Ui.Input(78, "bộ", ""); q.HorizontalContentAlignment = HorizontalAlignment.Right; q.Classes.Add("quick-sets");
+                var q = Ui.Input(78, "bộ", ""); q.HorizontalContentAlignment = HorizontalAlignment.Right; q.Classes.Add("quick-sets"); q.Classes.Add(KeyNav.Skip);
                 ToolTip.SetTip(q, $"Gõ số bộ size {s}: điền mọi chủng loại = số bộ × SL/bộ");
                 q.LostFocus += (_, _) =>
                 {

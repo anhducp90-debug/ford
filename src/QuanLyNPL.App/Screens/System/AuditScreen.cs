@@ -18,7 +18,7 @@ public sealed class AuditScreen : Screen
         var groups = new List<Opt<string>> { new("Tất cả nhóm", "") };
         groups.AddRange(AuditLog.Groups.Where(g => !g.Key.EndsWith("_draft")).Select(g => new Opt<string>(g.Value, g.Key)));
         var kw = Ui.Input(260, Edition.IsLite ? "Từ khóa: số phiếu, số đơn, lý do…" : "Từ khóa: số phiếu, mã NPL, lý do…", _kw);
-        kw.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { _kw = kw.Text ?? ""; Reload(); } };
+        kw.Classes.Add(KeyNav.OwnEnter); kw.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { _kw = kw.Text ?? ""; Reload(); } };
         var f = new AuditFilter(_from, _to, _group, _kw);
         var t = Ui.Form(X.Reports.AuditReport(f), dept: "Quản trị hệ thống");
         Control F(string label, Control c) => Ui.Field(label, c);

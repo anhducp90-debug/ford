@@ -73,7 +73,7 @@ public sealed class Ctx
         Config = new(C); Delete = new(C); Wh = new(C); Dash = new(C, Stock); Pulse = new(C, Orders, Stock, Issue, Reports);
         Fg = new(C, Orders, Issue) { Standalone = Edition.IsLite };
         FgRep = new(C, Fg); FgPlan = new(C, Fg); Dlv = new(C, Orders, FgRep);
-        Phone = new(C, Stock, Issue, Count, Fg, Places); BomApply = new(C, Orders, Stock, Issue);
+        Phone = new(C, Stock, Issue, Count, Fg, Places); BomApply = new(C, Orders, Issue);
         Features.Load(C);
         RefreshFeatures();
         if (vault is not null)
